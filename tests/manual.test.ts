@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import './manual-outline-checks.ts';
 import { framePose, initialPeg, nextPracticePeg, pegBesideFoot, practiceHeight, startingTurn, FRAME_SPAN, TOTAL_PEGS, TURN_LIMIT, TURN_STEP } from '@/lib/contour-practice';
+import { BERM_OFFSET, CONTOUR_FLOOR, CONTOUR_HALF_LENGTH, DOWNHILL_EXIT, DOWNHILL_HEAD, RAIN_DURATION, contourCenter, downhillCenter, naturalGround, rainAt, rainTerrain } from '@/lib/swale-practice';
 import { fieldFilmTitle, filmEdition, matchingFilmTime } from '@/lib/field-films';
 import { COURSE_ASSET_SIZES } from '@/lib/course-asset-sizes';
 import { manualSearchIndex } from '@/lib/manual-search-index';
@@ -568,4 +569,59 @@ test('every station begins off level and a placed peg is exactly level with the 
     anchor = first;
   }
   assert.ok(Math.abs(anchor.y - initialPeg().y) < 1e-8);
+});
+
+test('rain practice keeps the contour floor level and the rounded bank on its downhill lip', () => {
+  for (let x = -CONTOUR_HALF_LENGTH; x <= CONTOUR_HALF_LENGTH; x += .25) {
+    const center = contourCenter(x);
+    const surface = (offset: number) => rainTerrain('contour', x, center + offset);
+    assert.equal(naturalGround(x, center), 0);
+    for (const offset of [-.28, 0, .28]) assert.equal(surface(offset), CONTOUR_FLOOR);
+    for (let u = -2; u <= 0; u += .05) assert.ok(surface(u) <= naturalGround(x, center + u) + 1e-12);
+    const crown = surface(BERM_OFFSET);
+    assert.ok(crown > naturalGround(x, center + BERM_OFFSET) + .45);
+    assert.ok(crown > surface(BERM_OFFSET - .12) && crown > surface(BERM_OFFSET + .12));
+    assert.equal(surface(-1.5), naturalGround(x, center - 1.5));
+    assert.equal(surface(2.3), naturalGround(x, center + 2.3));
+  }
+  for (const sign of [-1, 1]) {
+    const x = sign * 6, z = contourCenter(x);
+    assert.ok(rainTerrain('contour', x, z) > CONTOUR_FLOOR && rainTerrain('contour', x, z) < naturalGround(x, z));
+    const end = sign * 6.2;
+    assert.equal(rainTerrain('contour', end, contourCenter(end)), naturalGround(end, contourCenter(end)));
+  }
+});
+
+test('rain practice sends the alternative channel downhill through its outlet', () => {
+  let previous = Infinity;
+  for (let z = DOWNHILL_HEAD - .64; z <= DOWNHILL_EXIT + .65; z += .04) {
+    const x = downhillCenter(z);
+    const bottom = rainTerrain('downhill', x, z);
+    assert.ok(bottom < previous);
+    assert.ok(bottom < naturalGround(x, z));
+    for (const side of [-1, 1]) {
+      assert.ok(rainTerrain('downhill', x + side * .55, z) <= naturalGround(x + side * .55, z));
+      assert.equal(rainTerrain('downhill', x + side, z), naturalGround(x + side, z));
+    }
+    previous = bottom;
+  }
+});
+
+test('rain practice replays the same unitless storm for both layouts and leaves damp ground', () => {
+  const series = () => Array.from({ length: RAIN_DURATION * 20 + 1 }, (_, i) => rainAt(i / 20));
+  const first = series();
+  for (const [i, state] of first.entries()) {
+    assert.deepEqual(Object.keys(state).sort(), ['front', 'inflow', 'outlet', 'pool', 'rainfall', 'wetness']);
+    assert.ok(Object.values(state).every(value => value >= 0 && value <= 1));
+    if (i) assert.ok(state.front >= first[i - 1].front);
+    if (state.front < 1) assert.equal(state.outlet, 0);
+  }
+  assert.deepEqual(rainAt(NaN), rainAt(0));
+  assert.deepEqual(rainAt(-1), rainAt(0));
+  assert.deepEqual(rainAt(Infinity), rainAt(RAIN_DURATION));
+  assert.ok(rainAt(2).rainfall > 0 && rainAt(2).inflow > 0);
+  const full = rainAt(5), drained = rainAt(RAIN_DURATION);
+  assert.ok(full.rainfall === 0 && full.pool === 1 && full.outlet > 0);
+  assert.ok(drained.pool === 0 && drained.outlet === 0 && drained.wetness > 0);
+  assert.deepEqual(series(), first);
 });
