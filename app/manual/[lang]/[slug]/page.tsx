@@ -8,6 +8,7 @@ import FieldFilmButton from '@/components/course/FieldFilmButton';
 import LanguageSwitch from '@/components/manual/LanguageSwitch';
 import ChapterLanguageLink from '@/components/manual/ChapterLanguageLink';
 import ContourPracticeButton from '@/components/manual/contour/ContourPracticeButton';
+import RainPracticeButton from '@/components/manual/rain/RainPracticeButton';
 import styles from '@/components/manual/ManualOutline.module.css';
 import {
   MANUAL_CHAPTERS, MANUAL_LANGS, chapterTitle, manualFilmPlacements, figuresBySection, isManualChapter, isManualLang, manualUi, parseManual, readingMinutes,
@@ -67,6 +68,11 @@ export default function ManualChapterPage({ params }: { params: { lang: string; 
         <div id={slot.anchor} className="print:hidden" style={{ margin: '12px 0 16px', scrollMarginTop: 80 }}>
           <FieldFilmButton film={slot.film} lang={lang} />
         </div>
+        {slot.anchor === 'digging-the-swale-film' && (
+          <div id="follow-the-rain" className="print:hidden" style={{ margin: '12px 0 16px', scrollMarginTop: 80 }}>
+            <RainPracticeButton lang={lang} />
+          </div>
+        )}
         {slot.film === 'walk' && (
           <div id="contour-practice" className="print:hidden" style={{ margin: '12px 0 16px', scrollMarginTop: 80 }}>
             <ContourPracticeButton lang={lang} />
