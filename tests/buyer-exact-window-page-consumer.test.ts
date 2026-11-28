@@ -215,6 +215,8 @@ test('the filled production overview uses the active Green Horizon mapped plan o
   assert.equal(overview.props.plan, fixture.plan);
   assert.equal(overview.props.beds, fixture.beds);
   assert.equal(overview.props.siteId, selected.productionSiteId);
+  assert.deepEqual(overview.props.fulfilmentSave, { context: fixture.harvestSaveContext, onSave: fixture.saveHarvestTargets });
+  assert.equal(overview.props.rivierPractice, undefined);
   assert.equal(render({ ...selected, getSampleWorkspace: () => null }), null);
   assert.equal(render({ ...selected, getSampleWorkspace: () => 'ubhejane' }), null);
   assert.equal(render({ ...selected, getSampleWorkspace: () => 'rivier-uitsig' }), null);
@@ -235,6 +237,7 @@ test('Rivier Uitsig opens the filled overview and both draft cycles only at its 
   assert.equal(overview.props.beds, fixture.beds);
   assert.equal(overview.props.siteId, RIVIER_UITSIG_SITE_ID);
   assert.deepEqual(overview.props.rivierPractice, buildRivierUitsigPlanningDraft());
+  assert.equal(overview.props.fulfilmentSave, undefined);
   const panel = (args: Record<string, unknown>) => elements(renderOwn(args))
     .find(element => element.type === boundaries.GrowerAutoPlanPanel)?.props;
   const practice = panel(selected);
