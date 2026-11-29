@@ -8,6 +8,7 @@ import type { PhaseJournalDraft, PhaseJournalSource } from '../lib/phase-journal
 const fixture = await import('./international-grower-operations-fixture.ts');
 const { account, local, probe, samples, session, studio, studioKey, siteId, stamp } = fixture;
 const source = await import('../lib/phase-journal-source.ts');
+const { openPhaseWorkReview } = await import('../lib/phase-work-review.ts');
 const journal = await import('../lib/field-journal.ts');
 const storage = await import('../lib/journal-storage.ts');
 const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -109,6 +110,69 @@ test('a named mapped line can be logged against the plan with its own observed d
   for (const [key, content] of before) if (key !== currentJournalKey()) assert.equal(local.rows.get(key), content, key);
   assert.equal(source.currentPhaseJournalLink(draft), null, 'a confirmed write consumes its draft');
   assert.equal(journal.savePhaseJournalObservation(observed, draft, readJournal()).ok, false, 'retries do not duplicate observations');
+});
+
+test('the phase review withdraws a checked empty snapshot after the guarded journal write', () => {
+  const before = openPhaseWorkReview(place.id);
+  assert.ok(before);
+  const planned = before.read('beds');
+  assert.equal(planned?.evidence, 'checked');
+  assert.equal(planned.heldCount, 0);
+  assert.ok(planned.features.some(feature => feature.id === 'drip-line'));
+  assert.ok(planned.features.every(feature => feature.observations.length === 0));
+
+  const written = journal.savePhaseJournalObservation(observed, confirm(), readJournal());
+  assert.ok(written.ok);
+  reads.add(written.entries);
+  const row = written.entries.find(entry => entry.id !== old.id)!;
+  assert.equal(before.read('beds'), null);
+  before.release();
+
+  const writes = local.writes;
+  const reopened = openPhaseWorkReview(place.id);
+  assert.ok(reopened);
+  try {
+    const review = reopened.read('beds');
+    assert.equal(review?.heldCount, 0);
+    assert.deepEqual(review.features.find(feature => feature.id === 'drip-line')?.observations, [
+      { recordId: row.id, observedOn: observed.date, category: 'other' },
+    ]);
+    assert.deepEqual(review.features.find(feature => feature.id === 'bed-a')?.observations, []);
+    assert.ok(!JSON.stringify(review).includes(observed.notes));
+    assert.equal(reopened.read('some-other-phase'), null);
+  } finally { reopened.release(); }
+  assert.equal(local.writes, writes);
+});
+
+test('a recorded link to a removed feature is held while other mapped work remains', () => {
+  const written = journal.savePhaseJournalObservation(observed, confirm(), readJournal());
+  assert.ok(written.ok);
+  reads.add(written.entries);
+  local.rows.set(studioKey(), JSON.stringify({ ...design(), lines: [] }));
+  const current = openPhaseWorkReview(place.id);
+  assert.ok(current);
+  try {
+    const review = current.read('beds');
+    assert.equal(review?.evidence, 'checked');
+    assert.equal(review.heldCount, 1);
+    assert.equal(review.features.some(feature => feature.id === 'drip-line'), false);
+    assert.ok(review.features.some(feature => feature.id === 'bed-a' && feature.observations.length === 0));
+  } finally { current.release(); }
+});
+
+test('an unavailable journal differs from a verified empty result and the lease survives no actor switch', () => {
+  local.rows.set(currentJournalKey(), '{}');
+  const current = openPhaseWorkReview(place.id);
+  assert.ok(current);
+  try {
+    const review = current.read('beds');
+    assert.equal(review?.evidence, 'held');
+    assert.ok(review.features.some(feature => feature.id === 'drip-line'));
+    actor('owner-b');
+    actor('owner-a');
+    assert.equal(current.isCurrent(), false);
+    assert.equal(current.read('beds'), null);
+  } finally { current.release(); }
 });
 
 test('an item uses its phase key even when adding an earlier phase moves the display number', () => {
@@ -224,8 +288,12 @@ test('an ordinary journal save cannot create, replace or remove the reference on
 
 test('an observation prepared in sample mode does not read or modify the real journal', () => {
   const real = new Map(local.rows);
+  const privateReview = openPhaseWorkReview(place.id);
+  assert.ok(privateReview);
   assert.equal(samples.enterSampleMode(), true);
   try {
+    assert.equal(privateReview.read('beds'), null);
+    assert.equal(openPhaseWorkReview(place.id), null);
     const sampleSites = source.phaseJournalSites();
     assert.equal(sampleSites.some(site => site.id === place.id), false);
     const demo = source.reviewPhaseJournalSource(sampleSites[0].id);
@@ -241,6 +309,16 @@ test('an observation prepared in sample mode does not read or modify the real jo
     reads.add(result.entries);
     assert.ok(result.entries.some(entry => journal.inspectJournalPhaseLink(entry).status === 'recorded'));
     assert.equal(result.entries.some(entry => entry.id === old.id), false);
+    const sampleReview = openPhaseWorkReview(sampleSites[0].id);
+    assert.ok(sampleReview?.sample);
+    try {
+      const view = sampleReview.read(phase.key);
+      const records = view?.features.flatMap(feature => feature.observations);
+      assert.ok(records);
+      assert.equal(records.length, 1);
+      assert.equal(records[0].observedOn, observed.date);
+      assert.notEqual(records[0].recordId, old.id);
+    } finally { sampleReview.release(); }
   } finally {
     samples.exitSampleMode();
   }

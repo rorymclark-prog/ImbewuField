@@ -42,6 +42,7 @@ import {
 import JournalEntrySheet, { type BedOption } from './JournalEntrySheet';
 import PhaseObservationPicker from './PhaseObservationPicker';
 import PhaseObservationContext from './PhaseObservationContext';
+import PhaseWorkReview from './PhaseWorkReview';
 import phaseStyles from './PhaseObservationPicker.module.css';
 import { currentPhaseJournalLink, releasePhaseJournalDraft, type PhaseJournalDraft } from '@/lib/phase-journal-source';
 import JournalNurserySowingSummary from './JournalNurserySowingSummary';
@@ -422,6 +423,7 @@ export default function FieldJournal() {
               Record a design observation
             </button>
           )}
+          <PhaseWorkReview />
         </div>
       )}
 

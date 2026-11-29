@@ -182,13 +182,18 @@ export function releasePhaseJournalSource(source: PhaseJournalSource | null): vo
   sources.delete(source);
 }
 
+export function phaseJournalSourceIsCurrent(source: PhaseJournalSource): boolean {
+  const binding = sources.get(source);
+  try {
+    if (binding && matchingRevision(binding, source.siteId)) return true;
+  } catch { /* A failed read withdraws this source. */ }
+  releasePhaseJournalSource(source);
+  return false;
+}
+
 export function confirmPhaseJournalFeature(source: PhaseJournalSource, phaseKey: string, featureId: string): PhaseJournalDraft | null {
   const binding = sources.get(source);
-  if (!binding) return null;
-  if (!matchingRevision(binding, source.siteId)) {
-    releasePhaseJournalSource(source);
-    return null;
-  }
+  if (!binding || !phaseJournalSourceIsCurrent(source)) return null;
   const phase = source.phases.find(candidate => candidate.key === phaseKey);
   const feature = phase?.features.find(candidate => candidate.id === featureId);
   if (!phase || !feature) return null;

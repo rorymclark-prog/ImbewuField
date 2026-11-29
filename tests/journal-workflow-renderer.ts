@@ -92,6 +92,7 @@ export async function mountJournal(options: { url?: string; entries?: journal.Jo
   dependencies['./JournalNurseryFieldPlantingSummary'] = { __esModule: true, default: NurseryFieldPlantingSummary };
   dependencies['./PhaseObservationContext'] = { __esModule: true, default: component('components/journal/PhaseObservationContext.tsx', dependencies) };
   dependencies['./PhaseObservationPicker'] = { __esModule: true, default: component('components/journal/PhaseObservationPicker.tsx', dependencies) };
+  dependencies['./PhaseWorkReview'] = { __esModule: true, default: () => null };
   const Sheet = component('components/journal/JournalEntrySheet.tsx', dependencies);
   dependencies['./JournalEntrySheet'] = { __esModule: true, default: Sheet };
   const FieldJournal = component('components/journal/FieldJournal.tsx', dependencies);
