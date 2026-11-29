@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 November 2026', sha: '8fe087c68', changes: [
+    'Review mapped work beside dated journal observations for a saved design phase.',
+  ] },
   { when: '29 November 2026', sha: '7aa6631bf', changes: [
     'Explore four traced field outlines and 16 practice beds in Rivier Uitsig.',
     'Open its filled-in production plan and try saving sowing and picking work.',
