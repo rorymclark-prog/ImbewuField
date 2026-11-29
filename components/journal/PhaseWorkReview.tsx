@@ -8,6 +8,7 @@ import { JOURNAL_STORAGE_EVENT } from '@/lib/journal-storage';
 import { phaseJournalSites, type PhaseJournalDraft } from '@/lib/phase-journal-source';
 import { openPhaseWorkReview } from '@/lib/phase-work-review';
 import { SAMPLE_MODE_EVENT } from '@/lib/sample-mode';
+import PhaseHandoverDownload from './PhaseHandoverDownload';
 import styles from './PhaseObservationPicker.module.css';
 
 type Review = NonNullable<ReturnType<typeof openPhaseWorkReview>>;
@@ -146,6 +147,10 @@ function ReviewPanel({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => voi
         )}
         {phase.hasUncheckedReferences && (
           <p role="status">Some journal phase references could not be checked or assigned to a design phase.</p>
+        )}
+        {review && phase.evidence === 'checked' && (
+          <PhaseHandoverDownload key={phase.phaseKey} phase={phase} review={review}
+            isCurrent={() => current.current?.review === review && current.current.phaseKey === phase.phaseKey && review.isCurrent()} />
         )}
         <ul className="m-0 grid list-none gap-2 p-0" aria-label="Planned features and journal observations">
           {phase.features.map(feature => (

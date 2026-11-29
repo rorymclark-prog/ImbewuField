@@ -9,6 +9,7 @@ const fixture = await import('./international-grower-operations-fixture.ts');
 const { account, local, probe, samples, session, studio, studioKey, siteId, stamp } = fixture;
 const source = await import('../lib/phase-journal-source.ts');
 const { openPhaseWorkReview } = await import('../lib/phase-work-review.ts');
+const { buildPhaseHandoverHtml } = await import('../lib/international/projects/phase-handover.ts');
 const journal = await import('../lib/field-journal.ts');
 const storage = await import('../lib/journal-storage.ts');
 const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -238,6 +239,44 @@ test('a design change holds an open observation draft and new attempts from that
     assert.equal(journal.savePhaseJournalObservation(observed, draft, readJournal()).held, true);
     assert.equal(local.writes, writes);
   } finally { work.release(); }
+});
+
+test('a printable handover includes only its selected dated references from the mapped phase', () => {
+  const first = journal.savePhaseJournalObservation(observed, confirm(), readJournal());
+  assert.ok(first.ok);
+  reads.add(first.entries);
+  const second = journal.savePhaseJournalObservation({ ...observed, date: '2026-11-21' }, confirm('bed-a'), first.entries);
+  assert.ok(second.ok);
+  reads.add(second.entries);
+  const view = openPhaseWorkReview(place.id);
+  assert.ok(view);
+  try {
+    const phase = view.read('beds');
+    assert.ok(phase);
+    const firstRow = first.entries.find(row => row.id !== old.id)!;
+    const secondRow = second.entries.find(row => row.id !== old.id && row.id !== firstRow.id)!;
+    const options = { siteName: 'Home & <farm>', sample: true, phase, periodStart: observed.date,
+      periodEnd: '2026-11-20', selectedRecordIds: [firstRow.id] };
+    const html = buildPhaseHandoverHtml(options);
+    assert.ok(html);
+    assert.match(html, /DEMO/);
+    assert.match(html, /Home &amp; &lt;farm&gt;/);
+    assert.match(html, /West bed irrigation/);
+    assert.ok(html.includes(firstRow.id));
+    assert.ok(!html.includes(secondRow.id));
+    assert.ok(!html.includes(observed.notes));
+    assert.match(html, /size:\s*A4/);
+    assert.equal(buildPhaseHandoverHtml({ ...options, selectedRecordIds: [firstRow.id, firstRow.id] }), null);
+    assert.equal(buildPhaseHandoverHtml({ ...options, selectedRecordIds: [secondRow.id] }), null);
+    assert.equal(buildPhaseHandoverHtml({ ...options, selectedRecordIds: [old.id] }), null);
+    assert.equal(buildPhaseHandoverHtml({ ...options, periodStart: '2026-11-31' }), null);
+    assert.equal(buildPhaseHandoverHtml({ ...options, periodStart: '2026-11-22' }), null);
+    assert.equal(buildPhaseHandoverHtml({ ...options, phase: { ...phase, evidence: 'held' } }), null);
+    const empty = buildPhaseHandoverHtml({ ...options, selectedRecordIds: [] });
+    assert.ok(empty);
+    assert.ok(!empty.includes(firstRow.id));
+    assert.ok(!empty.includes(secondRow.id));
+  } finally { view.release(); }
 });
 
 test('an item uses its phase key even when adding an earlier phase moves the display number', () => {

@@ -13,7 +13,7 @@ interface PhaseWorkObservation {
   readonly category: string;
 }
 
-interface PhaseWorkPhase {
+export interface PhaseWorkPhase {
   readonly phaseKey: string;
   readonly title: string;
   readonly evidence: 'checked' | 'held';
