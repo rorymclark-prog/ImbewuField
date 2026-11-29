@@ -317,6 +317,12 @@ export default function FieldJournal() {
     setSheet({ open: true, entry });
   }
 
+  function openPhaseObservation(phase: PhaseJournalDraft) {
+    setPhasePickerOpen(false);
+    setSheetError(null);
+    setSheet({ open: true, entry: null, phase });
+  }
+
   function handleSave(input: JournalEntryInput) {
     if (sheet.phase) {
       const phase = sheet.phase;
@@ -412,18 +418,14 @@ export default function FieldJournal() {
           {phasePickerOpen ? (
             <PhaseObservationPicker
               onClose={() => setPhasePickerOpen(false)}
-              onConfirm={phase => {
-                setPhasePickerOpen(false);
-                setSheetError(null);
-                setSheet({ open: true, entry: null, phase });
-              }}
+              onConfirm={openPhaseObservation}
             />
           ) : (
             <button type="button" onClick={() => setPhasePickerOpen(true)} className={phaseStyles.launch} lang="en">
               Record a design observation
             </button>
           )}
-          <PhaseWorkReview />
+          <PhaseWorkReview onRecord={openPhaseObservation} />
         </div>
       )}
 

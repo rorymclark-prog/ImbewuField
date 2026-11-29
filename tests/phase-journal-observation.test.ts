@@ -198,6 +198,48 @@ test('a newer phase reference remains unscoped while the verified record stays v
   } finally { review.release(); }
 });
 
+test('starting an observation from reviewed work gives the existing writer its own one-use draft', () => {
+  const work = openPhaseWorkReview(place.id);
+  assert.ok(work);
+  try {
+    const writes = local.writes;
+    assert.equal(work.prepareObservation('perennials', 'drip-line'), null);
+    assert.equal(work.prepareObservation('beds', 'different-feature'), null);
+    const cancelled = work.prepareObservation('beds', 'drip-line');
+    assert.ok(cancelled);
+    source.releasePhaseJournalDraft(cancelled);
+    assert.equal(journal.savePhaseJournalObservation(observed, cancelled, readJournal()).ok, false);
+    assert.equal(local.writes, writes);
+    assert.ok(work.isCurrent(), 'cancelling the draft leaves the selected review open');
+    const draft = work.prepareObservation('beds', 'drip-line');
+    assert.ok(draft);
+    drafts.add(draft);
+    const written = journal.savePhaseJournalObservation(observed, draft, readJournal());
+    assert.ok(written.ok);
+    reads.add(written.entries);
+    assert.equal(work.read('beds'), null);
+    assert.equal(work.prepareObservation('beds', 'drip-line'), null);
+    const row = written.entries.find(entry => entry.id !== old.id)!;
+    assert.equal(row.date, observed.date);
+    assert.equal(journal.inspectJournalPhaseLink(row).status, 'recorded');
+  } finally { work.release(); }
+});
+
+test('a design change holds an open observation draft and new attempts from that review', () => {
+  const work = openPhaseWorkReview(place.id);
+  assert.ok(work);
+  try {
+    const draft = work.prepareObservation('beds', 'drip-line');
+    assert.ok(draft);
+    drafts.add(draft);
+    const writes = local.writes;
+    local.rows.set(studioKey(), JSON.stringify({ ...design(), lines: [] }));
+    assert.equal(work.prepareObservation('beds', 'drip-line'), null);
+    assert.equal(journal.savePhaseJournalObservation(observed, draft, readJournal()).held, true);
+    assert.equal(local.writes, writes);
+  } finally { work.release(); }
+});
+
 test('an item uses its phase key even when adding an earlier phase moves the display number', () => {
   const current = review();
   assert.equal(source.confirmPhaseJournalFeature(current, 'setout', 'bed-a'), null);

@@ -1,8 +1,9 @@
 import { inspectJournalPhaseLink, isJournalDate, type JournalEntry } from './field-journal';
 import { captureGrowerReportJournal } from './grower-progress-report';
 import {
-  phaseJournalSourceIsCurrent, releasePhaseJournalSource, reviewPhaseJournalSource,
-  type PhaseJournalFeature, type PhaseJournalSource,
+  confirmPhaseJournalFeature, currentPhaseJournalLink, phaseJournalSourceIsCurrent,
+  releasePhaseJournalDraft, releasePhaseJournalSource, reviewPhaseJournalSource,
+  type PhaseJournalDraft, type PhaseJournalFeature, type PhaseJournalSource,
 } from './phase-journal-source';
 import { isSampleMode } from './sample-mode';
 
@@ -27,6 +28,7 @@ export interface PhaseWorkReview {
   readonly hasAmbiguousNames: boolean;
   readonly phases: readonly { key: string; title: string }[];
   read(phaseKey: string): PhaseWorkPhase | null;
+  prepareObservation(phaseKey: string, featureId: string): PhaseJournalDraft | null;
   isCurrent(): boolean;
   release(): void;
 }
@@ -101,6 +103,19 @@ export function openPhaseWorkReview(placeId: string): PhaseWorkReview | null {
       if (!phase) return null;
       const view = projectPhase(source, placeId, phase, journal?.rows ?? null);
       return isCurrent() ? view : null;
+    },
+    prepareObservation(phaseKey, featureId) {
+      if (!isCurrent() || !journal?.rows) return null;
+      // A write draft has its own one-use source. Cancelling it can leave the
+      // checked review open, and it cannot borrow authority from the view.
+      const writeSource = reviewPhaseJournalSource(placeId);
+      if (!writeSource) return null;
+      try {
+        const draft = confirmPhaseJournalFeature(writeSource, phaseKey, featureId);
+        if (!draft || (isCurrent() && currentPhaseJournalLink(draft))) return draft;
+        releasePhaseJournalDraft(draft);
+        return null;
+      } finally { releasePhaseJournalSource(writeSource); }
     },
     isCurrent, release,
   };

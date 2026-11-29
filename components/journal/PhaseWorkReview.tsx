@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { DESIGN_CANVAS_CHANGED_EVENT } from '@/lib/design-canvas';
 import { JOURNAL_CATEGORIES, JOURNAL_CHANGED_EVENT } from '@/lib/field-journal';
 import { JOURNAL_STORAGE_EVENT } from '@/lib/journal-storage';
-import { phaseJournalSites } from '@/lib/phase-journal-source';
+import { phaseJournalSites, type PhaseJournalDraft } from '@/lib/phase-journal-source';
 import { openPhaseWorkReview } from '@/lib/phase-work-review';
 import { SAMPLE_MODE_EVENT } from '@/lib/sample-mode';
 import styles from './PhaseObservationPicker.module.css';
@@ -31,11 +31,11 @@ const sourceEvents = [
   'storage',
 ] as const;
 
-function ReviewPanel() {
+function ReviewPanel({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => void }) {
   const headingId = useId();
   const [sites, setSites] = useState<ReturnType<typeof phaseJournalSites> | null>(null);
   const [selection, setSelection] = useState<Selection>(emptySelection);
-  const current = useRef<{ placeId: string; review: Review } | null>(null);
+  const current = useRef<{ placeId: string; review: Review; phaseKey: string } | null>(null);
 
   const release = useCallback(() => {
     const previous = current.current;
@@ -84,7 +84,7 @@ function ReviewPanel() {
       withdraw();
       return;
     }
-    if (review) current.current = { placeId, review };
+    if (review) current.current = { placeId, review, phaseKey: '' };
     setSelection({ placeId, review, phase: null, changed: false });
   }
 
@@ -99,7 +99,17 @@ function ReviewPanel() {
       withdraw();
       return;
     }
+    current.current.phaseKey = key;
     setSelection({ placeId, review, phase, changed: false });
+  }
+
+  function record(featureId: string) {
+    const { review, phase } = selection;
+    const active = current.current;
+    if (!phase || phase.evidence !== 'checked' || !review || active?.review !== review || active.phaseKey !== phase.phaseKey) return;
+    const draft = review.prepareObservation(phase.phaseKey, featureId);
+    if (!draft) { withdraw(); return; }
+    onRecord(draft);
   }
 
   const { changed, phase, placeId, review } = selection;
@@ -152,6 +162,11 @@ function ReviewPanel() {
                   ))}
                 </ul>
               ) : <p>No checked observations.</p>)}
+              {phase.evidence === 'checked' && (
+                <button type="button" aria-label={`Record observation for ${feature.label}`}
+                  className="mt-2 min-h-11 rounded-lg border border-[var(--border)] px-3 py-2"
+                  onClick={() => record(feature.id)}>Record observation</button>
+              )}
             </li>
           ))}
         </ul>
@@ -160,7 +175,7 @@ function ReviewPanel() {
   );
 }
 
-export default function PhaseWorkReview() {
+export default function PhaseWorkReview({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => void }) {
   const { user, loading } = useAuth();
-  return loading ? null : <ReviewPanel key={user ? `uid:${user.uid}` : 'guest'} />;
+  return loading ? null : <ReviewPanel key={user ? `uid:${user.uid}` : 'guest'} onRecord={onRecord} />;
 }
