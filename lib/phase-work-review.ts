@@ -17,6 +17,7 @@ interface PhaseWorkPhase {
   readonly title: string;
   readonly evidence: 'checked' | 'held';
   readonly heldCount: number;
+  readonly hasUncheckedReferences: boolean;
   readonly features: readonly (PhaseJournalFeature & { readonly observations: readonly PhaseWorkObservation[] })[];
 }
 
@@ -41,8 +42,12 @@ function projectPhase(
   const observations = new Map<string, PhaseWorkObservation[]>();
   for (const entry of entries ?? []) counts.set(entry.id, (counts.get(entry.id) ?? 0) + 1);
   let heldCount = 0;
+  let hasUncheckedReferences = false;
   for (const entry of entries ?? []) {
     const inspection = inspectJournalPhaseLink(entry);
+    // A malformed or newer link has no verified scope. Disclose the gap
+    // without attaching it to this site, phase or a specific feature.
+    if (inspection.status === 'held') hasUncheckedReferences = true;
     if (inspection.status !== 'recorded') continue;
     const { link } = inspection;
     if (link.siteId !== source.siteId || link.placeId !== placeId || link.phaseKey !== phase.key) continue;
@@ -56,7 +61,8 @@ function projectPhase(
     observations.set(feature.id, records);
   }
   return {
-    phaseKey: phase.key, title: phase.title, evidence: entries === null ? 'held' : 'checked', heldCount,
+    phaseKey: phase.key, title: phase.title, evidence: entries === null ? 'held' : 'checked',
+    heldCount, hasUncheckedReferences,
     features: phase.features.map(feature => ({
       ...feature,
       observations: (observations.get(feature.id) ?? []).sort((a, b) =>

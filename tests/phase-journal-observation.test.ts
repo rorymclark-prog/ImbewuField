@@ -175,6 +175,29 @@ test('an unavailable journal differs from a verified empty result and the lease 
   } finally { current.release(); }
 });
 
+test('a newer phase reference remains unscoped while the verified record stays visible', () => {
+  const written = journal.savePhaseJournalObservation(observed, confirm(), readJournal());
+  assert.ok(written.ok);
+  reads.add(written.entries);
+  const document = JSON.parse(local.rows.get(currentJournalKey())!);
+  const rows = canonicalRows();
+  const current = rows.find(row => row.id !== old.id);
+  assert.ok(current);
+  rows.push({ ...current, id: 'unverified-phase-reference',
+    implementationPhase: { ...(current.implementationPhase as object), version: 2 } });
+  local.rows.set(currentJournalKey(), JSON.stringify({ ...document, journalRaw: JSON.stringify(rows) }));
+  const review = openPhaseWorkReview(place.id);
+  assert.ok(review);
+  try {
+    const phase = review.read('beds');
+    assert.equal(phase?.evidence, 'checked');
+    assert.equal(phase.heldCount, 0);
+    assert.equal(phase.hasUncheckedReferences, true);
+    assert.deepEqual(phase.features.flatMap(feature => feature.observations.map(entry => entry.recordId)), [current.id]);
+    assert.ok(!JSON.stringify(phase).includes('unverified-phase-reference'));
+  } finally { review.release(); }
+});
+
 test('an item uses its phase key even when adding an earlier phase moves the display number', () => {
   const current = review();
   assert.equal(source.confirmPhaseJournalFeature(current, 'setout', 'bed-a'), null);

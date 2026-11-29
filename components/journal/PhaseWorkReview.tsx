@@ -134,6 +134,9 @@ function ReviewPanel() {
         ) : phase.heldCount > 0 && (
           <p role="status">{phase.heldCount} linked journal {phase.heldCount === 1 ? 'record needs' : 'records need'} review.</p>
         )}
+        {phase.hasUncheckedReferences && (
+          <p role="status">Some journal phase references could not be checked or assigned to a design phase.</p>
+        )}
         <ul className="m-0 grid list-none gap-2 p-0" aria-label="Planned features and journal observations">
           {phase.features.map(feature => (
             <li key={feature.id} className="min-w-0 rounded-lg border border-[var(--border)] px-3 py-2 [overflow-wrap:anywhere]">
