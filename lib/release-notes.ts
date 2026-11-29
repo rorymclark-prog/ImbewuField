@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 November 2026', sha: '571c94888', changes: [
+    'Open a dated journal observation from a mapped feature in the phase work review.',
+  ] },
   { when: '29 November 2026', sha: 'cd38e2221', changes: [
     'Review mapped work beside dated journal observations for a saved design phase.',
   ] },
