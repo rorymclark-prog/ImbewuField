@@ -6,6 +6,7 @@ import { cropByKey } from '@/lib/crop-catalog';
 import { recordQuantity, recordUnit } from '@/lib/farm-records';
 import { projectHarvestAllocations, type HarvestAllocations } from '@/lib/international/harvest-allocations';
 import type { GardenLinkedHarvest, GardenReportRead } from '@/lib/international/projects/garden-report-source';
+import { formatExactUnitDecimal } from '@/lib/length-units';
 import { getSampleWorkspace, getSandboxSales } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 import type { WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
@@ -15,6 +16,10 @@ import type { useGrowerOperations } from './useGrowerOperations';
 
 function quantityText(quantity: number, unit: string) {
   return `${quantity.toLocaleString('en-GB', { maximumSignificantDigits: 15 })} ${unit === 'each' ? 'items' : unit}`;
+}
+
+function exactQuantityText(quantity: number, unit: string) {
+  return `${formatExactUnitDecimal(quantity)} ${unit === 'each' ? 'items' : unit}`;
 }
 
 const allocationHolds: Record<Extract<HarvestAllocations, { status: 'held' }>['reason'], string> = {
@@ -69,7 +74,7 @@ function LinkedHarvestDetail({ receipt, recordId, operations, targetSiteId, beds
   const bed = beds.find(bed => bed.id === link.bedId)?.label ?? link.bedId;
   return <section aria-label="Harvest details" className="mt-1 grid gap-2 rounded-lg border border-[var(--border)] p-3 break-words">
     <dl className="grid gap-1">
-      <div><dt className="inline font-medium">Recorded harvest</dt> · <dd className="inline">{quantityText(record.quantity, record.unit)}</dd></div>
+      <div><dt className="inline font-medium">Recorded harvest</dt> · <dd className="inline">{exactQuantityText(record.quantity, record.unit)}</dd></div>
       <div><dt className="inline font-medium">Picked</dt> · <dd className="inline">{record.observedOn}</dd></div>
       <div><dt className="inline font-medium">Entered</dt> · <dd className="inline">{record.recordedOn ?? 'Unknown'}</dd></div>
       <div><dt className="inline font-medium">Mapped bed and cycle</dt> · <dd className="inline">{bed} · {cropByKey(cropKey)?.name ?? cropKey} · planned first pick {link.plannedDate}</dd></div>
@@ -79,7 +84,8 @@ function LinkedHarvestDetail({ receipt, recordId, operations, targetSiteId, beds
       : allocations.rows.length === 0 ? <p>No saved buyer allocations for this harvest.</p>
         : <ul className="grid gap-1" aria-label="Checked buyer allocations">{allocations.rows.map(({ orderId, buyer, entry }) =>
           <li key={JSON.stringify([orderId, entry.start])}>
-            <strong>{buyer}</strong> · {quantityText(entry.quantity, entry.unit)}
+            <strong>{buyer}</strong> · {exactQuantityText(entry.quantity, entry.unit)}
+            <span className="block">Allocated {entry.on}</span>
             <span className="block">Order window {entry.start} to before {entry.endExclusive}</span>
           </li>)}</ul>}
   </section>;

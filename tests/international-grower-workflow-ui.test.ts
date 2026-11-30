@@ -114,7 +114,7 @@ function harvestTraceFixture() {
     fingerprint: 'a'.repeat(64), sourceOn: pickDate, cropKey: 'lettuce', siteId: mappedSiteId, unit: 'kg', quantity: 6 };
   const allocation = (quantity: number): BuyerFulfilmentEntry => ({
     ...first.window, kind: 'harvest-allocation', sourceId: source.id, sourceFingerprint: source.fingerprint,
-    on: pickDate, quantity, unit: 'kg',
+    on: '2026-11-04', quantity, unit: 'kg',
   });
   const orders = (boxes: number, kitchen: number) => [
     { ...first, siteId: orderSiteId, outlet: 'Veg boxes', fulfilment: [allocation(boxes), { ...allocation(3), kind: 'delivery' as const }] },
@@ -148,14 +148,15 @@ test('one harvest reconciles all orders before showing checked amounts or any bu
   assert.deepEqual(project(orders(2, 3), null), { status: 'held', reason: 'source-unavailable' });
 });
 
-test('weekly harvest details show original records and withdraw a read on garden change', async () => {
+test('weekly harvest details show exact original records and withdraw a read on garden change', async () => {
   const { detail, source, orders, mappedSiteId } = harvestTraceFixture();
-  const targets = orders(2, 3).map(order => ({ ...order, siteId: mappedSiteId }));
+  detail.record.quantity = 6.123456789012345;
+  const targets = orders(2.1234567890123457, 3).map(order => ({ ...order, siteId: mappedSiteId }));
   let finish: ((result: GardenLinkedHarvest | null) => void) | null = null;
   const receipt: GardenReportRead = {
     records: { siteId: mappedSiteId, siteLabel: 'Sample', sample: false, harvest: [detail.record], notes: [], incomplete: false },
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
-    release() {}, readLinkedHarvestSources: async () => [source],
+    release() {}, readLinkedHarvestSources: async () => [{ ...source, quantity: detail.record.quantity }],
     readLinkedHarvestDetail: () => new Promise(resolve => { finish = resolve; }),
   };
   const operations = {
@@ -176,9 +177,9 @@ test('weekly harvest details show original records and withdraw a read on garden
     assert.match(text(screen.root), /Checking harvest details/);
     await act(async () => finish?.(detail));
     const region = screen.root.findByProps({ 'aria-label': 'Harvest details' });
-    assert.match(text(region), /Recorded harvest · 6 kgPicked · 2026-11-02Entered · 2026-11-03/);
+    assert.match(text(region), /Recorded harvest · 6\.123456789012345 kgPicked · 2026-11-02Entered · 2026-11-03/);
     assert.match(text(region), /a1 · Lettuce · planned first pick 2026-11-02/);
-    assert.match(text(region), /Veg boxes · 2 kgOrder window 2026-11-02 to before 2026-11-09/);
+    assert.match(text(region), /Veg boxes · 2\.1234567890123457 kgAllocated 2026-11-04Order window 2026-11-02 to before 2026-11-09/);
     assert.match(text(region), /Kitchen · 3 kg/);
     assert.doesNotMatch(text(region), /delivery|completed|stock/i);
     await act(async () => accessible(screen, 'Hide harvest details')?.props.onClick());
