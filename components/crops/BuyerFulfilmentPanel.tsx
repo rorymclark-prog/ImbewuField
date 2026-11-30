@@ -8,6 +8,7 @@ import { cropByKey } from '@/lib/crop-catalog';
 import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
 import { addDecimalQuantity, decimalQuantityNumber, type DecimalQuantity } from '@/lib/farm-records';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource, type FulfilmentLine } from '@/lib/international/buyer-fulfilment';
+import { buyerPackingWeeks, packingWeekKey, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
 import type { GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { addGrowerUtcDays } from '@/lib/international/grower-planning';
 import { weeklyProductionOrders, type WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
@@ -73,6 +74,8 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const [selectedTarget, setSelectedTarget] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState('');
+  const [packingOpen, setPackingOpen] = useState(false);
+  const [selectedPackingWeek, setSelectedPackingWeek] = useState('');
   const [kind, setKind] = useState<BuyerFulfilmentEntry['kind']>('delivery');
   const [sourceId, setSourceId] = useState('');
   const [sourceFingerprint, setSourceFingerprint] = useState<string | null>(null);
@@ -101,7 +104,13 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     && snapshot.harvest === harvest && snapshot.current() ? snapshot : null;
   const sources = current?.sources.filter(source => source.kind === 'sale'
     ? current.sales?.isCurrent() : current.harvest?.isCurrent()) ?? [];
-  const allTargets = operations.status === 'ready' && operations.isCurrent() ? sanitiseHarvestTargets(operations.book.harvestTargets ?? []) : [];
+  const bookCurrent = operations.status === 'ready' && operations.isCurrent();
+  const rawTargets = bookCurrent ? operations.book.harvestTargets : undefined;
+  const allTargets = bookCurrent ? sanitiseHarvestTargets(rawTargets ?? []) : [];
+  // Reconciliation needs the complete book. An order dropped by sanitisation
+  // can still make a claim against the same harvest or delivery source.
+  const packingBookChecked = bookCurrent
+    && (rawTargets === undefined || Array.isArray(rawTargets) && rawTargets.length === allTargets.length);
   const target = targets.find(row => row.id === selectedTarget) ?? targets[0];
   const periods = target ? harvestTargetWeekWindows(target) : [];
   const period = periods.find(row => row.start === selectedPeriod) ?? periods[0];
@@ -115,8 +124,13 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
 
   const checkedOn = new Date().toISOString().slice(0, 10);
   const mapped = (rows: readonly HarvestTarget[]) => rows.map(row => row.siteId === targetSiteId ? { ...row, mappedSiteId: siteId } : row);
-  const lines = target && period ? projectBuyerFulfilment(mapped(allTargets), sources, checkedOn)
-    .filter(line => line.targetId === target.id && line.entry.start === period.start) : [];
+  const allLines = target && period ? projectBuyerFulfilment(mapped(allTargets), sources, checkedOn) : [];
+  const lines = target && period ? allLines.filter(line => line.targetId === target.id && line.entry.start === period.start) : [];
+  const packingWeeks = packingOpen && packingBookChecked ? buyerPackingWeeks(targetSiteId, allTargets) : [];
+  const packingWeek = packingWeeks.find(week => packingWeekKey(week) === selectedPackingWeek)
+    ?? packingWeeks.find(week => period && packingWeekKey(week) === packingWeekKey(period))
+    ?? packingWeeks[0];
+  const packing = packingWeek ? projectBuyerPackingWeek(targetSiteId, packingWeek, allTargets, allLines) : null;
   const unit = target ? harvestTargetUnit(target) : 'kg';
   const available = target ? sources.filter(source => source.cropKey === target.cropKey && source.unit === unit
     && (source.kind === 'sale' ? kind === 'delivery' : kind === 'harvest-allocation')) : [];
@@ -277,6 +291,41 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   return <section aria-label="Buyer fulfilment" className="mt-3 min-w-0 space-y-3 rounded-lg border border-[var(--border)] p-3 text-sm">
     <h3 className="font-semibold">Buyer fulfilment</h3>
     {practice && <p>Fictional delivery and allocation records for practice.</p>}
+    <details className="min-w-0 rounded-lg border border-[var(--border)] px-3" onToggle={event => setPackingOpen(event.currentTarget.open)}>
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold">Packing and handover sheet</summary>
+      {packingOpen && (packingWeek && packing ? <div className="grid gap-3 pb-3">
+        <label className="grid min-w-0 gap-1">
+          Packing week
+          <select className={field} value={packingWeekKey(packingWeek)} disabled={busy}
+            onChange={event => setSelectedPackingWeek(event.target.value)}>
+            {packingWeeks.map(week => <option key={packingWeekKey(week)} value={packingWeekKey(week)}>
+              {week.start} to {addGrowerUtcDays(week.endExclusive, -1)}
+            </option>)}
+          </select>
+        </label>
+        {packing.overlappingOrders > 0 && <p>Other buyer orders overlap these dates but use different week boundaries.</p>}
+        {(!current?.sales || !current?.harvest || current.sales.incomplete || current.harvest.records.incomplete)
+          && <p>Some harvest or sale evidence is unavailable. Review checked quantities before packing.</p>}
+        <ul className="m-0 grid list-none gap-2 p-0" aria-label="Buyer orders for the packing week">
+          {packing.orders.map(order => {
+            const amount = (value: number | null) =>
+              value === null ? 'Unknown' : `${formatExactUnitDecimal(value)} ${order.unit === 'each' ? 'items' : order.unit}`;
+            return <li key={order.targetId} className="min-w-0 rounded-lg border border-[var(--border)] p-3 [overflow-wrap:anywhere]">
+              <strong>{order.buyer} · {order.crop}</strong>
+              <dl className="mt-1 grid gap-1 sm:grid-cols-3">
+                <div><dt>Requested</dt><dd>{amount(order.requested)}</dd></div>
+                <div><dt>Checked allocation</dt><dd>{amount(order.allocated.checked)}</dd></div>
+                <div><dt>Checked delivery</dt><dd>{amount(order.delivered.checked)}</dd></div>
+              </dl>
+              {(order.allocated.held > 0 || order.delivered.held > 0)
+                && <p>{order.allocated.held} allocations and {order.delivered.held} deliveries held for review.</p>}
+            </li>;
+          })}
+        </ul>
+      </div> : <p className="pb-3" role="status">{packingBookChecked
+        ? 'No saved buyer weeks are available for this garden.'
+        : 'The saved buyer orders need review before the packing sheet can be prepared.'}</p>)}
+    </details>
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid">Buyer order<select className={field} disabled={busy} value={target.id} onChange={event => {
         setSelectedTarget(event.target.value); setSelectedPeriod(''); clearDraft();

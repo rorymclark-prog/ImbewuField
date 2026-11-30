@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { DatedKgHarvestTarget, DatedPackHarvestTarget } from '../lib/crop-plan.ts';
+import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
+import { buyerPackingWeeks, packingWeekKey, projectBuyerPackingWeek } from '../lib/international/buyer-packing-week.ts';
+
+const siteId = 'home-garden';
+const week = { start: '2026-11-02', endExclusive: '2026-11-09' };
+const shorter = { start: '2026-11-02', endExclusive: '2026-11-06' };
+const checkedOn = '2026-11-30';
+const record: CheckedFulfilmentSource = {
+  kind: 'harvest', id: 'harvest', canonicalId: 'one-harvest', fingerprint: '1'.repeat(64),
+  siteId, cropKey: 'lettuce', sourceOn: '2026-11-02', unit: 'kg', quantity: 5,
+};
+const entry: BuyerFulfilmentEntry = {
+  ...week, kind: 'harvest-allocation', sourceId: record.id, sourceFingerprint: record.fingerprint,
+  on: record.sourceOn, unit: 'kg', quantity: 2,
+};
+const vegBox: DatedKgHarvestTarget = {
+  id: 'veg-box', siteId, cropKey: 'lettuce', outlet: 'Veg box', weeklyKg: 8,
+  timing: 'date-window', window: week,
+};
+const market: DatedPackHarvestTarget = {
+  id: 'market', siteId, cropKey: 'swiss-chard', outlet: 'Market', weeklyQuantity: 12,
+  unit: 'bunches', timing: 'date-window', window: week,
+};
+
+test('the sheet includes the selected site and identical week across buyer orders without mixing units', () => {
+  const targets = [
+    { ...vegBox, fulfilment: [entry] }, market,
+    { ...vegBox, id: 'shorter', window: shorter },
+    { ...vegBox, id: 'another-site', siteId: 'another-site', window: shorter },
+  ];
+  assert.deepEqual(buyerPackingWeeks(siteId, targets), [shorter, week]);
+  assert.notEqual(packingWeekKey(shorter), packingWeekKey(week));
+  const lines = projectBuyerFulfilment(targets, [record], checkedOn);
+  const result = projectBuyerPackingWeek(siteId, week, targets, lines);
+  assert.equal(result.overlappingOrders, 1);
+  assert.deepEqual(result.orders.map(({ targetId, requested, unit, allocated, delivered }) =>
+    ({ targetId, requested, unit, allocated: allocated.checked, delivered: delivered.checked })), [
+    { targetId: 'market', requested: 12, unit: 'bunches', allocated: null, delivered: null },
+    { targetId: 'veg-box', requested: 8, unit: 'kg', allocated: 2, delivered: null },
+  ]);
+  const partial = projectBuyerPackingWeek(siteId, shorter, targets, lines);
+  assert.equal(partial.orders.length, 1);
+  assert.equal(partial.orders[0].requested, null);
+  assert.equal(partial.overlappingOrders, 2);
+});
+
+test('shared harvest limits apply across buyers before any per-order packing subtotal', () => {
+  const targets = [
+    { ...vegBox, fulfilment: [{ ...entry, quantity: 3 }] },
+    { ...vegBox, id: 'second-box', outlet: 'Second veg box', fulfilment: [{ ...entry, quantity: 3 }] },
+  ];
+  const report = (sources: CheckedFulfilmentSource[]) => projectBuyerPackingWeek(
+    siteId, week, targets, projectBuyerFulfilment(targets, sources, checkedOn),
+  );
+  assert.deepEqual(report([record]).orders.map(row => row.allocated),
+    [{ checked: null, held: 1 }, { checked: null, held: 1 }]);
+  assert.deepEqual(report([{ ...record, quantity: 6 }]).orders.map(row => row.allocated),
+    [{ checked: 3, held: 0 }, { checked: 3, held: 0 }]);
+});
+
+test('stale or wrong-site sources remain held while an explicit zero stays visible', () => {
+  const currentZero = { ...entry, quantity: 0 };
+  const oldId = 'old-harvest';
+  const foreignId = 'foreign-harvest';
+  const targets = [{ ...vegBox, fulfilment: [
+    currentZero, { ...entry, sourceId: oldId }, { ...entry, sourceId: foreignId },
+  ] }];
+  const sources = [
+    record,
+    { ...record, id: oldId, canonicalId: oldId, fingerprint: '2'.repeat(64) },
+    { ...record, id: foreignId, canonicalId: foreignId, siteId: 'another-site' },
+  ];
+  const result = projectBuyerPackingWeek(siteId, week, targets, projectBuyerFulfilment(targets, sources, checkedOn));
+  assert.deepEqual(result.orders[0].allocated, { checked: 0, held: 2 });
+  assert.deepEqual(result.orders[0].delivered, { checked: null, held: 0 });
+});
+
+test('a delivery uses checked quantities but never exposes a sale reference or private buyer label', () => {
+  const sale: CheckedFulfilmentSource = {
+    ...record, kind: 'sale', id: 'private-sale-identifier', canonicalId: 'private-invoice',
+    siteId: null, recordedBuyer: 'Private ledger description', quantity: 4,
+  };
+  const targets = [{ ...vegBox, fulfilment: [{
+    ...entry, kind: 'delivery' as const, sourceId: sale.id, quantity: 3,
+  }] }];
+  const output = projectBuyerPackingWeek(siteId, week, targets, projectBuyerFulfilment(targets, [sale], checkedOn));
+  assert.equal(output.orders[0].buyer, 'Veg box');
+  assert.deepEqual(output.orders[0].delivered, { checked: 3, held: 0 });
+  assert.doesNotMatch(JSON.stringify(output), /private-|Private ledger/);
+});
