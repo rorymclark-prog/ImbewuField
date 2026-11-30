@@ -44,6 +44,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '30 November 2026', sha: '7441cc7ea', changes: [
     'Print one packing sheet for buyer orders at the same site and week.',
   ] },
+  { when: '30 November 2026', sha: 'd6af6862b', changes: [
+    'Include your selected costs in a printable phase handover.',
+  ] },
   { when: '29 November 2026', sha: '95b1e762f', changes: [
     'Download a printable phase handover with your selected journal references.',
   ] },

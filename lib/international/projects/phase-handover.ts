@@ -1,5 +1,7 @@
 import { isJournalCategory, isJournalDate, journalCategory } from '../../field-journal';
+import { randCentsLabel } from '../../format-figures';
 import type { PhaseWorkPhase } from '../../phase-work-review';
+import { phaseCostCategoryLabel, validPhaseCostReference, type PhaseCostReference } from './phase-handover-costs';
 
 interface PhaseHandoverInput {
   readonly siteName: string;
@@ -8,6 +10,8 @@ interface PhaseHandoverInput {
   readonly periodStart: string;
   readonly periodEnd: string;
   readonly selectedRecordIds: readonly string[];
+  readonly costReferences?: readonly PhaseCostReference[];
+  readonly costsChecked?: boolean;
 }
 
 function html(value: string): string {
@@ -19,7 +23,7 @@ function date(value: string): string {
   return `<time datetime="${html(value)}">${html(value)}</time>`;
 }
 
-/** Render a checked phase and only the explicitly selected observation references. */
+/** Render a checked phase with explicitly selected observation and cost references. */
 export function buildPhaseHandoverHtml(input: PhaseHandoverInput): string | null {
   const { phase, periodStart, periodEnd, sample, selectedRecordIds } = input;
   if (phase.evidence !== 'checked' || !isJournalDate(periodStart)
@@ -45,6 +49,22 @@ ${rows.length ? `<table><caption>Included journal observations</caption>
 <tbody>${rows.join('')}</tbody></table>` : '<p class="quiet">No observation included.</p>'}</article>`);
   }
   if (matched.size !== selected.size) return null;
+
+  const costs = input.costReferences ?? [];
+  const costIds = new Set<string>();
+  const costRows: string[] = [];
+  for (const cost of costs) {
+    if (!validPhaseCostReference(cost, periodStart, periodEnd) || costIds.has(cost.recordId)) return null;
+    costIds.add(cost.recordId);
+    costRows.push(`<tr><td>${date(cost.spentOn)}</td><td>${html(phaseCostCategoryLabel(cost.category))}</td><td>${html(randCentsLabel(cost.amount))}</td><td>${html(cost.recordId)}</td></tr>`);
+  }
+  const costSection = costRows.length ? `<section aria-labelledby="included-costs"><h2 id="included-costs">Selected costs</h2>
+<p>The grower confirmed these expense records belong to this site and phase. The list covers only their selection.</p>
+<table><caption>Selected Farm Records expenses in rand</caption>
+<thead><tr><th scope="col">Expense date</th><th scope="col">Category</th><th scope="col">Amount</th><th scope="col">Record ID</th></tr></thead>
+<tbody>${costRows.join('')}</tbody></table></section>` : '';
+  const costLimit = costSection ? '' : input.costsChecked
+    ? '<p>No expenses selected for this handover.</p>' : '<p>Cost evidence unavailable.</p>';
 
   const title = sample ? 'DEMO · Phase work handover' : 'Phase work handover';
   // The site chooser may append fixed-precision coordinates to disambiguate duplicate names.
@@ -81,12 +101,13 @@ time{font-variant-numeric:tabular-nums;white-space:nowrap}.quiet{color:#4c5c51}
 <header><h1>${title}</h1>
 ${sample ? '<p>Sample workspace</p>' : ''}
 <dl><div><dt>Site</dt><dd>${html(siteLabel)}</dd></div><div><dt>Phase</dt><dd>${html(phase.title)}</dd></div>
-<div><dt>Observation period</dt><dd>${date(periodStart)} to ${date(periodEnd)} inclusive</dd></div></dl>
+<div><dt>${costSection ? 'Reporting period' : 'Observation period'}</dt><dd>${date(periodStart)} to ${date(periodEnd)} inclusive</dd></div></dl>
 </header>
 <section aria-labelledby="mapped-work"><h2 id="mapped-work">Planned work and observations</h2>
 <p>Observations document what was recorded. Completion has not been assessed.</p>
 ${work.length ? work.join('') : '<p>No mapped work is available in this phase.</p>'}</section>
-<section aria-labelledby="evidence-limits"><h2 id="evidence-limits">Evidence limits</h2>
-<p>Cost evidence unavailable.</p>${held}${unchecked}</section>
+${costSection}
+${costLimit || held || unchecked ? `<section aria-labelledby="evidence-limits"><h2 id="evidence-limits">Evidence limits</h2>
+${costLimit}${held}${unchecked}</section>` : ''}
 </main></body></html>`;
 }
