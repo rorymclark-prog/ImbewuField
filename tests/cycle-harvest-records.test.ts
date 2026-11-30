@@ -4,9 +4,9 @@ import test, { after, beforeEach } from 'node:test';
 import { bindMountedAccountLocalStorageUid } from '../lib/account-local-storage.ts';
 import { cycleHarvestDocumentId, makeCycleHarvestLink } from '../lib/cycle-harvest.ts';
 import type { GrowerJournalLink } from '../lib/field-journal.ts';
-import { buildGreenHorizonCropPlan, buildGreenHorizonLettuceTarget } from '../lib/green-horizon-demo.ts';
+import { buildGreenHorizonCropPlan, buildGreenHorizonLettuceTarget, buildGreenHorizonPlanningDraft, buildGreenHorizonStorageSeeds } from '../lib/green-horizon-demo.ts';
 import {
-  addSandboxProduction, deleteSandboxProduction, enterSampleMode, exitSampleMode, getSandboxProduction, updateSandboxSale,
+  addSandboxProduction, deleteSandboxProduction, enterSampleMode, exitSampleMode, getSandboxProduction, setSandboxCropPlan, updateSandboxSale,
 } from '../lib/sample-mode.ts';
 
 const user = 'owner';
@@ -224,6 +224,30 @@ test('Green Horizon can link its own practice harvest, with no access after swit
     version: 1, scope: { kind: 'mapped-site', siteId }, plantingId: 'green-horizon-bed-a1-planting',
     bedId: 'green-horizon-bed-a1', eventKind: 'first-pick', plannedDate: start,
   };
+  const { readCanvasSourceReceipt } = await import('../lib/design-canvas.ts');
+  const { inspectGrowerWorkflowSource, fingerprintGrowerWorkflowSource } = await import('../lib/international/grower-workflow-source.ts');
+  const { assembleGrowerWorkflowReview, prepareGrowerWorkflowAcceptance } = await import('../lib/international/grower-workflow.ts');
+  // This Node fixture sets up Storage after loading sample-mode. Populate the
+  // practice data the browser's storage shim would otherwise provide.
+  const seeds = buildGreenHorizonStorageSeeds();
+  for (const [key, value] of Object.entries(seeds)) window.localStorage.setItem(key, value);
+  const receipt = readCanvasSourceReceipt(siteId);
+  assert.equal(receipt.status, 'ready');
+  const source = await fingerprintGrowerWorkflowSource(inspectGrowerWorkflowSource({
+    kind: 'studio-canvas', sourceId: siteId, raw: receipt.raw, sourceRevision: receipt.revision,
+  }));
+  assert.equal(source.status, 'ready');
+  const book = buildGreenHorizonCropPlan();
+  const practice = buildGreenHorizonPlanningDraft();
+  const draft = { ...practice, assumptionsConfirmed: true, available: practice.available.map(row => ({ ...row, confirmed: true })) };
+  const recordedAt = '2026-11-27T09:00:00.000Z';
+  const review = assembleGrowerWorkflowReview({ scope: source.scope, source, book, draft, recordedAt });
+  assert.equal(review.status, 'review');
+  const accepted = prepareGrowerWorkflowAcceptance({ scope: source.scope, source, book, review,
+    binding: { draft, source, recordedAt }, acceptedAt: recordedAt,
+    plantingIds: [{ cycleId: review.proposal.cycles[0].cycleId, plantingId: reference.plantingId }] });
+  assert.equal(accepted.status, 'prepared');
+  setSandboxCropPlan(accepted.book);
   const options = await readCycleHarvestOptions('lettuce', current, reference);
   assert.equal(options.status, 'ready');
   const selected = options.options.find(option => option.recordId === 'green-horizon-example-harvest');
@@ -238,9 +262,25 @@ test('Green Horizon can link its own practice harvest, with no access after swit
   });
   assert.equal(await report.checkCurrent(), true);
 
+  const { loadGrowerOperationsSources } = await import('../lib/international/grower-operations-source.ts');
+  const { openGardenReport } = await import('../lib/international/projects/garden-report-source.ts');
+  const operations = await loadGrowerOperationsSources();
+  assert.equal(operations.status, 'ready');
+  const garden = await openGardenReport(operations, siteId, current);
+  assert.ok(garden);
+  assert.deepEqual(await garden.readLinkedHarvestDetail(selected.recordId), {
+    record: { recordId: selected.recordId, observedOn: start, recordedOn: start, quantity: 6, unit: 'kg' },
+    link: reference, cropKey: 'lettuce',
+  });
+  assert.equal(await garden.readLinkedHarvestDetail('different-pick'), null);
+  assert.equal(await openGardenReport(operations, 'site:1.00000,0.00000', current), null);
+
   const pending = readCycleHarvestOptions('lettuce', current, reference);
   assert.equal(enterSampleMode(), true);
   assert.deepEqual(await pending, { status: 'held', options: [] });
+  assert.equal(await garden.readLinkedHarvestDetail(selected.recordId), null);
+  garden.release();
+  for (const key of Object.keys(seeds)) window.localStorage.removeItem(key);
   assert.equal(await report.checkCurrent(), false);
   assert.deepEqual(await linkExistingCycleHarvest(link, selected, current), { status: 'held' });
   assert.equal(enterSampleMode('green-horizon'), true);

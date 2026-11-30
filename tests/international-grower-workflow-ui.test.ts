@@ -47,7 +47,7 @@ test('buyer print waits for the new harvest read and admits an explicitly unavai
   const harvest: GardenReportRead = {
     records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
-    release() { releases++; }, readLinkedHarvestSources: async () => [],
+    release() { releases++; }, readLinkedHarvestSources: async () => [], readLinkedHarvestDetail: async () => null,
   };
   const operations = {
     status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,
@@ -104,7 +104,7 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
   const harvest: GardenReportRead = {
     records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
-    release() {}, readLinkedHarvestSources: async () => null,
+    release() {}, readLinkedHarvestSources: async () => null, readLinkedHarvestDetail: async () => null,
   };
   const operations = {
     status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,
