@@ -101,9 +101,14 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
   const target = buildGreenHorizonLettuceTarget();
   const details = { open: true };
   let checkCount = 0, prepared = 0, clicked = 0;
+  const harvest: GardenReportRead = {
+    records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
+    release() {}, readLinkedHarvestSources: async () => null,
+  };
   const operations = {
     status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,
-    readBuyerSales: async () => null,
+    readBuyerSales: async () => ({ sources: [], incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
     checkCurrent: async () => {
       if (++checkCount === 2) details.open = false;
       return true;
@@ -111,7 +116,7 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
   } as unknown as ReturnType<typeof useGrowerOperations>;
   const props = {
     siteId: target.siteId, targetSiteId: target.siteId, targets: [target], operations,
-    harvest: null, save: { context: null, onSave: () => false as const }, practice: false,
+    harvest, save: { context: null, onSave: () => false as const }, practice: false,
     beds: [], cycles: [], checkingHarvest: false, checkRevision: 0, onRecheckHarvest() {},
   };
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -129,6 +134,7 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
     });
     await act(async () => screen.root.findByType('details').props.onToggle({ currentTarget: details }));
     assert.equal(download()?.props.disabled, false);
+    assert.match(text(screen.root), /Some harvest or sale evidence is unavailable/);
     await act(async () => download()?.props.onClick());
     assert.equal(checkCount, 2);
     assert.equal(prepared, 1);

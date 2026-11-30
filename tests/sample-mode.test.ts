@@ -44,7 +44,7 @@ const { GREEN_HORIZON_SITE, buildGreenHorizonLettuceTarget, buildGreenHorizonCha
 const { RIVIER_UITSIG_SITE, RIVIER_UITSIG_SITE_ID } = await import('../lib/rivier-uitsig-layout.ts');
 const { buildRivierUitsigPlanningDraft } = await import('../lib/rivier-uitsig-demo.ts');
 const { weeklyProductionOrders } = await import('../lib/international/grower-weekly-production.ts');
-const { loadCropPlan, saveCropPlanWithReceipt } = await import('../lib/crop-plan.ts');
+const { loadCropPlan, sanitiseHarvestTargets, saveCropPlanWithReceipt } = await import('../lib/crop-plan.ts');
 const { readCanvasSourceReceipt } = await import('../lib/design-canvas.ts');
 const { inspectGrowerWorkflowSource, fingerprintGrowerWorkflowSource } = await import('../lib/international/grower-workflow-source.ts');
 const { assembleGrowerWorkflowReview, prepareGrowerWorkflowAcceptance } = await import('../lib/international/grower-workflow.ts');
@@ -238,10 +238,11 @@ test('Green Horizon’s dated lettuce target survives the normal sample save and
   const kitchen = plan.harvestTargets?.[2];
   assert.ok(kitchen);
   assert.deepEqual(kitchen, {
-    id: 'green-horizon-practice-kitchen-target', siteId: target.siteId, cropKey: 'carrot',
+    id: 'green-horizon-practice-kitchen-target', siteId: target.siteId, cropKey: 'carrots',
     outlet: 'Community kitchen (practice)', weeklyQuantity: 6, unit: 'bunches',
     timing: 'date-window', window: target.window,
   });
+  assert.deepEqual(sanitiseHarvestTargets(plan.harvestTargets), plan.harvestTargets);
   assert.equal(fulfilment?.length, 1);
   assert.equal(fulfilment[0].quantity, 3);
   assert.equal(target.siteId, designSiteIdFromLocation(GREEN_HORIZON_SITE));

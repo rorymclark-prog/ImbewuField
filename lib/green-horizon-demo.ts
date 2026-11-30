@@ -143,7 +143,7 @@ export function buildGreenHorizonCropPlan(): CropPlanState {
   const target = buildGreenHorizonLettuceTarget();
   const chard = buildGreenHorizonChardTarget();
   const kitchen: DatedPackHarvestTarget = {
-    id: 'green-horizon-practice-kitchen-target', siteId: target.siteId, cropKey: 'carrot',
+    id: 'green-horizon-practice-kitchen-target', siteId: target.siteId, cropKey: 'carrots',
     outlet: 'Community kitchen (practice)', weeklyQuantity: 6, unit: 'bunches',
     timing: 'date-window', window: target.window,
   };

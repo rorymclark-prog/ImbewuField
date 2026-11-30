@@ -29,6 +29,7 @@ type SourceSnapshot = {
   readonly checkRevision: number;
   readonly siteId: string;
   readonly harvest: GardenReportRead | null;
+  readonly harvestSourcesChecked: boolean;
   readonly sales: BuyerSaleRead | null;
   readonly sources: readonly CheckedFulfilmentSource[];
   readonly current: () => boolean;
@@ -96,6 +97,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     const current = () => active && operations.isCurrent();
     void Promise.all([operations.readBuyerSales(current), harvest?.readLinkedHarvestSources() ?? null]).then(([sales, linked]) => {
       if (current()) setSnapshot({ revision: operations.gardenRevision, checkRevision, siteId, harvest, sales,
+        harvestSourcesChecked: linked !== null,
         sources: [...(sales?.sources ?? []), ...(linked ?? [])], current });
     }).catch(() => {
       if (current()) setSnapshot(null);
@@ -135,7 +137,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     ?? packingWeeks[0];
   const packing = packingWeek ? projectBuyerPackingWeek(targetSiteId, packingWeek, allTargets, allLines) : null;
   const activePackingWeek = packingWeek ? packingWeekKey(packingWeek) : null;
-  const incompletePackingEvidence = !current?.sales || !current?.harvest
+  const incompletePackingEvidence = !current?.sales || !current?.harvest || !current.harvestSourcesChecked
     || current.sales.incomplete || current.harvest.records.incomplete;
   useLayoutEffect(() => {
     // Invalidate the receipt synchronously on a committed context change,
