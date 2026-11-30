@@ -22,6 +22,7 @@ import type { useGrowerOperations } from '../components/crops/useGrowerOperation
 import type { GardenLinkedHarvest, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
 import type { BuyerFulfilmentEntry, CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
 import { projectHarvestAllocations } from '../lib/international/harvest-allocations.ts';
+import { SAMPLE_MODE_EVENT } from '../lib/sample-mode.ts';
 
 const hooks = registerHooks({ resolve(specifier, context, next) {
   if (specifier === './auth' && context.parentURL?.endsWith('/lib/use-role-navigation.ts')) return {
@@ -148,7 +149,7 @@ test('one harvest reconciles all orders before showing checked amounts or any bu
   assert.deepEqual(project(orders(2, 3), null), { status: 'held', reason: 'source-unavailable' });
 });
 
-test('weekly harvest details show exact original records and withdraw a read on garden change', async () => {
+test('weekly harvest details recheck the selected pick after refresh and withdraw on garden change', async () => {
   const { detail, source, orders, mappedSiteId } = harvestTraceFixture();
   detail.record.quantity = 6.123456789012345;
   const targets = orders(2.1234567890123457, 3).map(order => ({ ...order, siteId: mappedSiteId }));
@@ -163,7 +164,8 @@ test('weekly harvest details show exact original records and withdraw a read on 
     status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
     readGardenReport: async (id: string) => id === mappedSiteId ? receipt : null,
   } as unknown as ReturnType<typeof useGrowerOperations>;
-  const view = (siteId = mappedSiteId) => React.createElement(WeeklyRecords, { siteId, operations });
+  const view = (siteId = mappedSiteId, sourceOperations = operations) =>
+    React.createElement(WeeklyRecords, { siteId, operations: sourceOperations });
   const accessible = (screen: ReactTestRenderer, label: string) =>
     screen.root.findAllByType('button').find(node => text(node).trim() === label);
   let screen!: ReactTestRenderer;
@@ -182,7 +184,14 @@ test('weekly harvest details show exact original records and withdraw a read on 
     assert.match(text(region), /Veg boxes · 2\.1234567890123457 kgAllocated 2026-11-04Order window 2026-11-02 to before 2026-11-09/);
     assert.match(text(region), /Kitchen · 3 kg/);
     assert.doesNotMatch(text(region), /delivery|completed|stock/i);
-    await act(async () => accessible(screen, 'Hide harvest details')?.props.onClick());
+    const refreshed = { ...operations, gardenRevision: 2 };
+    await act(async () => screen.update(view(mappedSiteId, refreshed)));
+    assert.match(text(screen.root), /Checking harvest details/);
+    assert.doesNotMatch(text(screen.root), /Veg boxes|Kitchen/);
+    await act(async () => finish?.(detail));
+    assert.match(text(screen.root), /Veg boxes · 2\.1234567890123457 kg/);
+    await act(async () => window.dispatchEvent(new Event(SAMPLE_MODE_EVENT)));
+    assert.doesNotMatch(text(screen.root), /Veg boxes|Kitchen|Hide harvest details/);
     await act(async () => accessible(screen, 'View harvest details')?.props.onClick());
     await act(async () => screen.update(view('another-garden')));
     await act(async () => finish?.(detail));

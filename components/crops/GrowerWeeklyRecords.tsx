@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { activeAccountUid } from '@/lib/account-local-storage';
 import { cropByKey } from '@/lib/crop-catalog';
 import { recordQuantity, recordUnit } from '@/lib/farm-records';
 import { projectHarvestAllocations, type HarvestAllocations } from '@/lib/international/harvest-allocations';
 import type { GardenLinkedHarvest, GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { formatExactUnitDecimal } from '@/lib/length-units';
-import { getSampleWorkspace, getSandboxSales } from '@/lib/sample-mode';
+import { getSampleWorkspace, getSandboxSales, SAMPLE_MODE_EVENT } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 import type { WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
 import type { HarvestTarget, PlanBed } from '@/lib/crop-plan';
@@ -97,11 +98,21 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment }: 
   fulfilment?: { targetSiteId: string; targets: readonly HarvestTarget[]; save: BuyerFulfilmentSave; beds: readonly PlanBed[]; cycles: readonly WeeklyProductionCycle[] };
 }) {
   const workspace = useSampleWorkspace();
+  const owner = activeAccountUid();
   const [checkRevision, setCheckRevision] = useState(0);
-  const [selection, setSelection] = useState<{ receipt: GardenReportRead; recordId: string } | null>(null);
+  const [selection, setSelection] = useState<{
+    siteId: string; workspace: typeof workspace; owner: typeof owner; recordId: string;
+  } | null>(null);
   const [snapshot, setSnapshot] = useState<{
     siteId: string; workspace: typeof workspace; revision: number; checkRevision: number; result: GardenReportRead | null;
   } | null>(null);
+
+  useEffect(() => {
+    const clearSelection = () => setSelection(null);
+    clearSelection();
+    window.addEventListener(SAMPLE_MODE_EVENT, clearSelection);
+    return () => window.removeEventListener(SAMPLE_MODE_EVENT, clearSelection);
+  }, [siteId, workspace, owner]);
 
   useEffect(() => {
     if (operations.status !== 'ready') return;
@@ -128,7 +139,10 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment }: 
     && snapshot.revision === operations.gardenRevision && snapshot.checkRevision === checkRevision && operations.status === 'ready';
   const checking = operations.status === 'loading' || operations.status === 'ready' && !matches;
   const current = matches && snapshot?.result?.isCurrent() ? snapshot.result : null;
-  const selected = selection?.receipt === current ? selection.recordId : null;
+  // Keep the user's choice through a same-garden refresh. The detail only
+  // mounts from the current receipt and checks the chosen pick again.
+  const selected = selection?.siteId === siteId && selection.workspace === workspace && selection.owner === owner
+    ? selection.recordId : null;
   const practice = workspace === 'green-horizon' && getSampleWorkspace() === workspace;
   const sales = practice ? getSandboxSales() : [];
   return <><section aria-label="Recorded production and sales" className="grid gap-3 rounded-lg border border-[var(--border)] p-3 text-sm md:grid-cols-2">
@@ -139,7 +153,7 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment }: 
           Picked {row.observedOn} · {quantityText(row.quantity, row.unit)}
           {row.recordedOn && <span> · entered {row.recordedOn}</span>}
           <div><button type="button" className="min-h-11 underline" aria-expanded={selected === row.recordId}
-            onClick={() => setSelection(selected === row.recordId ? null : { receipt: current, recordId: row.recordId })}>
+            onClick={() => setSelection(selected === row.recordId ? null : { siteId, workspace, owner, recordId: row.recordId })}>
             {selected === row.recordId ? 'Hide harvest details' : 'View harvest details'}
           </button></div>
           {selected === row.recordId && <LinkedHarvestDetail receipt={current} recordId={row.recordId} operations={operations}
