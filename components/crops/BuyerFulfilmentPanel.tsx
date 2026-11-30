@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   harvestTargetUnit, harvestTargetWeekWindows, sanitiseHarvestTargets, type HarvestTarget, type PlanBed,
 } from '@/lib/crop-plan';
@@ -8,11 +8,11 @@ import { cropByKey } from '@/lib/crop-catalog';
 import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
 import { addDecimalQuantity, decimalQuantityNumber, type DecimalQuantity } from '@/lib/farm-records';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource, type FulfilmentLine } from '@/lib/international/buyer-fulfilment';
-import { buyerPackingWeeks, packingWeekKey, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
+import { buyerPackingWeeks, packingQuantityText, packingWeekKey, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
 import type { GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { addGrowerUtcDays } from '@/lib/international/grower-planning';
 import { weeklyProductionOrders, type WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
-import { buildBuyerWeekPrint } from '@/lib/international/buyer-week-print';
+import { buildBuyerPackingPrint, buildBuyerWeekPrint } from '@/lib/international/buyer-week-print';
 import { downloadFile } from '@/lib/crop-export-deliver';
 import { formatExactUnitDecimal, parseExactUnitDecimal } from '@/lib/length-units';
 import { createHarvestSaveRequest, harvestSaveContextIsCurrent, harvestSaveResultMatches,
@@ -76,6 +76,9 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const [selectedPeriod, setSelectedPeriod] = useState('');
   const [packingOpen, setPackingOpen] = useState(false);
   const [selectedPackingWeek, setSelectedPackingWeek] = useState('');
+  const [packingMessage, setPackingMessage] = useState('');
+  const packingDetails = useRef<HTMLDetailsElement>(null);
+  const packingScope = useRef<object | null>(null);
   const [kind, setKind] = useState<BuyerFulfilmentEntry['kind']>('delivery');
   const [sourceId, setSourceId] = useState('');
   const [sourceFingerprint, setSourceFingerprint] = useState<string | null>(null);
@@ -131,6 +134,15 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     ?? packingWeeks.find(week => period && packingWeekKey(week) === packingWeekKey(period))
     ?? packingWeeks[0];
   const packing = packingWeek ? projectBuyerPackingWeek(targetSiteId, packingWeek, allTargets, allLines) : null;
+  const activePackingWeek = packingWeek ? packingWeekKey(packingWeek) : null;
+  const incompletePackingEvidence = !current?.sales || !current?.harvest
+    || current.sales.incomplete || current.harvest.records.incomplete;
+  useLayoutEffect(() => {
+    // Invalidate the receipt synchronously on a committed context change,
+    // before a pending download can click its prepared link.
+    packingScope.current = current && activePackingWeek ? {} : null;
+    return () => { packingScope.current = null; };
+  }, [activePackingWeek, checkedOn, current, operations, practice, siteId, targetSiteId]);
   const unit = target ? harvestTargetUnit(target) : 'kg';
   const available = target ? sources.filter(source => source.cropKey === target.cropKey && source.unit === unit
     && (source.kind === 'sale' ? kind === 'delivery' : kind === 'harvest-allocation')) : [];
@@ -243,16 +255,49 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     { label: 'Recorded delivery', value: show(delivered) },
   ];
 
+  function reportChecks(source: SourceSnapshot, viewCurrent = () => true) {
+    const stillCurrent = () => viewCurrent() && source.current() && operations.isCurrent()
+      && (source.sales?.isCurrent() ?? true) && (source.harvest?.isCurrent() ?? true);
+    const check = async () => stillCurrent()
+      && await operations.checkCurrent()
+      && (await source.sales?.checkCurrent() ?? true)
+      && (await source.harvest?.checkCurrent() ?? true)
+      && stillCurrent();
+    return { stillCurrent, check };
+  }
+
+  async function printPackingWeek() {
+    const scope = packingScope.current;
+    if (pending.current || !scope || !current || !packingWeek || !packing?.orders.length) return;
+    const through = addGrowerUtcDays(packingWeek.endExclusive, -1);
+    if (!through) return;
+    const sameView = () => packingScope.current === scope && packingDetails.current?.open === true;
+    const { check, stillCurrent } = reportChecks(current, () => sameView()
+      && new Date().toISOString().slice(0, 10) === checkedOn);
+    if (!stillCurrent()) {
+      setPackingMessage('Check the current records before downloading this sheet.');
+      return;
+    }
+    pending.current = true; setBusy(true); setPackingMessage('');
+    try {
+      const html = buildBuyerPackingPrint({
+        ...packing, site: current.harvest?.records.siteLabel ?? (practice ? 'Green Horizon' : 'Selected mapped garden'),
+        start: packingWeek.start, through, practice, incompleteEvidence: incompletePackingEvidence,
+      });
+      const outcome = await downloadFile(new Blob([html], { type: 'text/html;charset=utf-8' }),
+        `${practice ? 'DEMO-' : ''}buyer-packing-handover.html`, check, stillCurrent);
+      if (sameView()) setPackingMessage(outcome === 'downloaded'
+        ? 'Packing sheet downloaded. Open the file to print it.'
+        : 'The records changed. Check them again before downloading this sheet.');
+    } catch {
+      if (sameView()) setPackingMessage('The packing sheet could not be prepared.');
+    } finally { pending.current = false; setBusy(false); }
+  }
+
   async function printWeek() {
     if (pending.current || !current || !period || !target) return;
     pending.current = true; setBusy(true);
-    const stillCurrent = () => current.current() && operations.isCurrent()
-      && (current.sales?.isCurrent() ?? true) && (current.harvest?.isCurrent() ?? true);
-    const check = async () => stillCurrent()
-      && await operations.checkCurrent()
-      && (await current.sales?.checkCurrent() ?? true)
-      && (await current.harvest?.checkCurrent() ?? true)
-      && stillCurrent();
+    const { check, stillCurrent } = reportChecks(current);
     try {
       if (!await check()) {
         setMessage('The records changed. Check the current records before printing.');
@@ -291,25 +336,33 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   return <section aria-label="Buyer fulfilment" className="mt-3 min-w-0 space-y-3 rounded-lg border border-[var(--border)] p-3 text-sm">
     <h3 className="font-semibold">Buyer fulfilment</h3>
     {practice && <p>Fictional delivery and allocation records for practice.</p>}
-    <details className="min-w-0 rounded-lg border border-[var(--border)] px-3" onToggle={event => setPackingOpen(event.currentTarget.open)}>
+    <details ref={packingDetails} className="min-w-0 rounded-lg border border-[var(--border)] px-3" onToggle={event => {
+      if (!event.currentTarget.open) {
+        packingScope.current = null;
+        setPackingMessage('');
+      }
+      setPackingOpen(event.currentTarget.open);
+    }}>
       <summary className="min-h-11 cursor-pointer py-3 font-semibold">Packing and handover sheet</summary>
       {packingOpen && (packingWeek && packing ? <div className="grid gap-3 pb-3">
         <label className="grid min-w-0 gap-1">
           Packing week
           <select className={field} value={packingWeekKey(packingWeek)} disabled={busy}
-            onChange={event => setSelectedPackingWeek(event.target.value)}>
+            onChange={event => {
+              packingScope.current = null;
+              setPackingMessage('');
+              setSelectedPackingWeek(event.target.value);
+            }}>
             {packingWeeks.map(week => <option key={packingWeekKey(week)} value={packingWeekKey(week)}>
               {week.start} to {addGrowerUtcDays(week.endExclusive, -1)}
             </option>)}
           </select>
         </label>
         {packing.overlappingOrders > 0 && <p>Other buyer orders overlap these dates but use different week boundaries.</p>}
-        {(!current?.sales || !current?.harvest || current.sales.incomplete || current.harvest.records.incomplete)
-          && <p>Some harvest or sale evidence is unavailable. Review checked quantities before packing.</p>}
+        {incompletePackingEvidence && <p>Some harvest or sale evidence is unavailable.</p>}
         <ul className="m-0 grid list-none gap-2 p-0" aria-label="Buyer orders for the packing week">
           {packing.orders.map(order => {
-            const amount = (value: number | null) =>
-              value === null ? 'Unknown' : `${formatExactUnitDecimal(value)} ${order.unit === 'each' ? 'items' : order.unit}`;
+            const amount = (value: number | null) => packingQuantityText(value, order.unit);
             return <li key={order.targetId} className="min-w-0 rounded-lg border border-[var(--border)] p-3 [overflow-wrap:anywhere]">
               <strong>{order.buyer} · {order.crop}</strong>
               <dl className="mt-1 grid gap-1 sm:grid-cols-3">
@@ -317,11 +370,15 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
                 <div><dt>Checked allocation</dt><dd>{amount(order.allocated.checked)}</dd></div>
                 <div><dt>Checked delivery</dt><dd>{amount(order.delivered.checked)}</dd></div>
               </dl>
-              {(order.allocated.held > 0 || order.delivered.held > 0)
-                && <p>{order.allocated.held} allocations and {order.delivered.held} deliveries held for review.</p>}
+              {order.allocated.held > 0 && <p>{order.allocated.held} {order.allocated.held === 1 ? 'allocation' : 'allocations'} held for review.</p>}
+              {order.delivered.held > 0 && <p>{order.delivered.held} {order.delivered.held === 1 ? 'delivery' : 'deliveries'} held for review.</p>}
             </li>;
           })}
         </ul>
+        <p>Held entries are excluded from checked quantities. Delivery completeness is unknown.</p>
+        <button type="button" className={button} disabled={busy || !current || !packing.orders.length}
+          onClick={() => void printPackingWeek()}>Download printable packing sheet</button>
+        {packingMessage && <p role="status">{packingMessage}</p>}
       </div> : <p className="pb-3" role="status">{packingBookChecked
         ? 'No saved buyer weeks are available for this garden.'
         : 'The saved buyer orders need review before the packing sheet can be prepared.'}</p>)}

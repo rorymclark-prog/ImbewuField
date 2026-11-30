@@ -36,6 +36,7 @@ const hooks = registerHooks({ resolve(specifier, context, next) {
 const { default: Panel } = await import('../components/crops/GrowerAutoPlanPanel.tsx');
 const { default: ProductionPlan } = await import('../components/crops/GreenHorizonProductionPlan.tsx');
 const { default: WeeklyRecords } = await import('../components/crops/GrowerWeeklyRecords.tsx');
+const { default: BuyerFulfilment } = await import('../components/crops/BuyerFulfilmentPanel.tsx');
 after(() => hooks.deregister());
 
 test('buyer print waits for the new harvest read and admits an explicitly unavailable result', async () => {
@@ -93,6 +94,57 @@ test('buyer print waits for the new harvest read and admits an explicitly unavai
     else Reflect.deleteProperty(globalThis, 'window');
     if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
     else Reflect.deleteProperty(globalThis, 'self');
+  }
+});
+
+test('packing print cannot release a closed sheet or omit a corrupt saved order', async () => {
+  const target = buildGreenHorizonLettuceTarget();
+  const details = { open: true };
+  let checkCount = 0, prepared = 0, clicked = 0;
+  const operations = {
+    status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,
+    readBuyerSales: async () => null,
+    checkCurrent: async () => {
+      if (++checkCount === 2) details.open = false;
+      return true;
+    },
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const props = {
+    siteId: target.siteId, targetSiteId: target.siteId, targets: [target], operations,
+    harvest: null, save: { context: null, onSave: () => false as const }, practice: false,
+    beds: [], cycles: [], checkingHarvest: false, checkRevision: 0, onRecheckHarvest() {},
+  };
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElement: () => ({ click: () => clicked++, remove() {} }),
+    body: { appendChild: () => prepared++ },
+  } });
+  let screen!: ReactTestRenderer;
+  const download = () => screen.root.findAllByType('button')
+    .find(node => text(node).trim() === 'Download printable packing sheet');
+  try {
+    await act(async () => {
+      screen = create(React.createElement(BuyerFulfilment, props), { createNodeMock: element =>
+        element.type === 'details' ? details : null });
+    });
+    await act(async () => screen.root.findByType('details').props.onToggle({ currentTarget: details }));
+    assert.equal(download()?.props.disabled, false);
+    await act(async () => download()?.props.onClick());
+    assert.equal(checkCount, 2);
+    assert.equal(prepared, 1);
+    assert.equal(clicked, 0);
+
+    const corrupted = {
+      ...operations, book: { harvestTargets: [target, { ...target, siteId: 'other-site' }] },
+    } as unknown as ReturnType<typeof useGrowerOperations>;
+    await act(async () => screen.update(React.createElement(BuyerFulfilment, { ...props, operations: corrupted })));
+    assert.match(text(screen.root), /The saved buyer orders need review before the packing sheet can be prepared/);
+    assert.equal(download(), undefined);
+    assert.ok(screen.root.findAllByType('button').some(node => text(node).trim() === 'Download weekly work and buyer summary'));
+  } finally {
+    if (screen) act(() => screen.unmount());
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
   }
 });
 

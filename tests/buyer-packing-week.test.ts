@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { DatedKgHarvestTarget, DatedPackHarvestTarget } from '../lib/crop-plan.ts';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
 import { buyerPackingWeeks, packingWeekKey, projectBuyerPackingWeek } from '../lib/international/buyer-packing-week.ts';
+import { buildBuyerPackingPrint } from '../lib/international/buyer-week-print.ts';
 
 const siteId = 'home-garden';
 const week = { start: '2026-11-02', endExclusive: '2026-11-09' };
@@ -90,4 +91,25 @@ test('a delivery uses checked quantities but never exposes a sale reference or p
   assert.equal(output.orders[0].buyer, 'Veg box');
   assert.deepEqual(output.orders[0].delivered, { checked: 3, held: 0 });
   assert.doesNotMatch(JSON.stringify(output), /private-|Private ledger/);
+});
+
+test('print preserves mixed units, zero, evidence gaps and escaped approved labels', () => {
+  const targets = [{ ...vegBox, outlet: 'Veg & <box>', fulfilment: [
+    { ...entry, quantity: 0 }, { ...entry, sourceId: 'private-held-record' },
+  ] }, market];
+  const projected = projectBuyerPackingWeek(siteId, week, targets, projectBuyerFulfilment(targets, [record], checkedOn));
+  const report = buildBuyerPackingPrint({
+    ...projected, site: 'A & B', start: week.start, through: '2026-11-08', practice: true,
+    incompleteEvidence: true,
+  });
+  assert.match(report, /size:A4 portrait/);
+  assert.match(report, /Content-Security-Policy/);
+  assert.match(report, /DEMO · Packing and handover sheet/);
+  assert.match(report, /A &amp; B/);
+  assert.match(report, /Veg &amp; &lt;box&gt;/);
+  assert.match(report, /12 bunches/);
+  assert.match(report, /0 kg<span class="held">1 held for review<\/span>/);
+  assert.match(report, /Some harvest or sale evidence is unavailable/);
+  assert.match(report, /Unknown/);
+  assert.doesNotMatch(report, /private-held-record|one-harvest|another-site|remaining stock|veg-box/);
 });

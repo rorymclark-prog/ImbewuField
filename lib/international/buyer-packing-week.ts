@@ -1,6 +1,7 @@
 import { cropByKey } from '../crop-catalog';
 import { harvestTargetWeekWindows, type HarvestTarget } from '../crop-plan';
 import { addDecimalQuantity, decimalQuantityNumber, type DecimalQuantity, type RecordUnit } from '../farm-records';
+import { formatExactUnitDecimal } from '../length-units';
 import type { BuyerFulfilmentEntry, FulfilmentLine } from './buyer-fulfilment';
 import { weeklyProductionOrders, type WeeklyProductionWindow } from './grower-weekly-production';
 
@@ -17,6 +18,15 @@ export interface PackingOrder {
   readonly requested: number | null;
   readonly allocated: PackingQuantity;
   readonly delivered: PackingQuantity;
+}
+
+export interface PackingWeek {
+  readonly orders: readonly PackingOrder[];
+  readonly overlappingOrders: number;
+}
+
+export function packingQuantityText(quantity: number | null, unit: RecordUnit): string {
+  return quantity === null ? 'Unknown' : `${formatExactUnitDecimal(quantity)} ${unit === 'each' ? 'items' : unit}`;
 }
 
 export const packingWeekKey = ({ start, endExclusive }: WeeklyProductionWindow): string =>
@@ -55,7 +65,7 @@ export function projectBuyerPackingWeek(
   period: WeeklyProductionWindow,
   targets: readonly HarvestTarget[],
   lines: readonly FulfilmentLine[],
-): { orders: readonly PackingOrder[]; overlappingOrders: number } {
+): PackingWeek {
   const byTarget = new Map<string, FulfilmentLine[]>();
   for (const line of lines) {
     if (line.entry.start !== period.start || line.entry.endExclusive !== period.endExclusive) continue;

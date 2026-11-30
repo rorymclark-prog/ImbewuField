@@ -235,12 +235,19 @@ test('Green Horizon’s dated lettuce target survives the normal sample save and
   const { fulfilment, ...order } = seeded;
   assert.deepEqual(order, target);
   assert.deepEqual(plan.harvestTargets?.[1], chard);
+  const kitchen = plan.harvestTargets?.[2];
+  assert.ok(kitchen);
+  assert.deepEqual(kitchen, {
+    id: 'green-horizon-practice-kitchen-target', siteId: target.siteId, cropKey: 'carrot',
+    outlet: 'Community kitchen (practice)', weeklyQuantity: 6, unit: 'bunches',
+    timing: 'date-window', window: target.window,
+  });
   assert.equal(fulfilment?.length, 1);
   assert.equal(fulfilment[0].quantity, 3);
   assert.equal(target.siteId, designSiteIdFromLocation(GREEN_HORIZON_SITE));
   assert.equal(saveCropPlanWithReceipt({
     ...plan,
-    harvestTargets: [{ ...target, fulfilment, weeklyKg: 9 }, chard],
+    harvestTargets: [{ ...target, fulfilment, weeklyKg: 9 }, chard, kitchen],
   }).saved, true);
   assert.equal(loadCropPlan().harvestTargets?.[0]?.weeklyKg, 9);
   assert.deepEqual(loadCropPlan().harvestTargets?.[0]?.fulfilment, fulfilment);
@@ -250,7 +257,7 @@ test('Green Horizon’s dated lettuce target survives the normal sample save and
   assert.equal(sample.enterSampleMode('ubhejane'), true);
   assert.ok(!loadCropPlan().harvestTargets?.some(row => row.id === target.id));
   assert.equal(sample.enterSampleMode('green-horizon'), true);
-  assert.deepEqual(loadCropPlan().harvestTargets, [seeded, chard]);
+  assert.deepEqual(loadCropPlan().harvestTargets, [seeded, chard, kitchen]);
 });
 
 test('the staggered market-garden review keeps dated picking, an entered zero and an unknown quantity distinct', async () => {

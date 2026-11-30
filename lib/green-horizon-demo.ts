@@ -142,6 +142,11 @@ export function buildGreenHorizonLetterhead(): SellerLetterhead {
 export function buildGreenHorizonCropPlan(): CropPlanState {
   const target = buildGreenHorizonLettuceTarget();
   const chard = buildGreenHorizonChardTarget();
+  const kitchen: DatedPackHarvestTarget = {
+    id: 'green-horizon-practice-kitchen-target', siteId: target.siteId, cropKey: 'carrot',
+    outlet: 'Community kitchen (practice)', weeklyQuantity: 6, unit: 'bunches',
+    timing: 'date-window', window: target.window,
+  };
   const lettuceEstimate = buildGreenHorizonLettuceEstimate(target.siteId);
   // The chard profile starts with the same fictional practice estimates so
   // the example isolates staggered timing. They are not crop recommendations.
@@ -153,7 +158,7 @@ export function buildGreenHorizonCropPlan(): CropPlanState {
       kind: 'delivery', sourceId: 'green-horizon-example-sale',
       sourceFingerprint: '013929bf6ff43d6e949a3b1605d7e20d8a6c13ea75d636b4b214eb6820bb420b',
       start: target.window.start, endExclusive: target.window.endExclusive, on: DATE, unit: 'kg', quantity: 3,
-    }] }, chard],
+    }] }, chard, kitchen],
     growerPlanningProfiles: [lettuceEstimate, chardEstimate],
     // A1 and B1 are available for practice review. Only A2 starts with a
     // saved month-only entry, so its picking and clearing dates stay unknown.
