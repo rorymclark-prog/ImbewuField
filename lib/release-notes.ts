@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '30 November 2026', sha: '7441cc7ea', changes: [
+  { when: '30 November 2026', sha: 'e1dc4cb8f', changes: [
     'Print one packing sheet for buyer orders at the same site and week.',
   ] },
   { when: '30 November 2026', sha: 'd6af6862b', changes: [
