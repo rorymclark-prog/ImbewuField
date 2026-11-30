@@ -42,7 +42,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '30 November 2026', sha: 'd6af6862b', changes: [
-    'Add selected Farm Records expenses to a printable phase handover after confirming the site and phase.',
+    'Include your selected costs in a printable phase handover.',
   ] },
   { when: '29 November 2026', sha: '95b1e762f', changes: [
     'Download a printable phase handover with your selected journal references.',
