@@ -184,13 +184,15 @@ test('weekly harvest details recheck the selected pick after refresh and withdra
     assert.match(text(region), /Veg boxes · 2\.1234567890123457 kgAllocated 2026-11-04Order window 2026-11-02 to before 2026-11-09/);
     assert.match(text(region), /Kitchen · 3 kg/);
     assert.doesNotMatch(text(region), /delivery|completed|stock/i);
-    const refreshed = { ...operations, gardenRevision: 2 };
+    const refreshedReceipt = { ...receipt };
+    const refreshed = { ...operations, gardenRevision: 2,
+      readGardenReport: async (id: string) => id === mappedSiteId ? refreshedReceipt : null };
     await act(async () => screen.update(view(mappedSiteId, refreshed)));
     assert.match(text(screen.root), /Checking harvest details/);
     assert.doesNotMatch(text(screen.root), /Veg boxes|Kitchen/);
     await act(async () => finish?.(detail));
     assert.match(text(screen.root), /Veg boxes · 2\.1234567890123457 kg/);
-    await act(async () => window.dispatchEvent(new Event(SAMPLE_MODE_EVENT)));
+    await act(async () => { window.dispatchEvent(new Event(SAMPLE_MODE_EVENT)); });
     assert.doesNotMatch(text(screen.root), /Veg boxes|Kitchen|Hide harvest details/);
     await act(async () => accessible(screen, 'View harvest details')?.props.onClick());
     await act(async () => screen.update(view('another-garden')));

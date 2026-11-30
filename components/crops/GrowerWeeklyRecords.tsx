@@ -98,7 +98,9 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment }: 
   fulfilment?: { targetSiteId: string; targets: readonly HarvestTarget[]; save: BuyerFulfilmentSave; beds: readonly PlanBed[]; cycles: readonly WeeklyProductionCycle[] };
 }) {
   const workspace = useSampleWorkspace();
-  const owner = activeAccountUid();
+  let owner: string | null | undefined;
+  try { owner = activeAccountUid(); }
+  catch { owner = undefined; }
   const [checkRevision, setCheckRevision] = useState(0);
   const [selection, setSelection] = useState<{
     siteId: string; workspace: typeof workspace; owner: typeof owner; recordId: string;
@@ -141,7 +143,7 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment }: 
   const current = matches && snapshot?.result?.isCurrent() ? snapshot.result : null;
   // Keep the user's choice through a same-garden refresh. The detail only
   // mounts from the current receipt and checks the chosen pick again.
-  const selected = selection?.siteId === siteId && selection.workspace === workspace && selection.owner === owner
+  const selected = owner !== undefined && selection?.siteId === siteId && selection.workspace === workspace && selection.owner === owner
     ? selection.recordId : null;
   const practice = workspace === 'green-horizon' && getSampleWorkspace() === workspace;
   const sales = practice ? getSandboxSales() : [];
