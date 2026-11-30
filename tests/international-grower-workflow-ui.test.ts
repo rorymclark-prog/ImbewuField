@@ -19,7 +19,9 @@ import { inspectGrowerWorkflowSource, fingerprintGrowerWorkflowSource } from '..
 import { assembleGrowerWorkflowReview, prepareGrowerWorkflowAcceptance, type GrowerWorkflowDraft, type GrowerWorkflowReview } from '../lib/international/grower-workflow.ts';
 import type { GrowerAutoPlanPanelProps } from '../components/crops/GrowerAutoPlanPanel.tsx';
 import type { useGrowerOperations } from '../components/crops/useGrowerOperations.ts';
-import type { GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
+import type { GardenLinkedHarvest, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
+import type { BuyerFulfilmentEntry, CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
+import { projectHarvestAllocations } from '../lib/international/harvest-allocations.ts';
 
 const hooks = registerHooks({ resolve(specifier, context, next) {
   if (specifier === './auth' && context.parentURL?.endsWith('/lib/use-role-navigation.ts')) return {
@@ -88,6 +90,102 @@ test('buyer print waits for the new harvest read and admits an explicitly unavai
     assert.equal(saleReads, 2);
     assert.equal(print().props.disabled, false);
     assert.match(text(screen.root), /Linked harvest quantity is unknown/);
+  } finally {
+    if (screen) act(() => screen.unmount());
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
+    else Reflect.deleteProperty(globalThis, 'self');
+  }
+});
+
+function harvestTraceFixture() {
+  const first = buildGreenHorizonLettuceTarget();
+  const mappedSiteId = first.siteId;
+  const orderSiteId = 'legacy-site-key-for-the-same-garden';
+  const pickDate = first.window.start;
+  const detail: GardenLinkedHarvest = {
+    link: { version: 1, scope: { kind: 'mapped-site', siteId: mappedSiteId },
+      eventKind: 'first-pick', plannedDate: pickDate, plantingId: 'private-cycle', bedId: 'a1' },
+    cropKey: 'lettuce',
+    record: { recordId: 'starting-pick', observedOn: pickDate, recordedOn: '2026-11-03', quantity: 6, unit: 'kg' },
+  };
+  const source: CheckedFulfilmentSource = { kind: 'harvest', id: detail.record.recordId, canonicalId: detail.record.recordId,
+    fingerprint: 'a'.repeat(64), sourceOn: pickDate, cropKey: 'lettuce', siteId: mappedSiteId, unit: 'kg', quantity: 6 };
+  const allocation = (quantity: number): BuyerFulfilmentEntry => ({
+    ...first.window, kind: 'harvest-allocation', sourceId: source.id, sourceFingerprint: source.fingerprint,
+    on: pickDate, quantity, unit: 'kg',
+  });
+  const orders = (boxes: number, kitchen: number) => [
+    { ...first, siteId: orderSiteId, outlet: 'Veg boxes', fulfilment: [allocation(boxes), { ...allocation(3), kind: 'delivery' as const }] },
+    { ...first, id: 'kitchen', siteId: orderSiteId, outlet: 'Kitchen', fulfilment: [allocation(kitchen)] },
+  ];
+  return { detail, source, orders, mappedSiteId, orderSiteId };
+}
+
+test('one harvest reconciles all orders before showing checked amounts or any buyer name', () => {
+  const { detail, source, orders, orderSiteId } = harvestTraceFixture();
+  const project = (raw: unknown, sources: readonly CheckedFulfilmentSource[] | null = [source]) =>
+    projectHarvestAllocations(detail, sources, raw, orderSiteId, '2026-11-30');
+
+  const reconciled = project(orders(2, 3));
+  assert.equal(reconciled.status, 'ready');
+  assert.deepEqual(reconciled.rows.map(row => [row.buyer, row.entry.quantity, row.entry.start, row.entry.endExclusive]),
+    [['Veg boxes', 2, '2026-11-02', '2026-11-09'], ['Kitchen', 3, '2026-11-02', '2026-11-09']]);
+  const explicitZero = project(orders(0, 0));
+  assert.equal(explicitZero.status, 'ready');
+  assert.deepEqual(explicitZero.rows.map(row => row.entry.quantity), [0, 0]);
+  assert.deepEqual(project(undefined), { status: 'ready', rows: [] });
+  assert.deepEqual(project(orders(2, 5)), { status: 'held', reason: 'outside-quantity' });
+  const [first, second] = orders(2, 3);
+  assert.deepEqual(project([first, second, { ...second }]), { status: 'held', reason: 'orders-unavailable' });
+  assert.deepEqual(project([first, { ...second, siteId: 'foreign-garden', outlet: 'Private other buyer' }]),
+    { status: 'held', reason: 'needs-review' });
+  assert.deepEqual(project(orders(2, 3), [{ ...source, fingerprint: 'b'.repeat(64) }]),
+    { status: 'held', reason: 'needs-review' });
+  assert.deepEqual(project(orders(2, 3), [source, { ...source, id: 'other-copy' }]),
+    { status: 'held', reason: 'source-unavailable' });
+  assert.deepEqual(project(orders(2, 3), null), { status: 'held', reason: 'source-unavailable' });
+});
+
+test('weekly harvest details show original records and withdraw a read on garden change', async () => {
+  const { detail, source, orders, mappedSiteId } = harvestTraceFixture();
+  const targets = orders(2, 3).map(order => ({ ...order, siteId: mappedSiteId }));
+  let finish: ((result: GardenLinkedHarvest | null) => void) | null = null;
+  const receipt: GardenReportRead = {
+    records: { siteId: mappedSiteId, siteLabel: 'Sample', sample: false, harvest: [detail.record], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
+    release() {}, readLinkedHarvestSources: async () => [source],
+    readLinkedHarvestDetail: () => new Promise(resolve => { finish = resolve; }),
+  };
+  const operations = {
+    status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
+    readGardenReport: async (id: string) => id === mappedSiteId ? receipt : null,
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const view = (siteId = mappedSiteId) => React.createElement(WeeklyRecords, { siteId, operations });
+  const accessible = (screen: ReactTestRenderer, label: string) =>
+    screen.root.findAllByType('button').find(node => text(node).trim() === label);
+  let screen!: ReactTestRenderer;
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: globalThis });
+  try {
+    await act(async () => { screen = create(view()); });
+    await act(async () => accessible(screen, 'View harvest details')?.props.onClick());
+    assert.match(text(screen.root), /Checking harvest details/);
+    await act(async () => finish?.(detail));
+    const region = screen.root.findByProps({ 'aria-label': 'Harvest details' });
+    assert.match(text(region), /Recorded harvest · 6 kgPicked · 2026-11-02Entered · 2026-11-03/);
+    assert.match(text(region), /a1 · Lettuce · planned first pick 2026-11-02/);
+    assert.match(text(region), /Veg boxes · 2 kgOrder window 2026-11-02 to before 2026-11-09/);
+    assert.match(text(region), /Kitchen · 3 kg/);
+    assert.doesNotMatch(text(region), /delivery|completed|stock/i);
+    await act(async () => accessible(screen, 'Hide harvest details')?.props.onClick());
+    await act(async () => accessible(screen, 'View harvest details')?.props.onClick());
+    await act(async () => screen.update(view('another-garden')));
+    await act(async () => finish?.(detail));
+    assert.doesNotMatch(text(screen.root), /Private other buyer|Veg boxes|Harvest details/);
   } finally {
     if (screen) act(() => screen.unmount());
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
