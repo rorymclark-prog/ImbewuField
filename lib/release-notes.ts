@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '1 December 2026', sha: '30c009423', changes: [
+    'Test soil texture in a jar, size a greywater mulch basin and bridge winter bee forage in the manual.',
+    'Explore farm zones, seasonal sectors, crop rotations, cookstove heat and cashflow timing across your courses.',
+  ] },
   { when: '30 November 2026', sha: 'e1dc4cb8f', changes: [
     'Print one packing sheet for buyer orders at the same site and week.',
   ] },
