@@ -339,3 +339,73 @@ export function manualFilmPlacements(chapter: ManualChapter, blocks: Block[]): M
     return blockIndex >= 0 ? [{ ...slot, blockIndex }] : [];
   });
 }
+
+export interface ManualLabPlacement {
+  kind:
+    | 'mulch'
+    | 'compost'
+    | 'guild'
+    | 'aframe'
+    | 'zones'
+    | 'sectors'
+    | 'foodforest'
+    | 'chickentractor'
+    | 'rotationipm'
+    | 'zone0energy'
+    | 'soiljar'
+    | 'greywater'
+    | 'beeforage'
+    | 'trophicweb'
+    | 'seedsaving'
+    | 'marketcoop';
+  blockIndex: number;
+}
+
+/** Places interactive zero-media education labs inside the matching Manual chapters across all 5 languages. */
+export function manualLabPlacements(slug: ManualChapter, blocks: Block[]): ManualLabPlacement[] {
+  let section = -1;
+  let subsection = -1;
+  const positions = blocks.map((block) => {
+    if (block.type === 'h2') {
+      section++;
+      subsection = -1;
+    } else if (block.type === 'h3') {
+      subsection++;
+    }
+    return { section, subsection, type: block.type };
+  });
+  const firstBody = (sec: number, sub: number) =>
+    positions.findIndex(
+      (p) => p.section === sec && p.subsection === sub && (p.type === 'p' || p.type === 'ul' || p.type === 'ol'),
+    );
+
+  const raw: ManualLabPlacement[] = [];
+  if (slug === '01-what-is-permaculture') {
+    raw.push({ kind: 'trophicweb', blockIndex: firstBody(3, 5) });
+  } else if (slug === '02-planning-your-farm') {
+    raw.push({ kind: 'zones', blockIndex: firstBody(2, -1) });
+  } else if (slug === '03-sector-planning') {
+    raw.push({ kind: 'sectors', blockIndex: firstBody(0, -1) });
+  } else if (slug === '04-vegetable-and-staple-crops') {
+    raw.push({ kind: 'guild', blockIndex: firstBody(5, 5) });
+  } else if (slug === '05-animal-systems') {
+    raw.push({ kind: 'chickentractor', blockIndex: firstBody(1, -1) });
+    raw.push({ kind: 'beeforage', blockIndex: firstBody(5, 0) });
+  } else if (slug === '06-tree-systems') {
+    raw.push({ kind: 'foodforest', blockIndex: firstBody(4, -1) });
+  } else if (slug === '07-earthworks-and-water') {
+    raw.push({ kind: 'aframe', blockIndex: firstBody(5, -1) });
+    raw.push({ kind: 'greywater', blockIndex: firstBody(9, 1) });
+  } else if (slug === '08-soil') {
+    raw.push({ kind: 'soiljar', blockIndex: firstBody(2, 1) });
+    raw.push({ kind: 'mulch', blockIndex: firstBody(6, 0) });
+    raw.push({ kind: 'compost', blockIndex: firstBody(7, 1) });
+  } else if (slug === '09-balanced-ecology') {
+    raw.push({ kind: 'trophicweb', blockIndex: firstBody(1, -1) });
+  } else if (slug === '10-natural-pest-control') {
+    raw.push({ kind: 'rotationipm', blockIndex: firstBody(7, 0) });
+  } else if (slug === '11-home-and-appropriate-technology') {
+    raw.push({ kind: 'zone0energy', blockIndex: firstBody(4, -1) });
+  }
+  return raw.filter((item) => item.blockIndex >= 0);
+}

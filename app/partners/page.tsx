@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import BackButton from '@/components/BackButton';
 import Screenshot from '@/components/partners/Screenshot';
+import ProgrammeEvidenceLoop from '@/components/partners/ProgrammeEvidenceLoop';
 
 // Public showcase page for NGOs and funders — "the place an organisation lands to see what the
 // app does and get it onto phones" (Rory, briefing this page). Deliberately outside the signed-in
@@ -263,6 +264,8 @@ export default function PartnersPage() {
             </div>
           </div>
         </section>
+
+        <ProgrammeEvidenceLoop />
 
         {/* ── For funders & NGOs ───────────────────────────────────────────── */}
         <section id="funders" className="px-5 sm:px-8 lg:px-10 py-14 sm:py-20" style={{ background: 'rgba(31,77,43,0.06)' }}>

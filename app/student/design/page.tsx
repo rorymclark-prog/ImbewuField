@@ -11,6 +11,7 @@ import styles from '@/components/studies/FinanceCourse.module.css';
 import ArrowLabel from '@/components/studies/ArrowLabel';
 import StudyHeader from '@/components/studies/StudyHeader';
 import Summary from '@/components/studies/Summary';
+import { ZonesEnergyLab } from '@/components/course/EducationLabsWave5';
 
 export const metadata = { title: 'Design a working homestead — teaching preview', robots: { index: false, follow: false } };
 
@@ -23,6 +24,9 @@ export default function DesignCoursePage() {
       <DesignDraftNotice />
       <section className={styles.section}><h2><DesignDraftCopy en="Build one design folder as you learn" zu="Yakha ifolda eyodwa yokuklama njengoba ufunda" /></h2><p>Keep your brief, observations, existing map, alternatives, chosen plan, work and care arrangements, and revisions together. Use paper, spoken explanations or the app. Each stage adds a reasoned decision, not just another feature on a drawing.</p><p>Use the existing technical modules when checking a water, soil, planting or animal proposal. This pathway teaches how to connect those decisions. A field plan still needs suitable measurements, local evidence and any relevant advice or permissions.</p><div className={styles.actions}><OfflinePageLink className={styles.primary} href="/student/design/folder"><DesignDraftCopy en="Open your design learning folder →" zu="Vula ifolda yakho yokufunda ngokuklama →" /></OfflinePageLink></div></section>
       <LearningRegionContext scope="design-preview" />
+      <div id="lab-zones" style={{ scrollMarginTop: 80 }}>
+        <ZonesEnergyLab />
+      </div>
       <CourseSyllabus
         units={DESIGN_COURSE.units.map(unit => ({ id: unit.id, number: unit.number, title: unit.title, blurb: unit.output, lessons: unit.lessons }))}
         basePath="/student/design"

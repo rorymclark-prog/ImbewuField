@@ -335,6 +335,10 @@ const EXPERT_SURFACES: Record<string, { reason: string; budget: number }> = {
       + '(no auth check, not linked from TabBar or NavDrawer)',
     budget: 0,
   },
+  'components/partners/ProgrammeEvidenceLoop.tsx': {
+    reason: 'the interactive offline-to-funder evidence pipeline on /partners',
+    budget: 0,
+  },
   'app/network/page.tsx': {
     reason: 'the funder/NGO portfolio map shell — a coordinator or funder at a laptop. code-02 '
       + '(wave 13) raised the regressed 9.5-10.5px captions to 12px; the remaining declarations '

@@ -5,13 +5,14 @@ import { ChevronDown, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import ManualHeader from '@/components/manual/ManualHeader';
 import ManualBlocks from '@/components/manual/ManualBlocks';
 import FieldFilmButton from '@/components/course/FieldFilmButton';
+import EducationLab from '@/components/course/EducationLabs';
 import LanguageSwitch from '@/components/manual/LanguageSwitch';
 import ChapterLanguageLink from '@/components/manual/ChapterLanguageLink';
 import ContourPracticeButton from '@/components/manual/contour/ContourPracticeButton';
 import RainPracticeButton from '@/components/manual/rain/RainPracticeButton';
 import styles from '@/components/manual/ManualOutline.module.css';
 import {
-  MANUAL_CHAPTERS, MANUAL_LANGS, chapterTitle, manualFilmPlacements, figuresBySection, isManualChapter, isManualLang, manualUi, parseManual, readingMinutes,
+  MANUAL_CHAPTERS, MANUAL_LANGS, chapterTitle, manualFilmPlacements, manualLabPlacements, figuresBySection, isManualChapter, isManualLang, manualUi, parseManual, readingMinutes,
 } from '@/lib/manual';
 import { manualFigures, readChapter } from '@/lib/manual-content';
 import { manualOutline } from '@/lib/manual-outline';
@@ -61,21 +62,32 @@ export default function ManualChapterPage({ params }: { params: { lang: string; 
   const next = index < MANUAL_CHAPTERS.length - 1 ? MANUAL_CHAPTERS[index + 1] : null;
   const contentLang = translated ? lang : 'en';
   const filmSlots = manualFilmPlacements(slug, body);
+  const labSlots = manualLabPlacements(slug, body);
+  const hasInserts = filmSlots.length > 0 || labSlots.length > 0;
   function lessonAt(blockIndex: number, afterStep?: number) {
     const slot = filmSlots.find((s) => s.blockIndex === blockIndex && s.afterStep === afterStep);
-    return slot && (
+    const lab = afterStep === undefined ? labSlots.find((l) => l.blockIndex === blockIndex) : undefined;
+    if (!slot && !lab) return null;
+    return (
       <>
-        <div id={slot.anchor} className="print:hidden" style={{ margin: '12px 0 16px', scrollMarginTop: 80 }}>
-          <FieldFilmButton film={slot.film} lang={lang} />
-        </div>
-        {slot.anchor === 'digging-the-swale-film' && (
+        {slot && (
+          <div id={slot.anchor} className="print:hidden" style={{ margin: '12px 0 16px', scrollMarginTop: 80 }}>
+            <FieldFilmButton film={slot.film} lang={lang} />
+          </div>
+        )}
+        {slot?.anchor === 'digging-the-swale-film' && (
           <div id="follow-the-rain" className="print:hidden" style={{ margin: '12px 0 16px', scrollMarginTop: 80 }}>
             <RainPracticeButton lang={lang} />
           </div>
         )}
-        {slot.film === 'walk' && (
+        {slot?.film === 'walk' && (
           <div id="contour-practice" className="print:hidden" style={{ margin: '12px 0 16px', scrollMarginTop: 80 }}>
             <ContourPracticeButton lang={lang} />
+          </div>
+        )}
+        {lab && (
+          <div id={`lab-${lab.kind}`} className="print:hidden" style={{ margin: '14px 0 22px', scrollMarginTop: 80 }}>
+            <EducationLab kind={lab.kind} />
           </div>
         )}
       </>
@@ -114,7 +126,7 @@ export default function ManualChapterPage({ params }: { params: { lang: string; 
               </nav>
             </details>
           )}
-          <ManualBlocks blocks={body} headingIds={headingIds} glossaryTableAt={glossaryTableAt} figures={figuresBySection(manualFigures(), slug)} lang={contentLang} insertAt={filmSlots.length ? lessonAt : undefined} />
+          <ManualBlocks blocks={body} headingIds={headingIds} glossaryTableAt={glossaryTableAt} figures={figuresBySection(manualFigures(), slug)} lang={contentLang} insertAt={hasInserts ? lessonAt : undefined} />
         </article>
         <nav aria-label={ui.chapters} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', marginTop: 40 }}>
           {prev ? <Link href={`/manual/${lang}/${prev}`} style={navLink}><ChevronLeft size={18} aria-hidden />{ui.previous}</Link> : <span />}

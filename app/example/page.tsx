@@ -26,6 +26,7 @@ import CropGateYear from '@/components/CropGateYear';
 import ShadeFall from '@/components/ShadeFall';
 import SowNow from '@/components/SowNow';
 import TankCalculator from '@/components/design/TankCalculator';
+import { MulchSoilLab } from '@/components/course/EducationLabs';
 import workspace from '@/components/layout/Workspace.module.css';
 
 // The example farm's climate exactly as the planner reads it (site-climate.ts), for the gate figure.
@@ -293,6 +294,11 @@ function ExampleInner() {
 
         {/* Sow now, eat then: the sample farm's hungry months, and what one more sowing does about them. */}
         <SowNow />
+
+        {/* Soil blanket & infiltration cutaway: mulch thickness vs midday root heat & storm soak. */}
+        <div id="soil-sponge-lab" style={{ scrollMarginTop: 80 }}>
+          <MulchSoilLab />
+        </div>
 
         <div className={workspace.twoColumns}>
           {/* Key species */}

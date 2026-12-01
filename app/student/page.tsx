@@ -21,6 +21,7 @@ import TabBar from '@/components/TabBar';
 import LessonLink from '@/components/design/LessonLink';
 import CourseAudioPlayer from '@/components/course/CourseAudioPlayer';
 import LessonInfographic from '@/components/course/LessonInfographic';
+import EducationLab, { lessonLabFor } from '@/components/course/EducationLabs';
 import DesignDraftCopy from '@/components/studies/DesignDraftCopy';
 import { ModuleFieldCase, LessonFieldTask } from '@/components/studies/StudyFieldwork';
 import LanguageDraftNote from '@/components/LanguageDraftNote';
@@ -236,7 +237,8 @@ function LessonPanel({ lesson, color, textColor, moduleId, lang, autoOpen, onJum
     : undefined;
   const hasAudio = lessonTracks.length > 0;
   const hasInfographic = Boolean(lesson.infographicUrl && lesson.infographicAlt);
-  const hasLeadIn = hasAudio || hasInfographic;
+  const labKind = lessonLabFor(lesson.id);
+  const hasLeadIn = hasAudio || hasInfographic || Boolean(labKind);
 
   // Silently drop any related-lesson id that doesn't resolve to a real lesson, rather than
   // rendering a dead button — tests/course-content.test.ts is what catches the bad data itself.
@@ -352,6 +354,12 @@ function LessonPanel({ lesson, color, textColor, moduleId, lang, autoOpen, onJum
                   <p lang="en" className="text-xs" style={{ color: 'var(--text-secondary)' }}><span className="font-semibold">Exact English source:</span> {lesson.infographicAlt}</p>
                 </div>
               )}
+            </div>
+          )}
+
+          {labKind && (
+            <div className={hasAudio || hasInfographic ? '' : 'pt-4'}>
+              <EducationLab kind={labKind} />
             </div>
           )}
 

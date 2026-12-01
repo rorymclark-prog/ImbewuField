@@ -11,6 +11,7 @@ import { FinanceZuText, FinanceZuCourseNotice } from '@/components/studies/Finan
 import styles from '@/components/studies/FinanceCourse.module.css';
 import ArrowLabel from '@/components/studies/ArrowLabel';
 import StudyHeader from '@/components/studies/StudyHeader';
+import FinanceCashflowLab from '@/components/studies/FinanceCashflowLab';
 
 export const metadata = { title: 'Farm Finance — ImbewuField teaching preview', robots: { index: false, follow: false } };
 
@@ -36,6 +37,7 @@ export default function FarmFinancePage() {
         <p>The figures are invented classroom examples, not local prices, promised earnings or recommendations for your farm. Each unit supplies its own case and opening balances.</p>
       </section>
       <LearningRegionContext scope="finance-preview" />
+      <FinanceCashflowLab />
       <CourseSyllabus
         id="syllabus"
         units={FINANCE_UNITS.map(unit => ({
