@@ -207,6 +207,61 @@ test('weekly harvest details recheck the selected pick after refresh and withdra
   }
 });
 
+test('weekly order review scopes each delivery to the saved order and exact window', async () => {
+  const first = buildGreenHorizonLettuceTarget();
+  const sale: CheckedFulfilmentSource = { kind: 'sale', id: 'private-sale-doc', canonicalId: 'private-invoice-line',
+    fingerprint: 'a'.repeat(64), cropKey: 'lettuce', siteId: first.siteId, sourceOn: first.window.start,
+    unit: 'kg', quantity: 6, recordedBuyer: 'Private ledger buyer' };
+  const delivery: BuyerFulfilmentEntry = { ...first.window, kind: 'delivery',
+    sourceId: sale.id, sourceFingerprint: sale.fingerprint, on: sale.sourceOn, unit: 'kg', quantity: 3 };
+  const box = { ...first, fulfilment: [delivery] };
+  const partial = { ...first, id: 'partial-week', outlet: 'Short window', window: { ...first.window, endExclusive: '2026-11-06' } };
+  const foreign = { ...first, id: 'foreign-target', siteId: 'other-site', outlet: 'Other garden buyer' };
+  const targets = [box, partial, foreign];
+  const operations = {
+    status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
+    readBuyerSales: async () => ({ sources: [sale], incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const render = (source = operations, siteId = first.siteId) => React.createElement(BuyerFulfilment, {
+    siteId, targetSiteId: siteId, targets: targets.filter(target => target.siteId === siteId),
+    operations: source, harvest: null, practice: false,
+    save: { context: null, onSave() { assert.fail('The review must not write a buyer record'); } },
+    beds: [], cycles: [], checkingHarvest: false, checkRevision: 0, onRecheckHarvest() {},
+  });
+  let screen!: ReactTestRenderer;
+  const review = () => screen.root.findByProps({ 'aria-label': 'Weekly buyer order review' });
+  try {
+    await act(async () => { screen = create(render()); });
+    const disclosure = screen.root.findAllByType('details').find(node =>
+      node.findAllByType('summary').some(summary => text(summary).trim() === 'Weekly order review'));
+    assert.ok(disclosure);
+    await act(async () => disclosure.props.onToggle({ currentTarget: { open: true } }));
+    assert.match(text(review()), /Requested8 kgChecked delivery3 kgChecked delivery is below the request/);
+    assert.match(text(review()), /2026-11-02 · 3 kg · Checked/);
+    assert.doesNotMatch(text(review()), /Other garden buyer|Private ledger buyer|private-sale-doc/);
+    const week = review().findByType('select');
+    await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-06"]' } }));
+    const rows = review().findByProps({ 'aria-label': 'Buyer orders for review' });
+    assert.match(text(rows), /Short window/);
+    assert.doesNotMatch(text(rows), /3 kg|Weekly veg boxes/);
+    await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-09"]' } }));
+
+    const changed = {
+      ...operations, gardenRevision: 2,
+      readBuyerSales: async () => ({ sources: [{ ...sale, fingerprint: 'b'.repeat(64) }],
+        incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
+    } as typeof operations;
+    await act(async () => screen.update(render(changed)));
+    assert.match(text(review()), /Checked deliveryUnknownSome saved delivery entries need review/);
+    assert.doesNotMatch(text(review()), /Checked delivery is below/);
+    await act(async () => screen.update(render(changed, foreign.siteId)));
+    assert.match(text(review()), /Other garden buyer/);
+    assert.doesNotMatch(text(review()), /Weekly veg boxes|3 kg/);
+  } finally {
+    if (screen) act(() => screen.unmount());
+  }
+});
+
 test('packing print cannot release a closed sheet or omit a corrupt saved order', async () => {
   const target = buildGreenHorizonLettuceTarget();
   const details = { open: true };
@@ -242,7 +297,10 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
       screen = create(React.createElement(BuyerFulfilment, props), { createNodeMock: element =>
         element.type === 'details' ? details : null });
     });
-    await act(async () => screen.root.findByType('details').props.onToggle({ currentTarget: details }));
+    const packingDetails = screen.root.findAllByType('details').find(node =>
+      node.findAllByType('summary').some(summary => text(summary).trim() === 'Packing and handover sheet'));
+    assert.ok(packingDetails);
+    await act(async () => packingDetails.props.onToggle({ currentTarget: details }));
     assert.equal(download()?.props.disabled, false);
     assert.match(text(screen.root), /Some harvest or sale evidence is unavailable/);
     await act(async () => download()?.props.onClick());

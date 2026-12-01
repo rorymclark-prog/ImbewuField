@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { DatedKgHarvestTarget, DatedPackHarvestTarget } from '../lib/crop-plan.ts';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
-import { buyerPackingWeeks, packingWeekKey, projectBuyerPackingWeek } from '../lib/international/buyer-packing-week.ts';
+import { buyerPackingWeeks, packingWeekKey, projectBuyerOrderReview, projectBuyerPackingWeek } from '../lib/international/buyer-packing-week.ts';
 import { buildBuyerPackingPrint } from '../lib/international/buyer-week-print.ts';
 
 const siteId = 'home-garden';
@@ -91,6 +91,60 @@ test('a delivery uses checked quantities but never exposes a sale reference or p
   assert.equal(output.orders[0].buyer, 'Veg box');
   assert.deepEqual(output.orders[0].delivered, { checked: 3, held: 0 });
   assert.doesNotMatch(JSON.stringify(output), /private-|Private ledger/);
+});
+
+test('weekly review compares checked delivery with the exact request and retains zero and held evidence', () => {
+  const sale: CheckedFulfilmentSource = { ...record, kind: 'sale', id: 'delivery-sale', canonicalId: 'delivery-invoice',
+    quantity: 15 };
+  const delivery: BuyerFulfilmentEntry = { ...entry, kind: 'delivery', sourceId: sale.id, quantity: 3 };
+  const order = (quantity: number, sources: readonly CheckedFulfilmentSource[] = [sale], sourceChecked = true) => {
+    const targets = [{ ...vegBox, fulfilment: [{ ...delivery, quantity }] }];
+    return projectBuyerOrderReview(siteId, week, targets, projectBuyerFulfilment(targets, sources, checkedOn), sourceChecked).orders[0];
+  };
+  for (const [quantity, status] of [[0, 'zero'], [3, 'below'], [8, 'matches'], [9, 'above']] as const) {
+    assert.equal(order(quantity).review, status);
+    assert.equal(order(quantity).checkedDelivery, String(quantity));
+  }
+  assert.equal(order(3, [{ ...sale, fingerprint: '2'.repeat(64) }]).review, 'held');
+  assert.equal(order(3, [{ ...sale, siteId: 'another-site' }]).checkedDelivery, null);
+  assert.equal(order(3, [sale], false).review, 'unavailable');
+  const noEvidence = projectBuyerOrderReview(siteId, week, [market], [], true).orders[0];
+  assert.equal(noEvidence.review, 'missing');
+  assert.equal(noEvidence.unit, 'bunches');
+  assert.equal(noEvidence.checkedDelivery, null);
+
+  const partial = { ...vegBox, id: 'partial', window: shorter, fulfilment: [{ ...delivery, ...shorter }] };
+  const targets = [{ ...vegBox, fulfilment: [delivery] }, partial, { ...vegBox, id: 'foreign', siteId: 'another-site' }];
+  const reconciled = projectBuyerFulfilment(targets, [sale], checkedOn);
+  const full = projectBuyerOrderReview(siteId, week, targets, reconciled, true);
+  const scoped = projectBuyerOrderReview(siteId, shorter, targets, reconciled, true);
+  assert.equal(full.overlappingOrders, 1);
+  assert.deepEqual(full.orders.map(({ targetId, checkedDelivery }) => [targetId, checkedDelivery]), [['veg-box', '3']]);
+  assert.deepEqual(scoped.orders.map(({ targetId, review }) => [targetId, review]), [['partial', 'request-unknown']]);
+
+  const sharedTargets = [{ ...vegBox, fulfilment: [{ ...delivery, quantity: 8 }] },
+    { ...vegBox, id: 'later', window: { start: '2026-11-09', endExclusive: '2026-11-16' },
+      fulfilment: [{ ...delivery, start: '2026-11-09', endExclusive: '2026-11-16', on: '2026-11-09', quantity: 8 }] }];
+  const shared = projectBuyerOrderReview(siteId, week, sharedTargets,
+    projectBuyerFulfilment(sharedTargets, [sale], checkedOn), true).orders[0];
+  assert.equal(shared.review, 'held');
+  assert.equal(shared.checkedDelivery, null);
+});
+
+test('weekly review exposes the checked subtotal of held orders and compares lossless decimal totals', () => {
+  const fractions = [0.3, 0.00000000000000001];
+  const sales: CheckedFulfilmentSource[] = fractions.map((quantity, index) => ({
+    ...record, kind: 'sale', id: `sale-${index}`, canonicalId: `sale-${index}`, quantity,
+  }));
+  const targets = [{ ...vegBox, weeklyKg: 0.3, fulfilment: sales.map(sale => ({
+    ...entry, kind: 'delivery' as const, sourceId: sale.id, quantity: sale.quantity,
+  })) }];
+  const review = (sources: readonly CheckedFulfilmentSource[]) => projectBuyerOrderReview(siteId, week, targets,
+    projectBuyerFulfilment(targets, sources, checkedOn), true).orders[0];
+  assert.equal(review(sales).review, 'above');
+  assert.equal(review(sales).checkedDelivery, '0.30000000000000001');
+  assert.equal(review(sales.slice(0, 1)).review, 'held');
+  assert.equal(review(sales.slice(0, 1)).checkedDelivery, '0.3');
 });
 
 test('print preserves mixed units, zero, evidence gaps and escaped approved labels', () => {
