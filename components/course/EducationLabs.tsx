@@ -29,6 +29,10 @@ import {
   SeedSavingVaultLab,
   SoilJarTextureLab,
 } from './EducationLabsWave6';
+import {
+  PondSandDamSpillwayLab,
+  WormFarmReactorLab,
+} from './EducationLabsWave7';
 
 export { lessonLabFor, type EducationLabKind };
 
@@ -66,6 +70,10 @@ export default function EducationLab({ kind }: { kind: EducationLabKind }) {
       return <SeedSavingVaultLab />;
     case 'marketcoop':
       return <MarketCoopRelayLab />;
+    case 'wormfarm':
+      return <WormFarmReactorLab />;
+    case 'sanddam':
+      return <PondSandDamSpillwayLab />;
   }
 }
 

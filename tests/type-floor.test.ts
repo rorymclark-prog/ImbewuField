@@ -100,6 +100,7 @@ const STAFF_ROUTES = [
 /** Files whose type she reads. Floor of 12px, no allowance. */
 const FARMER_SURFACES: Record<string, string> = {
   'app/samples/market-garden/page.tsx': 'growers explore their way into the market-garden example from a phone',
+  'components/samples/GreenHorizonSuccessionLab.tsx': 'growers test staggered sowing intervals for the market-garden lettuce box target on phones; zero-debt 12px floor',
   'app/invoice/page.tsx': 'farmers enter and read their own saved invoice amounts; zero-debt 12px floor',
   'components/invoice/InvoiceCurrencyChoice.tsx': 'farmers explicitly choose and review the recorded invoice currency; zero-debt 12px floor',
   'components/invoice/QuickSaleCurrencyNotice.tsx': 'growers distinguish rand quick entry from other invoice currencies before recording money; zero-debt 12px floor',

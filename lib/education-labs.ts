@@ -17,7 +17,9 @@ export type EducationLabKind =
   | 'beeforage'
   | 'trophicweb'
   | 'seedsaving'
-  | 'marketcoop';
+  | 'marketcoop'
+  | 'wormfarm'
+  | 'sanddam';
 
 export function lessonLabFor(lessonId: string): EducationLabKind | null {
   switch (lessonId) {
@@ -33,6 +35,8 @@ export function lessonLabFor(lessonId: string): EducationLabKind | null {
     case 'water-harvesting-l1':
     case 'reading-landscape-l4':
       return 'aframe';
+    case 'water-harvesting-l2':
+      return 'sanddam';
     case 'water-harvesting-l4':
       return 'greywater';
     case 'intro-permaculture-l1':

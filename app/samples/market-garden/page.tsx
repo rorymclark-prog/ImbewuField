@@ -5,6 +5,7 @@ import Link from 'next/link';
 import AppHeader from '@/components/layout/AppHeader';
 import TabBar from '@/components/TabBar';
 import styles from '@/components/SampleExperience.module.css';
+import GreenHorizonSuccessionLab from '@/components/samples/GreenHorizonSuccessionLab';
 import { buildGreenHorizonLettuceTarget, GREEN_HORIZON_SITE } from '@/lib/green-horizon-demo';
 import { enterSampleMode } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
@@ -64,6 +65,7 @@ export default function MarketGardenSamplePage() {
             )}
             {error && <p role="alert">{error}</p>}
           </section>
+          <GreenHorizonSuccessionLab targetKgPerWeek={target.weeklyKg} />
           <Link className={styles.link} href="/samples">Choose a different example</Link>
         </div>
       </div>

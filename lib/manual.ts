@@ -357,7 +357,9 @@ export interface ManualLabPlacement {
     | 'beeforage'
     | 'trophicweb'
     | 'seedsaving'
-    | 'marketcoop';
+    | 'marketcoop'
+    | 'wormfarm'
+    | 'sanddam';
   blockIndex: number;
 }
 
@@ -394,12 +396,14 @@ export function manualLabPlacements(slug: ManualChapter, blocks: Block[]): Manua
   } else if (slug === '06-tree-systems') {
     raw.push({ kind: 'foodforest', blockIndex: firstBody(4, -1) });
   } else if (slug === '07-earthworks-and-water') {
+    raw.push({ kind: 'sanddam', blockIndex: firstBody(4, -1) });
     raw.push({ kind: 'aframe', blockIndex: firstBody(5, -1) });
     raw.push({ kind: 'greywater', blockIndex: firstBody(9, 1) });
   } else if (slug === '08-soil') {
     raw.push({ kind: 'soiljar', blockIndex: firstBody(2, 1) });
     raw.push({ kind: 'mulch', blockIndex: firstBody(6, 0) });
     raw.push({ kind: 'compost', blockIndex: firstBody(7, 1) });
+    raw.push({ kind: 'wormfarm', blockIndex: firstBody(8, 2) });
   } else if (slug === '09-balanced-ecology') {
     raw.push({ kind: 'trophicweb', blockIndex: firstBody(1, -1) });
   } else if (slug === '10-natural-pest-control') {

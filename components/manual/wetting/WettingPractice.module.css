@@ -1,0 +1,127 @@
+.rowGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 8px;
+}
+
+@media (max-width: 560px) {
+  .rowGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rowGrid button, .play {
+  min-height: 44px;
+  border: 1px solid #c2c8b4;
+  border-radius: 8px;
+  background: #f0f1e4;
+  color: #293e2d;
+  font-size: 13.5px;
+  line-height: 1.25;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 7px 10px;
+}
+
+.rowGrid button[aria-pressed='true'] {
+  background: #deead9;
+  border-color: #718b65;
+  color: #1d3523;
+}
+
+.stage {
+  height: clamp(255px, 42dvh, 395px);
+  border: 1px solid #b6bca7;
+  background: #1b271c;
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+}
+
+.canvas, .profile {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas[hidden] {
+  display: none;
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: #e9eddf;
+  text-align: center;
+  color: #2b402d;
+  font-size: 14px;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+}
+
+@media (max-width: 500px) {
+  .toolbar {
+    grid-template-columns: 1fr;
+  }
+}
+
+.play {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  background: #2f573a;
+  border-color: #2f573a;
+  color: #fffcee;
+}
+
+.sliderWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #293e2d;
+}
+
+.sliderWrap input {
+  flex: 1;
+  min-height: 44px;
+  accent-color: #355d3f;
+  cursor: pointer;
+}
+
+.reading {
+  margin-top: 9px;
+  border: 1px solid #d2d5bd;
+  border-radius: 9px;
+  background: #eef1e3;
+  color: #243e2d;
+  padding: 8px 11px;
+}
+
+.reading strong {
+  font-size: 12px;
+}
+
+.reading p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.reading .fallback {
+  font-size: 12px;
+  color: #465341;
+  margin-top: 4px;
+}
