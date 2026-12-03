@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '3 December 2026', sha: '1e0f5aa33', changes: [
+  { when: '3 December 2026', sha: 'c334971b0', changes: [
     'See daily picking, checked harvests and buyer handovers in your crop plan.',
   ] },
   { when: '3 December 2026', sha: '8e96a4ce0', changes: [

@@ -93,8 +93,8 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
   const windows = dailyBuyerEvidence ? dailyBuyerWindows(dailyBuyerEvidence, day) : [];
 
   return <section id="daily-harvest-handover" aria-labelledby="daily-harvest-handover-heading" tabIndex={-1}
-    className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] p-3 scroll-mt-24">
-    <h3 id="daily-harvest-handover-heading" className="font-display text-lg font-semibold">Daily harvest and buyer handover</h3>
+    className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] p-3">
+    <h3 id="daily-harvest-handover-heading" className="scroll-mt-3 font-display text-lg font-semibold">Daily harvest and buyer handover</h3>
     {current && <p className="break-words">{current.records.siteLabel}</p>}
     {plan.practice && <p>Practice garden. Dates and records here are fictional.</p>}
     <div className="flex flex-wrap items-end gap-2">
@@ -140,7 +140,8 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
           : windows.length === 0 ? <p>No saved buyer request windows include this day.</p>
           : <ul className="mt-2 grid gap-3">{windows.map(window =>
             <li key={JSON.stringify([window.start, window.endExclusive])}>
-              <p className="font-medium">Request window {window.start} to {addGrowerUtcDays(window.endExclusive, -1)}</p>
+              <p className="font-medium">Request window <span className="whitespace-nowrap">{window.start}</span>
+                {' to '}<span className="whitespace-nowrap">{addGrowerUtcDays(window.endExclusive, -1)}</span></p>
               <ul className="mt-1 grid gap-2 md:grid-cols-2">{window.orders.map(order => <li key={order.targetId} className={panel}>
                 <strong>{order.buyer} · {order.crop}</strong>
                 <p>Requested for this window: {packingQuantityText(order.requested, order.unit)}.</p>

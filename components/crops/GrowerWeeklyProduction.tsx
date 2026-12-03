@@ -19,6 +19,12 @@ function periodLabel(period: WeeklyProductionWindow): string {
   return period.start === last ? formatDate(last) : `${formatDate(period.start)} – ${formatDate(last)}`;
 }
 
+function showDailyHandover() {
+  const view = document.getElementById('daily-harvest-handover');
+  document.getElementById('daily-harvest-handover-heading')?.scrollIntoView({ block: 'start' });
+  view?.focus({ preventScroll: true });
+}
+
 export function showQuantity(quantity: number, unit: string, estimated = false): string {
   const format = estimated ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 15 };
   return `${quantity.toLocaleString('en-GB', format)} ${unit === 'each' ? 'items' : unit}`;
@@ -42,7 +48,7 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
   useEffect(() => {
     if (dailyOpen && focusDay.current) {
       focusDay.current = false;
-      document.getElementById('daily-harvest-handover')?.focus();
+      showDailyHandover();
     }
   }, [dailyOpen]);
 
@@ -66,7 +72,7 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
     <h2 id="weekly-production-title" className="font-display text-lg font-semibold">Weekly production and buyer orders</h2>
     <button type="button" className="inline-flex min-h-11 items-center underline"
       aria-controls={dailyOpen ? 'daily-harvest-handover' : undefined} onClick={() => {
-        if (dailyOpen) document.getElementById('daily-harvest-handover')?.focus();
+        if (dailyOpen) showDailyHandover();
         else { focusDay.current = true; setDailyOpen(true); }
       }}>Open daily harvest and buyer handover</button>
     <p>Planned quantities come from saved entries for each period. Picking dates and whole-cycle estimates remain separate.</p>
