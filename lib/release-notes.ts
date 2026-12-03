@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '3 December 2026', sha: '8e96a4ce0', changes: [
+    'Weekly buyer summaries now show if harvest or sale evidence is missing.',
+  ] },
   { when: '3 December 2026', sha: '24deab740', changes: [
     'Review buyer orders week by week and open each order’s checked delivery records.',
     'Find a linked harvest’s mapped bed and checked buyer allocations.',
