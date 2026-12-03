@@ -45,13 +45,13 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     'Review buyer orders week by week and open each order’s checked delivery records.',
   ] },
   { when: '2 December 2026', sha: 'd7888f2a2', changes: [
-    'Open interactive 3D windbreak, buried-bottle wetting and night frost-drainage models inside the manual.',
-    'Test worm-farm moisture and shade, or compare a sand dam and grassy spillway against an open pond.',
-    'Try staggered bed sowing in the market-garden example and 60° offset crop spacing in scale practice.',
+    'Explore 3D windbreaks, buried-bottle watering and frost drainage in the manual.',
+    'Try worm-farm shade and moisture. Compare a sand dam, grassy spillway and open pond.',
+    'Stagger sowing in the market garden and try 60° crop spacing in scale practice.',
   ] },
   { when: '1 December 2026', sha: '30c009423', changes: [
-    'Test soil texture in a jar, size a greywater mulch basin and bridge winter bee forage in the manual.',
-    'Explore farm zones, seasonal sectors, crop rotations, cookstove heat and cashflow timing across your courses.',
+    'Try a soil jar, greywater mulch basin and winter bee forage in the manual.',
+    'Try farm zones, seasonal sectors, crop rotation, cookstove heat and cash flow.',
   ] },
   { when: '30 November 2026', sha: '460a4a82fc', changes: [
     'Open a linked harvest to see its mapped bed and checked buyer allocations.',
