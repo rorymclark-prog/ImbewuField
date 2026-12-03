@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '3 December 2026', sha: '24deab740', changes: [
+    'Review buyer orders week by week and open each order’s checked delivery records.',
+  ] },
   { when: '2 December 2026', sha: 'd7888f2a2', changes: [
     'Open interactive 3D windbreak, buried-bottle wetting and night frost-drainage models inside the manual.',
     'Test worm-farm moisture and shade, or compare a sand dam and grassy spillway against an open pond.',
@@ -49,6 +52,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '1 December 2026', sha: '30c009423', changes: [
     'Test soil texture in a jar, size a greywater mulch basin and bridge winter bee forage in the manual.',
     'Explore farm zones, seasonal sectors, crop rotations, cookstove heat and cashflow timing across your courses.',
+  ] },
+  { when: '30 November 2026', sha: '460a4a82fc', changes: [
+    'Open a linked harvest to see its mapped bed and checked buyer allocations.',
   ] },
   { when: '30 November 2026', sha: 'e1dc4cb8f', changes: [
     'Print one packing sheet for buyer orders at the same site and week.',
