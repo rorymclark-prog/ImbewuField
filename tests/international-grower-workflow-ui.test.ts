@@ -19,8 +19,9 @@ import { inspectGrowerWorkflowSource, fingerprintGrowerWorkflowSource } from '..
 import { assembleGrowerWorkflowReview, prepareGrowerWorkflowAcceptance, type GrowerWorkflowDraft, type GrowerWorkflowReview } from '../lib/international/grower-workflow.ts';
 import type { GrowerAutoPlanPanelProps } from '../components/crops/GrowerAutoPlanPanel.tsx';
 import type { useGrowerOperations } from '../components/crops/useGrowerOperations.ts';
-import type { GardenLinkedHarvest, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
-import type { BuyerFulfilmentEntry, CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
+import type { GardenHarvestDay, GardenLinkedHarvest, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
+import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
+import { dailyBuyerWindows } from '../lib/international/daily-garden-handover.ts';
 import { projectHarvestAllocations } from '../lib/international/harvest-allocations.ts';
 import { SAMPLE_MODE_EVENT } from '../lib/sample-mode.ts';
 
@@ -30,7 +31,7 @@ const hooks = registerHooks({ resolve(specifier, context, next) {
   };
   return next(specifier, context);
 }, load(url, context, next) {
-  if (/\/components\/crops\/(GrowerAutoPlanPanel|GreenHorizonProductionPlan|GrowerWeeklyProduction|GrowerWeeklyRecords|BuyerFulfilmentPanel)\.tsx$/.test(url)) return { format: 'module', shortCircuit: true,
+  if (/\/components\/crops\/(GrowerAutoPlanPanel|GreenHorizonProductionPlan|GrowerWeeklyProduction|GrowerWeeklyRecords|GrowerDailyHandover|BuyerFulfilmentPanel)\.tsx$/.test(url)) return { format: 'module', shortCircuit: true,
     source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX,
     } }).outputText };
@@ -40,6 +41,7 @@ const { default: Panel } = await import('../components/crops/GrowerAutoPlanPanel
 const { default: ProductionPlan } = await import('../components/crops/GreenHorizonProductionPlan.tsx');
 const { default: WeeklyRecords } = await import('../components/crops/GrowerWeeklyRecords.tsx');
 const { default: BuyerFulfilment } = await import('../components/crops/BuyerFulfilmentPanel.tsx');
+const { default: DailyHandover } = await import('../components/crops/GrowerDailyHandover.tsx');
 after(() => hooks.deregister());
 
 test('buyer print waits for the new harvest read and admits an explicitly unavailable result', async () => {
@@ -51,6 +53,7 @@ test('buyer print waits for the new harvest read and admits an explicitly unavai
     records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
     release() { releases++; }, readLinkedHarvestSources: async () => [], readLinkedHarvestDetail: async () => null,
+    readLinkedHarvestDay: async () => null,
   };
   const operations = {
     status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,
@@ -124,6 +127,66 @@ function harvestTraceFixture() {
   return { detail, source, orders, mappedSiteId, orderSiteId };
 }
 
+test('daily buyers use the explicit entry dates, exact windows and whole-book source checks', () => {
+  const { source, orders, mappedSiteId, orderSiteId } = harvestTraceFixture();
+  const sale: CheckedFulfilmentSource = { ...source, kind: 'sale', siteId: null, sourceOn: '2026-11-06' };
+  const targets = orders(2, 3).map(target => ({ ...target, fulfilment: target.fulfilment.map(entry =>
+    entry.kind === 'delivery' ? { ...entry, quantity: 0 } : entry) }));
+  const evidence = (rows = targets, sources = [source, sale]) => ({
+    targetSiteId: orderSiteId, targets: rows, salesComplete: true, allocationsComplete: true,
+    lines: projectBuyerFulfilment(rows.map(target => ({ ...target, mappedSiteId })), sources, '2026-11-30'),
+  });
+  const [window] = dailyBuyerWindows(evidence(), '2026-11-04');
+  assert.equal(window.endExclusive, '2026-11-09');
+  assert.deepEqual(window.orders.map(order => [order.buyer, order.allocations[0].status, order.allocations[0].entry.quantity]),
+    [['Kitchen', 'checked', 3], ['Veg boxes', 'checked', 2]]);
+  assert.equal(window.orders[1].handovers[0].entry.quantity, 0);
+  assert.equal(window.orders[1].handovers[0].status, 'checked');
+  assert.equal(dailyBuyerWindows(evidence(), '2026-11-06')[0].orders[1].handovers.length, 0);
+  assert.deepEqual(dailyBuyerWindows(evidence(), '2026-11-09'), []);
+  assert.deepEqual(dailyBuyerWindows(evidence(), '2026-11-01'), []);
+  assert.deepEqual(dailyBuyerWindows(evidence(), '2026-02-30'), []);
+  const shared = evidence(orders(2, 5), [source]);
+  const held = dailyBuyerWindows(shared, '2026-11-04')[0].orders;
+  assert.ok(held.every(order => order.allocations[0].status === 'held'));
+  assert.equal(held[1].handovers[0].status, 'held');
+  assert.deepEqual(dailyBuyerWindows({ ...shared, targetSiteId: 'other-garden' }, '2026-11-04'), []);
+});
+
+test('daily harvest hides a prior date and unverified garden while retaining a checked zero', async () => {
+  const { detail, mappedSiteId } = harvestTraceFixture();
+  const reads = new Map<string, (value: GardenHarvestDay | null) => void>();
+  const receipt: GardenReportRead = {
+    records: { siteId: mappedSiteId, siteLabel: 'Sample garden', sample: false, harvest: [], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => true, release() {},
+    readLinkedHarvestSources: async () => [], readLinkedHarvestDetail: async () => null,
+    readLinkedHarvestDay: date => new Promise(resolve => reads.set(date, resolve)),
+  };
+  const view = (siteId = mappedSiteId) => React.createElement(DailyHandover, {
+    plan: { siteId, beds: [{ id: 'a1', label: 'Mapped bed A1', areaM2: 10 }], cycles: [], practice: false, incomplete: false },
+    harvest: receipt, checkingHarvest: false, buyers: null,
+  });
+  let screen!: ReactTestRenderer;
+  try {
+    await act(async () => { screen = create(view()); });
+    const changeDate = (value: string) => screen.root.findByType('input').props.onChange({ currentTarget: { value } });
+    await act(async () => changeDate('2026-11-02'));
+    await act(async () => changeDate('2026-11-03'));
+    await act(async () => reads.get('2026-11-02')!({ rows: [detail], incomplete: false }));
+    assert.doesNotMatch(text(screen.root), /6 kg recorded/);
+    await act(async () => reads.get('2026-11-03')!({ rows: [{ ...detail,
+      record: { ...detail.record, observedOn: '2026-11-03', quantity: 0 } }], incomplete: true }));
+    assert.match(text(screen.root), /Mapped bed A1.*Lettuce/);
+    assert.match(text(screen.root), /0 kg recorded/);
+    assert.match(text(screen.root), /Some linked harvests could not be checked/);
+    await act(async () => screen.update(view('other-garden')));
+    assert.doesNotMatch(text(screen.root), /0 kg recorded|Sample garden/);
+    assert.match(text(screen.root), /Linked harvest for this day is unknown/);
+  } finally {
+    if (screen) await act(async () => screen.unmount());
+  }
+});
+
 test('one harvest reconciles all orders before showing checked amounts or any buyer name', () => {
   const { detail, source, orders, orderSiteId } = harvestTraceFixture();
   const project = (raw: unknown, sources: readonly CheckedFulfilmentSource[] | null = [source]) =>
@@ -159,6 +222,7 @@ test('weekly harvest details recheck the selected pick after refresh and withdra
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
     release() {}, readLinkedHarvestSources: async () => [{ ...source, quantity: detail.record.quantity }],
     readLinkedHarvestDetail: () => new Promise(resolve => { finish = resolve; }),
+    readLinkedHarvestDay: async () => null,
   };
   const operations = {
     status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
@@ -270,6 +334,7 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
     records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
     release() {}, readLinkedHarvestSources: async () => null, readLinkedHarvestDetail: async () => null,
+    readLinkedHarvestDay: async () => null,
   };
   const operations = {
     status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,

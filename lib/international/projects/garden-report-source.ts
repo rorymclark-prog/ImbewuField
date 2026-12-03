@@ -4,7 +4,7 @@ import { captureGrowerReportJournal } from '@/lib/grower-progress-report';
 import { checkGrowerOperationsCurrent, isGrowerOperationsCurrent, type GrowerOperationsSources } from '@/lib/international/grower-operations-source';
 import { fingerprintFulfilmentSource } from '@/lib/international/buyer-fulfilment-source';
 import type { CheckedFulfilmentSource } from '@/lib/international/buyer-fulfilment';
-import { growerPlanningScopeKey } from '@/lib/international/grower-planning';
+import { growerPlanningScopeKey, isGrowerUtcDate } from '@/lib/international/grower-planning';
 import { isSampleMode } from '@/lib/sample-mode';
 import { loadPlaces } from '@/lib/saved-places';
 import { buildGrowerBoardTasks, type BoardTask } from '@/lib/task-board';
@@ -17,6 +17,11 @@ export interface GardenLinkedHarvest {
   readonly cropKey: string;
 }
 
+export interface GardenHarvestDay {
+  readonly rows: readonly GardenLinkedHarvest[];
+  readonly incomplete: boolean;
+}
+
 export interface GardenReportRead {
   records: GardenReportRecords;
   notesHeld: boolean;
@@ -25,6 +30,7 @@ export interface GardenReportRead {
   release: () => void;
   readLinkedHarvestSources: () => Promise<readonly CheckedFulfilmentSource[] | null>;
   readLinkedHarvestDetail: (recordId: string) => Promise<GardenLinkedHarvest | null>;
+  readLinkedHarvestDay: (day: string) => Promise<GardenHarvestDay | null>;
 }
 
 export function gardenReportSites(source: GrowerOperationsSources): GardenReportSite[] {
@@ -71,7 +77,9 @@ export async function openGardenReport(
   const referencedScope = growerPlanningScopeKey({ kind: 'mapped-site', siteId });
   const incomplete = source.heldSources.some(item => !item.scopeKey || item.scopeKey === referencedScope)
     || checks.some(check => check?.read.evidence.status !== 'ready' || check.read.evidence.incomplete);
-  const harvest = checks.flatMap(check => check?.read.evidence.status === 'ready' ? check.read.evidence.rows : []);
+  const linkedHarvest = checks.flatMap(check => check?.read.evidence.status === 'ready'
+    ? check.read.evidence.rows.map(record => ({ record, link: check.link, cropKey: check.cropKey })) : []);
+  const harvest = linkedHarvest.map(({ record }) => record);
   const journal = captureGrowerReportJournal(sample);
   const notesHeld = !journal?.rows;
   const notes = journal ? readGardenNotes(journal, tasks) : [];
@@ -86,11 +94,19 @@ export async function openGardenReport(
     checkCurrent,
     async readLinkedHarvestDetail(recordId) {
       if (!isCurrent()) return null;
-      const matches = checks.flatMap(check => check?.read.evidence.status === 'ready'
-        ? check.read.evidence.rows.filter(row => row.recordId === recordId)
-          .map(record => ({ record, link: check.link, cropKey: check.cropKey })) : []);
+      const matches = linkedHarvest.filter(({ record }) => record.recordId === recordId);
       try { return matches.length === 1 && await checkCurrent() ? matches[0] : null; }
       catch { return null; }
+    },
+    async readLinkedHarvestDay(day) {
+      try {
+        if (!isGrowerUtcDate(day) || !await checkCurrent()) return null;
+        const counts = new Map<string, number>();
+        for (const { record } of linkedHarvest) counts.set(record.recordId, (counts.get(record.recordId) ?? 0) + 1);
+        const selected = linkedHarvest.filter(({ record }) => record.observedOn === day);
+        const rows = selected.filter(({ record }) => counts.get(record.recordId) === 1);
+        return { rows, incomplete: incomplete || rows.length !== selected.length };
+      } catch { return null; }
     },
     async readLinkedHarvestSources() {
       if (!isCurrent()) return null;

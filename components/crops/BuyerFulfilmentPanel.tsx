@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   harvestTargetUnit, harvestTargetWeekWindows, sanitiseHarvestTargets, type HarvestTarget, type PlanBed,
 } from '@/lib/crop-plan';
@@ -8,6 +8,7 @@ import { cropByKey } from '@/lib/crop-catalog';
 import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
 import { addDecimalQuantity, decimalQuantityNumber, type DecimalQuantity } from '@/lib/farm-records';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource, type FulfilmentLine } from '@/lib/international/buyer-fulfilment';
+import type { DailyBuyerEvidence } from '@/lib/international/daily-garden-handover';
 import { buyerPackingWeeks, packingQuantityText, packingWeekKey, projectBuyerOrderReview, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
 import type { GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { addGrowerUtcDays } from '@/lib/international/grower-planning';
@@ -68,7 +69,7 @@ const deliveryReviewText = {
 } as const;
 
 export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, operations, harvest, save, practice, beds, cycles,
-  checkingHarvest, checkRevision, onRecheckHarvest }: {
+  checkingHarvest, checkRevision, onRecheckHarvest, renderDay }: {
   siteId: string;
   targetSiteId: string;
   targets: readonly HarvestTarget[];
@@ -81,6 +82,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   checkingHarvest: boolean;
   checkRevision: number;
   onRecheckHarvest: () => void;
+  renderDay?: (evidence: DailyBuyerEvidence | null) => ReactNode;
 }) {
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const [selectedTarget, setSelectedTarget] = useState('');
@@ -257,7 +259,13 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     }, editing);
   }
 
-  if (!target || !period) return null;
+  const dailyBuyerEvidence = packingBookChecked ? {
+    targetSiteId, targets: allTargets, lines: current ? allLines : [],
+    salesComplete: !!current?.sales?.isCurrent() && !current.sales.incomplete,
+    allocationsComplete: !!current?.harvestSourcesChecked && !!current.harvest?.isCurrent()
+      && !current.harvest.records.incomplete,
+  } : null;
+  if (!target || !period) return renderDay?.(dailyBuyerEvidence) ?? null;
   const allocated = checkedSubtotal(lines, 'harvest-allocation'), delivered = checkedSubtotal(lines, 'delivery');
   const show = (value: number | null) => value === null ? 'Unknown' : `${formatExactUnitDecimal(value)} ${unit === 'each' ? 'items' : unit}`;
   const quantities = weeklyProductionOrders(target, []).find(row => row.start === period.start);
@@ -356,7 +364,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     } finally { pending.current = false; setBusy(false); }
   }
 
-  return <section aria-label="Buyer fulfilment" className="mt-3 min-w-0 space-y-3 rounded-lg border border-[var(--border)] p-3 text-sm">
+  const fulfilment = <section aria-label="Buyer fulfilment" className="mt-3 min-w-0 space-y-3 rounded-lg border border-[var(--border)] p-3 text-sm">
     <h3 className="font-semibold">Buyer fulfilment</h3>
     {practice && <p>Fictional delivery and allocation records for practice.</p>}
     <details className="min-w-0 rounded-lg border border-[var(--border)] px-3"
@@ -498,4 +506,5 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     </button>
     {message && <p role="status">{message}</p>}
   </section>;
+  return renderDay ? <>{renderDay(dailyBuyerEvidence)}{fulfilment}</> : fulfilment;
 }
