@@ -1,4 +1,4 @@
-import type { HarvestTarget, PlanBed } from '../crop-plan';
+import { sanitiseHarvestTargets, type HarvestTarget, type PlanBed } from '../crop-plan';
 import type { FulfilmentLine } from './buyer-fulfilment';
 import { buyerPackingWeeks, projectBuyerOrderReview } from './buyer-packing-week';
 import { isGrowerUtcDate } from './grower-planning';
@@ -19,6 +19,13 @@ export interface DailyBuyerEvidence {
   lines: readonly FulfilmentLine[];
   salesComplete: boolean;
   allocationsComplete: boolean;
+}
+
+export function readCompleteBuyerTargets(raw: unknown) {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return null;
+  const targets = sanitiseHarvestTargets(raw);
+  return targets.length === raw.length ? targets : null;
 }
 
 function mappedPickingCycles({ siteId, beds, cycles, practice }: DailyGardenPlan) {

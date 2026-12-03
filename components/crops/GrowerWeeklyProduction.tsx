@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cropByKey } from '@/lib/crop-catalog';
 import type { HarvestTarget, PlanBed, Planting } from '@/lib/crop-plan';
+import { readCompleteBuyerTargets } from '@/lib/international/daily-garden-handover';
 import { addGrowerUtcDays, growerPlanningScopeKey } from '@/lib/international/grower-planning';
 import { weeklyAcceptedCycles, weeklyProductionOrders, type WeeklyProductionCycle, type WeeklyProductionWindow } from '@/lib/international/grower-weekly-production';
 import Link from 'next/link';
@@ -58,6 +59,8 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
   const checkedPlantings = new Set(checkedCycles.map(cycle => cycle.plantingId));
   const incompletePlan = !current || operations.heldSources.some(source => !source.scopeKey || source.scopeKey === scopeKey)
     || plantings.some(row => mappedBeds.has(row.bedId) && !checkedPlantings.has(row.id));
+  const knownNoTargets = targets.length === 0 && current
+    && readCompleteBuyerTargets(operations.book.harvestTargets)?.every(target => target.siteId !== targetSiteId);
   return (
   <section aria-labelledby="weekly-production-title" className="my-4 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-1)] p-4 text-sm" lang="en">
     <h2 id="weekly-production-title" className="font-display text-lg font-semibold">Weekly production and buyer orders</h2>
@@ -118,7 +121,7 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
         </ul>
       </details>;
     })}
-    {targets.length === 0 && <p>No buyer targets are saved for these beds.</p>}
+    {targets.length === 0 && <p>{knownNoTargets ? 'No buyer targets are saved for these beds.' : 'Buyer targets cannot be confirmed for these beds.'}</p>}
     <Link className="inline-flex min-h-11 items-center underline" href="/cropplan" prefetch={false}>See sowing and picking tasks</Link>
       <GrowerWeeklyRecords siteId={siteId} operations={operations}
         daily={dailyOpen ? { plan: { siteId, beds, cycles: dailyCycles, practice, incomplete: incompletePlan }, targetSiteId } : undefined}

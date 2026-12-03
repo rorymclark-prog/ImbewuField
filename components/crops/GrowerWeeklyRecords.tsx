@@ -12,8 +12,8 @@ import { formatExactUnitDecimal } from '@/lib/length-units';
 import { getSampleWorkspace, getSandboxSales, SAMPLE_MODE_EVENT } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 import type { WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
-import type { DailyBuyerEvidence, DailyGardenPlan } from '@/lib/international/daily-garden-handover';
-import { sanitiseHarvestTargets, type HarvestTarget, type PlanBed } from '@/lib/crop-plan';
+import { readCompleteBuyerTargets, type DailyBuyerEvidence, type DailyGardenPlan } from '@/lib/international/daily-garden-handover';
+import type { HarvestTarget, PlanBed } from '@/lib/crop-plan';
 import BuyerFulfilmentPanel, { type BuyerFulfilmentSave } from './BuyerFulfilmentPanel';
 import GrowerDailyHandover from './GrowerDailyHandover';
 import type { useGrowerOperations } from './useGrowerOperations';
@@ -35,10 +35,8 @@ const allocationHolds: Record<Extract<HarvestAllocations, { status: 'held' }>['r
 
 function readDailyRequests(operations: ReturnType<typeof useGrowerOperations>, targetSiteId: string): DailyBuyerEvidence | null {
   if (operations.status !== 'ready' || !operations.isCurrent()) return null;
-  const raw = operations.book.harvestTargets;
-  const targets = sanitiseHarvestTargets(raw ?? []);
-  if (raw !== undefined && (!Array.isArray(raw) || raw.length !== targets.length)) return null;
-  return { targetSiteId, targets, lines: [], salesComplete: false, allocationsComplete: false };
+  const targets = readCompleteBuyerTargets(operations.book.harvestTargets);
+  return targets ? { targetSiteId, targets, lines: [], salesComplete: false, allocationsComplete: false } : null;
 }
 
 function LinkedHarvestDetail({ receipt, recordId, operations, targetSiteId, beds }: {
@@ -160,10 +158,14 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment, da
   const practice = workspace === 'green-horizon' && getSampleWorkspace() === workspace;
   const sales = practice ? getSandboxSales() : [];
   const recheck = () => setCheckRevision(value => value + 1);
+  function recheckDay() {
+    recheck();
+    if (operations.status === 'held') void operations.refresh();
+  }
   const renderDay = daily ? (buyers: DailyBuyerEvidence | null, sales: BuyerSaleRead | null) =>
     <GrowerDailyHandover key={JSON.stringify([siteId, workspace, owner])}
       plan={daily.plan} harvest={current} checkingHarvest={checking} buyers={buyers} sales={sales}
-      checkPlan={operations.checkCurrent} onRecheck={recheck} /> : undefined;
+      checkPlan={operations.checkCurrent} onRecheck={recheckDay} /> : undefined;
   const dayWithoutFulfilment = renderDay && daily && !fulfilment ? renderDay(readDailyRequests(operations, daily.targetSiteId), null) : null;
   return <>{dayWithoutFulfilment}<section aria-label="Recorded production and sales" className="grid gap-3 rounded-lg border border-[var(--border)] p-3 text-sm md:grid-cols-2">
     <div>

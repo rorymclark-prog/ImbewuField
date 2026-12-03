@@ -255,12 +255,14 @@ test('daily buyer lines recheck harvest, sale and plan evidence without carrying
 test('daily no-order fallback distinguishes a checked empty book from rejected saved orders', async () => {
   const target = buildGreenHorizonLettuceTarget();
   const atSite = { plan: { siteId: target.siteId, beds: [], cycles: [], practice: false, incomplete: false }, targetSiteId: target.siteId };
-  const view = (raw: unknown) => React.createElement(WeeklyRecords, {
+  let reopened = 0;
+  const view = (raw: unknown, ready = true) => React.createElement(WeeklyRecords, {
     siteId: target.siteId,
     daily: atSite,
     operations: {
-      status: 'ready', book: { harvestTargets: raw }, gardenRevision: 1, isCurrent: () => true,
-      readGardenReport: async () => null, checkCurrent: async () => true,
+      status: ready ? 'ready' : 'held', book: ready ? { harvestTargets: raw } : null, gardenRevision: 1,
+      isCurrent: () => ready, readGardenReport: async () => null, checkCurrent: async () => ready,
+      refresh: async () => { reopened++; },
     } as unknown as ReturnType<typeof useGrowerOperations>,
   });
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -275,6 +277,14 @@ test('daily no-order fallback distinguishes a checked empty book from rejected s
     await act(async () => screen.update(view([{ ...target, fulfilment: [{ quantity: 3 }] }])));
     assert.doesNotMatch(text(screen.root), /No saved buyer request windows/);
     assert.match(text(screen.root), /Buyer orders and handovers could not be checked/);
+    await act(async () => screen.update(view(null, false)));
+    const refresh = screen.root.findAllByType('button').find(node => text(node).trim() === 'Refresh day’s records');
+    assert.ok(refresh);
+    assert.equal(refresh.props.disabled, false);
+    await act(async () => refresh.props.onClick());
+    assert.equal(reopened, 1);
+    await act(async () => screen.update(view([])));
+    assert.match(text(screen.root), /No saved buyer request windows include this day/);
   } finally {
     if (screen) await act(async () => screen.unmount());
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
