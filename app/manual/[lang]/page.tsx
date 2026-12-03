@@ -5,6 +5,7 @@ import { ChevronRight, Printer } from 'lucide-react';
 import ManualHeader from '@/components/manual/ManualHeader';
 import LanguageSwitch from '@/components/manual/LanguageSwitch';
 import ManualTopicFinder from '@/components/manual/ManualTopicFinder';
+import WatershedGameCard from '@/components/watershed/WatershedGameCard';
 import { MANUAL_CHAPTERS, MANUAL_LANGS, isManualLang, manualUi } from '@/lib/manual';
 import { chapterIndex } from '@/lib/manual-content';
 
@@ -43,6 +44,7 @@ export default function ManualContentsPage({ params }: { params: { lang: string 
           </p>
         )}
         <ManualTopicFinder key={lang} lang={lang} ui={ui} />
+        <WatershedGameCard lang={lang} />
         <h2 className="font-display" style={{ fontSize: 24, fontWeight: 400, color: 'var(--color-forest-800)', margin: '8px 0 12px' }}>{ui.chapters}</h2>
         <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }}>
           {chapters.map((chapter) => (

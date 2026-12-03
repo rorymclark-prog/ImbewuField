@@ -135,6 +135,7 @@ export default function NavDrawer({ open, onClose }: NavDrawerProps) {
         { href: '/offline', Icon: ClipboardList, label: ui('Offline and sync', 'Akukho-inthanethi nokuvumelanisa') },
         { href: '/samples', Icon: Sprout, label: ui('Practice views', 'Izikrini zokuzilolonga') },
         { href: '/samples/gardens', Icon: Sprout, label: ui('Browse gardens', 'Bheka izingadi') },
+        { href: '/watershed', Icon: Sprout, label: ui('3D watershed game', 'Umdlalo we-3D wamanzi nomhlaba') },
         { href: '/feedback', Icon: MessageCircle, label: t('navFeedback') },
         { href: '/updates', Icon: Sparkles, label: t('navWhatsNew') },
       ],

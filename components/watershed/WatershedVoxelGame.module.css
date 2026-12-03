@@ -1,0 +1,396 @@
+.shell {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #142219;
+  color: #FFFEFA;
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.canvasOrbit {
+  cursor: grab;
+}
+
+.topBar {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top, 10px));
+  left: 10px;
+  right: 10px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.topGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.glassPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 30, 22, 0.86);
+  backdrop-filter: blur(10px);
+  color: #FFFEFA;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.glassPill:hover {
+  background: rgba(29, 48, 36, 0.94);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.glassPillActive {
+  background: #2D6B3C;
+  border-color: #84cc16;
+  color: #FFFEFA;
+}
+
+.demoButton {
+  background: #9A6018;
+  border-color: #facc15;
+  color: #FFFEFA;
+}
+
+.demoButton:hover {
+  background: #b57322;
+}
+
+.levelRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.levelRow::-webkit-scrollbar {
+  display: none;
+}
+
+.hudLeft {
+  position: absolute;
+  top: 60px;
+  left: 12px;
+  z-index: 15;
+  width: min(296px, calc(100vw - 24px));
+  background: rgba(18, 30, 22, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  padding: 12px 14px;
+  color: #FFFEFA;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.scoreRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scoreBig {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1;
+  font-weight: 600;
+  color: #fde047;
+}
+
+.goalText {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #EEF3EA;
+  margin: 0;
+}
+
+.meterGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.meterItem {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.meterHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #EEF3EA;
+}
+
+.meterTrack {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.meterFill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.wildlifeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #EEF3EA;
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.wildlifeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #FFFEFA;
+}
+
+.hudRight {
+  position: absolute;
+  top: 60px;
+  right: 12px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.weatherCard,
+.cameraCard {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
+  background: rgba(18, 30, 22, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.sideBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFEFA;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sideBtn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.sideBtnActive {
+  background: #1F4D2B;
+  border-color: #fde047;
+  color: #FFFEFA;
+}
+
+.bottomDock {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.hoverBanner {
+  pointer-events: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(18, 30, 22, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #EEF3EA;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: min(92vw, 620px);
+  text-align: center;
+}
+
+.toolStrip {
+  pointer-events: auto;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(18, 30, 22, 0.9);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.toolStrip::-webkit-scrollbar {
+  display: none;
+}
+
+.toolBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 82px;
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #FFFEFA;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.toolBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.toolBtnActive {
+  background: #2D6B3C;
+  border-color: #fde047;
+  transform: translateY(-2px);
+}
+
+@media (max-width: 760px) {
+  .topBar {
+    gap: 6px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .topGroup {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    width: 100%;
+  }
+
+  .topGroup::-webkit-scrollbar {
+    display: none;
+  }
+
+  .glassPill {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .hudLeft {
+    top: auto;
+    bottom: 118px;
+    left: 8px;
+    width: min(210px, calc(100vw - 142px));
+    padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .goalText,
+  .wildlifeRow {
+    display: none;
+  }
+
+  .meterGrid {
+    gap: 4px 8px;
+  }
+
+  .scoreBig {
+    font-size: 20px;
+  }
+
+  .hudRight {
+    top: 98px;
+    right: 8px;
+    gap: 5px;
+  }
+
+  .weatherCard,
+  .cameraCard {
+    padding: 4px;
+    gap: 3px;
+    border-radius: 12px;
+  }
+
+  .sideBtn {
+    min-height: 30px;
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+
+  .toolBtn {
+    min-width: 68px;
+    min-height: 46px;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+}

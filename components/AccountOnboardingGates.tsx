@@ -25,7 +25,7 @@ export default function AccountOnboardingGates() {
   }, []);
 
   if (sample) return null;
-  if (pathname === '/example') return null;
+  if (pathname === '/example' || pathname?.startsWith('/watershed')) return null;
   if (isBackendConfigured() && (loading || !user)) return null;
 
   return (

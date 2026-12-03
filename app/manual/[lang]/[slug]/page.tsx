@@ -13,6 +13,7 @@ import RainPracticeButton from '@/components/manual/rain/RainPracticeButton';
 import WindbreakPracticeButton from '@/components/manual/windbreak/WindbreakPracticeButton';
 import WettingBulbPracticeButton from '@/components/manual/wetting/WettingBulbPracticeButton';
 import FrostDrainagePracticeButton from '@/components/manual/frost/FrostDrainagePracticeButton';
+import WatershedGameCard from '@/components/watershed/WatershedGameCard';
 import styles from '@/components/manual/ManualOutline.module.css';
 import {
   MANUAL_CHAPTERS, MANUAL_LANGS, chapterTitle, manualFilmPlacements, manualLabPlacements, figuresBySection, isManualChapter, isManualLang, manualUi, parseManual, readingMinutes,
@@ -145,6 +146,14 @@ export default function ManualChapterPage({ params }: { params: { lang: string; 
             </details>
           )}
           <ManualBlocks blocks={body} headingIds={headingIds} glossaryTableAt={glossaryTableAt} figures={figuresBySection(manualFigures(), slug)} lang={contentLang} insertAt={hasInserts ? lessonAt : undefined} />
+          {(slug === '03-sector-planning' || slug === '06-tree-systems' || slug === '07-earthworks-and-water') && (
+            <div className="print:hidden">
+              <WatershedGameCard
+                lang={lang}
+                level={slug === '03-sector-planning' ? 'frost' : slug === '06-tree-systems' ? 'drought' : 'storm'}
+              />
+            </div>
+          )}
         </article>
         <nav aria-label={ui.chapters} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', marginTop: 40 }}>
           {prev ? <Link href={`/manual/${lang}/${prev}`} style={navLink}><ChevronLeft size={18} aria-hidden />{ui.previous}</Link> : <span />}
