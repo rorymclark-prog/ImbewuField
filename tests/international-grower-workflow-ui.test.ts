@@ -19,7 +19,10 @@ import { inspectGrowerWorkflowSource, fingerprintGrowerWorkflowSource } from '..
 import { assembleGrowerWorkflowReview, prepareGrowerWorkflowAcceptance, type GrowerWorkflowDraft, type GrowerWorkflowReview } from '../lib/international/grower-workflow.ts';
 import type { GrowerAutoPlanPanelProps } from '../components/crops/GrowerAutoPlanPanel.tsx';
 import type { useGrowerOperations } from '../components/crops/useGrowerOperations.ts';
-import type { GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
+import type { GardenLinkedHarvest, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
+import type { BuyerFulfilmentEntry, CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
+import { projectHarvestAllocations } from '../lib/international/harvest-allocations.ts';
+import { SAMPLE_MODE_EVENT } from '../lib/sample-mode.ts';
 
 const hooks = registerHooks({ resolve(specifier, context, next) {
   if (specifier === './auth' && context.parentURL?.endsWith('/lib/use-role-navigation.ts')) return {
@@ -47,7 +50,7 @@ test('buyer print waits for the new harvest read and admits an explicitly unavai
   const harvest: GardenReportRead = {
     records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
-    release() { releases++; }, readLinkedHarvestSources: async () => [],
+    release() { releases++; }, readLinkedHarvestSources: async () => [], readLinkedHarvestDetail: async () => null,
   };
   const operations = {
     status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,
@@ -97,6 +100,168 @@ test('buyer print waits for the new harvest read and admits an explicitly unavai
   }
 });
 
+function harvestTraceFixture() {
+  const first = buildGreenHorizonLettuceTarget();
+  const mappedSiteId = first.siteId;
+  const orderSiteId = 'legacy-site-key-for-the-same-garden';
+  const pickDate = first.window.start;
+  const detail: GardenLinkedHarvest = {
+    link: { version: 1, scope: { kind: 'mapped-site', siteId: mappedSiteId },
+      eventKind: 'first-pick', plannedDate: pickDate, plantingId: 'private-cycle', bedId: 'a1' },
+    cropKey: 'lettuce',
+    record: { recordId: 'starting-pick', observedOn: pickDate, recordedOn: '2026-11-03', quantity: 6, unit: 'kg' },
+  };
+  const source: CheckedFulfilmentSource = { kind: 'harvest', id: detail.record.recordId, canonicalId: detail.record.recordId,
+    fingerprint: 'a'.repeat(64), sourceOn: pickDate, cropKey: 'lettuce', siteId: mappedSiteId, unit: 'kg', quantity: 6 };
+  const allocation = (quantity: number): BuyerFulfilmentEntry => ({
+    ...first.window, kind: 'harvest-allocation', sourceId: source.id, sourceFingerprint: source.fingerprint,
+    on: '2026-11-04', quantity, unit: 'kg',
+  });
+  const orders = (boxes: number, kitchen: number) => [
+    { ...first, siteId: orderSiteId, outlet: 'Veg boxes', fulfilment: [allocation(boxes), { ...allocation(3), kind: 'delivery' as const }] },
+    { ...first, id: 'kitchen', siteId: orderSiteId, outlet: 'Kitchen', fulfilment: [allocation(kitchen)] },
+  ];
+  return { detail, source, orders, mappedSiteId, orderSiteId };
+}
+
+test('one harvest reconciles all orders before showing checked amounts or any buyer name', () => {
+  const { detail, source, orders, orderSiteId } = harvestTraceFixture();
+  const project = (raw: unknown, sources: readonly CheckedFulfilmentSource[] | null = [source]) =>
+    projectHarvestAllocations(detail, sources, raw, orderSiteId, '2026-11-30');
+
+  const reconciled = project(orders(2, 3));
+  assert.equal(reconciled.status, 'ready');
+  assert.deepEqual(reconciled.rows.map(row => [row.buyer, row.entry.quantity, row.entry.start, row.entry.endExclusive]),
+    [['Veg boxes', 2, '2026-11-02', '2026-11-09'], ['Kitchen', 3, '2026-11-02', '2026-11-09']]);
+  const explicitZero = project(orders(0, 0));
+  assert.equal(explicitZero.status, 'ready');
+  assert.deepEqual(explicitZero.rows.map(row => row.entry.quantity), [0, 0]);
+  assert.deepEqual(project(undefined), { status: 'ready', rows: [] });
+  assert.deepEqual(project(orders(2, 5)), { status: 'held', reason: 'outside-quantity' });
+  const [first, second] = orders(2, 3);
+  assert.deepEqual(project([first, second, { ...second }]), { status: 'held', reason: 'orders-unavailable' });
+  assert.deepEqual(project([first, { ...second, siteId: 'foreign-garden', outlet: 'Private other buyer' }]),
+    { status: 'held', reason: 'needs-review' });
+  assert.deepEqual(project(orders(2, 3), [{ ...source, fingerprint: 'b'.repeat(64) }]),
+    { status: 'held', reason: 'needs-review' });
+  assert.deepEqual(project(orders(2, 3), [source, { ...source, id: 'other-copy' }]),
+    { status: 'held', reason: 'source-unavailable' });
+  assert.deepEqual(project(orders(2, 3), null), { status: 'held', reason: 'source-unavailable' });
+});
+
+test('weekly harvest details recheck the selected pick after refresh and withdraw on garden change', async () => {
+  const { detail, source, orders, mappedSiteId } = harvestTraceFixture();
+  detail.record.quantity = 6.123456789012345;
+  const targets = orders(2.1234567890123457, 3).map(order => ({ ...order, siteId: mappedSiteId }));
+  let finish: ((result: GardenLinkedHarvest | null) => void) | null = null;
+  const receipt: GardenReportRead = {
+    records: { siteId: mappedSiteId, siteLabel: 'Sample', sample: false, harvest: [detail.record], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
+    release() {}, readLinkedHarvestSources: async () => [{ ...source, quantity: detail.record.quantity }],
+    readLinkedHarvestDetail: () => new Promise(resolve => { finish = resolve; }),
+  };
+  const operations = {
+    status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
+    readGardenReport: async (id: string) => id === mappedSiteId ? receipt : null,
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const view = (siteId = mappedSiteId, sourceOperations = operations) =>
+    React.createElement(WeeklyRecords, { siteId, operations: sourceOperations });
+  const accessible = (screen: ReactTestRenderer, label: string) =>
+    screen.root.findAllByType('button').find(node => text(node).trim() === label);
+  let screen!: ReactTestRenderer;
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: globalThis });
+  try {
+    await act(async () => { screen = create(view()); });
+    await act(async () => accessible(screen, 'View harvest details')?.props.onClick());
+    assert.match(text(screen.root), /Checking harvest details/);
+    await act(async () => finish?.(detail));
+    const region = screen.root.findByProps({ 'aria-label': 'Harvest details' });
+    assert.match(text(region), /Recorded harvest · 6\.123456789012345 kgPicked · 2026-11-02Entered · 2026-11-03/);
+    assert.match(text(region), /a1 · Lettuce · planned first pick 2026-11-02/);
+    assert.match(text(region), /Veg boxes · 2\.1234567890123457 kgAllocated 2026-11-04Order window 2026-11-02 to before 2026-11-09/);
+    assert.match(text(region), /Kitchen · 3 kg/);
+    assert.doesNotMatch(text(region), /delivery|completed|stock/i);
+    const refreshedReceipt = { ...receipt };
+    const refreshed = { ...operations, gardenRevision: 2,
+      readGardenReport: async (id: string) => id === mappedSiteId ? refreshedReceipt : null };
+    await act(async () => screen.update(view(mappedSiteId, refreshed)));
+    assert.match(text(screen.root), /Checking harvest details/);
+    assert.doesNotMatch(text(screen.root), /Veg boxes|Kitchen/);
+    await act(async () => finish?.(detail));
+    assert.match(text(screen.root), /Veg boxes · 2\.1234567890123457 kg/);
+    await act(async () => { window.dispatchEvent(new Event(SAMPLE_MODE_EVENT)); });
+    assert.doesNotMatch(text(screen.root), /Veg boxes|Kitchen|Hide harvest details/);
+    await act(async () => accessible(screen, 'View harvest details')?.props.onClick());
+    await act(async () => screen.update(view('another-garden')));
+    await act(async () => finish?.(detail));
+    assert.doesNotMatch(text(screen.root), /Private other buyer|Veg boxes|Harvest details/);
+  } finally {
+    if (screen) act(() => screen.unmount());
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
+    else Reflect.deleteProperty(globalThis, 'self');
+  }
+});
+
+test('weekly order review scopes each delivery to the saved order and exact window', async () => {
+  const first = buildGreenHorizonLettuceTarget();
+  const sale: CheckedFulfilmentSource = { kind: 'sale', id: 'private-sale-doc', canonicalId: 'private-invoice-line',
+    fingerprint: 'a'.repeat(64), cropKey: 'lettuce', siteId: first.siteId, sourceOn: first.window.start,
+    unit: 'kg', quantity: 6, recordedBuyer: 'Private ledger buyer' };
+  const delivery: BuyerFulfilmentEntry = { ...first.window, kind: 'delivery',
+    sourceId: sale.id, sourceFingerprint: sale.fingerprint, on: sale.sourceOn, unit: 'kg', quantity: 3 };
+  const box = { ...first, fulfilment: [delivery] };
+  const partial = { ...first, id: 'partial-week', outlet: 'Short window', window: { ...first.window, endExclusive: '2026-11-06' } };
+  const foreign = { ...first, id: 'foreign-target', siteId: 'other-site', outlet: 'Other garden buyer' };
+  const targets = [box, partial, foreign];
+  const operations = {
+    status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
+    readBuyerSales: async () => ({ sources: [sale], incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const render = (source = operations, siteId = first.siteId) => React.createElement(BuyerFulfilment, {
+    siteId, targetSiteId: siteId, targets: targets.filter(target => target.siteId === siteId),
+    operations: source, harvest: null, practice: false,
+    save: { context: null, onSave() { assert.fail('The review must not write a buyer record'); } },
+    beds: [], cycles: [], checkingHarvest: false, checkRevision: 0, onRecheckHarvest() {},
+  });
+  let screen!: ReactTestRenderer;
+  const review = () => screen.root.findByProps({ 'aria-label': 'Weekly buyer order review' });
+  try {
+    await act(async () => { screen = create(render()); });
+    const disclosure = screen.root.findAllByType('details').find(node =>
+      node.findAllByType('summary').some(summary => text(summary).trim() === 'Weekly order review'));
+    assert.ok(disclosure);
+    await act(async () => disclosure.props.onToggle({ currentTarget: { open: true } }));
+    assert.match(text(review()), /Requested8 kgChecked delivery3 kgChecked delivery is below the request/);
+    assert.match(text(review()), /2026-11-02 · 3 kg · Checked/);
+    assert.doesNotMatch(text(review()), /Other garden buyer|Private ledger buyer|private-sale-doc/);
+    const week = review().findByType('select');
+    await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-06"]' } }));
+    const rows = review().findByProps({ 'aria-label': 'Buyer orders for review' });
+    assert.match(text(rows), /Short window/);
+    assert.doesNotMatch(text(rows), /3 kg|Weekly veg boxes/);
+    await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-09"]' } }));
+
+    const changed = {
+      ...operations, gardenRevision: 2,
+      readBuyerSales: async () => ({ sources: [{ ...sale, fingerprint: 'b'.repeat(64) }],
+        incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
+    } as typeof operations;
+    await act(async () => screen.update(render(changed)));
+    assert.match(text(review()), /Checked deliveryUnknownSome saved delivery entries need review/);
+    assert.doesNotMatch(text(review()), /Checked delivery is below/);
+    await act(async () => screen.update(render(changed, foreign.siteId)));
+    assert.match(text(review()), /Other garden buyer/);
+    assert.doesNotMatch(text(review()), /Weekly veg boxes|3 kg/);
+  } finally {
+    if (screen) act(() => screen.unmount());
+  }
+});
+
 test('packing print cannot release a closed sheet or omit a corrupt saved order', async () => {
   const target = buildGreenHorizonLettuceTarget();
   const details = { open: true };
@@ -104,7 +269,7 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
   const harvest: GardenReportRead = {
     records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
     notesHeld: false, isCurrent: () => true, checkCurrent: async () => true,
-    release() {}, readLinkedHarvestSources: async () => null,
+    release() {}, readLinkedHarvestSources: async () => null, readLinkedHarvestDetail: async () => null,
   };
   const operations = {
     status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true,
@@ -132,7 +297,10 @@ test('packing print cannot release a closed sheet or omit a corrupt saved order'
       screen = create(React.createElement(BuyerFulfilment, props), { createNodeMock: element =>
         element.type === 'details' ? details : null });
     });
-    await act(async () => screen.root.findByType('details').props.onToggle({ currentTarget: details }));
+    const packingDetails = screen.root.findAllByType('details').find(node =>
+      node.findAllByType('summary').some(summary => text(summary).trim() === 'Packing and handover sheet'));
+    assert.ok(packingDetails);
+    await act(async () => packingDetails.props.onToggle({ currentTarget: details }));
     assert.equal(download()?.props.disabled, false);
     assert.match(text(screen.root), /Some harvest or sale evidence is unavailable/);
     await act(async () => download()?.props.onClick());

@@ -1,5 +1,5 @@
 import { captureGardenCycleHarvest } from '@/lib/db/cycle-harvest';
-import { inspectJournalGrowerLink } from '@/lib/field-journal';
+import { inspectJournalGrowerLink, type GrowerJournalLink } from '@/lib/field-journal';
 import { captureGrowerReportJournal } from '@/lib/grower-progress-report';
 import { checkGrowerOperationsCurrent, isGrowerOperationsCurrent, type GrowerOperationsSources } from '@/lib/international/grower-operations-source';
 import { fingerprintFulfilmentSource } from '@/lib/international/buyer-fulfilment-source';
@@ -9,7 +9,13 @@ import { isSampleMode } from '@/lib/sample-mode';
 import { loadPlaces } from '@/lib/saved-places';
 import { buildGrowerBoardTasks, type BoardTask } from '@/lib/task-board';
 import { resolveGrowerJournalLink } from '@/lib/task-record-link';
-import { reportableGardenSites, type GardenNoteSource, type GardenReportRecords, type GardenReportSite } from './garden-report';
+import { reportableGardenSites, type GardenHarvestSource, type GardenNoteSource, type GardenReportRecords, type GardenReportSite } from './garden-report';
+
+export interface GardenLinkedHarvest {
+  readonly record: GardenHarvestSource;
+  readonly link: GrowerJournalLink;
+  readonly cropKey: string;
+}
 
 export interface GardenReportRead {
   records: GardenReportRecords;
@@ -18,6 +24,7 @@ export interface GardenReportRead {
   checkCurrent: () => Promise<boolean>;
   release: () => void;
   readLinkedHarvestSources: () => Promise<readonly CheckedFulfilmentSource[] | null>;
+  readLinkedHarvestDetail: (recordId: string) => Promise<GardenLinkedHarvest | null>;
 }
 
 export function gardenReportSites(source: GrowerOperationsSources): GardenReportSite[] {
@@ -56,7 +63,7 @@ export async function openGardenReport(
   const checks = await Promise.all(tasks.filter(task => task.growerEventKind === 'first-pick').map(async task => {
     const resolved = resolveGrowerJournalLink(source.book.plantings, source.contexts, task.growerJournalLink);
     return resolved.status === 'ready' ? {
-      plantingId: resolved.link.plantingId, cropKey: resolved.cropKey,
+      link: resolved.link, cropKey: resolved.cropKey,
       read: await captureGardenCycleHarvest(resolved.link, resolved.cropKey, current),
     } : null;
   }));
@@ -70,13 +77,20 @@ export async function openGardenReport(
   const notes = journal ? readGardenNotes(journal, tasks) : [];
   const isCurrent = () => current() && checks.every(check => check?.read.isCurrent() ?? true)
     && (!journal || journal.isCurrent()) && current();
+  const checkCurrent = async () => isCurrent() && await checkGrowerOperationsCurrent(source, { isCurrent })
+    && (await Promise.all(checks.map(check => check?.read.checkCurrent() ?? true))).every(Boolean)
+    && isCurrent();
   return {
     records: { siteId, siteLabel: site.label, sample, harvest, notes, incomplete }, notesHeld,
     isCurrent,
-    async checkCurrent() {
-      return isCurrent() && await checkGrowerOperationsCurrent(source, { isCurrent })
-        && (await Promise.all(checks.map(check => check?.read.checkCurrent() ?? true))).every(Boolean)
-        && isCurrent();
+    checkCurrent,
+    async readLinkedHarvestDetail(recordId) {
+      if (!isCurrent()) return null;
+      const matches = checks.flatMap(check => check?.read.evidence.status === 'ready'
+        ? check.read.evidence.rows.filter(row => row.recordId === recordId)
+          .map(record => ({ record, link: check.link, cropKey: check.cropKey })) : []);
+      try { return matches.length === 1 && await checkCurrent() ? matches[0] : null; }
+      catch { return null; }
     },
     async readLinkedHarvestSources() {
       if (!isCurrent()) return null;
@@ -85,7 +99,7 @@ export async function openGardenReport(
           ? check.read.evidence.rows.map(row => fingerprintFulfilmentSource({
             kind: 'harvest', id: row.recordId, canonicalId: row.recordId, siteId,
             cropKey: check.cropKey, sourceOn: row.observedOn, unit: row.unit, quantity: row.quantity,
-          }, [check.plantingId, row.recordedOn])) : []));
+          }, [check.link.plantingId, row.recordedOn])) : []));
         return isCurrent() ? Object.freeze(sources) : null;
       } catch { return null; }
     },

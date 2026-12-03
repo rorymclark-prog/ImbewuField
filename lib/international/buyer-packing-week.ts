@@ -1,6 +1,6 @@
 import { cropByKey } from '../crop-catalog';
 import { harvestTargetWeekWindows, type HarvestTarget } from '../crop-plan';
-import { addDecimalQuantity, decimalQuantityNumber, type DecimalQuantity, type RecordUnit } from '../farm-records';
+import { addDecimalQuantity, compareDecimalQuantities, decimalQuantityNumber, type DecimalQuantity, type RecordUnit } from '../farm-records';
 import { formatExactUnitDecimal } from '../length-units';
 import type { BuyerFulfilmentEntry, FulfilmentLine } from './buyer-fulfilment';
 import { weeklyProductionOrders, type WeeklyProductionWindow } from './grower-weekly-production';
@@ -58,14 +58,12 @@ function quantity(lines: readonly FulfilmentLine[], kind: BuyerFulfilmentEntry['
   return { checked: total ? decimalQuantityNumber(total) : null, held };
 }
 
-/** Consume the reconciliation of all known buyer orders. Scoping the checked
- * lines after reconciliation preserves shared harvest and delivery ceilings. */
-export function projectBuyerPackingWeek(
+function matchBuyerWeek(
   siteId: string,
   period: WeeklyProductionWindow,
   targets: readonly HarvestTarget[],
   lines: readonly FulfilmentLine[],
-): PackingWeek {
+) {
   const byTarget = new Map<string, FulfilmentLine[]>();
   for (const line of lines) {
     if (line.entry.start !== period.start || line.entry.endExclusive !== period.endExclusive) continue;
@@ -73,7 +71,9 @@ export function projectBuyerPackingWeek(
     existing.push(line);
     byTarget.set(line.targetId, existing);
   }
-  const orders: PackingOrder[] = [];
+  const orders: (Pick<PackingOrder, 'targetId' | 'buyer' | 'crop' | 'unit' | 'requested'> & {
+    lines: readonly FulfilmentLine[];
+  })[] = [];
   let overlappingOrders = 0;
   for (const target of targets) {
     if (target.siteId !== siteId) continue;
@@ -83,15 +83,74 @@ export function projectBuyerPackingWeek(
       if (weeks.some(week => week.start < period.endExclusive && period.start < week.endExclusive)) overlappingOrders++;
       continue;
     }
-    const matching = byTarget.get(target.id) ?? [];
     orders.push({
       targetId: target.id, buyer: target.outlet ?? 'Buyer name unrecorded',
       crop: cropByKey(target.cropKey)?.name ?? target.cropKey,
       unit: exact.unit, requested: exact.requested,
-      allocated: quantity(matching, 'harvest-allocation'),
-      delivered: quantity(matching, 'delivery'),
+      lines: byTarget.get(target.id) ?? [],
     });
   }
   orders.sort((a, b) => a.buyer.localeCompare(b.buyer) || a.crop.localeCompare(b.crop) || a.targetId.localeCompare(b.targetId));
   return { orders, overlappingOrders };
+}
+
+/** Scope lines after whole-book reconciliation to preserve shared ceilings. */
+export function projectBuyerPackingWeek(
+  siteId: string,
+  period: WeeklyProductionWindow,
+  targets: readonly HarvestTarget[],
+  lines: readonly FulfilmentLine[],
+): PackingWeek {
+  const week = matchBuyerWeek(siteId, period, targets, lines);
+  return {
+    overlappingOrders: week.overlappingOrders,
+    orders: week.orders.map(({ lines, ...order }) => ({
+      ...order, allocated: quantity(lines, 'harvest-allocation'), delivered: quantity(lines, 'delivery'),
+    })),
+  };
+}
+
+type DeliveryReview = 'held' | 'unavailable' | 'missing' | 'zero' | 'request-unknown' | 'below' | 'above' | 'matches';
+
+function formatExactTotal({ digits, exponent }: DecimalQuantity): string {
+  const coefficient = digits.toString();
+  if (exponent >= 0) return coefficient + '0'.repeat(exponent);
+  const offset = coefficient.length + exponent;
+  const whole = offset > 0 ? coefficient.slice(0, offset) : '0';
+  const fraction = (offset > 0 ? coefficient.slice(offset) : '0'.repeat(-offset) + coefficient).replace(/0+$/, '');
+  return fraction ? whole + '.' + fraction : whole;
+}
+
+function compareDelivery(
+  held: boolean, sourceChecked: boolean, total: DecimalQuantity | undefined, requested: number | null,
+): DeliveryReview {
+  if (held) return 'held';
+  if (!sourceChecked) return 'unavailable';
+  if (!total) return 'missing';
+  if (total.digits === BigInt(0)) return 'zero';
+  if (requested === null) return 'request-unknown';
+  const comparison = compareDecimalQuantities(total, addDecimalQuantity(undefined, requested));
+  return comparison < 0 ? 'below' : comparison > 0 ? 'above' : 'matches';
+}
+
+export function projectBuyerOrderReview(
+  siteId: string,
+  period: WeeklyProductionWindow,
+  targets: readonly HarvestTarget[],
+  lines: readonly FulfilmentLine[],
+  sourceChecked: boolean,
+) {
+  const week = matchBuyerWeek(siteId, period, targets, lines);
+  return {
+    overlappingOrders: week.overlappingOrders,
+    orders: week.orders.map(({ lines, ...order }) => {
+      const deliveries = lines.filter(line => line.entry.kind === 'delivery');
+      const total = deliveries.reduce<DecimalQuantity | undefined>((sum, line) =>
+        line.status === 'checked' ? addDecimalQuantity(sum, line.entry.quantity) : sum, undefined);
+      return {
+        ...order, deliveries, checkedDelivery: total ? formatExactTotal(total) : null,
+        review: compareDelivery(deliveries.some(line => line.status === 'held'), sourceChecked, total, order.requested),
+      };
+    }),
+  };
 }

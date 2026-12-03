@@ -8,7 +8,7 @@ import { cropByKey } from '@/lib/crop-catalog';
 import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
 import { addDecimalQuantity, decimalQuantityNumber, type DecimalQuantity } from '@/lib/farm-records';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource, type FulfilmentLine } from '@/lib/international/buyer-fulfilment';
-import { buyerPackingWeeks, packingQuantityText, packingWeekKey, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
+import { buyerPackingWeeks, packingQuantityText, packingWeekKey, projectBuyerOrderReview, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
 import type { GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { addGrowerUtcDays } from '@/lib/international/grower-planning';
 import { weeklyProductionOrders, type WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
@@ -56,6 +56,16 @@ const heldLabels = {
 } as const;
 const field = 'min-h-11 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--bg-0)] px-2';
 const button = 'inline-flex min-h-11 items-center rounded-lg border border-[var(--border)] px-3 disabled:opacity-50';
+const deliveryReviewText = {
+  held: 'Some saved delivery entries need review.',
+  unavailable: 'Delivery evidence could not be fully checked.',
+  missing: 'No checked delivery recorded for this order.',
+  zero: 'Checked delivery is zero.',
+  'request-unknown': 'Requested quantity is unknown for this window.',
+  below: 'Checked delivery is below the request.',
+  above: 'Checked delivery is above the request.',
+  matches: 'Checked quantity matches the request.',
+} as const;
 
 export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, operations, harvest, save, practice, beds, cycles,
   checkingHarvest, checkRevision, onRecheckHarvest }: {
@@ -75,6 +85,8 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const [selectedTarget, setSelectedTarget] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState('');
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [selectedReviewWeek, setSelectedReviewWeek] = useState('');
   const [packingOpen, setPackingOpen] = useState(false);
   const [selectedPackingWeek, setSelectedPackingWeek] = useState('');
   const [packingMessage, setPackingMessage] = useState('');
@@ -131,11 +143,19 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const mapped = (rows: readonly HarvestTarget[]) => rows.map(row => row.siteId === targetSiteId ? { ...row, mappedSiteId: siteId } : row);
   const allLines = target && period ? projectBuyerFulfilment(mapped(allTargets), sources, checkedOn) : [];
   const lines = target && period ? allLines.filter(line => line.targetId === target.id && line.entry.start === period.start) : [];
-  const packingWeeks = packingOpen && packingBookChecked ? buyerPackingWeeks(targetSiteId, allTargets) : [];
+  const savedWeeks = (reviewOpen || packingOpen) && packingBookChecked ? buyerPackingWeeks(targetSiteId, allTargets) : [];
+  const packingWeeks = packingOpen ? savedWeeks : [];
   const packingWeek = packingWeeks.find(week => packingWeekKey(week) === selectedPackingWeek)
     ?? packingWeeks.find(week => period && packingWeekKey(week) === packingWeekKey(period))
     ?? packingWeeks[0];
   const packing = packingWeek ? projectBuyerPackingWeek(targetSiteId, packingWeek, allTargets, allLines) : null;
+  const reviewWeek = reviewOpen
+    ? savedWeeks.find(week => packingWeekKey(week) === selectedReviewWeek)
+      ?? savedWeeks.find(week => period && packingWeekKey(week) === packingWeekKey(period))
+      ?? savedWeeks[0]
+    : undefined;
+  const review = reviewWeek && current ? projectBuyerOrderReview(targetSiteId, reviewWeek, allTargets, allLines,
+    !!current.sales?.isCurrent() && !current.sales.incomplete) : null;
   const activePackingWeek = packingWeek ? packingWeekKey(packingWeek) : null;
   const incompletePackingEvidence = !current?.sales || !current?.harvest || !current.harvestSourcesChecked
     || current.sales.incomplete || current.harvest.records.incomplete;
@@ -338,6 +358,49 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   return <section aria-label="Buyer fulfilment" className="mt-3 min-w-0 space-y-3 rounded-lg border border-[var(--border)] p-3 text-sm">
     <h3 className="font-semibold">Buyer fulfilment</h3>
     {practice && <p>Fictional delivery and allocation records for practice.</p>}
+    <details className="min-w-0 rounded-lg border border-[var(--border)] px-3"
+      onToggle={event => setReviewOpen(event.currentTarget.open)}>
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold">Weekly order review</summary>
+      {reviewOpen && <section aria-label="Weekly buyer order review" className="grid gap-3 pb-3">
+        {reviewWeek ? <>
+          <label className="grid min-w-0 gap-1">
+            Review week
+            <select className={field} value={packingWeekKey(reviewWeek)} onChange={event => setSelectedReviewWeek(event.target.value)}>
+              {savedWeeks.map(week => <option key={packingWeekKey(week)} value={packingWeekKey(week)}>
+                {week.start} to {addGrowerUtcDays(week.endExclusive, -1)}
+              </option>)}
+            </select>
+          </label>
+          {review ? <>
+            {review.overlappingOrders > 0 && <p>Other buyer orders overlap these dates but use different week boundaries.</p>}
+            <ul className="m-0 grid list-none gap-2 p-0" aria-label="Buyer orders for review">
+              {review.orders.map(order => <li key={JSON.stringify([siteId, targetSiteId, packingWeekKey(reviewWeek), order.targetId])}
+                className="min-w-0 rounded-lg border border-[var(--border)] p-3 [overflow-wrap:anywhere]">
+                <strong>{order.buyer} · {order.crop}</strong>
+                <dl className="mt-1 grid gap-1 sm:grid-cols-2">
+                  <div><dt>Requested</dt><dd>{packingQuantityText(order.requested, order.unit)}</dd></div>
+                  <div><dt>Checked delivery</dt><dd>{order.checkedDelivery === null ? 'Unknown'
+                    : `${order.checkedDelivery} ${order.unit === 'each' ? 'items' : order.unit}`}</dd></div>
+                </dl>
+                <p>{deliveryReviewText[order.review]}</p>
+                <details>
+                  <summary className="min-h-11 cursor-pointer py-3 underline">Review delivery evidence</summary>
+                  <p>{reviewWeek.start} to {addGrowerUtcDays(reviewWeek.endExclusive, -1)}</p>
+                  {order.deliveries.length ? <ul>
+                    {order.deliveries.map(line => <li key={entryKey(line.entry)}>
+                      {line.entry.on} · {packingQuantityText(line.entry.quantity, order.unit)}
+                      {' · '}{line.status === 'checked' ? 'Checked' : heldLabels[line.reason]}
+                    </li>)}
+                  </ul> : <p>No saved delivery entries in this window.</p>}
+                </details>
+              </li>)}
+            </ul>
+            <p>Checked amounts cover the records shown. Delivery completeness is unknown.</p>
+          </> : <p role="status">Delivery evidence is being checked or unavailable.</p>}
+        </> : <p role="status">{packingBookChecked ? 'No saved buyer weeks are available for this garden.'
+          : 'The saved buyer orders need review before this week can be checked.'}</p>}
+      </section>}
+    </details>
     <details ref={packingDetails} className="min-w-0 rounded-lg border border-[var(--border)] px-3" onToggle={event => {
       if (!event.currentTarget.open) {
         packingScope.current = null;
