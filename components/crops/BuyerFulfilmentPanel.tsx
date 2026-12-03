@@ -82,7 +82,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   checkingHarvest: boolean;
   checkRevision: number;
   onRecheckHarvest: () => void;
-  renderDay?: (evidence: DailyBuyerEvidence | null) => ReactNode;
+  renderDay?: (evidence: DailyBuyerEvidence | null, sales: BuyerSaleRead | null) => ReactNode;
 }) {
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const [selectedTarget, setSelectedTarget] = useState('');
@@ -265,7 +265,8 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     allocationsComplete: !!current?.harvestSourcesChecked && !!current.harvest?.isCurrent()
       && !current.harvest.records.incomplete,
   } : null;
-  if (!target || !period) return renderDay?.(dailyBuyerEvidence) ?? null;
+  const day = renderDay?.(dailyBuyerEvidence, current?.sales ?? null);
+  if (!target || !period) return day ?? null;
   const allocated = checkedSubtotal(lines, 'harvest-allocation'), delivered = checkedSubtotal(lines, 'delivery');
   const show = (value: number | null) => value === null ? 'Unknown' : `${formatExactUnitDecimal(value)} ${unit === 'each' ? 'items' : unit}`;
   const quantities = weeklyProductionOrders(target, []).find(row => row.start === period.start);
@@ -506,5 +507,5 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     </button>
     {message && <p role="status">{message}</p>}
   </section>;
-  return renderDay ? <>{renderDay(dailyBuyerEvidence)}{fulfilment}</> : fulfilment;
+  return day ? <>{day}{fulfilment}</> : fulfilment;
 }

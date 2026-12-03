@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { cropByKey } from '@/lib/crop-catalog';
 import type { HarvestTarget, PlanBed, Planting } from '@/lib/crop-plan';
 import { addGrowerUtcDays, growerPlanningScopeKey } from '@/lib/international/grower-planning';
@@ -35,6 +36,15 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
   availability?: readonly (WeeklyProductionWindow & { bedId: string })[];
 }) {
   const operations = useGrowerOperations();
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const focusDay = useRef(false);
+  useEffect(() => {
+    if (dailyOpen && focusDay.current) {
+      focusDay.current = false;
+      document.getElementById('daily-harvest-handover')?.focus();
+    }
+  }, [dailyOpen]);
+
   const current = operations.status === 'ready' && operations.isCurrent();
   const ready = targetSiteId === siteId && current;
   const contexts = current ? operations.contexts.filter(context => context.scope?.kind === 'mapped-site'
@@ -51,7 +61,11 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
   return (
   <section aria-labelledby="weekly-production-title" className="my-4 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-1)] p-4 text-sm" lang="en">
     <h2 id="weekly-production-title" className="font-display text-lg font-semibold">Weekly production and buyer orders</h2>
-    <a className="inline-flex min-h-11 items-center underline" href="#daily-harvest-handover">Open daily harvest and buyer handover</a>
+    <button type="button" className="inline-flex min-h-11 items-center underline"
+      aria-controls={dailyOpen ? 'daily-harvest-handover' : undefined} onClick={() => {
+        if (dailyOpen) document.getElementById('daily-harvest-handover')?.focus();
+        else { focusDay.current = true; setDailyOpen(true); }
+      }}>Open daily harvest and buyer handover</button>
     <p>Planned quantities come from saved entries for each period. Picking dates and whole-cycle estimates remain separate.</p>
       {cycles.length > 0 && <details className="rounded-lg border border-[var(--border)] p-3">
         <summary className="min-h-11 cursor-pointer font-semibold">Sowing and first-pick dates</summary>
@@ -107,7 +121,7 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
     {targets.length === 0 && <p>No buyer targets are saved for these beds.</p>}
     <Link className="inline-flex min-h-11 items-center underline" href="/cropplan" prefetch={false}>See sowing and picking tasks</Link>
       <GrowerWeeklyRecords siteId={siteId} operations={operations}
-        daily={{ plan: { siteId, beds, cycles: dailyCycles, practice, incomplete: incompletePlan }, targetSiteId, targets }}
+        daily={dailyOpen ? { plan: { siteId, beds, cycles: dailyCycles, practice, incomplete: incompletePlan }, targetSiteId } : undefined}
         fulfilment={fulfilmentSave && targets.length > 0 ? { targetSiteId, targets, save: fulfilmentSave, beds, cycles } : undefined} />
   </section>
   );

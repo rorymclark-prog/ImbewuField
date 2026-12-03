@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { cropByKey } from '@/lib/crop-catalog';
+import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
+import type { FulfilmentLine } from '@/lib/international/buyer-fulfilment';
 import { packingQuantityText } from '@/lib/international/buyer-packing-week';
 import { dailyBuyerWindows, dailyPicking, firstPracticePickingDay,
   type DailyBuyerEvidence, type DailyGardenPlan } from '@/lib/international/daily-garden-handover';
@@ -22,36 +24,75 @@ const windowStatus = {
   matches: 'Checked delivery matches the request.',
 } as const;
 
-export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, buyers }: {
+export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, buyers, sales, checkPlan, onRecheck }: {
   plan: DailyGardenPlan;
   harvest: GardenReportRead | null;
   checkingHarvest: boolean;
   buyers: DailyBuyerEvidence | null;
+  sales?: BuyerSaleRead | null;
+  checkPlan: () => Promise<boolean>;
+  onRecheck?: () => void;
 }) {
   const [pickedDay, setPickedDay] = useState<string | null>(null);
-  const [read, setRead] = useState<{ source: GardenReportRead; date: string; result: GardenHarvestDay | null } | null>(null);
+  const [read, setRead] = useState<{ request: object; result: GardenHarvestDay | null; planCurrent: boolean } | null>(null);
+  const [saleRead, setSaleRead] = useState<{ request: object; current: boolean } | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const day = pickedDay ?? firstPracticePickingDay(plan) ?? today;
   const valid = isGrowerUtcDate(day);
   const previous = valid ? addGrowerUtcDays(day, -1) : null;
   const next = valid ? addGrowerUtcDays(day, 1) : null;
   const current = harvest?.records.siteId === plan.siteId && harvest.isCurrent() ? harvest : null;
+  const harvestRequest = useMemo(() => ({ day, valid, current, checkPlan }), [day, valid, current, checkPlan, plan.siteId]);
+  const saleRequest = useMemo(() => ({ sales, valid }), [day, sales, valid, plan.siteId]);
 
   useEffect(() => {
-    if (!current || !valid) return;
+    if (!harvestRequest.valid) return;
     let active = true;
-    void current.readLinkedHarvestDay(day).then(result => {
-      if (active) setRead({ source: current, date: day, result: current.isCurrent() ? result : null });
+    async function checkDay() {
+      const { current, day, checkPlan } = harvestRequest;
+      try {
+        const result = await current?.readLinkedHarvestDay(day);
+        if (!active) return;
+        const checked = result && current?.isCurrent() ? result : null;
+        const planCurrent = !!checked || await checkPlan();
+        if (active) setRead({ request: harvestRequest, result: checked && current?.isCurrent() ? checked : null, planCurrent });
+      } catch {
+        if (active) setRead({ request: harvestRequest, result: null, planCurrent: false });
+      }
+    }
+    void checkDay();
+    return () => { active = false; };
+  }, [harvestRequest]);
+
+  useEffect(() => {
+    const { sales, valid } = saleRequest;
+    if (!valid || !sales?.isCurrent()) return;
+    let active = true;
+    void sales.checkCurrent().then(current => {
+      if (active) setSaleRead({ request: saleRequest, current });
+    }).catch(() => {
+      if (active) setSaleRead({ request: saleRequest, current: false });
     });
     return () => { active = false; };
-  }, [current, day, valid]);
+  }, [saleRequest]);
 
-  const matchingRead = !!current && read?.source === current && read.date === day && current.isCurrent();
-  const checkedHarvest = matchingRead ? read.result : null;
-  const picking = dailyPicking(plan, day);
-  const windows = buyers ? dailyBuyerWindows(buyers, day) : [];
+  const matchingRead = read?.request === harvestRequest;
+  const checkedHarvest = matchingRead && current?.isCurrent() ? read.result : null;
+  const planCurrent = matchingRead && read.planCurrent;
+  const dayPlan = planCurrent ? plan : { ...plan, cycles: plan.cycles.filter(cycle => cycle.basis === 'worked-example') };
+  const salesCurrent = !!sales?.isCurrent() && saleRead?.request === saleRequest && saleRead.current;
+  const dailyBuyerEvidence = buyers && (planCurrent || plan.practice) ? {
+    ...buyers,
+    salesComplete: !!salesCurrent && buyers.salesComplete,
+    allocationsComplete: !!checkedHarvest && !checkedHarvest.incomplete && buyers.allocationsComplete,
+    lines: planCurrent ? buyers.lines.map((line): FulfilmentLine => line.status === 'held'
+      || (line.entry.kind === 'delivery' ? salesCurrent : checkedHarvest) ? line
+        : { ...line, status: 'held', reason: 'source-unavailable' }) : [],
+  } : null;
+  const picking = dailyPicking(dayPlan, day);
+  const windows = dailyBuyerEvidence ? dailyBuyerWindows(dailyBuyerEvidence, day) : [];
 
-  return <section id="daily-harvest-handover" aria-labelledby="daily-harvest-handover-heading"
+  return <section id="daily-harvest-handover" aria-labelledby="daily-harvest-handover-heading" tabIndex={-1}
     className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] p-3 scroll-mt-24">
     <h3 id="daily-harvest-handover-heading" className="font-display text-lg font-semibold">Daily harvest and buyer handover</h3>
     {current && <p className="break-words">{current.records.siteLabel}</p>}
@@ -63,6 +104,7 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
       <button type="button" className={control} disabled={!previous} onClick={() => setPickedDay(previous)}>Previous day</button>
       <button type="button" className={control} disabled={!next} onClick={() => setPickedDay(next)}>Next day</button>
       <button type="button" className={control} onClick={() => setPickedDay(today)}>Today</button>
+      {onRecheck && <button type="button" className={control} disabled={checkingHarvest} onClick={onRecheck}>Refresh day’s records</button>}
     </div>
     {valid ? <>
       <div className="grid gap-3 md:grid-cols-2" aria-live="polite">
@@ -74,7 +116,7 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
               <span className="block">{cycle.schedule.firstHarvestDate === day ? 'Planned first pick' : 'Within the planned picking window'}
                 {' · '}{cycle.basis === 'worked-example' ? 'Worked example' : 'Accepted plan'}</span>
             </li>)}</ul>}
-          {plan.incomplete ? <p>Some picking dates could not be checked.</p>
+          {plan.incomplete || !planCurrent ? <p>{!matchingRead ? 'Checking picking dates…' : 'Some picking dates could not be checked.'}</p>
             : picking.length === 0 && <p>No dated picking work in the checked plan for this day.</p>}
         </section>
         <section aria-label="Checked harvest" className={panel}>
@@ -94,7 +136,7 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
       </div>
       <section aria-label="Buyer handovers" className={panel} aria-live="polite">
         <h4 className="font-semibold">Buyer handovers</h4>
-        {!buyers ? <p>Buyer orders and handovers could not be checked.</p>
+        {!dailyBuyerEvidence ? <p>{!matchingRead ? 'Checking buyer orders…' : 'Buyer orders and handovers could not be checked.'}</p>
           : windows.length === 0 ? <p>No saved buyer request windows include this day.</p>
           : <ul className="mt-2 grid gap-3">{windows.map(window =>
             <li key={JSON.stringify([window.start, window.endExclusive])}>
@@ -103,7 +145,7 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
                 <strong>{order.buyer} · {order.crop}</strong>
                 <p>Requested for this window: {packingQuantityText(order.requested, order.unit)}.</p>
                 <p>{windowStatus[order.review]}</p>
-                {order.handovers.length === 0 && buyers.salesComplete && <p>No handover recorded for this date.</p>}
+                {order.handovers.length === 0 && dailyBuyerEvidence.salesComplete && <p>No handover recorded for this date.</p>}
                 {order.handovers.length + order.allocations.length > 0 && <ul className="mt-1 grid gap-1">{
                   [...order.handovers, ...order.allocations].map(line => <li key={JSON.stringify([line.entry.kind, line.entry.sourceId])}>
                     {line.status === 'checked'
@@ -113,7 +155,7 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
               </li>)}</ul>
             </li>)}</ul>}
         {windows.length > 0 && <p className="mt-2">A request window does not set a handover date.</p>}
-        {windows.length > 0 && buyers && !buyers.allocationsComplete && <p>Some harvest allocation evidence is unavailable.</p>}
+        {windows.length > 0 && dailyBuyerEvidence && !dailyBuyerEvidence.allocationsComplete && <p>Some harvest allocation evidence is unavailable.</p>}
       </section>
     </> : <p role="status">Choose a date to view the day.</p>}
   </section>;

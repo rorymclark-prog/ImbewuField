@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { activeAccountUid } from '@/lib/account-local-storage';
 import { cropByKey } from '@/lib/crop-catalog';
+import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
 import { recordQuantity, recordUnit } from '@/lib/farm-records';
 import { projectHarvestAllocations, type HarvestAllocations } from '@/lib/international/harvest-allocations';
 import type { GardenLinkedHarvest, GardenReportRead } from '@/lib/international/projects/garden-report-source';
@@ -12,7 +13,7 @@ import { getSampleWorkspace, getSandboxSales, SAMPLE_MODE_EVENT } from '@/lib/sa
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 import type { WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
 import type { DailyBuyerEvidence, DailyGardenPlan } from '@/lib/international/daily-garden-handover';
-import type { HarvestTarget, PlanBed } from '@/lib/crop-plan';
+import { sanitiseHarvestTargets, type HarvestTarget, type PlanBed } from '@/lib/crop-plan';
 import BuyerFulfilmentPanel, { type BuyerFulfilmentSave } from './BuyerFulfilmentPanel';
 import GrowerDailyHandover from './GrowerDailyHandover';
 import type { useGrowerOperations } from './useGrowerOperations';
@@ -31,6 +32,14 @@ const allocationHolds: Record<Extract<HarvestAllocations, { status: 'held' }>['r
   'needs-review': 'Saved allocations need review before quantities can be confirmed.',
   'outside-quantity': 'Saved allocations exceed the recorded harvest quantity.',
 };
+
+function readDailyRequests(operations: ReturnType<typeof useGrowerOperations>, targetSiteId: string): DailyBuyerEvidence | null {
+  if (operations.status !== 'ready' || !operations.isCurrent()) return null;
+  const raw = operations.book.harvestTargets;
+  const targets = sanitiseHarvestTargets(raw ?? []);
+  if (raw !== undefined && (!Array.isArray(raw) || raw.length !== targets.length)) return null;
+  return { targetSiteId, targets, lines: [], salesComplete: false, allocationsComplete: false };
+}
 
 function LinkedHarvestDetail({ receipt, recordId, operations, targetSiteId, beds }: {
   receipt: GardenReportRead;
@@ -98,7 +107,7 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment, da
   siteId: string;
   operations: ReturnType<typeof useGrowerOperations>;
   fulfilment?: { targetSiteId: string; targets: readonly HarvestTarget[]; save: BuyerFulfilmentSave; beds: readonly PlanBed[]; cycles: readonly WeeklyProductionCycle[] };
-  daily?: { plan: DailyGardenPlan; targetSiteId: string; targets: readonly HarvestTarget[] };
+  daily?: { plan: DailyGardenPlan; targetSiteId: string };
 }) {
   const workspace = useSampleWorkspace();
   let owner: string | null | undefined;
@@ -150,11 +159,12 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment, da
     ? selection.recordId : null;
   const practice = workspace === 'green-horizon' && getSampleWorkspace() === workspace;
   const sales = practice ? getSandboxSales() : [];
-  const renderDay = daily ? (buyers: DailyBuyerEvidence | null) => <GrowerDailyHandover key={JSON.stringify([siteId, workspace, owner])}
-    plan={daily.plan} harvest={current} checkingHarvest={checking} buyers={buyers} /> : undefined;
-  const dayWithoutFulfilment = renderDay && daily && !fulfilment ? renderDay(daily.plan.practice || operations.isCurrent() ? {
-    targetSiteId: daily.targetSiteId, targets: daily.targets, lines: [], salesComplete: false, allocationsComplete: false,
-  } : null) : null;
+  const recheck = () => setCheckRevision(value => value + 1);
+  const renderDay = daily ? (buyers: DailyBuyerEvidence | null, sales: BuyerSaleRead | null) =>
+    <GrowerDailyHandover key={JSON.stringify([siteId, workspace, owner])}
+      plan={daily.plan} harvest={current} checkingHarvest={checking} buyers={buyers} sales={sales}
+      checkPlan={operations.checkCurrent} onRecheck={recheck} /> : undefined;
+  const dayWithoutFulfilment = renderDay && daily && !fulfilment ? renderDay(readDailyRequests(operations, daily.targetSiteId), null) : null;
   return <>{dayWithoutFulfilment}<section aria-label="Recorded production and sales" className="grid gap-3 rounded-lg border border-[var(--border)] p-3 text-sm md:grid-cols-2">
     <div>
       <h3 className="font-semibold">Linked harvests</h3>
@@ -188,6 +198,6 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment, da
     </div>
   </section>
     {fulfilment && <BuyerFulfilmentPanel siteId={siteId} {...fulfilment} operations={operations} harvest={current} practice={practice}
-      checkingHarvest={checking} checkRevision={checkRevision} onRecheckHarvest={() => setCheckRevision(value => value + 1)} renderDay={renderDay} />}
+      checkingHarvest={checking} checkRevision={checkRevision} onRecheckHarvest={recheck} renderDay={renderDay} />}
   </>;
 }

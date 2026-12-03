@@ -21,7 +21,8 @@ import type { GrowerAutoPlanPanelProps } from '../components/crops/GrowerAutoPla
 import type { useGrowerOperations } from '../components/crops/useGrowerOperations.ts';
 import type { GardenHarvestDay, GardenLinkedHarvest, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
-import { dailyBuyerWindows } from '../lib/international/daily-garden-handover.ts';
+import { dailyBuyerWindows, type DailyBuyerEvidence } from '../lib/international/daily-garden-handover.ts';
+import type { BuyerSaleRead } from '../lib/db/cycle-harvest.ts';
 import { projectHarvestAllocations } from '../lib/international/harvest-allocations.ts';
 import { SAMPLE_MODE_EVENT } from '../lib/sample-mode.ts';
 
@@ -162,9 +163,10 @@ test('daily harvest hides a prior date and unverified garden while retaining a c
     readLinkedHarvestSources: async () => [], readLinkedHarvestDetail: async () => null,
     readLinkedHarvestDay: date => new Promise(resolve => reads.set(date, resolve)),
   };
+  const checkPlan = async () => true;
   const view = (siteId = mappedSiteId) => React.createElement(DailyHandover, {
     plan: { siteId, beds: [{ id: 'a1', label: 'Mapped bed A1', areaM2: 10 }], cycles: [], practice: false, incomplete: false },
-    harvest: receipt, checkingHarvest: false, buyers: null,
+    harvest: receipt, checkingHarvest: false, buyers: null, checkPlan,
   });
   let screen!: ReactTestRenderer;
   try {
@@ -184,6 +186,101 @@ test('daily harvest hides a prior date and unverified garden while retaining a c
     assert.match(text(screen.root), /Linked harvest for this day is unknown/);
   } finally {
     if (screen) await act(async () => screen.unmount());
+  }
+});
+
+test('daily buyer lines recheck harvest, sale and plan evidence without carrying old checked quantities across dates', async () => {
+  const { detail, source, orders, mappedSiteId, orderSiteId } = harvestTraceFixture();
+  const targets = orders(2, 3);
+  let harvestCurrent = true;
+  let salesCurrent = true;
+  let planCurrent = true;
+  const sale: CheckedFulfilmentSource = { ...source, kind: 'sale', siteId: null };
+  const sales: BuyerSaleRead = { sources: [sale], isCurrent: () => true, incomplete: false, checkCurrent: async () => salesCurrent };
+  const receipt: GardenReportRead = {
+    records: { siteId: mappedSiteId, siteLabel: 'Sample garden', sample: false, harvest: [detail.record], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => harvestCurrent, release() {},
+    readLinkedHarvestSources: async () => [source], readLinkedHarvestDetail: async () => detail,
+    readLinkedHarvestDay: async day => harvestCurrent ? { rows: day === detail.record.observedOn ? [detail] : [], incomplete: false } : null,
+  };
+  const operations = {
+    status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
+    readBuyerSales: async () => sales, checkCurrent: async () => planCurrent,
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const renderDay = (buyers: DailyBuyerEvidence | null, saleReceipt: BuyerSaleRead | null) => React.createElement(DailyHandover, {
+    plan: { siteId: mappedSiteId, beds: [], cycles: [], practice: false, incomplete: false },
+    harvest: receipt, checkingHarvest: false, buyers, sales: saleReceipt, checkPlan: operations.checkCurrent,
+  });
+  let screen!: ReactTestRenderer;
+  try {
+    await act(async () => { screen = create(React.createElement(BuyerFulfilment, {
+      siteId: mappedSiteId, targetSiteId: orderSiteId, targets, operations, harvest: receipt,
+      save: { context: null, onSave: () => false as const }, practice: false, beds: [], cycles: [],
+      checkingHarvest: false, checkRevision: 0, onRecheckHarvest() {}, renderDay,
+    })); });
+    const changeDate = async (value: string) => act(async () => {
+      screen.root.findAllByType('input').find(input => input.props.type === 'date')!.props.onChange({ currentTarget: { value } });
+    });
+    const content = () => text(screen.root.findByProps({ id: 'daily-harvest-handover' }));
+    await changeDate('2026-11-04');
+    assert.match(content(), /Checked allocation: 2 kg/);
+    assert.match(content(), /Recorded handover: 3 kg/);
+
+    harvestCurrent = false;
+    await changeDate('2026-11-05');
+    await changeDate('2026-11-04');
+    assert.match(content(), /Linked harvest for this day is unknown/);
+    assert.match(content(), /Saved allocation needs review/);
+    assert.doesNotMatch(content(), /Checked allocation/);
+    assert.match(content(), /Recorded handover: 3 kg/);
+
+    salesCurrent = false;
+    harvestCurrent = true;
+    await changeDate('2026-11-05');
+    await changeDate('2026-11-04');
+    assert.match(content(), /Checked allocation: 2 kg/);
+    assert.match(content(), /Saved handover needs review/);
+    assert.doesNotMatch(content(), /Recorded handover/);
+
+    planCurrent = false;
+    harvestCurrent = false;
+    await changeDate('2026-11-03');
+    assert.match(content(), /Buyer orders and handovers could not be checked/);
+    assert.doesNotMatch(content(), /Veg boxes|Requested for this window/);
+  } finally {
+    if (screen) await act(async () => screen.unmount());
+  }
+});
+
+test('daily no-order fallback distinguishes a checked empty book from rejected saved orders', async () => {
+  const target = buildGreenHorizonLettuceTarget();
+  const atSite = { plan: { siteId: target.siteId, beds: [], cycles: [], practice: false, incomplete: false }, targetSiteId: target.siteId };
+  const view = (raw: unknown) => React.createElement(WeeklyRecords, {
+    siteId: target.siteId,
+    daily: atSite,
+    operations: {
+      status: 'ready', book: { harvestTargets: raw }, gardenRevision: 1, isCurrent: () => true,
+      readGardenReport: async () => null, checkCurrent: async () => true,
+    } as unknown as ReturnType<typeof useGrowerOperations>,
+  });
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: globalThis });
+  let screen!: ReactTestRenderer;
+  try {
+    await act(async () => { screen = create(view([])); });
+    await act(async () => screen.root.findByType('input').props.onChange({ currentTarget: { value: target.window.start } }));
+    assert.match(text(screen.root), /No saved buyer request windows include this day/);
+    await act(async () => screen.update(view([{ ...target, fulfilment: [{ quantity: 3 }] }])));
+    assert.doesNotMatch(text(screen.root), /No saved buyer request windows/);
+    assert.match(text(screen.root), /Buyer orders and handovers could not be checked/);
+  } finally {
+    if (screen) await act(async () => screen.unmount());
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
+    else Reflect.deleteProperty(globalThis, 'self');
   }
 });
 
