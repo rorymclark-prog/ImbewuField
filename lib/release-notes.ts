@@ -43,6 +43,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '3 December 2026', sha: '24deab740', changes: [
     'Review buyer orders week by week and open each order’s checked delivery records.',
+    'Find a linked harvest’s mapped bed and checked buyer allocations.',
   ] },
   { when: '2 December 2026', sha: 'd7888f2a2', changes: [
     'Explore 3D windbreaks, buried-bottle watering and frost drainage in the manual.',
