@@ -1,28 +1,22 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cropByKey } from '@/lib/crop-catalog';
 import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
 import type { FulfilmentLine } from '@/lib/international/buyer-fulfilment';
 import { packingQuantityText } from '@/lib/international/buyer-packing-week';
+import { buildDailyHandoverPrint, handoverWindowStatus } from '@/lib/international/daily-handover-print';
 import { dailyBuyerWindows, dailyPicking, firstPracticePickingDay,
   type DailyBuyerEvidence, type DailyGardenPlan } from '@/lib/international/daily-garden-handover';
 import { addGrowerUtcDays, isGrowerUtcDate } from '@/lib/international/grower-planning';
+import { reportableGardenSites } from '@/lib/international/projects/garden-report';
 import type { GardenHarvestDay, GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { formatExactUnitDecimal } from '@/lib/length-units';
+import { downloadFile } from '@/lib/file-delivery';
+import { loadPlaces } from '@/lib/saved-places';
 
 const control = 'min-h-11 rounded-lg border border-[var(--border)] bg-[var(--bg-0)] px-3 disabled:opacity-50';
 const panel = 'min-w-0 break-words rounded-lg border border-[var(--border)] p-3';
-const windowStatus = {
-  held: 'Some deliveries need review.',
-  unavailable: 'Delivery evidence is incomplete.',
-  missing: 'No checked delivery for this window.',
-  zero: 'Checked delivery is zero.',
-  'request-unknown': 'Requested quantity is unknown for this window.',
-  below: 'Checked delivery is below the request.',
-  above: 'Checked delivery is above the request.',
-  matches: 'Checked delivery matches the request.',
-} as const;
 
 export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, buyers, sales, checkPlan, onRecheck }: {
   plan: DailyGardenPlan;
@@ -36,6 +30,10 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [read, setRead] = useState<{ request: object; result: GardenHarvestDay | null; planCurrent: boolean } | null>(null);
   const [saleRead, setSaleRead] = useState<{ request: object; current: boolean } | null>(null);
+  const [printing, setPrinting] = useState(false);
+  const [printResult, setPrintResult] = useState<{ scope: object; message: string } | null>(null);
+  const printContext = useRef<object | null>(null);
+  const pendingPrint = useRef(false);
   const today = new Date().toISOString().slice(0, 10);
   const day = pickedDay ?? firstPracticePickingDay(plan) ?? today;
   const valid = isGrowerUtcDate(day);
@@ -91,6 +89,45 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
   } : null;
   const picking = dailyPicking(dayPlan, day);
   const windows = dailyBuyerEvidence ? dailyBuyerWindows(dailyBuyerEvidence, day) : [];
+  const printScope = useMemo(() => ({}), [plan, harvestRequest, read, checkingHarvest, buyers, saleRequest, saleRead]);
+  useLayoutEffect(() => {
+    printContext.current = printScope;
+    return () => { printContext.current = null; };
+  }, [printScope]);
+  const canPrint = valid && planCurrent && !checkingHarvest
+    && (!sales?.isCurrent() || saleRead?.request === saleRequest);
+
+  async function printDay() {
+    if (!canPrint || pendingPrint.current) return;
+    const sameView = () => printContext.current === printScope;
+    const stillCurrent = () => sameView() && (!checkedHarvest || !!current?.isCurrent())
+      && (!salesCurrent || !!sales?.isCurrent());
+    const recheck = async () => stillCurrent() && await checkPlan()
+      && (!checkedHarvest || !!await current?.checkCurrent())
+      && (!salesCurrent || !!await sales?.checkCurrent()) && stillCurrent();
+    pendingPrint.current = true;
+    setPrinting(true);
+    setPrintResult(null);
+    try {
+      const site = current?.records.siteLabel
+        ?? reportableGardenSites(loadPlaces(), new Set([plan.siteId]))[0]?.label ?? 'Selected garden';
+      const sheet = buildDailyHandoverPrint({
+        site, day, plan: dayPlan, picking, harvest: checkedHarvest,
+        buyers: dailyBuyerEvidence ? { windows, salesComplete: dailyBuyerEvidence.salesComplete,
+          allocationsComplete: dailyBuyerEvidence.allocationsComplete } : null,
+      });
+      const outcome = await downloadFile(new Blob([sheet], { type: 'text/html;charset=utf-8' }),
+        `${plan.practice ? 'DEMO-' : ''}daily-handover-${day}.html`, recheck, stillCurrent);
+      if (sameView()) setPrintResult({ scope: printScope, message: outcome === 'downloaded'
+        ? 'Daily handover downloaded. Open the file to print it.'
+        : 'The records could not be rechecked. Refresh before downloading the daily handover.' });
+    } catch {
+      if (sameView()) setPrintResult({ scope: printScope, message: 'The daily handover could not be prepared.' });
+    } finally {
+      pendingPrint.current = false;
+      setPrinting(false);
+    }
+  }
 
   return <section id="daily-harvest-handover" aria-labelledby="daily-harvest-handover-heading" tabIndex={-1}
     className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] p-3">
@@ -105,7 +142,11 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
       <button type="button" className={control} disabled={!next} onClick={() => setPickedDay(next)}>Next day</button>
       <button type="button" className={control} onClick={() => setPickedDay(today)}>Today</button>
       {onRecheck && <button type="button" className={control} disabled={checkingHarvest} onClick={onRecheck}>Refresh day’s records</button>}
+      <button type="button" className={control} disabled={!canPrint || printing} onClick={printDay}>Download printable day</button>
     </div>
+    <p role="status" className={printResult?.scope === printScope ? undefined : 'sr-only'}>
+      {printResult?.scope === printScope ? printResult.message : ''}
+    </p>
     {valid ? <>
       <div className="grid gap-3 md:grid-cols-2" aria-live="polite">
         <section aria-label="Picking plan" className={panel}>
@@ -145,7 +186,7 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
               <ul className="mt-1 grid gap-2 md:grid-cols-2">{window.orders.map(order => <li key={order.targetId} className={panel}>
                 <strong>{order.buyer} · {order.crop}</strong>
                 <p>Requested for this window: {packingQuantityText(order.requested, order.unit)}.</p>
-                <p>{windowStatus[order.review]}</p>
+                <p>{handoverWindowStatus[order.review]}</p>
                 {order.handovers.length === 0 && dailyBuyerEvidence.salesComplete && <p>No handover recorded for this date.</p>}
                 {order.handovers.length + order.allocations.length > 0 && <ul className="mt-1 grid gap-1">{
                   [...order.handovers, ...order.allocations].map(line => <li key={JSON.stringify([line.entry.kind, line.entry.sourceId])}>

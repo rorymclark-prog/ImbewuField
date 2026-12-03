@@ -22,6 +22,7 @@ import type { useGrowerOperations } from '../components/crops/useGrowerOperation
 import type { GardenHarvestDay, GardenLinkedHarvest, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
 import { dailyBuyerWindows, type DailyBuyerEvidence } from '../lib/international/daily-garden-handover.ts';
+import { buildDailyHandoverPrint } from '../lib/international/daily-handover-print.ts';
 import type { BuyerSaleRead } from '../lib/db/cycle-harvest.ts';
 import { projectHarvestAllocations } from '../lib/international/harvest-allocations.ts';
 import { SAMPLE_MODE_EVENT } from '../lib/sample-mode.ts';
@@ -152,6 +153,81 @@ test('daily buyers use the explicit entry dates, exact windows and whole-book so
   assert.ok(held.every(order => order.allocations[0].status === 'held'));
   assert.equal(held[1].handovers[0].status, 'held');
   assert.deepEqual(dailyBuyerWindows({ ...shared, targetSiteId: 'other-garden' }, '2026-11-04'), []);
+
+  const print = (windows: ReturnType<typeof dailyBuyerWindows>) => buildDailyHandoverPrint({
+    site: 'Sample <garden>', day: '2026-11-04',
+    plan: { siteId: mappedSiteId, beds: [], cycles: [], practice: true, incomplete: true },
+    picking: [], harvest: null, buyers: { windows, salesComplete: false, allocationsComplete: false },
+  });
+  const checkedPrint = print([window]);
+  assert.match(checkedPrint, /Sample &lt;garden&gt;.*2026-11-04.*UTC/);
+  assert.match(checkedPrint, /DEMO · Daily harvest and buyer handover/);
+  assert.match(checkedPrint, /2026-11-02 to 2026-11-08/);
+  assert.match(checkedPrint, /<td>2 kg<\/td><td>0 kg<\/td>/);
+  assert.match(checkedPrint, /Linked harvest for this day is unknown/);
+  assert.match(checkedPrint, /Delivery status applies to the whole request window/);
+  const partialPrint = print(dailyBuyerWindows(shared, '2026-11-04'));
+  assert.match(partialPrint, /<td>Needs review<\/td><td>Needs review<\/td>/);
+  assert.doesNotMatch(partialPrint, /<td>5 kg<\/td>|<td>0 kg<\/td>|a{64}/);
+});
+
+test('printable day downloads a checked partial snapshot and cancels if the day changes during a recheck', async ({ mock }) => {
+  const { detail, mappedSiteId } = harvestTraceFixture();
+  const settledDay = '2026-11-03';
+  const zero = { ...detail, record: { ...detail.record, observedOn: settledDay, quantity: 0 } };
+  const receipt: GardenReportRead = {
+    records: { siteId: mappedSiteId, siteLabel: 'Sample garden', sample: false, harvest: [], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => true, release() {},
+    readLinkedHarvestSources: async () => [], readLinkedHarvestDetail: async () => null,
+    readLinkedHarvestDay: async day => ({ rows: day === settledDay ? [zero] : [], incomplete: true }),
+  };
+  let recheck: ((ok: boolean) => void) | null = null;
+  let waitForPlan = false;
+  const checkPlan = () => waitForPlan ? new Promise<boolean>(resolve => { recheck = resolve; }) : Promise.resolve(true);
+  const plan = { siteId: mappedSiteId, beds: [{ id: 'a1', label: 'Mapped bed A1', areaM2: 10 }], cycles: [],
+    practice: false, incomplete: false };
+  const savedDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const downloads: string[] = [];
+  const files: Blob[] = [];
+  mock.method(URL, 'createObjectURL', (file: Blob) => { files.push(file); return 'blob:daily-handover'; });
+  mock.method(URL, 'revokeObjectURL', () => {});
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElement() { return { download: '', click() { downloads.push(this.download); }, remove() {} }; },
+    body: { appendChild() {} },
+  } });
+  let screen!: ReactTestRenderer;
+  try {
+    await act(async () => { screen = create(React.createElement(DailyHandover, {
+      plan, harvest: receipt, checkingHarvest: false, buyers: null, checkPlan,
+    })); });
+    const changeDate = (value: string) => screen.root.findByType('input').props.onChange({ currentTarget: { value } });
+    const download = () => screen.root.findAllByType('button').find(node => text(node) === 'Download printable day')!;
+    await act(async () => changeDate(settledDay));
+    assert.equal(download().props.disabled, false);
+    await act(async () => download().props.onClick());
+    assert.deepEqual(downloads, ['daily-handover-2026-11-03.html']);
+    const output = await files[0].text();
+    assert.match(output, /Sample garden.*2026-11-03.*UTC/);
+    assert.match(output, /<td>0 kg<\/td>/);
+    assert.match(output, /Some linked harvests could not be checked/);
+    assert.match(output, /Buyer orders and handovers could not be checked/);
+    assert.match(text(screen.root), /Daily handover downloaded/);
+
+    waitForPlan = true;
+    let downloadPending!: Promise<void>;
+    await act(async () => { downloadPending = download().props.onClick(); });
+    assert.ok(recheck);
+    assert.equal(download().props.disabled, true);
+    await act(async () => changeDate('2026-11-04'));
+    await act(async () => { (recheck as ((ok: boolean) => void) | null)?.(true); await downloadPending; });
+    assert.equal(downloads.length, 1);
+    assert.equal(files.length, 1);
+    assert.doesNotMatch(text(screen.root), /Daily handover downloaded/);
+  } finally {
+    if (screen) await act(async () => screen.unmount());
+    if (savedDocument) Object.defineProperty(globalThis, 'document', savedDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });
 
 test('daily harvest hides a prior date and unverified garden while retaining a checked zero', async () => {
