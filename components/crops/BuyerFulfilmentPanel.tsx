@@ -157,7 +157,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const review = reviewWeek && current ? projectBuyerOrderReview(targetSiteId, reviewWeek, allTargets, allLines,
     !!current.sales?.isCurrent() && !current.sales.incomplete) : null;
   const activePackingWeek = packingWeek ? packingWeekKey(packingWeek) : null;
-  const incompletePackingEvidence = !current?.sales || !current?.harvest || !current.harvestSourcesChecked
+  const incompleteSourceEvidence = !current?.sales || !current?.harvest || !current.harvestSourcesChecked
     || current.sales.incomplete || current.harvest.records.incomplete;
   useLayoutEffect(() => {
     // Invalidate the receipt synchronously on a committed context change,
@@ -304,7 +304,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     try {
       const html = buildBuyerPackingPrint({
         ...packing, site: current.harvest?.records.siteLabel ?? (practice ? 'Green Horizon' : 'Selected mapped garden'),
-        start: packingWeek.start, through, practice, incompleteEvidence: incompletePackingEvidence,
+        start: packingWeek.start, through, practice, incompleteEvidence: incompleteSourceEvidence,
       });
       const outcome = await downloadFile(new Blob([html], { type: 'text/html;charset=utf-8' }),
         `${practice ? 'DEMO-' : ''}buyer-packing-handover.html`, check, stillCurrent);
@@ -342,6 +342,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
         site: current.harvest?.records.siteLabel ?? (practice ? 'Green Horizon' : 'Selected mapped garden'),
         buyer: target.outlet ?? 'Buyer target', crop: cropByKey(target.cropKey)?.name ?? target.cropKey,
         start: period.start, through: addGrowerUtcDays(period.endExclusive, -1) ?? period.start, practice, totals, work,
+        incompleteEvidence: incompleteSourceEvidence,
         entries: lines.map(line => ({
           date: line.entry.on, kind: line.entry.kind === 'delivery' ? 'Delivery' : 'Harvest allocation',
           quantity: show(line.entry.quantity), status: line.status === 'checked' ? 'Checked' : heldLabels[line.reason],
@@ -424,7 +425,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
           </select>
         </label>
         {packing.overlappingOrders > 0 && <p>Other buyer orders overlap these dates but use different week boundaries.</p>}
-        {incompletePackingEvidence && <p>Some harvest or sale evidence is unavailable.</p>}
+        {incompleteSourceEvidence && <p>Some harvest or sale evidence is unavailable.</p>}
         <ul className="m-0 grid list-none gap-2 p-0" aria-label="Buyer orders for the packing week">
           {packing.orders.map(order => {
             const amount = (value: number | null) => packingQuantityText(value, order.unit);
