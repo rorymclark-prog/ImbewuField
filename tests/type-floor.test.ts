@@ -135,6 +135,7 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/crops/GreenHorizonProductionPlan.tsx': 'growers read mapped crops, buyer quantities, picking dates and planning gaps on phones; zero-debt 12px floor',
   'components/crops/BuyerFulfilmentPanel.tsx': 'growers reconcile buyer entries and checked quantities on phones; zero-debt 12px floor',
   'components/crops/GrowerWeeklyRecords.tsx': 'growers read dated linked harvests and separate sales on phones; zero-debt 12px floor',
+  'components/crops/GrowerDailyHandover.tsx': 'growers read the selected day and the buyer window on phones; zero-debt 12px floor',
   'components/crops/GrowerWeeklyProduction.tsx': 'growers compare weekly order quantities and bed dates on phones; zero-debt 12px floor',
   'components/crops/GrowerNurseryReviewPanel.tsx': 'growers review seed, tray and surface requirements and incomplete budgets; no small-print exemption',
   'components/crops/GrowerFieldSeedSourcingSection.tsx': 'growers enter gross field seed counts and review held requirements on phones; zero-debt 12px floor',

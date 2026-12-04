@@ -1,8 +1,10 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { cropByKey } from '@/lib/crop-catalog';
 import type { HarvestTarget, PlanBed, Planting } from '@/lib/crop-plan';
-import { addGrowerUtcDays } from '@/lib/international/grower-planning';
+import { readCompleteBuyerTargets } from '@/lib/international/daily-garden-handover';
+import { addGrowerUtcDays, growerPlanningScopeKey } from '@/lib/international/grower-planning';
 import { weeklyAcceptedCycles, weeklyProductionOrders, type WeeklyProductionCycle, type WeeklyProductionWindow } from '@/lib/international/grower-weekly-production';
 import Link from 'next/link';
 import type { BuyerFulfilmentSave } from './BuyerFulfilmentPanel';
@@ -15,6 +17,12 @@ const formatDate = (date: string) => day.format(new Date(date));
 function periodLabel(period: WeeklyProductionWindow): string {
   const last = addGrowerUtcDays(period.endExclusive, -1) ?? period.start;
   return period.start === last ? formatDate(last) : `${formatDate(period.start)} – ${formatDate(last)}`;
+}
+
+function showDailyHandover() {
+  const view = document.getElementById('daily-harvest-handover');
+  document.getElementById('daily-harvest-handover-heading')?.scrollIntoView({ block: 'start' });
+  view?.focus({ preventScroll: true });
 }
 
 export function showQuantity(quantity: number, unit: string, estimated = false): string {
@@ -35,16 +43,38 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
   availability?: readonly (WeeklyProductionWindow & { bedId: string })[];
 }) {
   const operations = useGrowerOperations();
-  const ready = targetSiteId === siteId && operations.status === 'ready' && operations.isCurrent();
-  const contexts = ready ? operations.contexts.filter(context => context.scope?.kind === 'mapped-site'
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const focusDay = useRef(false);
+  useEffect(() => {
+    if (dailyOpen && focusDay.current) {
+      focusDay.current = false;
+      showDailyHandover();
+    }
+  }, [dailyOpen]);
+
+  const current = operations.status === 'ready' && operations.isCurrent();
+  const ready = targetSiteId === siteId && current;
+  const contexts = current ? operations.contexts.filter(context => context.scope?.kind === 'mapped-site'
     && context.scope.siteId === siteId) : [];
-  const cycles = ready ? [
-    ...proposed.filter(cycle => cycle.basis === 'worked-example'),
-    ...weeklyAcceptedCycles(siteId, operations.book.plantings, contexts.length === 1 ? contexts[0] : null),
-  ] : proposed;
+  const checkedCycles = current ? weeklyAcceptedCycles(siteId, operations.book.plantings, contexts.length === 1 ? contexts[0] : null) : [];
+  const workedExamples = proposed.filter(cycle => cycle.basis === 'worked-example');
+  const cycles = ready ? [...workedExamples, ...checkedCycles] : proposed;
+  const dailyCycles = practice ? [...workedExamples, ...checkedCycles] : checkedCycles;
+  const scopeKey = growerPlanningScopeKey({ kind: 'mapped-site', siteId });
+  const mappedBeds = new Set(beds.map(bed => bed.id));
+  const checkedPlantings = new Set(checkedCycles.map(cycle => cycle.plantingId));
+  const incompletePlan = !current || operations.heldSources.some(source => !source.scopeKey || source.scopeKey === scopeKey)
+    || plantings.some(row => mappedBeds.has(row.bedId) && !checkedPlantings.has(row.id));
+  const knownNoTargets = targets.length === 0 && current
+    && readCompleteBuyerTargets(operations.book.harvestTargets)?.every(target => target.siteId !== targetSiteId);
   return (
   <section aria-labelledby="weekly-production-title" className="my-4 space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-1)] p-4 text-sm" lang="en">
     <h2 id="weekly-production-title" className="font-display text-lg font-semibold">Weekly production and buyer orders</h2>
+    <button type="button" className="inline-flex min-h-11 items-center underline"
+      aria-controls={dailyOpen ? 'daily-harvest-handover' : undefined} onClick={() => {
+        if (dailyOpen) showDailyHandover();
+        else { focusDay.current = true; setDailyOpen(true); }
+      }}>Open daily harvest and buyer handover</button>
     <p>Planned quantities come from saved entries for each period. Picking dates and whole-cycle estimates remain separate.</p>
       {cycles.length > 0 && <details className="rounded-lg border border-[var(--border)] p-3">
         <summary className="min-h-11 cursor-pointer font-semibold">Sowing and first-pick dates</summary>
@@ -97,10 +127,11 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
         </ul>
       </details>;
     })}
-    {targets.length === 0 && <p>No buyer targets are saved for these beds.</p>}
+    {targets.length === 0 && <p>{knownNoTargets ? 'No buyer targets are saved for these beds.' : 'Buyer targets cannot be confirmed for these beds.'}</p>}
     <Link className="inline-flex min-h-11 items-center underline" href="/cropplan" prefetch={false}>See sowing and picking tasks</Link>
       <GrowerWeeklyRecords siteId={siteId} operations={operations}
-        fulfilment={fulfilmentSave ? { targetSiteId, targets, save: fulfilmentSave, beds, cycles } : undefined} />
+        daily={dailyOpen ? { plan: { siteId, beds, cycles: dailyCycles, practice, incomplete: incompletePlan }, targetSiteId } : undefined}
+        fulfilment={fulfilmentSave && targets.length > 0 ? { targetSiteId, targets, save: fulfilmentSave, beds, cycles } : undefined} />
   </section>
   );
 }

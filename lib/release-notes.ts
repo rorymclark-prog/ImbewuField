@@ -42,7 +42,14 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '3 December 2026', sha: '33e7e0420', changes: [
-    'Play the 3D watershed game to dig swales, build sand dams, plant windbreaks and test storms, frost and drought.',
+    'Play the 3D watershed game with swales, sand dams and windbreaks.',
+    'See how your design responds to storms, frost and drought.',
+  ] },
+  { when: '3 December 2026', sha: 'dc462c525', changes: [
+    'Download a printable day with picking plans, checked harvests and buyer handovers.',
+  ] },
+  { when: '3 December 2026', sha: 'ed0dcb1f5', changes: [
+    'See daily picking, checked harvests and buyer handovers in your crop plan.',
   ] },
   { when: '3 December 2026', sha: '8e96a4ce0', changes: [
     'Weekly buyer summaries now show if harvest or sale evidence is missing.',

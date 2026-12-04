@@ -2628,7 +2628,7 @@ function FacilitatorCropsPageInner() {
   } : null;
   const weeklyTargets = !growerSample && growerScope?.kind === 'mapped-site'
     ? plan?.harvestTargets?.filter(target => target.siteId === productionSiteId) ?? [] : [];
-  const weeklyProduction = productionSiteId && growerScope?.kind === 'mapped-site' && weeklyTargets.length > 0 && plan
+  const weeklyProduction = !growerSample && productionSiteId && growerScope?.kind === 'mapped-site' && plan
     ? <GrowerWeeklyProduction siteId={growerScope.siteId} targetSiteId={productionSiteId} beds={beds} targets={weeklyTargets} plantings={plan.plantings}
       availability={reviewedAvailability?.source === selectedGrowerSource
         && reviewedAvailability.revision === growerWorkflow.contextRevision ? reviewedAvailability.periods : undefined}
