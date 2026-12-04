@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '4 December 2026', sha: 'a88a2101b', changes: [
+    'See which buyer activity is for the selected day and which covers the full window.',
+  ] },
   { when: '3 December 2026', sha: '33e7e0420', changes: [
     'Play the 3D watershed game with swales, sand dams and windbreaks.',
     'See how your design responds to storms, frost and drought.',
