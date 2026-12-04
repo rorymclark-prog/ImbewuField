@@ -11,6 +11,13 @@ test('every recorded static title keeps its exact English server source, and all
  for(const source of PAGE_TITLE_SOURCES){assert.equal(nativePageTitle(source,'en',controlT('en')),source);assert.equal(nativePageTitle(source,'fr',controlT('en')),source);for(const lang of langs){const out=nativePageTitle(source,lang,controlT(lang));assert.ok(out.trim());assert.deepEqual(tokens(out),tokens(source));const hold=packet.identityHolds.some((r:any)=>r.source===source&&r.languages.includes(lang));if(!hold)assert.notEqual(out,source,lang+source);for(const name of packet.protectedNames)if(source.includes(name))assert.ok(out.includes(name),name+source);}}
  for(const row of packet.entries)for(const lang of langs)if(row[lang])assert.equal(nativePageTitle(row.english,lang,controlT(lang)),row[lang]);assert.match(packet.status,/Unreviewed/);
 });
+test('the watershed browser tab uses the existing game heading in every supported language', () => {
+  const gameCopy = JSON.parse(read('components/watershed/copy.json'));
+  const english = 'Watershed 3D — ImbewuField';
+  for (const lang of ['en', ...langs] as const) {
+    assert.equal(nativePageTitle(english, lang, controlT(lang)), `${gameCopy[lang].title} — ImbewuField`);
+  }
+});
 test('unknown or private titles are never interpreted as templates, while only the last owned output can be restored',()=>{
  for(const text of ['QA Farmer’s {name} $& report','Invoice 123 — ImbewuField','A new unseen title','']){assert.equal(resolvePageTitle(text,null,'zu',controlT('zu')),null);assert.equal(resolvePageTitle(text,{source:'Home — ImbewuField',value:'old'},'zu',controlT('zu')),null);}
  assert.equal(resolvePageTitle('old',{source:'Not a known source',value:'old'},'zu',controlT('zu')),null);assert.equal(nativePageTitle('Home — ImbewuField','zu',()=> 'tabHome'),'Home — ImbewuField');

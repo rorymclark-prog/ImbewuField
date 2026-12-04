@@ -229,6 +229,10 @@
     {
       "file": "app/connect/imbewu/layout.tsx",
       "english": "Assistant connections — ImbewuField"
+    },
+    {
+      "file": "app/watershed/layout.tsx",
+      "english": "Watershed 3D — ImbewuField"
     }
   ],
   "dynamicOwners": [
@@ -734,6 +738,13 @@
       "st": "Dikgokahano le bathusi — ImbewuField",
       "ts": "Vuhlanganisi ni vapfuni — ImbewuField",
       "ve": "Vhuṱumanyi ha vhathusi — ImbewuField"
+    },
+    {
+      "english": "Watershed 3D — ImbewuField",
+      "zu": "Imbewu 3D Amanzi — ImbewuField",
+      "st": "Metsi 3D — ImbewuField",
+      "ts": "Mati 3D — ImbewuField",
+      "ve": "Maḓi 3D — ImbewuField"
     },
     {
       "english": "Green Horizon Market Garden — ImbewuField"

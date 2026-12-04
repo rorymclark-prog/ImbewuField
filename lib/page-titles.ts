@@ -61,6 +61,8 @@ export const PAGE_TITLE_DRAFTS:readonly PageTitleDraft[]=[
  {english:'Farm-gate prices — ImbewuField',st:'Ditheko hekeng ya polasi — ImbewuField',ts:'Minxavo ya le nyangweni wa purasi — ImbewuField',ve:'Mitengo ya khoroni ya bulasi — ImbewuField'},
  // Account-linking metadata is source-bound too; these are unreviewed machine drafts.
  {english:'Assistant connections — ImbewuField',zu:'Ukuxhuma kubasizi — ImbewuField',st:'Dikgokahano le bathusi — ImbewuField',ts:'Vuhlanganisi ni vapfuni — ImbewuField',ve:'Vhuṱumanyi ha vhathusi — ImbewuField'},
+ // Reuse the game's displayed heading in each language.
+ {english:'Watershed 3D — ImbewuField',zu:'Imbewu 3D Amanzi — ImbewuField',st:'Metsi 3D — ImbewuField',ts:'Mati 3D — ImbewuField',ve:'Maḓi 3D — ImbewuField'},
  // These are the names of the fictional farm and the app in every language.
  {english:'Green Horizon Market Garden — ImbewuField'},
 ];
