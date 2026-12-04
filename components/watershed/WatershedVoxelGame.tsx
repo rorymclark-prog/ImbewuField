@@ -291,6 +291,7 @@ export default function WatershedVoxelGame({
       data-watershed-picture={picture}
       data-watershed-level={state.levelId}
     >
+      <h1 className="sr-only">{ui.title}</h1>
       {picture !== 'fallback' && (
         <canvas
           ref={canvasRef}
