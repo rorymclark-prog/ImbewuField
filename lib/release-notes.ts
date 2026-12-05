@@ -41,7 +41,8 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '5 December 2026', sha: '0f1553f1c', changes: [
+  { when: '5 December 2026', sha: 'daa803169', changes: [
+    'Record the first journal observation in the Rivier Uitsig sample.',
     'Open the right buyer review week from your daily handover.',
     'Refer to a saved phase observation while writing a follow-up.',
   ] },
