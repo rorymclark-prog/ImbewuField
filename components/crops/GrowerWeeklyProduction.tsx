@@ -31,7 +31,7 @@ export function showQuantity(quantity: number, unit: string, estimated = false):
 }
 
 export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, beds, targets, plantings, cycles: proposed,
-  practice = false, availability = [], fulfilmentSave }: {
+  practice = false, availability = [], fulfilmentSave, readOnlyBuyerReview = false }: {
   siteId: string;
   targetSiteId?: string;
   beds: readonly PlanBed[];
@@ -40,6 +40,7 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
   cycles: readonly WeeklyProductionCycle[];
   practice?: boolean;
   fulfilmentSave?: BuyerFulfilmentSave;
+  readOnlyBuyerReview?: boolean;
   availability?: readonly (WeeklyProductionWindow & { bedId: string })[];
 }) {
   const operations = useGrowerOperations();
@@ -131,7 +132,8 @@ export default function GrowerWeeklyProduction({ siteId, targetSiteId = siteId, 
     <Link className="inline-flex min-h-11 items-center underline" href="/cropplan" prefetch={false}>See sowing and picking tasks</Link>
       <GrowerWeeklyRecords siteId={siteId} operations={operations}
         daily={dailyOpen ? { plan: { siteId, beds, cycles: dailyCycles, practice, incomplete: incompletePlan }, targetSiteId } : undefined}
-        fulfilment={fulfilmentSave && targets.length > 0 ? { targetSiteId, targets, save: fulfilmentSave, beds, cycles } : undefined} />
+        fulfilment={(fulfilmentSave || readOnlyBuyerReview) && targets.length > 0
+          ? { targetSiteId, targets, save: fulfilmentSave, beds, cycles } : undefined} />
   </section>
   );
 }

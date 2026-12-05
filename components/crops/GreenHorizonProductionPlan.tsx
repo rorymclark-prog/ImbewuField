@@ -133,7 +133,7 @@ export default function GreenHorizonProductionPlan({ siteId, beds, plan, source,
       </details>}
       {beds.length === 0 && <p className="mb-3">No mapped beds are available for this example.</p>}
       <GrowerWeeklyProduction siteId={siteId} beds={beds} targets={targets} plantings={plantings} cycles={cycles}
-        practice availability={practice.available} fulfilmentSave={fulfilmentSave} />
+        practice availability={practice.available} fulfilmentSave={fulfilmentSave} readOnlyBuyerReview={!!rivierPractice} />
       {!rivierPractice && reviewButton}
     </section>
   );

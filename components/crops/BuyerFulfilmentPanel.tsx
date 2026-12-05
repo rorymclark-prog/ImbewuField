@@ -12,7 +12,7 @@ import type { DailyBuyerEvidence } from '@/lib/international/daily-garden-handov
 import { buyerPackingWeeks, packingQuantityText, packingWeekKey, projectBuyerOrderReview, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
 import type { GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { addGrowerUtcDays } from '@/lib/international/grower-planning';
-import { weeklyProductionOrders, type WeeklyProductionCycle } from '@/lib/international/grower-weekly-production';
+import { weeklyProductionOrders, type WeeklyProductionCycle, type WeeklyProductionWindow } from '@/lib/international/grower-weekly-production';
 import { buildBuyerPackingPrint, buildBuyerWeekPrint } from '@/lib/international/buyer-week-print';
 import { downloadFile } from '@/lib/crop-export-deliver';
 import { formatExactUnitDecimal, parseExactUnitDecimal } from '@/lib/length-units';
@@ -81,21 +81,26 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   targets: readonly HarvestTarget[];
   operations: ReturnType<typeof useGrowerOperations>;
   harvest: GardenReportRead | null;
-  save: BuyerFulfilmentSave;
+  save?: BuyerFulfilmentSave;
   practice: boolean;
   beds: readonly PlanBed[];
   cycles: readonly WeeklyProductionCycle[];
   checkingHarvest: boolean;
   checkRevision: number;
   onRecheckHarvest: () => void;
-  renderDay?: (evidence: DailyBuyerEvidence | null, sales: BuyerSaleRead | null) => ReactNode;
+  renderDay?: (evidence: DailyBuyerEvidence | null, sales: BuyerSaleRead | null,
+    onReviewWindow?: (window: WeeklyProductionWindow) => void) => ReactNode;
 }) {
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const [selectedTarget, setSelectedTarget] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState('');
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [selectedReviewWeek, setSelectedReviewWeek] = useState('');
+  const [selectedReviewWeek, setSelectedReviewWeek] = useState<{ garden: string; window: string } | null>(null);
   const [orderReviewFilter, setOrderReviewFilter] = useState<OrderReviewFilter>('all');
+  const reviewDisclosure = useRef<HTMLDetailsElement>(null);
+  const reviewContext = useRef<string | null>(null);
+  const reviewGarden = JSON.stringify([siteId, targetSiteId, practice]);
+  const reviewRevision = JSON.stringify([reviewGarden, operations.gardenRevision]);
   const [packingOpen, setPackingOpen] = useState(false);
   const [selectedPackingWeek, setSelectedPackingWeek] = useState('');
   const [packingMessage, setPackingMessage] = useState('');
@@ -111,12 +116,15 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [message, setMessage] = useState('');
+  const canReadBuyerSources = !!save;
 
   useEffect(() => {
     if (operations.status !== 'ready' || checkingHarvest) return;
     let active = true;
     const current = () => active && operations.isCurrent();
-    void Promise.all([operations.readBuyerSales(current), harvest?.readLinkedHarvestSources() ?? null]).then(([sales, linked]) => {
+    void Promise.all(canReadBuyerSources
+      ? [operations.readBuyerSales(current), harvest?.readLinkedHarvestSources() ?? null]
+      : [null, null]).then(([sales, linked]) => {
       if (current()) setSnapshot({ revision: operations.gardenRevision, checkRevision, siteId, harvest, sales,
         harvestSourcesChecked: linked !== null,
         sources: [...(sales?.sources ?? []), ...(linked ?? [])], current });
@@ -124,7 +132,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
       if (current()) setSnapshot(null);
     });
     return () => { active = false; };
-  }, [operations, siteId, harvest, checkingHarvest, checkRevision]);
+  }, [operations, siteId, harvest, checkingHarvest, checkRevision, canReadBuyerSources]);
 
   const current = !checkingHarvest && snapshot?.revision === operations.gardenRevision && snapshot.checkRevision === checkRevision && snapshot.siteId === siteId
     && snapshot.harvest === harvest && snapshot.current() ? snapshot : null;
@@ -146,7 +154,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
       setDraft(null); setEditing(null); setSourceId(''); setSourceFingerprint(null); setQuantity(''); setOn('');
       setMessage('The saved plan changed. Enter the buyer details again.');
     }
-  }, [binding, draft, save.context, operations.gardenRevision]);
+  }, [binding, draft, save?.context, operations.gardenRevision]);
 
   const checkedOn = new Date().toISOString().slice(0, 10);
   const mapped = (rows: readonly HarvestTarget[]) => rows.map(row => row.siteId === targetSiteId ? { ...row, mappedSiteId: siteId } : row);
@@ -158,12 +166,12 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     ?? packingWeeks.find(week => period && packingWeekKey(week) === packingWeekKey(period))
     ?? packingWeeks[0];
   const packing = packingWeek ? projectBuyerPackingWeek(targetSiteId, packingWeek, allTargets, allLines) : null;
-  const reviewWeek = reviewOpen
-    ? savedWeeks.find(week => packingWeekKey(week) === selectedReviewWeek)
-      ?? savedWeeks.find(week => period && packingWeekKey(week) === packingWeekKey(period))
-      ?? savedWeeks[0]
-    : undefined;
-  const review = reviewWeek && current ? projectBuyerOrderReview(targetSiteId, reviewWeek, allTargets, allLines,
+  const selectedWindow = selectedReviewWeek?.garden === reviewGarden ? selectedReviewWeek.window : null;
+  const reviewWeek = selectedWindow
+    ? savedWeeks.find(week => packingWeekKey(week) === selectedWindow)
+    : savedWeeks.find(week => period && packingWeekKey(week) === packingWeekKey(period)) ?? savedWeeks[0];
+  const missingReviewWindow = packingBookChecked && !!selectedWindow && !reviewWeek;
+  const review = reviewOpen && reviewWeek && current ? projectBuyerOrderReview(targetSiteId, reviewWeek, allTargets, allLines,
     !!current.sales?.isCurrent() && !current.sales.incomplete) : null;
   const visibleReviewOrders = review?.orders.filter(order => {
     if (orderReviewFilter === 'all') return true;
@@ -178,6 +186,10 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const incompleteSourceEvidence = !current?.sales || !current?.harvest || !current.harvestSourcesChecked
     || current.sales.incomplete || current.harvest.records.incomplete;
   useLayoutEffect(() => {
+    reviewContext.current = reviewRevision;
+    return () => { reviewContext.current = null; };
+  }, [reviewRevision]);
+  useLayoutEffect(() => {
     // Invalidate the receipt synchronously on a committed context change,
     // before a pending download can click its prepared link.
     packingScope.current = current && activePackingWeek ? {} : null;
@@ -190,14 +202,14 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
 
   function clearDraft() { setDraft(null); setEditing(null); setSourceId(''); setSourceFingerprint(null); setQuantity(''); setOn(''); }
   function beginDraft() {
-    const context = save.context;
+    const context = save?.context;
     if (context && harvestSaveContextIsCurrent(context)) setDraft(previous => previous ?? { binding, context });
   }
   function checkRecords() {
     clearDraft(); onRecheckHarvest();
   }
   function chooseEntry(entry: BuyerFulfilmentEntry) {
-    const context = save.context;
+    const context = save?.context;
     if (!context || !harvestSaveContextIsCurrent(context)) {
       setMessage('Reopen the current buyer records before editing.'); return;
     }
@@ -211,7 +223,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   }
 
   async function persist(entry: BuyerFulfilmentEntry | null, removeKey: string | null) {
-    if (pending.current || !target || !current || !operations.isCurrent() || !save.context || !harvestSaveContextIsCurrent(save.context)) {
+    if (pending.current || !target || !current || !operations.isCurrent() || !save?.context || !harvestSaveContextIsCurrent(save.context)) {
       setMessage('Reopen the current buyer records before saving.'); return;
     }
     const savedTarget = allTargets.find(row => row.id === target.id && row.siteId === targetSiteId);
@@ -281,7 +293,19 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     allocationsComplete: !!current?.harvestSourcesChecked && !!current.harvest?.isCurrent()
       && !current.harvest.records.incomplete,
   } : null;
-  const day = renderDay?.(dailyBuyerEvidence, current?.sales ?? null);
+  function reviewRequestWindow(window: WeeklyProductionWindow) {
+    const disclosure = reviewDisclosure.current;
+    if (!disclosure || reviewContext.current !== reviewRevision || !operations.isCurrent()) return;
+    const key = packingWeekKey(window);
+    if (!buyerPackingWeeks(targetSiteId, allTargets).some(week => packingWeekKey(week) === key)) return;
+    setSelectedReviewWeek({ garden: reviewGarden, window: key });
+    setOrderReviewFilter('all');
+    setReviewOpen(true);
+    disclosure.open = true;
+    disclosure.querySelector('summary')?.focus();
+  }
+  const day = renderDay?.(dailyBuyerEvidence, current?.sales ?? null,
+    dailyBuyerEvidence && target && period ? reviewRequestWindow : undefined);
   if (!target || !period) return day ?? null;
   const allocated = checkedSubtotal(lines, 'harvest-allocation'), delivered = checkedSubtotal(lines, 'delivery');
   const show = (value: number | null) => value === null ? 'Unknown' : `${formatExactUnitDecimal(value)} ${unit === 'each' ? 'items' : unit}`;
@@ -384,20 +408,21 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const fulfilment = <section aria-label="Buyer fulfilment" className="mt-3 min-w-0 space-y-3 rounded-lg border border-[var(--border)] p-3 text-sm">
     <h3 className="font-semibold">Buyer fulfilment</h3>
     {practice && <p>Fictional delivery and allocation records for practice.</p>}
-    <details className="min-w-0 rounded-lg border border-[var(--border)] px-3"
+    <details ref={reviewDisclosure} className="min-w-0 rounded-lg border border-[var(--border)] px-3"
       onToggle={event => setReviewOpen(event.currentTarget.open)}>
       <summary className="min-h-11 cursor-pointer py-3 font-semibold">Weekly order review</summary>
       {reviewOpen && <section aria-label="Weekly buyer order review" className="grid gap-3 pb-3">
-        {reviewWeek ? <>
-          <label className="grid min-w-0 gap-1">
+        {savedWeeks.length > 0 && <label className="grid min-w-0 gap-1">
             Review week
-            <select className={field} value={packingWeekKey(reviewWeek)} onChange={event => setSelectedReviewWeek(event.target.value)}>
+            <select className={field} value={reviewWeek ? packingWeekKey(reviewWeek) : ''}
+              onChange={event => setSelectedReviewWeek({ garden: reviewGarden, window: event.target.value })}>
+              {missingReviewWindow && <option value="" disabled>Choose a saved week</option>}
               {savedWeeks.map(week => <option key={packingWeekKey(week)} value={packingWeekKey(week)}>
                 {week.start} to {addGrowerUtcDays(week.endExclusive, -1)}
               </option>)}
             </select>
-          </label>
-          {review ? <>
+          </label>}
+        {reviewWeek ? review ? <>
             <label className="grid min-w-0 gap-1">
               Show orders
               <select className={field} value={orderReviewFilter}
@@ -429,12 +454,13 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
               </li>)}
             </ul> : <p role="status">No buyer orders match this view for the selected week.</p>}
             <p>Checked amounts cover the records shown. Delivery completeness is unknown.</p>
-          </> : <p role="status">Delivery evidence is being checked or unavailable.</p>}
-        </> : <p role="status">{packingBookChecked ? 'No saved buyer weeks are available for this garden.'
+          </> : <p role="status">Delivery evidence is being checked or unavailable.</p>
+        : <p role="status">{missingReviewWindow ? 'The selected request window is no longer saved for this garden.'
+          : packingBookChecked ? 'No saved buyer weeks are available for this garden.'
           : 'The saved buyer orders need review before this week can be checked.'}</p>}
       </section>}
     </details>
-    <details ref={packingDetails} className="min-w-0 rounded-lg border border-[var(--border)] px-3" onToggle={event => {
+    {save && <><details ref={packingDetails} className="min-w-0 rounded-lg border border-[var(--border)] px-3" onToggle={event => {
       if (!event.currentTarget.open) {
         packingScope.current = null;
         setPackingMessage('');
@@ -528,7 +554,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     <button type="button" className={button} disabled={busy || !current} onClick={() => void printWeek()}>
       Download weekly work and buyer summary
     </button>
-    {message && <p role="status">{message}</p>}
+    {message && <p role="status">{message}</p>}</>}
   </section>;
   return day ? <>{day}{fulfilment}</> : fulfilment;
 }
