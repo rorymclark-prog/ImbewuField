@@ -427,6 +427,33 @@ test('an ordinary journal save cannot create, replace or remove the reference on
   assert.equal(historical.notes, 'Corrected what I saw.');
 });
 
+test('Rivier Uitsig has a checked empty sample journal that accepts its first observation', () => {
+  const real = new Map(local.rows);
+  assert.equal(samples.enterSampleMode('rivier-uitsig'), true);
+  try {
+    const site = source.phaseJournalSites().find(row => row.name === 'Rivier Uitsig');
+    assert.ok(site);
+    const work = openPhaseWorkReview(site.id);
+    assert.ok(work?.sample);
+    try {
+      const beds = work.read('beds');
+      assert.equal(beds?.evidence, 'checked');
+      const bed = beds?.features.find(feature => feature.label === 'A01');
+      assert.ok(bed);
+      assert.deepEqual(bed.observations, []);
+      const draft = work.prepareObservation('beds', bed.id);
+      assert.ok(draft);
+      drafts.add(draft);
+      const written = journal.savePhaseJournalObservation(observed, draft, readJournal());
+      assert.ok(written.ok);
+      reads.add(written.entries);
+      assert.equal(written.entries.length, 1);
+      assert.equal(written.entries[0].notes, observed.notes);
+    } finally { work.release(); }
+  } finally { samples.exitSampleMode(); }
+  assert.deepEqual(local.rows, real);
+});
+
 test('an observation prepared in sample mode does not read or modify the real journal', () => {
   const real = new Map(local.rows);
   const privateReview = openPhaseWorkReview(place.id);

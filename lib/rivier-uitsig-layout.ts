@@ -140,6 +140,7 @@ export function buildRivierUitsigStorageSeeds(): Record<string, string> {
   return {
     imbewu_farm_shapes: JSON.stringify(shapes),
     [`imbewu_design_canvas_${siteId}`]: JSON.stringify(canvas),
+    imbewu_field_journal_v1: '[]',
     imbewu_map_tips_seen: '1',
     permamap_onboarded: '1',
   };
