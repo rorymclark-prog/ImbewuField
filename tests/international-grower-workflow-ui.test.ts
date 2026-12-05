@@ -465,9 +465,12 @@ test('weekly order review scopes each delivery to the saved order and exact wind
   const delivery: BuyerFulfilmentEntry = { ...first.window, kind: 'delivery',
     sourceId: sale.id, sourceFingerprint: sale.fingerprint, on: sale.sourceOn, unit: 'kg', quantity: 3 };
   const box = { ...first, fulfilment: [delivery] };
+  const zero = { ...first, id: 'zero-target', outlet: 'Cafe', fulfilment: [{ ...delivery, quantity: 0 }] };
+  const market = { id: 'market', siteId: first.siteId, cropKey: 'carrots', outlet: 'Market',
+    timing: 'date-window', window: first.window, unit: 'bunches', weeklyQuantity: 6 } satisfies HarvestTarget;
   const partial = { ...first, id: 'partial-week', outlet: 'Short window', window: { ...first.window, endExclusive: '2026-11-06' } };
   const foreign = { ...first, id: 'foreign-target', siteId: 'other-site', outlet: 'Other garden buyer' };
-  const targets = [box, partial, foreign];
+  const targets = [box, zero, market, partial, foreign];
   const operations = {
     status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
     readBuyerSales: async () => ({ sources: [sale], incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
@@ -480,6 +483,13 @@ test('weekly order review scopes each delivery to the saved order and exact wind
   });
   let screen!: ReactTestRenderer;
   const review = () => screen.root.findByProps({ 'aria-label': 'Weekly buyer order review' });
+  const rows = () => review().findByProps({ 'aria-label': 'Buyer orders for review' });
+  const showOrders = async (value: string) => {
+    const filter = review().findAllByType('select').find(node => node.findAllByType('option')
+      .some(option => option.props.value === 'records'));
+    assert.ok(filter);
+    await act(async () => filter.props.onChange({ target: { value } }));
+  };
   try {
     await act(async () => { screen = create(render()); });
     const disclosure = screen.root.findAllByType('details').find(node =>
@@ -489,15 +499,31 @@ test('weekly order review scopes each delivery to the saved order and exact wind
     assert.match(text(review()), /Requested8 kgChecked delivery3 kgChecked delivery is below the request/);
     assert.match(text(review()), /2026-11-02 · 3 kg · Checked/);
     assert.doesNotMatch(text(review()), /Other garden buyer|Private ledger buyer|private-sale-doc/);
-    const week = review().findByType('select');
+    await showOrders('differences');
+    assert.match(text(rows()), /Checked delivery3 kgChecked delivery is below the request/);
+    assert.match(text(rows()), /Cafe.*Checked delivery0 kgChecked delivery is zero/);
+    assert.doesNotMatch(text(rows()), /Market|Short window|Other garden buyer/);
+    await showOrders('records');
+    assert.match(text(rows()), /Market.*6 bunchesChecked deliveryUnknown/);
+    assert.doesNotMatch(text(rows()), /Cafe|Weekly veg boxes/);
+    const week = review().findAllByType('select').find(node => node.props.value === '["2026-11-02","2026-11-09"]');
+    assert.ok(week);
     await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-06"]' } }));
-    const rows = review().findByProps({ 'aria-label': 'Buyer orders for review' });
-    assert.match(text(rows), /Short window/);
-    assert.doesNotMatch(text(rows), /3 kg|Weekly veg boxes/);
+    assert.match(text(rows()), /Short window/);
+    assert.doesNotMatch(text(rows()), /3 kg|Weekly veg boxes/);
     await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-09"]' } }));
 
-    const changed = {
+    const incomplete = {
       ...operations, gardenRevision: 2,
+      readBuyerSales: async () => ({ sources: [sale], incomplete: true, isCurrent: () => true, checkCurrent: async () => true }),
+    } as typeof operations;
+    await act(async () => screen.update(render(incomplete)));
+    assert.match(text(rows()), /Checked delivery3 kgDelivery evidence could not be fully checked/);
+    await showOrders('differences');
+    assert.match(text(review()), /No buyer orders match this view/);
+    await showOrders('records');
+    const changed = {
+      ...operations, gardenRevision: 3,
       readBuyerSales: async () => ({ sources: [{ ...sale, fingerprint: 'b'.repeat(64) }],
         incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
     } as typeof operations;

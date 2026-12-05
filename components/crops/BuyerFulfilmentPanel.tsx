@@ -67,6 +67,12 @@ const deliveryReviewText = {
   above: 'Checked delivery is above the request.',
   matches: 'Checked quantity matches the request.',
 } as const;
+const orderReviewFilters = {
+  all: 'All orders',
+  records: 'Records to check',
+  differences: 'Checked quantities that differ',
+} as const;
+type OrderReviewFilter = keyof typeof orderReviewFilters;
 
 export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, operations, harvest, save, practice, beds, cycles,
   checkingHarvest, checkRevision, onRecheckHarvest, renderDay }: {
@@ -89,6 +95,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
   const [selectedPeriod, setSelectedPeriod] = useState('');
   const [reviewOpen, setReviewOpen] = useState(false);
   const [selectedReviewWeek, setSelectedReviewWeek] = useState('');
+  const [orderReviewFilter, setOrderReviewFilter] = useState<OrderReviewFilter>('all');
   const [packingOpen, setPackingOpen] = useState(false);
   const [selectedPackingWeek, setSelectedPackingWeek] = useState('');
   const [packingMessage, setPackingMessage] = useState('');
@@ -158,6 +165,15 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     : undefined;
   const review = reviewWeek && current ? projectBuyerOrderReview(targetSiteId, reviewWeek, allTargets, allLines,
     !!current.sales?.isCurrent() && !current.sales.incomplete) : null;
+  const visibleReviewOrders = review?.orders.filter(order => {
+    if (orderReviewFilter === 'all') return true;
+    if (orderReviewFilter === 'differences') {
+      return order.review === 'below' || order.review === 'above'
+        || (order.review === 'zero' && order.requested !== null && order.requested > 0);
+    }
+    return order.review === 'held' || order.review === 'unavailable' || order.review === 'missing'
+      || order.review === 'request-unknown' || (order.review === 'zero' && order.requested === null);
+  }) ?? [];
   const activePackingWeek = packingWeek ? packingWeekKey(packingWeek) : null;
   const incompleteSourceEvidence = !current?.sales || !current?.harvest || !current.harvestSourcesChecked
     || current.sales.incomplete || current.harvest.records.incomplete;
@@ -382,9 +398,16 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
             </select>
           </label>
           {review ? <>
+            <label className="grid min-w-0 gap-1">
+              Show orders
+              <select className={field} value={orderReviewFilter}
+                onChange={event => setOrderReviewFilter(event.target.value as OrderReviewFilter)}>
+                {Object.entries(orderReviewFilters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
             {review.overlappingOrders > 0 && <p>Other buyer orders overlap these dates but use different week boundaries.</p>}
-            <ul className="m-0 grid list-none gap-2 p-0" aria-label="Buyer orders for review">
-              {review.orders.map(order => <li key={JSON.stringify([siteId, targetSiteId, packingWeekKey(reviewWeek), order.targetId])}
+            {visibleReviewOrders.length ? <ul className="m-0 grid list-none gap-2 p-0" aria-label="Buyer orders for review">
+              {visibleReviewOrders.map(order => <li key={JSON.stringify([siteId, targetSiteId, packingWeekKey(reviewWeek), order.targetId])}
                 className="min-w-0 rounded-lg border border-[var(--border)] p-3 [overflow-wrap:anywhere]">
                 <strong>{order.buyer} · {order.crop}</strong>
                 <dl className="mt-1 grid gap-1 sm:grid-cols-2">
@@ -404,7 +427,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
                   </ul> : <p>No saved delivery entries in this window.</p>}
                 </details>
               </li>)}
-            </ul>
+            </ul> : <p role="status">No buyer orders match this view for the selected week.</p>}
             <p>Checked amounts cover the records shown. Delivery completeness is unknown.</p>
           </> : <p role="status">Delivery evidence is being checked or unavailable.</p>}
         </> : <p role="status">{packingBookChecked ? 'No saved buyer weeks are available for this garden.'
