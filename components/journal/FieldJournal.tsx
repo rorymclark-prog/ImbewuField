@@ -45,6 +45,7 @@ import PhaseObservationContext from './PhaseObservationContext';
 import PhaseWorkReview from './PhaseWorkReview';
 import phaseStyles from './PhaseObservationPicker.module.css';
 import { currentPhaseJournalLink, releasePhaseJournalDraft, type PhaseJournalDraft } from '@/lib/phase-journal-source';
+import type { PhaseObservationReference } from '@/lib/phase-work-review';
 import JournalNurserySowingSummary from './JournalNurserySowingSummary';
 import JournalNurseryProgressSummary from './JournalNurseryProgressSummary';
 import JournalNurseryFieldPlantingSummary from './JournalNurseryFieldPlantingSummary';
@@ -143,6 +144,7 @@ export default function FieldJournal() {
   const [exportNotice, setExportNotice] = useState<FarmMemoryKey | null>(null);
   const [sheet, setSheet] = useState<{
     open: boolean; entry: JournalEntry | null; draft?: Partial<JournalEntryInput>; phase?: PhaseJournalDraft;
+    reference?: PhaseObservationReference;
   }>({ open: false, entry: null });
   const [phasePickerOpen, setPhasePickerOpen] = useState(false);
   useEffect(() => () => releasePhaseJournalDraft(sheet.phase), [sheet.phase]);
@@ -317,10 +319,10 @@ export default function FieldJournal() {
     setSheet({ open: true, entry });
   }
 
-  function openPhaseObservation(phase: PhaseJournalDraft) {
+  function openPhaseObservation(phase: PhaseJournalDraft, reference?: PhaseObservationReference) {
     setPhasePickerOpen(false);
     setSheetError(null);
-    setSheet({ open: true, entry: null, phase });
+    setSheet({ open: true, entry: null, phase, reference });
   }
 
   function handleSave(input: JournalEntryInput) {
@@ -328,6 +330,10 @@ export default function FieldJournal() {
       const phase = sheet.phase;
       if (!currentPhaseJournalLink(phase)) {
         setSheetError('The saved site, design or account changed. Keep a copy of your note and select the feature again.');
+        return;
+      }
+      if (sheet.reference && !sheet.reference.isCurrent()) {
+        setSheetError('The comparison record changed. Keep a copy of your draft and reopen the saved observation.');
         return;
       }
       if (persist(entries, () => savePhaseJournalObservation(input, phase, entries))) setSheet({ open: false, entry: null });
@@ -730,6 +736,7 @@ export default function FieldJournal() {
           entry={sheet.entry}
           initialDraft={sheet.draft}
           phaseLink={sheet.phase?.link}
+          phaseReference={sheet.reference}
           beds={beds}
           crops={crops}
           error={sheetError}

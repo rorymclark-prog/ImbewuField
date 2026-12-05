@@ -6,7 +6,7 @@ import { DESIGN_CANVAS_CHANGED_EVENT } from '@/lib/design-canvas';
 import { JOURNAL_CATEGORIES, JOURNAL_CHANGED_EVENT } from '@/lib/field-journal';
 import { JOURNAL_STORAGE_EVENT } from '@/lib/journal-storage';
 import { phaseJournalSites, type PhaseJournalDraft } from '@/lib/phase-journal-source';
-import { openPhaseWorkReview } from '@/lib/phase-work-review';
+import { openPhaseWorkReview, type PhaseObservationReference } from '@/lib/phase-work-review';
 import { SAMPLE_MODE_EVENT } from '@/lib/sample-mode';
 import PhaseHandoverDownload from './PhaseHandoverDownload';
 import styles from './PhaseObservationPicker.module.css';
@@ -32,7 +32,11 @@ const sourceEvents = [
   'storage',
 ] as const;
 
-function ReviewPanel({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => void }) {
+interface ReviewProps {
+  onRecord: (draft: PhaseJournalDraft, reference?: PhaseObservationReference) => void;
+}
+
+function ReviewPanel({ onRecord }: ReviewProps) {
   const headingId = useId();
   const [sites, setSites] = useState<ReturnType<typeof phaseJournalSites> | null>(null);
   const [selection, setSelection] = useState<Selection>(emptySelection);
@@ -104,13 +108,15 @@ function ReviewPanel({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => voi
     setSelection({ placeId, review, phase, changed: false });
   }
 
-  function record(featureId: string) {
+  function record(featureId: string, recordId?: string) {
     const { review, phase } = selection;
     const active = current.current;
     if (!phase || phase.evidence !== 'checked' || !review || active?.review !== review || active.phaseKey !== phase.phaseKey) return;
+    const reference = recordId === undefined ? undefined : review.readObservation(phase.phaseKey, featureId, recordId);
+    if (reference === null) { withdraw(); return; }
     const draft = review.prepareObservation(phase.phaseKey, featureId);
     if (!draft) { withdraw(); return; }
-    onRecord(draft);
+    onRecord(draft, reference);
   }
 
   const { changed, phase, placeId, review } = selection;
@@ -140,6 +146,7 @@ function ReviewPanel({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => voi
       {phase && <div className="grid gap-2 border-t border-[var(--border)] pt-3">
         <h3 className="text-sm font-semibold">{phase.title}</h3>
         <p>{phase.features.length} planned {phase.features.length === 1 ? 'feature' : 'features'} in {review?.siteName}.</p>
+        <p>Completion and outcomes are unconfirmed in this review.</p>
         {phase.evidence === 'held' ? (
           <p role="status">Journal evidence is unavailable for this phase. Check the journal storage status, then reopen the site.</p>
         ) : phase.heldCount > 0 && (
@@ -159,10 +166,15 @@ function ReviewPanel({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => voi
               {phase.evidence === 'checked' && (feature.observations.length ? (
                 <ul className="m-0 mt-1 grid list-none gap-1 p-0 text-sm text-[var(--text-secondary)]" aria-label={`Recorded observations for ${feature.label}`}>
                   {feature.observations.map(observation => (
-                    <li key={observation.recordId} className="flex flex-wrap gap-x-2">
-                      <time dateTime={observation.observedOn}>{observation.observedOn}</time>
-                      <span>{JOURNAL_CATEGORIES.find(category => category.key === observation.category)?.label ?? 'Observation'}</span>
-                      <span>Ref {observation.recordId}</span>
+                    <li key={observation.recordId}>
+                      <div className="flex flex-wrap gap-x-2">
+                        <time dateTime={observation.observedOn}>{observation.observedOn}</time>
+                        <span>{JOURNAL_CATEGORIES.find(category => category.key === observation.category)?.label ?? 'Observation'}</span>
+                        <span>Ref {observation.recordId}</span>
+                      </div>
+                      <button type="button" className="min-h-11 underline"
+                        aria-label={`Follow up ${feature.label} observation from ${observation.observedOn}, ref ${observation.recordId}`}
+                        onClick={() => record(feature.id, observation.recordId)}>Follow up observation</button>
                     </li>
                   ))}
                 </ul>
@@ -180,7 +192,7 @@ function ReviewPanel({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => voi
   );
 }
 
-export default function PhaseWorkReview({ onRecord }: { onRecord: (draft: PhaseJournalDraft) => void }) {
+export default function PhaseWorkReview({ onRecord }: ReviewProps) {
   const { user, loading } = useAuth();
   return loading ? null : <ReviewPanel key={user ? `uid:${user.uid}` : 'guest'} onRecord={onRecord} />;
 }

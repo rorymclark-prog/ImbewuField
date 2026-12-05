@@ -28,6 +28,7 @@ import JournalNurseryProgressSummary from './JournalNurseryProgressSummary';
 import JournalNurseryFieldPlantingSummary from './JournalNurseryFieldPlantingSummary';
 import PhaseObservationContext from './PhaseObservationContext';
 import type { PhaseJournalLink } from '@/lib/phase-journal-source';
+import type { PhaseObservationReference } from '@/lib/phase-work-review';
 
 export interface BedOption {
   id: string;
@@ -40,6 +41,7 @@ interface Props {
   /** A plan is a prompt to write, never proof that the work happened. */
   initialDraft?: Partial<JournalEntryInput>;
   phaseLink?: PhaseJournalLink;
+  phaseReference?: PhaseObservationReference;
   beds: BedOption[];
   crops: string[];
   onSave: (input: JournalEntryInput) => void;
@@ -53,7 +55,8 @@ interface Props {
 /* Bottom sheet, phone-first: 92dvh cap, 22px top radius, safe-area padding —
    the same chrome components/EvidenceSheet.tsx uses, so the journal does not
    introduce a second modal idiom. */
-export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds, crops, onSave, onDelete, onClose, error, readOnly = false }: Props) {
+export default function JournalEntrySheet({ entry, initialDraft, phaseLink, phaseReference, beds, crops,
+  onSave, onDelete, onClose, error, readOnly = false }: Props) {
   const { lang } = useLanguage();
   const isZulu = lang === 'zu';
   const ui = (english: string, zulu: string) => isZulu ? zulu : english;
@@ -190,6 +193,18 @@ export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds
           {entry && <JournalNurseryProgressSummary entry={entry} />}
           {entry && <JournalNurseryFieldPlantingSummary entry={entry} />}
           {phaseLink && <PhaseObservationContext link={phaseLink} />}
+          {phaseReference && (phaseReference.isCurrent() ? (
+            <details className="min-w-0 rounded-lg border border-[var(--border)] px-3 text-sm" lang="en">
+              <summary className="min-h-11 cursor-pointer py-3 font-semibold">
+                Compare with the saved observation from {phaseReference.observedOn}
+              </summary>
+              <div className="grid gap-2 pb-3 [overflow-wrap:anywhere]">
+                {phaseReference.title && <p className="font-semibold">{phaseReference.title}</p>}
+                <p className="whitespace-pre-wrap">{phaseReference.notes || 'No notes were saved for this observation.'}</p>
+                <p>Repeat the recorded method where conditions are comparable. Use the earlier record as a baseline only if it describes conditions before the work.</p>
+              </div>
+            </details>
+          ) : <p role="status" lang="en">The comparison record changed. Reopen it before saving this follow-up.</p>)}
           {savedPhase?.status === 'recorded' && <PhaseObservationContext link={savedPhase.link} recorded />}
           {initialDraft && !entry && (
             <p role="note" lang={isZulu ? 'zu' : 'en'} style={{ margin: 0, padding: 12, borderRadius: 12, background: 'var(--bg-2)', color: 'var(--text-secondary)', fontSize: 14, lineHeight: 1.5 }}>

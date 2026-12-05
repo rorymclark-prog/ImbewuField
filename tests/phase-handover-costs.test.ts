@@ -201,7 +201,7 @@ test('authenticated handover requires attribution and cancels an edit found afte
   const review = {
     siteName: input.siteName, sample: false, hasAmbiguousNames: false,
     phases: [{ key: phase.phaseKey, title: phase.title }], read: () => phase,
-    isCurrent: () => true, prepareObservation: () => null, release() {},
+    isCurrent: () => true, prepareObservation: () => null, readObservation: () => null, release() {},
   };
   const globals = new Map(['document', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   let renderer: ReactTestRenderer | undefined;
