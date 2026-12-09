@@ -27,6 +27,7 @@ export const provisionalLabels: Record<string, string> = { ...Object.fromEntries
   nextFieldEntryDate: 'Next field entry' };
 export function provisionalInputText(input: { state: string; value?: unknown; unit?: string } | null) {
   if (input?.state !== 'provided') return 'Unknown';
+  if (input.unit === 'utc-months' && Array.isArray(input.value) && input.value.length === 0) return 'No months allowed';
   const unit = ({ 'plants/m2': 'plants/m²', 'kg/m2/cycle': 'kg/m²/cycle', m2: 'm²', 'utc-date': '(UTC)', 'utc-months': '(UTC months)', method: '' } as Record<string, string>)[input.unit ?? ''] ?? input.unit ?? '';
   return `${Array.isArray(input.value) ? input.value.join(', ') : input.value} ${unit}`.trim();
 }

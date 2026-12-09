@@ -1030,7 +1030,10 @@ test('printed unknown rows retain each meaning while zero, withheld, invalid, ex
     if ('value' in override && override.value === 0) assert.match(html, /0 days/);
     else assert.match(html, /Grower withheld this value|Invalid override/);
   }
-  assert.ok(render({ ...empty, overrides: { allowedEntryMonths: own([], 'utc-months') } }).html.includes('<h3>Field-entry months</h3>'));
+  const excluded = render(request({ overrides: { allowedEntryMonths: own([], 'utc-months') } })).html;
+  const monthEvidence = excluded.split('<h3>Field-entry months</h3>')[1]?.split('</section>')[0] ?? '';
+  assert.ok(monthEvidence.includes('<strong>Active input:</strong> No months allowed</p>'));
+  assert.ok(monthEvidence.includes('<strong>Evidence default:</strong> 2, 12 (UTC months)</p>'));
   const rejected = render({ ...empty, candidates: [candidate('plantsPerM2', 2, { geography: { kind: 'country', countryCode: 'US' } })] }).html;
   assert.ok(rejected.includes('<h3>Plant density (plants per m²)</h3>'));
   assert.match(rejected, /Evidence not used/);

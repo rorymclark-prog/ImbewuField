@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '9 December 2026', sha: '487667ed7', changes: [
+    'Provisional crop plans now say when no field-entry months are allowed.',
+  ] },
   { when: '4 December 2026', sha: 'f59e429d5', changes: [
     'The watershed game has a screen-reader heading and a tab title in your language.',
   ] },

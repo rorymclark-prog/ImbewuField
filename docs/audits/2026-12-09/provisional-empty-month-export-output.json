@@ -1,0 +1,26 @@
+{
+  "cases": {
+    "excluded": {
+      "entryWindow": "excluded",
+      "beforeHtmlSha256": "d97a546c8498a28dd7830f05539401c8631f1a69ac3b8e690e32e8aeb836e3ab",
+      "afterHtmlSha256": "c7f7af2ef7f4c3d6b64be933bad6eda8373f86ff53adf6c63634fb9a67f4853b",
+      "identicalResolverSnapshot": true
+    },
+    "selected": {
+      "entryWindow": "allowed",
+      "beforeHtmlSha256": "139b6e3ba6dc1fef6d59e62d5685570647627b5899fe4de9320737a068b1ef46",
+      "afterHtmlSha256": "139b6e3ba6dc1fef6d59e62d5685570647627b5899fe4de9320737a068b1ef46",
+      "identicalResolverSnapshot": true
+    },
+    "unknown": {
+      "entryWindow": "unknown",
+      "beforeHtmlSha256": "da728a4f883e67b13688d80b4cbb9f0e78e5975e096165eb93577f1c9f669567",
+      "afterHtmlSha256": "da728a4f883e67b13688d80b4cbb9f0e78e5975e096165eb93577f1c9f669567",
+      "identicalResolverSnapshot": true
+    }
+  },
+  "printedPages": 7,
+  "changedPage": 6,
+  "renderer": "WeasyPrint 68.1 and Poppler PNG",
+  "sample": "Synthetic fixture only"
+}
