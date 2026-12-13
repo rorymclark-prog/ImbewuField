@@ -232,6 +232,7 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/MelDashboard.tsx': 'farmer assessment forms and NGO analysis',
   'components/funder/FunderAssessments.tsx': 'approved assessment summaries',
   'app/journal/page.tsx': 'the journal she writes her own season into',
+  'components/journal/GardenPlate.tsx': 'crop planner illustration on the farmer task screen',
   'components/journal/FieldJournal.tsx': 'every entry, its date, its kind and its bed — 46 sub-12px nodes before 24 September',
   'components/journal/JournalEntrySheet.tsx': 'the sheet she writes an entry in',
   'components/journal/PhaseObservationPicker.tsx': 'growers match a saved site, phase and mapped feature on phones',

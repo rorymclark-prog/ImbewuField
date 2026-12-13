@@ -21,7 +21,7 @@
   color: inherit;
 }
 .hero p { margin: 0; color: #e2e8cb; font: 400 15px/1.6 system-ui, sans-serif; }
-.hero .heroDate { font: 700 11px/1.5 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .15em; color: #e1bc9a; }
+.hero .heroDate { font: 700 12px/1.5 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .15em; color: #e1bc9a; }
 .hero a { color: #fbf5e5; text-underline-offset: 4px; display: inline-flex; min-height: 44px; align-items: center; }
 .plate { position: absolute; z-index: -1; width: min(65%, 600px); height: 110%; right: 2%; bottom: -5%; }
 .taskOverlay.taskOverlay { justify-content: flex-end; align-items: stretch; background: rgba(26,35,27,.56) !important; }
@@ -40,7 +40,7 @@
 .taskSheet .editorHeader { padding: clamp(15px, 3vw, 26px); display: flex; align-items: start; gap: 12px; }
 .editorHeader > div { flex: 1; min-width: 0; }
 .editorHeader p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
-.editorHeader .editorKicker { margin-bottom: 4px; color: var(--color-forest-700); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+.editorHeader .editorKicker { margin-bottom: 4px; color: var(--color-forest-700); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
 .editorHeader h2 { margin: 0 0 6px; color: var(--text-primary); font: 400 clamp(29px, 5vw, 42px)/1.07 Georgia, serif; overflow-wrap: anywhere; }
 .editorHeader button { display: grid; place-items: center; flex-shrink: 0; min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: 50%; background: var(--bg-1); color: var(--text-primary); cursor: pointer; }
 .taskSheet .editorFields { padding-inline: clamp(15px, 3vw, 26px) !important; }

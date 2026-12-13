@@ -394,7 +394,7 @@ export default function JournalEntrySheet({ entry, initialDraft, localDraft, pha
           {entry && <JournalNurseryFieldPlantingSummary entry={entry} />}
           {phaseLink && <PhaseObservationContext link={phaseLink} />}
           {savedPhase?.status === 'recorded' && <PhaseObservationContext link={savedPhase.link} recorded />}
-          {initialDraft && !entry && !taskContext && (
+          {initialDraft && !entry && (
             <p role="note" lang={isZulu ? 'zu' : 'en'} style={{ margin: 0, padding: 12, borderRadius: 12, background: 'var(--bg-2)', color: 'var(--text-secondary)', fontSize: 14, lineHeight: 1.5 }}>
               {farmMemoryText(lang, 'taskDraftNotice')}
             </p>
