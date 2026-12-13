@@ -26,6 +26,7 @@ import {
   loadCompletedTaskIds, setCompletedTaskState,
   type BoardTask, type CropBoardYear,
 } from '@/lib/task-board';
+import { GardenPlanHeader } from '@/components/journal/GardenPlate';
 import { taskJournalHref, taskHarvestHref } from '@/lib/task-record-link';
 import { farmMemoryText } from '@/lib/farm-memory-copy';
 import GrowerOperationsPanel from '@/components/crops/GrowerOperationsPanel';
@@ -186,6 +187,7 @@ function TaskList({ tasks, onToggle, emptyMessage, doneLabel, notDoneLabel, lang
       </div>
     );
   }
+  const firstOpen = tasks.find((task) => !task.completed)?.id;
   return (
     <div className={workspace.cards}>
       {tasks.map((task) => {
@@ -193,7 +195,10 @@ function TaskList({ tasks, onToggle, emptyMessage, doneLabel, notDoneLabel, lang
         const journalHref = taskJournalHref(task);
         const harvestHref = taskHarvestHref(task);
         return (
-          <div key={task.id} className="flex items-center gap-3 px-4 py-3.5 rounded-2xl" style={{ background: 'var(--bg-1)', border: '1px solid var(--border)' }}>
+          <div key={task.id} className="flex items-center gap-3 px-4 py-3.5 rounded-2xl" style={{
+            background: 'var(--bg-1)', border: '1px solid var(--border)',
+            borderInlineStart: task.id === firstOpen ? '4px solid #8e9a6f' : undefined,
+          }}>
             <button
               onClick={() => onToggle(task.id)}
               aria-label={task.completed ? notDoneLabel : doneLabel}
@@ -372,6 +377,13 @@ export default function CropPlanPage() {
         <div className={`${workspace.workspace} px-4 py-5 sm:px-6 sm:py-6`}>
           <CropPlanStorageNotice />
           <JournalStorageNotice />
+          <GardenPlanHeader
+            title={ui('Garden planner', 'Uhlelo lwengadi')}
+            date={mounted ? effectiveView === 'month' ? monthName : seasonLabel : ''}
+            detail={ui('Review your planned jobs and take field notes as you go.', 'Bheka imisebenzi ehleliwe bese ubhala okwenzeka engadini.')}
+          >
+            <Link href="/journal">{ui('Open journal', 'Vula ijenali')}</Link>
+          </GardenPlanHeader>
           {operations.gardenSites.length > 0 && <GardenProgressReport key={operations.gardenRevision}
             sites={operations.gardenSites} load={operations.readGardenReport} />}
           <GrowerOperationsPanel state={operations} refresh={operations.refresh}
@@ -395,15 +407,7 @@ export default function CropPlanPage() {
 
           {year?.hasPlanningBasis && <p className="mb-3 font-sans text-xs" style={{ color: 'var(--text-secondary)' }}>These jobs use the existing South African planning references for confirmed sites or explicitly acknowledged unmapped workspaces.</p>}
 
-          {/* Title row */}
-          <div className="flex items-center justify-between mb-1">
-            <div>
-              <div className="font-sans uppercase tracking-widest" style={{ fontSize: 12, color: 'var(--gold-dim)', letterSpacing: '0.12em' }}>{ui('Task planner', 'Ukuhlela imisebenzi')}</div>
-              <h1 className="font-display font-bold" style={{ fontSize: 'clamp(22px, 2.6vw, 30px)', color: 'var(--text-primary)', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
-                {mounted && effectiveView === 'month' && monthName}
-                {mounted && effectiveView === 'season' && seasonLabel}
-              </h1>
-            </div>
+          <div className="flex items-center justify-end mb-1">
             {effectiveView === 'month' && (
               <div className="flex items-center gap-1 flex-shrink-0">
                 <button onClick={() => stepMonth(-1)} aria-label={ui('Previous month', 'Inyanga edlule')} className="flex items-center justify-center rounded-full" style={{ width: 34, height: 34, background: 'var(--bg-1)', border: '1px solid var(--border)', color: 'var(--text-secondary)', cursor: 'pointer' }}><ChevronLeft size={16} /></button>

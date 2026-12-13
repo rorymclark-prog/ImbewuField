@@ -214,7 +214,7 @@ test('malformed or getter-backed history is held without displaying raw unsafe d
 
 test('actual entry sheet and actual timeline summary call render stored evidence without requiring a current crop plan', () => {
   const entry = history(); let sheet!: ReactTestRenderer;
-  act(() => { sheet = create(React.createElement(Sheet, { entry, beds: [], crops: [], onSave() {}, onClose() {}, readOnly: true })); }); mounted.add(sheet);
+  act(() => { sheet = create(React.createElement(Sheet, { entry, beds: [], crops: [], onSave() { return true; }, onClose() {}, readOnly: true })); }); mounted.add(sheet);
   assert.match(text(sheet.root), /Historical lot label/); assert.match(text(sheet.root), /Physical trays used, including partly filled0/);
   assert.equal(sheet.root.findByType('textarea').props.value, entry.notes);
   // Execute the exact timeline JSX call, rather than recreating its props. The

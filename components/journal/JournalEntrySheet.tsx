@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { X, Camera, Trash2, Loader2 } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { X, Camera, Trash2, Loader2, HardDrive, AlertCircle } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
 import { useAppLevel } from '@/lib/app-level';
 import { resizeForStorage } from '@/lib/site-evidence';
@@ -19,6 +19,7 @@ import {
 } from '@/lib/field-journal';
 import { getElementArt2 } from '@/lib/element-art-2';
 import motion from './JournalMotion.module.css';
+import garden from './GardenNotebook.module.css';
 import { journalCategoryLabel } from './journal-labels';
 import { useEscapeClose } from '@/lib/use-escape-close';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
@@ -28,51 +29,84 @@ import JournalNurseryProgressSummary from './JournalNurseryProgressSummary';
 import JournalNurseryFieldPlantingSummary from './JournalNurseryFieldPlantingSummary';
 import PhaseObservationContext from './PhaseObservationContext';
 import type { PhaseJournalLink } from '@/lib/phase-journal-source';
+import { journalDraftState, writeJournalDraft, type JournalDraftSnapshot } from '@/lib/journal-draft';
 
 export interface BedOption {
   id: string;
   label: string;
 }
 
+export type JournalTaskContext = { title: string; bedLabel?: string; cropName: string };
+
 interface Props {
   /** null = creating a new entry. */
   entry: JournalEntry | null;
   /** A plan is a prompt to write, never proof that the work happened. */
   initialDraft?: Partial<JournalEntryInput>;
+  localDraft?: JournalDraftSnapshot;
   phaseLink?: PhaseJournalLink;
   beds: BedOption[];
   crops: string[];
-  onSave: (input: JournalEntryInput) => void;
+  onSave: (input: JournalEntryInput) => boolean;
   onDelete?: (id: string) => void;
   onClose: () => void;
   /** A save that failed to persist (e.g. storage full) — shown without closing the sheet. */
   error?: string | null;
   readOnly?: boolean;
+  taskContext?: JournalTaskContext;
 }
 
 /* Bottom sheet, phone-first: 92dvh cap, 22px top radius, safe-area padding —
    the same chrome components/EvidenceSheet.tsx uses, so the journal does not
    introduce a second modal idiom. */
-export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds, crops, onSave, onDelete, onClose, error, readOnly = false }: Props) {
+export default function JournalEntrySheet({ entry, initialDraft, localDraft, phaseLink, beds, crops, onSave, onDelete, onClose, error, readOnly = false, taskContext }: Props) {
   const { lang } = useLanguage();
   const isZulu = lang === 'zu';
   const ui = (english: string, zulu: string) => isZulu ? zulu : english;
   const simple = useAppLevel() === 'simple';
-  const [date, setDate] = useState(entry?.date ?? initialDraft?.date ?? (phaseLink ? '' : todayISODate()));
-  const [title, setTitle] = useState(entry?.title ?? initialDraft?.title ?? '');
-  const [notes, setNotes] = useState(entry?.notes ?? initialDraft?.notes ?? '');
-  const [category, setCategory] = useState<JournalCategory>(entry?.category ?? initialDraft?.category ?? (phaseLink ? 'other' : 'planting'));
-  const [bedId, setBedId] = useState<string>(entry?.bedId ?? initialDraft?.bedId ?? '');
-  const [bedLabel, setBedLabel] = useState<string>(entry?.bedLabel ?? initialDraft?.bedLabel ?? '');
-  const [cropName, setCropName] = useState<string>(entry?.cropName ?? initialDraft?.cropName ?? '');
-  const [photos, setPhotos] = useState<string[]>(entry?.photos ?? []);
+  // A restored empty value is a deliberate edit and must survive the task prefill.
+  const prefill = localDraft?.entry ?? initialDraft;
+  const [date, setDate] = useState(entry?.date ?? prefill?.date ?? (phaseLink ? '' : todayISODate()));
+  const [title, setTitle] = useState(entry?.title ?? prefill?.title ?? '');
+  const [notes, setNotes] = useState(entry?.notes ?? prefill?.notes ?? '');
+  const [category, setCategory] = useState<JournalCategory>(entry?.category ?? prefill?.category ?? (phaseLink ? 'other' : 'planting'));
+  const [bedId, setBedId] = useState<string>(entry?.bedId ?? prefill?.bedId ?? '');
+  const [bedLabel, setBedLabel] = useState<string>(entry?.bedLabel ?? prefill?.bedLabel ?? '');
+  const [cropName, setCropName] = useState<string>(entry?.cropName ?? prefill?.cropName ?? '');
+  const [photos, setPhotos] = useState<string[]>(entry?.photos ?? prefill?.photos ?? []);
+  const [draftStatus, setDraftStatus] = useState<'idle' | 'restored' | 'saved' | 'conflict' | 'unavailable'>(
+    localDraft?.entry ? 'restored' : 'idle',
+  );
+  const draftFields = { date, title, notes, category, bedId, bedLabel, cropName, photos };
+  const draftFingerprint = JSON.stringify(draftFields);
+  const lastDraftFingerprint = useRef(draftFingerprint);
+
+  useLayoutEffect(() => {
+    if (!localDraft || lastDraftFingerprint.current === draftFingerprint) return;
+    lastDraftFingerprint.current = draftFingerprint;
+    const hasContent = Boolean(initialDraft || title.trim() || notes.trim() || photos.length || bedLabel.trim() || cropName.trim() || bedId);
+    const result = writeJournalDraft(localDraft, hasContent ? draftFields : null);
+    setDraftStatus(result === 'current' ? (hasContent ? 'saved' : 'idle') : result);
+    // The fingerprint represents every field in the storage payload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftFingerprint, localDraft]);
+
+  function discardLocalDraft() {
+    if (!localDraft) return;
+    const result = writeJournalDraft(localDraft, null);
+    if (result === 'current') onClose();
+    else setDraftStatus(result);
+  }
+
+  const detailsId = useId();
+  const [detailsOpen, setDetailsOpen] = useState(Boolean(taskContext));
   const [busy, setBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLFormElement>(null);
   const savedPhase = entry && inspectJournalPhaseLink(entry);
   const phaseDated = Boolean(phaseLink) || savedPhase?.status === 'recorded';
-  useDialogFocus(true, dialogRef);
+  useDialogFocus(true, dialogRef, { initialFocus: taskContext ? 'container' : 'first' });
   // bug-12: two-tap delete, same pattern as app/records/page.tsx's SalesLedger — first tap
   // arms a confirm (reverting on its own after 3.5s), second tap within that window deletes.
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -118,8 +152,12 @@ export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (readOnly || !canSave) return;
+    if (localDraft && journalDraftState(localDraft) === 'conflict') {
+      setDraftStatus('conflict');
+      return;
+    }
     const bed = beds.find((b) => b.id === bedId);
-    onSave({
+    const saved = onSave({
       date,
       title: title.trim(),
       notes: notes.trim(),
@@ -131,14 +169,153 @@ export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds
       cropName: cropName.trim() || null,
       photos,
     });
+    if (saved && localDraft) writeJournalDraft(localDraft, null);
   }
 
+  const draftCopy = {
+    restored: ui('Draft restored from this device', 'Okusalungiswa kubuyisiwe kule divayisi'),
+    saved: ui('Draft saved on this device', 'Okusalungiswa kugcinwe kule divayisi'),
+    conflict: ui('This draft changed in another tab. Copy your text, then close and reopen the editor.', 'Okusalungiswa kushintshwe kwenye ithebhu. Kopisha umbhalo wakho, uvale bese uvula umhleli futhi.'),
+    unavailable: ui('Draft could not be saved on this device. Keep this editor open or copy your text.', 'Okusalungiswa akugcinwanga kule divayisi. Gcina umhleli evuliwe noma ukopishe umbhalo wakho.'),
+  };
+  const draftWarning = draftStatus === 'conflict' || draftStatus === 'unavailable';
   const canSave = (!phaseDated || isJournalDate(date)) && (phaseLink ? Boolean(notes.trim()) : Boolean(title.trim() || notes.trim()));
   const dateLabel = phaseDated ? ui('Observed on', 'Usuku lokubona') : ui('Date', 'Usuku');
 
+  const entryDetails = (<>
+    {/* Category — big tap targets, wraps on a phone. Collapsed in Simple: the note still
+        saves with its default category ('planting', or the entry's own on edit) — hiding
+        the picker never changes what gets stored. */}
+    {!simple && (
+      <div>
+        <Label>{ui('What kind of note?', 'Lolu hlobo luni lwenothi?')}</Label>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+          {JOURNAL_CATEGORIES.map((c) => {
+            const on = c.key === category;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setCategory(c.key)}
+                aria-pressed={on}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6,
+                  minHeight: 40, padding: '9px 12px', borderRadius: 11, cursor: 'pointer',
+                  background: on ? c.tint : 'var(--bg-1)',
+                  border: `1.5px solid ${on ? c.ink : 'var(--border)'}`,
+                  color: on ? c.ink : 'var(--text-secondary)',
+                  font: `${on ? 700 : 500} 13px/1 var(--font-sans), sans-serif`,
+                }}
+              >
+                {getElementArt2(`journal_${c.key}`) ? (
+                  <img className="produce-art" src={getElementArt2(`journal_${c.key}`)} alt="" aria-hidden style={{ width: 15, height: 15, objectFit: 'contain' }} />
+                ) : (
+                  <c.icon size={15} aria-hidden />
+                )}
+                {isZulu ? journalCategoryLabel(c.key) : c.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    )}
+
+    {/* Date defaults to today (or the entry's own date on edit) whether or not this
+        field is shown — Simple keeps that default instead of asking for it. */}
+    {(!simple || initialDraft || phaseDated) && (
+      <div>
+        <Label>{dateLabel}</Label>
+        <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
+          type="date"
+          aria-label={dateLabel}
+          required={phaseDated}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          style={inputStyle}
+        />
+      </div>
+    )}
+
+    <div>
+      <Label>{ui('Title', 'Isihloko')}</Label>
+      <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
+        type="text"
+        aria-label={ui('Title', 'Isihloko')}
+        value={title}
+        maxLength={MAX_TITLE_LEN}
+        placeholder={ui('e.g. First chard cut from Bed 1', 'isib. Ukuvunwa kokuqala kwe-chard embhedeni 1')}
+        onChange={(e) => setTitle(e.target.value)}
+        style={inputStyle}
+      />
+    </div>
+
+  </>);
+
+  const entryTags = (<>
+    {/* Bed/plot and crop — extra fields, left unlinked/blank by default in both modes,
+        so collapsing them in Simple never changes what gets saved. */}
+    {!phaseLink && (!simple || initialDraft) && (
+      <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ flex: 1 }}>
+          <Label>{ui('Bed / plot', 'Umbhede / isiqephu')}</Label>
+          {beds.length > 0 ? (
+            <select className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1" aria-label={ui('Bed / plot', 'Umbhede / isiqephu')} value={bedId} onChange={(e) => {
+              setBedId(e.target.value);
+              setBedLabel(beds.find((bed) => bed.id === e.target.value)?.label ?? '');
+            }} style={inputStyle}>
+              <option value="">{ui('Not linked', 'Akuxhunyiwe')}</option>
+              {bedId && !beds.some((bed) => bed.id === bedId) && <option value={bedId}>{bedLabel || bedId}</option>}
+              {beds.map((b) => <option key={b.id} value={b.id}>{b.id === bedId && bedLabel && bedLabel !== b.label ? farmMemoryText(lang, 'renamedBed', { recorded: bedLabel, current: b.label }) : b.label}</option>)}
+            </select>
+          ) : (
+            <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
+              type="text"
+              aria-label={ui('Bed / plot', 'Umbhede / isiqephu')}
+              value={bedLabel}
+              placeholder={ui('e.g. Bed 4', 'isib. Umbhede 4')}
+              onChange={(e) => { setBedLabel(e.target.value); setBedId(''); }}
+              style={inputStyle}
+            />
+          )}
+        </div>
+        <div style={{ flex: 1 }}>
+          <Label>{ui('Crop', 'Isitshalo')}</Label>
+          <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
+            type="text"
+            aria-label={ui('Crop', 'Isitshalo')}
+            list="journal-crop-options"
+            value={cropName}
+            placeholder={ui('Optional', 'Akudingeki')}
+            onChange={(e) => setCropName(e.target.value)}
+            style={inputStyle}
+          />
+          <datalist id="journal-crop-options">
+            {crops.map((c) => <option key={c} value={c} />)}
+          </datalist>
+        </div>
+      </div>
+    )}
+
+  </>);
+
+  const notesField = (
+    <div>
+      <Label>{ui('Notes', 'Amanothi')}</Label>
+      <textarea className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
+        aria-label={ui('Notes', 'Amanothi')}
+        value={notes}
+        rows={5}
+        maxLength={MAX_NOTES_LEN}
+        placeholder={ui('What did you see, what did you do, what happened after?', 'Uboneni, wenzeni, kwenzekeni ngemva kwalokho?')}
+        onChange={(e) => setNotes(e.target.value)}
+        style={{ ...inputStyle, minHeight: 110, resize: 'vertical', lineHeight: 1.5 }}
+      />
+    </div>
+  );
+
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end justify-center ${motion.overlay}`}
+      className={`fixed inset-0 z-50 flex items-end justify-center ${motion.overlay} ${taskContext ? garden.taskOverlay : ''}`}
       style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(3px)' }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
@@ -146,9 +323,10 @@ export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        data-task-entry={taskContext ? true : undefined}
         aria-label={entry ? ui('Edit journal entry', 'Hlela okubhaliwe kwejenali') : ui('New journal entry', 'Okusha kwejenali')}
         onSubmit={submit}
-        className={`w-full max-w-md font-sans overflow-y-auto ${motion.sheet}`}
+        className={`w-full max-w-md font-sans overflow-y-auto ${motion.sheet} ${taskContext ? garden.taskSheet : ''}`}
         style={{
           background: 'var(--bg-1)', borderRadius: '22px 22px 0 0',
           maxHeight: '92dvh',
@@ -162,165 +340,80 @@ export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds
       >
         {/* Grab handle + header */}
         <div style={{ position: 'sticky', top: 0, background: 'var(--bg-1)', zIndex: 2, borderBottom: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 8 }}>
-            <div style={{ width: 38, height: 4, borderRadius: 2, background: 'var(--border-strong)' }} />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 20px 14px' }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ font: '600 17px var(--font-display), Georgia, serif', color: 'var(--text-primary)' }}>
-                {entry ? ui('Edit journal entry', 'Hlela okubhaliwe kwejenali') : ui('New journal entry', 'Okusha kwejenali')}
+          {taskContext ? (
+            <div className={garden.editorHeader}>
+              <div>
+                <p className={garden.editorKicker}>{ui('New journal entry', 'Okusha kwejenali')}</p>
+                <h2>{taskContext.title}</h2>
+                <p>{[ui('Planned task', 'Umsebenzi ohleliwe'), taskContext.bedLabel, taskContext.cropName].filter(Boolean).join(' · ')}</p>
               </div>
-              <div style={{ font: '400 12px/1.4 var(--font-sans), sans-serif', color: 'var(--text-muted)', marginTop: 1 }}>
-                {ui('Date, weather, action and result — those four make a note useful later.', 'Usuku, isimo sezulu, okwenzile nomphumela — lokhu kusiza ukuthi inothi libe wusizo kamuva.')}
-              </div>
+              <button type="button" onClick={onClose} aria-label={ui('Close', 'Vala')}><X size={20} aria-hidden="true" /></button>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={ui('Close', 'Vala')}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, minWidth: 44, minHeight: 44, color: 'var(--text-muted)' }}
-            >
-              <X size={20} />
-            </button>
-          </div>
+          ) : <>
+            <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 8 }}>
+              <div style={{ width: 38, height: 4, borderRadius: 2, background: 'var(--border-strong)' }} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 20px 14px' }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ font: '600 17px var(--font-display), Georgia, serif', color: 'var(--text-primary)' }}>
+                  {entry ? ui('Edit journal entry', 'Hlela okubhaliwe kwejenali') : ui('New journal entry', 'Okusha kwejenali')}
+                </div>
+                <div style={{ font: '400 12px/1.4 var(--font-sans), sans-serif', color: 'var(--text-muted)', marginTop: 1 }}>
+                  {ui('Date, weather, action and result — those four make a note useful later.', 'Usuku, isimo sezulu, okwenzile nomphumela — lokhu kusiza ukuthi inothi libe wusizo kamuva.')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={ui('Close', 'Vala')}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, minWidth: 44, minHeight: 44, color: 'var(--text-muted)' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </>}
         </div>
 
-        <div style={{ padding: '16px 20px 0', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className={taskContext ? garden.editorFields : undefined} style={{ padding: '16px 20px 0', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {localDraft && (
+            <div style={{ display: draftStatus === 'idle' ? 'contents' : 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+              padding: '4px 12px', borderRadius: 10, background: 'var(--bg-2)', color: 'var(--text-primary)' }}>
+              <p role="status" lang={isZulu ? 'zu' : 'en'} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, position: draftStatus === 'idle' ? 'absolute' : 'static', fontSize: 14, lineHeight: 1.5 }}>
+                {draftStatus !== 'idle' && <>{draftWarning ? <AlertCircle size={16} aria-hidden="true" /> : <HardDrive size={16} aria-hidden="true" />}{draftCopy[draftStatus]}</>}
+              </p>
+              {(draftStatus === 'restored' || draftStatus === 'saved') && (
+                <button type="button" onClick={discardLocalDraft}
+                  style={{ minHeight: 44, background: 'none', border: 0, color: 'var(--text-secondary)', textDecoration: 'underline', cursor: 'pointer' }}>
+                  {ui('Discard draft', 'Lahla okusalungiswa')}
+                </button>
+              )}
+            </div>
+          )}
           {entry && <JournalNurserySowingSummary entry={entry} />}
           {entry && <JournalNurseryProgressSummary entry={entry} />}
           {entry && <JournalNurseryFieldPlantingSummary entry={entry} />}
           {phaseLink && <PhaseObservationContext link={phaseLink} />}
           {savedPhase?.status === 'recorded' && <PhaseObservationContext link={savedPhase.link} recorded />}
-          {initialDraft && !entry && (
+          {initialDraft && !entry && !taskContext && (
             <p role="note" lang={isZulu ? 'zu' : 'en'} style={{ margin: 0, padding: 12, borderRadius: 12, background: 'var(--bg-2)', color: 'var(--text-secondary)', fontSize: 14, lineHeight: 1.5 }}>
               {farmMemoryText(lang, 'taskDraftNotice')}
             </p>
           )}
-          {/* Category — big tap targets, wraps on a phone. Collapsed in Simple: the note still
-              saves with its default category ('planting', or the entry's own on edit) — hiding
-              the picker never changes what gets stored. */}
-          {!simple && (
-            <div>
-              <Label>{ui('What kind of note?', 'Lolu hlobo luni lwenothi?')}</Label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
-                {JOURNAL_CATEGORIES.map((c) => {
-                  const on = c.key === category;
-                  return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      onClick={() => setCategory(c.key)}
-                      aria-pressed={on}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 6,
-                        minHeight: 40, padding: '9px 12px', borderRadius: 11, cursor: 'pointer',
-                        background: on ? c.tint : 'var(--bg-1)',
-                        border: `1.5px solid ${on ? c.ink : 'var(--border)'}`,
-                        color: on ? c.ink : 'var(--text-secondary)',
-                        font: `${on ? 700 : 500} 13px/1 var(--font-sans), sans-serif`,
-                      }}
-                    >
-                      {getElementArt2(`journal_${c.key}`) ? (
-                        <img className="produce-art" src={getElementArt2(`journal_${c.key}`)} alt="" aria-hidden style={{ width: 15, height: 15, objectFit: 'contain' }} />
-                      ) : (
-                        <c.icon size={15} aria-hidden />
-                      )}
-                      {isZulu ? journalCategoryLabel(c.key) : c.label}
-                    </button>
-                  );
-                })}
+          {taskContext ? (<>
+            {notesField}
+            <div className={garden.taskDetails}>
+              <button type="button" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen(!detailsOpen)}>
+                {ui('Entry details', 'Imininingwane yokubhaliwe')}
+                <span aria-hidden="true">{detailsOpen ? '−' : '+'}</span>
+              </button>
+              <div id={detailsId} hidden={!detailsOpen}>
+                {detailsOpen && <div className={garden.detailsFields}>{entryDetails}{entryTags}</div>}
               </div>
             </div>
-          )}
-
-          {/* Date defaults to today (or the entry's own date on edit) whether or not this
-              field is shown — Simple keeps that default instead of asking for it. */}
-          {(!simple || initialDraft || phaseDated) && (
-            <div>
-              <Label>{dateLabel}</Label>
-              <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
-                type="date"
-                aria-label={dateLabel}
-                required={phaseDated}
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-          )}
-
-          <div>
-            <Label>{ui('Title', 'Isihloko')}</Label>
-            <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
-              type="text"
-              aria-label={ui('Title', 'Isihloko')}
-              value={title}
-              maxLength={MAX_TITLE_LEN}
-              placeholder={ui('e.g. First chard cut from Bed 1', 'isib. Ukuvunwa kokuqala kwe-chard embhedeni 1')}
-              onChange={(e) => setTitle(e.target.value)}
-              style={inputStyle}
-            />
-          </div>
-
-          <div>
-            <Label>{ui('Notes', 'Amanothi')}</Label>
-            <textarea className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
-              aria-label={ui('Notes', 'Amanothi')}
-              value={notes}
-              rows={5}
-              maxLength={MAX_NOTES_LEN}
-              placeholder={ui('What did you see, what did you do, what happened after?', 'Uboneni, wenzeni, kwenzekeni ngemva kwalokho?')}
-              onChange={(e) => setNotes(e.target.value)}
-              style={{ ...inputStyle, minHeight: 110, resize: 'vertical', lineHeight: 1.5 }}
-            />
-          </div>
-
-          {/* Bed/plot and crop — extra fields, left unlinked/blank by default in both modes,
-              so collapsing them in Simple never changes what gets saved. */}
-          {!phaseLink && (!simple || initialDraft) && (
-            <div style={{ display: 'flex', gap: 10 }}>
-              <div style={{ flex: 1 }}>
-                <Label>{ui('Bed / plot', 'Umbhede / isiqephu')}</Label>
-                {beds.length > 0 ? (
-                  <select className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1" aria-label={ui('Bed / plot', 'Umbhede / isiqephu')} value={bedId} onChange={(e) => {
-                    setBedId(e.target.value);
-                    setBedLabel(beds.find((bed) => bed.id === e.target.value)?.label ?? '');
-                  }} style={inputStyle}>
-                    <option value="">{ui('Not linked', 'Akuxhunyiwe')}</option>
-                    {bedId && !beds.some((bed) => bed.id === bedId) && <option value={bedId}>{bedLabel || bedId}</option>}
-                    {beds.map((b) => <option key={b.id} value={b.id}>{b.id === bedId && bedLabel && bedLabel !== b.label ? farmMemoryText(lang, 'renamedBed', { recorded: bedLabel, current: b.label }) : b.label}</option>)}
-                  </select>
-                ) : (
-                  <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
-                    type="text"
-                    aria-label={ui('Bed / plot', 'Umbhede / isiqephu')}
-                    value={bedLabel}
-                    placeholder={ui('e.g. Bed 4', 'isib. Umbhede 4')}
-                    onChange={(e) => { setBedLabel(e.target.value); setBedId(''); }}
-                    style={inputStyle}
-                  />
-                )}
-              </div>
-              <div style={{ flex: 1 }}>
-                <Label>{ui('Crop', 'Isitshalo')}</Label>
-                <input className="focus-visible:ring-2 focus-visible:ring-[var(--gold)] focus-visible:ring-offset-1"
-                  type="text"
-                  aria-label={ui('Crop', 'Isitshalo')}
-                  list="journal-crop-options"
-                  value={cropName}
-                  placeholder={ui('Optional', 'Akudingeki')}
-                  onChange={(e) => setCropName(e.target.value)}
-                  style={inputStyle}
-                />
-                <datalist id="journal-crop-options">
-                  {crops.map((c) => <option key={c} value={c} />)}
-                </datalist>
-              </div>
-            </div>
-          )}
+          </>) : <>{entryDetails}{notesField}{entryTags}</>}
 
           {/* Photos */}
-          <div>
+          {MAX_PHOTOS_PER_ENTRY > 0 && <div>
             <Label>{ui('Photos', 'Izithombe')} {photos.length > 0 ? `· ${photos.length}/${MAX_PHOTOS_PER_ENTRY}` : ''}</Label>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {photos.map((src, i) => (
@@ -370,11 +463,11 @@ export default function JournalEntrySheet({ entry, initialDraft, phaseLink, beds
               style={{ display: 'none' }}
               onChange={(e) => handleFiles(e.target.files)}
             />
-          </div>
+          </div>}
         </div>
 
         {error && (
-          <div style={{
+          <div role="alert" style={{
             margin: '16px 20px 0', padding: '10px 13px', borderRadius: 11,
             background: 'color-mix(in srgb, var(--gold) 14%, var(--bg-1))', border: '1px solid color-mix(in srgb, var(--gold) 30%, transparent)',
             font: '500 12.5px/1.45 var(--font-sans), sans-serif', color: 'var(--gold-dim)',

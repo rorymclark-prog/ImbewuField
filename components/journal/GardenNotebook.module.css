@@ -1,0 +1,64 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  min-height: 270px;
+  padding: clamp(24px, 5vw, 58px);
+  margin: 0 0 24px;
+  color: #fbf5e5;
+  background: radial-gradient(ellipse at 86% 27%, #445938, transparent 62%), #263d30;
+  border: 1px solid #263d30;
+  border-radius: 12px;
+}
+.heroCopy { position: relative; z-index: 1; width: min(57%, 38rem); }
+.hero h1 {
+  margin: 9px 0 10px;
+  font: normal clamp(38px, 5.2vw, 76px)/.99 Georgia, serif;
+  letter-spacing: -.052em;
+  text-wrap: balance;
+  color: inherit;
+}
+.hero p { margin: 0; color: #e2e8cb; font: 400 15px/1.6 system-ui, sans-serif; }
+.hero .heroDate { font: 700 11px/1.5 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .15em; color: #e1bc9a; }
+.hero a { color: #fbf5e5; text-underline-offset: 4px; display: inline-flex; min-height: 44px; align-items: center; }
+.plate { position: absolute; z-index: -1; width: min(65%, 600px); height: 110%; right: 2%; bottom: -5%; }
+.taskOverlay.taskOverlay { justify-content: flex-end; align-items: stretch; background: rgba(26,35,27,.56) !important; }
+.taskSheet.taskSheet {
+  min-height: min(100%, 560px);
+  width: min(100%, 620px);
+  max-width: 620px;
+  max-height: 100dvh !important;
+  border-radius: 16px 0 0 16px !important;
+  overscroll-behavior: contain;
+  box-shadow: -16px 0 64px rgba(20,33,23,.18);
+}
+.taskSheet:focus-visible { outline: 3px solid #9c743d; outline-offset: -3px; }
+.taskSheet input:focus-visible, .taskSheet textarea:focus-visible, .taskSheet select:focus-visible,
+.taskSheet button:focus-visible { outline: 2px solid #7e6043; outline-offset: 2px; }
+.taskSheet .editorHeader { padding: clamp(15px, 3vw, 26px); display: flex; align-items: start; gap: 12px; }
+.editorHeader > div { flex: 1; min-width: 0; }
+.editorHeader p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.editorHeader .editorKicker { margin-bottom: 4px; color: var(--color-forest-700); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+.editorHeader h2 { margin: 0 0 6px; color: var(--text-primary); font: 400 clamp(29px, 5vw, 42px)/1.07 Georgia, serif; overflow-wrap: anywhere; }
+.editorHeader button { display: grid; place-items: center; flex-shrink: 0; min-width: 44px; min-height: 44px; border: 1px solid var(--border); border-radius: 50%; background: var(--bg-1); color: var(--text-primary); cursor: pointer; }
+.taskSheet .editorFields { padding-inline: clamp(15px, 3vw, 26px) !important; }
+.editorFields textarea { background: repeating-linear-gradient(var(--bg-1) 0 28px, var(--border) 29px, var(--bg-1) 30px) !important; line-height: 30px !important; border-radius: 7px !important; padding: 7px 12px 0 !important; }
+.taskDetails { border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; color: var(--text-primary); }
+.taskDetails > button { border: 0; background: none; color: inherit; width: 100%; padding: 0; min-height: 44px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+.detailsFields { display: grid; gap: 16px; padding: 0 0 12px; }
+.detailsFields > div > div { min-width: 0; }
+.taskSheet [role="alert"] { color: var(--text-primary) !important; }
+.journalTitle { margin: 0 0 6px; font: 400 clamp(28px, 4vw, 46px)/1.08 Georgia, serif; letter-spacing: -.035em; color: var(--text-primary); }
+@media (max-width: 650px) {
+  .hero { min-height: 246px; align-items: start; }
+  .heroCopy { width: min(70%, 22rem); }
+  .plate { width: 78%; height: 85%; right: -14%; bottom: -12%; opacity: .73; }
+  .taskOverlay.taskOverlay { align-items: end; }
+  .taskSheet.taskSheet { border-radius: 14px 14px 0 0 !important; max-height: 96dvh !important; }
+}
+@media (max-width: 380px) {
+  .heroCopy { width: 89%; }
+  .plate { right: -22%; opacity: .48; }
+}

@@ -39,6 +39,7 @@ const ACTIONS: readonly CropTask['action'][] = [
 const MAX_TAG_LEN = 60;
 
 export interface TaskJournalDraft {
+  taskId?: string;
   cropKey: string;
   cropName: string;
   action: CropTask['action'];
@@ -74,6 +75,8 @@ export function parseTaskJournalQuery(params: URLSearchParams): TaskJournalDraft
   const action = single(params, 'action') as CropTask['action'] | null;
   const title = plainText(single(params, 'title'), MAX_TITLE_LEN);
   if (!crop || !action || !ACTIONS.includes(action) || !title) return null;
+  const rawTaskId = single(params, 'taskId');
+  const taskId = plainText(rawTaskId, 256);
   const bedId = plainText(single(params, 'bed'), MAX_TAG_LEN);
   const bedLabel = plainText(single(params, 'bedLabel'), MAX_TAG_LEN);
   // A label without its id may be a useful note, but it cannot identify a saved bed.
@@ -82,6 +85,7 @@ export function parseTaskJournalQuery(params: URLSearchParams): TaskJournalDraft
   const safeBedId = bedId && rawBed === bedId ? bedId : null;
   return {
     cropKey: crop.key, cropName: crop.name, action, category: taskJournalCategory(action), title,
+    ...(taskId && taskId === rawTaskId ? { taskId } : {}),
     ...(safeBedId ? { bedId: safeBedId, ...(bedLabel ? { bedLabel } : {}) } : {}),
   };
 }
@@ -91,11 +95,13 @@ export function taskJournalHref(task: BoardTask): string | null {
   // here would turn a planned boundary into a different instruction or record.
   if (task.kind !== 'crop' || !task.cropKey || !task.action) return null;
   const params = new URLSearchParams({ task: '1', crop: task.cropKey, action: task.action, title: task.title });
+  if (task.id) params.set('taskId', task.id);
   if (task.bedId) params.set('bed', task.bedId);
   if (task.bedLabel) params.set('bedLabel', task.bedLabel);
   const draft = parseTaskJournalQuery(params);
   if (!draft) return null;
   params.set('title', draft.title);
+  if (!draft.taskId) params.delete('taskId');
   params.delete('bed');
   params.delete('bedLabel');
   if (draft.bedId) params.set('bed', draft.bedId);

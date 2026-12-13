@@ -39,7 +39,7 @@ import {
   type JournalEntry,
   type JournalEntryInput,
 } from '@/lib/field-journal';
-import JournalEntrySheet, { type BedOption } from './JournalEntrySheet';
+import JournalEntrySheet, { type BedOption, type JournalTaskContext } from './JournalEntrySheet';
 import PhaseObservationPicker from './PhaseObservationPicker';
 import PhaseObservationContext from './PhaseObservationContext';
 import PhaseWorkReview from './PhaseWorkReview';
@@ -51,9 +51,11 @@ import JournalNurseryFieldPlantingSummary from './JournalNurseryFieldPlantingSum
 import { formatZuluJournalDate, formatZuluMonth, journalCategoryLabel } from './journal-labels';
 import motion from './JournalMotion.module.css';
 import explore from './JournalExplore.module.css';
+import garden from './GardenNotebook.module.css';
 import { filterJournalEntries, journalFilterOptions, journalDateRangeError, journalBedFilterValue } from '@/lib/journal-view';
 import { downloadJournalCsv, downloadJournalHtml } from '@/lib/journal-export';
 import { isSampleMode } from '@/lib/sample-mode';
+import { readJournalDraft, type JournalDraftSnapshot } from '@/lib/journal-draft';
 import { parseTaskJournalQuery } from '@/lib/task-record-link';
 import JournalPhotoReview from './JournalPhotoReview';
 import LanguageDraftNote from '@/components/LanguageDraftNote';
@@ -143,6 +145,8 @@ export default function FieldJournal() {
   const [exportNotice, setExportNotice] = useState<FarmMemoryKey | null>(null);
   const [sheet, setSheet] = useState<{
     open: boolean; entry: JournalEntry | null; draft?: Partial<JournalEntryInput>; phase?: PhaseJournalDraft;
+    localDraft?: JournalDraftSnapshot;
+    taskContext?: JournalTaskContext;
   }>({ open: false, entry: null });
   const [phasePickerOpen, setPhasePickerOpen] = useState(false);
   useEffect(() => () => releasePhaseJournalDraft(sheet.phase), [sheet.phase]);
@@ -178,23 +182,31 @@ export default function FieldJournal() {
   }, [refresh]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || authLoading || readOwner !== owner) return;
     const url = new URL(window.location.href);
     if (url.hash === '#design-observation') setPhasePickerOpen(true);
     const draft = parseTaskJournalQuery(url.searchParams);
     if (!draft) return;
     // The plan gives context, not proof that work happened. Only saving the
     // editable sheet creates an observation, dated today rather than a plan month.
-    setSheet({ open: true, entry: null, draft: {
-      date: todayISODate(), title: draft.title, category: draft.category,
-      cropName: draft.cropName, bedId: draft.bedId ?? null,
-      bedLabel: draft.bedLabel ?? null, notes: '',
-    } });
-    for (const parameter of ['task', 'crop', 'action', 'title', 'bed', 'bedLabel']) url.searchParams.delete(parameter);
+    const sample = isSampleMode();
+    const site = sample ? null : resolveMainSite(loadPlaces());
+    setSheetError(null);
+    setSheet({
+      open: true, entry: null,
+      draft: {
+        date: todayISODate(), title: draft.title, category: draft.category,
+        cropName: draft.cropName, bedId: draft.bedId ?? null,
+        bedLabel: draft.bedLabel ?? null, notes: '',
+      },
+      localDraft: sample ? undefined : readJournalDraft(owner, site?.id ?? null, draft),
+      taskContext: { title: draft.title, bedLabel: draft.bedLabel, cropName: draft.cropName },
+    });
+    for (const parameter of ['task', 'taskId', 'crop', 'action', 'title', 'bed', 'bedLabel']) url.searchParams.delete(parameter);
     // Keep the app router's URL in step with browser history so returning to
     // this page cannot replay a draft that was already saved or cancelled.
     router.replace(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
-  }, [ready, router]);
+  }, [ready, authLoading, readOwner, owner, router]);
 
   // Bed/plot options come from the SAME source the crop planner uses (main saved
   // place → Design-Studio canvas → bridge), so a journal entry tagged "Bed 4"
@@ -313,8 +325,14 @@ export default function FieldJournal() {
   }
 
   function openSheet(entry: JournalEntry | null) {
+    if (authLoading || readOwner !== owner) return;
     setSheetError(null);
-    setSheet({ open: true, entry });
+    if (entry || isSampleMode()) {
+      setSheet({ open: true, entry });
+      return;
+    }
+    const site = resolveMainSite(loadPlaces());
+    setSheet({ open: true, entry: null, localDraft: readJournalDraft(owner, site?.id ?? null) });
   }
 
   function openPhaseObservation(phase: PhaseJournalDraft) {
@@ -328,16 +346,18 @@ export default function FieldJournal() {
       const phase = sheet.phase;
       if (!currentPhaseJournalLink(phase)) {
         setSheetError('The saved site, design or account changed. Keep a copy of your note and select the feature again.');
-        return;
+        return false;
       }
-      if (persist(entries, () => savePhaseJournalObservation(input, phase, entries))) setSheet({ open: false, entry: null });
-      return;
+      const saved = persist(entries, () => savePhaseJournalObservation(input, phase, entries));
+      if (saved) setSheet({ open: false, entry: null });
+      return saved;
     }
     const entry = sheet.entry ? editJournalEntry(sheet.entry, input) : createJournalEntry(input);
     const ok = persist(upsertJournalEntry(entries, entry));
     // bug-03: only close (and so only discard the sheet's own draft state) once the save actually
     // landed in storage. On failure the sheet — and the farmer's typed note inside it — stays put.
     if (ok) setSheet({ open: false, entry: null });
+    return ok;
   }
 
   function handleDelete(id: string) {
@@ -440,7 +460,7 @@ export default function FieldJournal() {
       )}
 
       {ready && entries.length > 0 && <section className={explore.tools} aria-label={memory('findEntries')} lang={memoryLang}>
-        <div className={explore.heading}><NotebookPen size={17} aria-hidden="true" /><h2>{memory('title')}</h2></div>
+        <div className={explore.heading}><NotebookPen size={17} aria-hidden="true" /><h2 className={garden.journalTitle}>{memory('title')}</h2></div>
         <p className={explore.help}>{memory('help')}</p>
         {lang !== 'en' && lang !== 'zu' && <p className={explore.languageNote} role="note">{memory('englishControls')}</p>}
         <label className={explore.search}>
@@ -727,8 +747,11 @@ export default function FieldJournal() {
       </div>
       {sheet.open && !authLoading && readOwner === owner && (
         <JournalEntrySheet
+          key={sheet.localDraft?.key ?? sheet.entry?.id ?? (sheet.draft ? 'task-sample' : 'new-entry')}
           entry={sheet.entry}
           initialDraft={sheet.draft}
+          taskContext={sheet.taskContext}
+          localDraft={sheet.localDraft}
           phaseLink={sheet.phase?.link}
           beds={beds}
           crops={crops}

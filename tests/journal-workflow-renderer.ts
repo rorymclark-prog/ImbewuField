@@ -1,3 +1,4 @@
+import * as drafts from '../lib/journal-draft.ts';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import React from 'react';
@@ -54,6 +55,7 @@ export async function mountJournal(options: { url?: string; entries?: journal.Jo
     '@/lib/app-level': { useAppLevel: () => options.simple ? 'simple' : 'full' },
     '@/lib/auth': { useAuth: () => auth },
     '@/components/JournalStorageStatus': { JournalStorageNotice: () => React.createElement('div', { 'data-boundary': 'JournalStorageNotice' }) },
+    '@/lib/journal-draft': drafts,
     '@/lib/journal-storage': { JOURNAL_STORAGE_EVENT },
     '@/lib/journal-link-display': { journalPlanningReferenceText },
     '@/lib/field-journal': { ...journal, loadJournal: () => stored, saveJournal: (entries: journal.JournalEntry[]) => {

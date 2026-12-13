@@ -21,9 +21,9 @@ test('a task opens a journal draft with the crop and structured bed rather than 
   assert.ok(href);
   assert.deepEqual(parseTaskJournalQuery(query(href)), {
     cropKey: 'lettuce', cropName: 'Lettuce', action: 'harvest', category: 'harvest',
-    title: 'Harvest Lettuce', bedId: 'bed-42', bedLabel: 'Kitchen bed',
+    taskId: task.id, title: 'Harvest Lettuce', bedId: 'bed-42', bedLabel: 'Kitchen bed',
   });
-  assert.deepEqual(Object.keys(Object.fromEntries(query(href))).sort(), ['action', 'bed', 'bedLabel', 'crop', 'task', 'title']);
+  assert.deepEqual(Object.keys(Object.fromEntries(query(href))).sort(), ['action', 'bed', 'bedLabel', 'crop', 'task', 'taskId', 'title']);
   assert.equal(task.completed, false, 'opening a draft must not complete the planned work');
 });
 
@@ -160,4 +160,33 @@ test('the harvest form consumes a task once, preserving other query state and le
   assert.equal(new URL(href).hash, target.hash, 'consuming a task must retain its form destination');
   assert.equal(navigations.at(-1)?.options.scroll, true, 'resolve the form anchor after it mounts so the phone exposes the empty quantity');
   assert.equal(state.quantity, '');
+});
+
+import { readJournalDraft, writeJournalDraft } from '../lib/journal-draft.ts';
+
+test('a recovered journal draft stays on its task, grower and site and a stale tab cannot clear it', () => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const data = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: {
+    getItem: (key:string) => data.get(key) ?? null,
+    setItem: (key:string, value:string) => data.set(key, value),
+    removeItem: (key:string) => data.delete(key),
+  } } });
+  try {
+    const plan = parseTaskJournalQuery(query(taskJournalHref(task)!))!;
+    const draft = readJournalDraft('owner', 'garden', plan);
+    const stale = readJournalDraft('owner', 'garden', plan);
+    const note = { ...plan, date: '2026-12-13', notes: 'Watered', photos: [] };
+    assert.equal(writeJournalDraft(draft, note), 'current');
+    assert.equal(writeJournalDraft(stale, null), 'conflict');
+    assert.equal(readJournalDraft('owner', 'garden', plan).entry?.notes, 'Watered');
+    assert.equal(readJournalDraft('other', 'garden', plan).entry, undefined);
+    assert.equal(readJournalDraft('owner', 'other', plan).entry, undefined);
+    assert.equal(readJournalDraft('owner', 'garden', {...plan,taskId:'other'}).entry, undefined);
+    assert.equal(writeJournalDraft(draft, null), 'current');
+    assert.equal(data.size, 0);
+  } finally {
+    if (prior) Object.defineProperty(globalThis, 'window', prior);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
 });
