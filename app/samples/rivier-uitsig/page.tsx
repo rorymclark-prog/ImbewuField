@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Map as MapIcon, RotateCcw, Sprout } from 'lucide-react';
 import RivierLandscape from '@/components/design/RivierLandscape';
+import { RIVIER_MAP_LINK, RIVIER_IMAGE_NOTE } from '@/lib/rivier-satellite';
 import view from './Rivier.module.css';
 import AppHeader from '@/components/layout/AppHeader';
 import TabBar from '@/components/TabBar';
@@ -61,6 +62,10 @@ export default function RivierUitsigSamplePage() {
               {active
                 ? <Link className={view.mapAction} href={layoutHref} prefetch={false}>{mapAction}</Link>
                 : <button className={view.mapAction} type="button" onClick={() => openExample(layoutHref)}>{mapAction}</button>}
+              <a className={view.personal} href={RIVIER_MAP_LINK} target="_blank" rel="noopener noreferrer">
+                Draw my own boundary <ArrowUpRight size={18} aria-hidden />
+              </a>
+              <small>Opens your own map in a new tab. Practice records stay here.</small>
             </div>
             <div className={view.landscape}><RivierLandscape /></div>
           </section>
@@ -107,6 +112,7 @@ export default function RivierUitsigSamplePage() {
               })}
             </dl>
             <p>Field outlines are approximate, traced from the {imageryDate} view ({RIVIER_UITSIG_LAYOUT_PROVENANCE.attribution}). The beds, dates, quantities and yield estimates are illustrative. Actual farm production and sales are unknown.</p>
+            <p>{RIVIER_IMAGE_NOTE} The tracing date is separate from the satellite capture dates.</p>
           </section>
           <footer className={view.footer}>
             <p>Edits stay in this tab until you reload, reset or change examples.</p>

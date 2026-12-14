@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Layers3, Map, Shapes, Sprout, Tag, X } from 'lucide-react';
 import type { DesignLayerState } from '@/lib/design-elements';
+import { RIVIER_MAP_LINK, RIVIER_IMAGE_NOTE } from '@/lib/rivier-satellite';
 import { clampDesktopPanelWidth, DESKTOP_LAYERS_PANEL_MIN, DESKTOP_LAYERS_PANEL_MAX } from '@/lib/design-panel-layout';
 import styles from './RivierLayers.module.css';
 
@@ -13,7 +14,9 @@ const rows = [
   ['symbols', 'Symbols', Shapes],
 ] as const;
 
-export default function RivierLayers({ dock, width, onWidth, layers, toggle, satellite, onSatellite, failed, retry, safe, loading }: {
+export default function RivierLayers({ dock, width, onWidth, layers, toggle, satellite, onSatellite, failed, retry, safe, loading,
+  wide, onWide, alternative, onAlternative, credit }: {
+  wide: boolean; onWide: (wide: boolean) => void; alternative: boolean; onAlternative?: (value: boolean) => void; credit?: string;
   dock: boolean; width: number; onWidth: (px: number) => void;
   layers: DesignLayerState; toggle: (key: keyof DesignLayerState) => void;
   satellite: boolean; onSatellite: (value: boolean) => void; failed: boolean;
@@ -32,6 +35,12 @@ export default function RivierLayers({ dock, width, onWidth, layers, toggle, sat
         {!dock && <button type="button" aria-label="Close map layers" onClick={() => setOpen(false)}><X size={20} /></button>}
       </header>
       <div className={styles.scroller}>
+        <a className={styles.personal} href={RIVIER_MAP_LINK} target="_blank" rel="noopener noreferrer">Draw my own boundary ↗</a>
+        <p>Opens the full map in a new tab. Save your own place there.</p>
+        <div className={styles.switcher} role="group" aria-label="Satellite coverage">
+          <button type="button" aria-pressed={wide} onClick={() => onWide(true)}>Wider view</button>
+          <button type="button" aria-pressed={!wide} onClick={() => onWide(false)}>Field detail</button>
+        </div>
         <div className={styles.switcher} role="group" aria-label="Map background">
           <button type="button" aria-pressed={satellite && !failed && !safe} disabled={safe}
             onClick={() => { if (failed) retry(); onSatellite(true); }}>Satellite</button>
@@ -40,6 +49,15 @@ export default function RivierLayers({ dock, width, onWidth, layers, toggle, sat
         {safe ? <p>Imagery is paused in safe mode.</p> : satellite && failed
           ? <p role="status">Image unavailable. Tap Satellite to retry.</p>
           : satellite && loading && <p role="status">Loading satellite…</p>}
+        {satellite && !safe && <>
+          {onAlternative && <div className={styles.switcher} role="group" aria-label="Imagery provider">
+            <button type="button" aria-pressed={!alternative} onClick={() => { onAlternative(false); if (failed) retry(); }}>Esri</button>
+            <button type="button" aria-pressed={alternative} onClick={() => { onAlternative(true); if (failed) retry(); }}>Mapbox</button>
+          </div>}
+          {credit && <p>{credit.includes('Mapbox')
+            ? (!alternative && onAlternative ? 'Esri unavailable. Showing Mapbox. ' : '') + 'Mapbox capture date unknown.'
+            : RIVIER_IMAGE_NOTE}</p>}
+        </>}
         {rows.map(([key, name, Icon]) => <button key={key} type="button" className={styles.row} role="switch"
           aria-checked={layers[key]} onClick={() => toggle(key)}>
           <Icon size={18} />{name}<span aria-hidden />

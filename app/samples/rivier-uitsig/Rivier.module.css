@@ -34,6 +34,8 @@
 
 .mapAction::after { z-index: 1; cursor: pointer; content: ''; position: absolute; inset: 0; }
 .hero .mapAction:hover { background: #ffedbb; }
+.hero .personal { display: flex; align-items: center; gap: 6px; min-height: 46px; position: relative; z-index: 2; width: fit-content; color: #fff7da; text-decoration: underline; text-underline-offset: 4px; font-size: 16px; font-weight: 650; }
+.hero small { display: block; font-size: 13px; line-height: 1.4; color: #e2ebdb; }
 .intro { padding: clamp(24px, 3vw, 40px); align-self: center; }
 .kicker {
   display: flex;

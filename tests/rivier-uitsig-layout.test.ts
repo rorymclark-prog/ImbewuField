@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rivierSatelliteFrame } from '../lib/rivier-satellite.ts';
+import { RIVIER_MAP_CAMERA, RIVIER_MAP_LINK, rivierSatelliteFrame } from '../lib/rivier-satellite.ts';
 import { makeMercatorProjector } from '../lib/design-canvas.ts';
 import type { FeatureCollection, Polygon } from 'geojson';
 import { fieldBlockRectangleFootprint } from '../lib/bed-block.ts';
@@ -100,4 +100,22 @@ test('satellite pixels line up with the original KML at all four fields without 
   }
   assert.equal(canvas.frame.centerLat, raw.frame.centerLat);
   assert.equal(canvas.frame.centerLng, raw.frame.centerLng);
+});
+
+test('wider imagery doubles coverage while the normal map opens on the ground, without a practice pin', () => {
+  const saved = JSON.stringify(canvas.frame);
+  const view = rivierSatelliteFrame(canvas.frame);
+  const wide = rivierSatelliteFrame(canvas.frame, true);
+  assert.equal(wide.zoom, view.zoom - 1);
+  assert.ok(Math.abs(wide.centerLng - RIVIER_MAP_CAMERA.longitude) < 0.00001);
+  assert.ok(Math.abs(wide.centerLat - RIVIER_MAP_CAMERA.latitude) < 0.00001);
+  assert.equal(RIVIER_MAP_LINK, '/farmer?locate=rivier-uitsig');
+  const project = makeMercatorProjector(wide.centerLng, wide.centerLat, wide.zoom, wide.imgW, wide.imgH, 0, 0);
+  const draw = projectorForFrame(canvas.frame);
+  const shapes: FeatureCollection<Polygon> = JSON.parse(seeds.imbewu_farm_shapes);
+  const [u,v] = draw(shapes.features[3].geometry.coordinates[0][0]);
+  const [x,y] = project([30.0994028, -29.4276917]);
+  assert.ok(Math.abs(2*x - wide.imgW/2 - u*wide.imgW) < 0.3);
+  assert.ok(Math.abs(2*y - wide.imgH/2 - v*wide.imgH) < 0.3);
+  assert.equal(JSON.stringify(canvas.frame), saved);
 });

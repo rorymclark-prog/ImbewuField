@@ -180,7 +180,7 @@ export interface DesignCanvasProps {
   onToggleSector?: () => void;
   /** Satellite and paper are always available; a farmer photo becomes a third position after
    * upload. The rail never hides the paper-preview control from a no-photo farm. */
-  rivierView?: { image?: { data: string; credit: string } };
+  rivierView?: { wide: boolean; image?: { data: string; credit: string } };
   basePhoto?: { mode: DesignBaseMode; hasPhoto: boolean; onSelect: (mode: DesignBaseMode) => void } | null;
   // Slope + aspect (from lib/elevation) → the approximate on-contour guide lines.
   slopeDeg?: number;
@@ -897,6 +897,7 @@ export default function DesignCanvas({
   // ~82% of the canvas; otherwise k=1 centred (no-op translate, since the world origin
   // already sits at the canvas origin).
   function computeAutoFit(): { k: number; tx: number; ty: number } {
+    if (rivierView?.wide) return { k: 0.65, tx: imgW * 0.175, ty: imgH * 0.175 };
     if (refLayers.boundary.length >= 3) {
       const xs = refLayers.boundary.map(([x]) => x * imgW);
       const ys = refLayers.boundary.map(([, y]) => y * imgH);
@@ -919,7 +920,7 @@ export default function DesignCanvas({
   useEffect(() => {
     setView(computeAutoFit());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundarySig, imgW, imgH]);
+  }, [boundarySig, imgW, imgH, rivierView?.wide]);
 
   function focusPracticeBeds() {
     const beds = state.items.filter(item => item.id.startsWith('rivier-uitsig-bed-'));
@@ -938,7 +939,7 @@ export default function DesignCanvas({
 
   function zoomAbout(vx: number, vy: number, factor: number) {
     setView((prev) => {
-      const nextK = clamp(prev.k * factor, 1, 6);
+      const nextK = clamp(prev.k * factor, rivierView?.wide ? 0.5 : 1, 6);
       const ratio = nextK / prev.k;
       const tx = vx - (vx - prev.tx) * ratio;
       const ty = vy - (vy - prev.ty) * ratio;
@@ -973,7 +974,7 @@ export default function DesignCanvas({
     svg.addEventListener('wheel', onWheel, { passive: false });
     return () => svg.removeEventListener('wheel', onWheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imgW, imgH]);
+  }, [imgW, imgH, rivierView?.wide]);
 
   // Double-click-to-finish fires 1-2 extra pointerdowns at the tap position before the
   // dblclick handler runs, appending near-duplicate draft points right at the end. Strip
@@ -1208,7 +1209,7 @@ export default function DesignCanvas({
       const ps = pinchState.current;
       const prevK = viewRef.current.k;
       const scaleStep = dist / ps.prevDist;
-      const nextK = clamp(prevK * scaleStep, 1, 6);
+      const nextK = clamp(prevK * scaleStep, rivierView?.wide ? 0.5 : 1, 6);
       // Re-derive the step from the (possibly clamped) k so translate stays consistent
       // with the zoom actually applied, then anchor it to the LAST frame's tx/ty/mid —
       // not the gesture-start values — so a pure two-finger drag (distance unchanged,
@@ -2428,10 +2429,10 @@ export default function DesignCanvas({
         {satDataUrl ? (
           <image
             href={satDataUrl}
-            x={0}
-            y={0}
-            width={imgW}
-            height={imgH}
+            x={rivierView?.wide ? -imgW / 2 : 0}
+            y={rivierView?.wide ? -imgH / 2 : 0}
+            width={rivierView?.wide ? 2 * imgW : imgW}
+            height={rivierView?.wide ? 2 * imgH : imgH}
             opacity={baseOpacity}
             preserveAspectRatio={rivierView ? 'none' : 'xMidYMid slice'}
             pointerEvents={rivierView ? 'none' : undefined}

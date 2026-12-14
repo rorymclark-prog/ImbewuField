@@ -87,6 +87,8 @@ function HomeInner() {
   const searchParams = useSearchParams();
   const searchKey = searchParams.toString();
   const reportSiteFlow = searchParams.get('openReport') === '1' || searchParams.get('reportSite') === 'new';
+  // This is a camera hint only. The visitor still picks and saves their own point.
+  const traceRivier = searchKey === 'locate=rivier-uitsig' && !isSampleMode();
   const [selected, setSelected] = useState<{ lat: number; lon: number } | null>(null);
   const [data, setData] = useState<LocationData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -744,10 +746,11 @@ function HomeInner() {
               </div>
             ) : (
             <PermaMap
-              onLocationSelect={handleLocationSelect}
+              traceRivier={traceRivier}
+              onLocationSelect={traceRivier ? (lat, lon) => handleLocationSelect(lat, lon, { openDetails: false }) : handleLocationSelect}
               onMapReady={() => setMapReady(true)}
               selectedLocation={selected}
-              guided={guidedMode && !selected}
+              guided={guidedMode && !selected && !traceRivier}
               loading={loading}
               onMapCapture={setMapCapture}
               onSiteDrawn={setSiteData}

@@ -158,7 +158,7 @@ import SpeakButton from '@/components/SpeakButton';
 import LessonLink from '@/components/design/LessonLink';
 import MenuButton from '@/components/MenuButton';
 import RivierLayers from '@/components/design/RivierLayers';
-import { useRivierSatellite } from '@/components/design/RivierLandscape';
+import { canCompareImagery, useRivierSatellite } from '@/components/design/RivierLandscape';
 import { RIVIER_UITSIG_SITE_ID } from '@/lib/rivier-uitsig-layout';
 import { usePhoneViewport } from '@/lib/use-phone-viewport';
 import { useLanguage } from '@/lib/i18n';
@@ -1181,7 +1181,9 @@ function DesignStudioInner() {
     return () => window.removeEventListener('resize', measure);
   }, []);
   const rivierDock = rivierMap && simple && !isPhone && viewportWidth >= 1040;
-  const aerial = useRivierSatellite(rivierMap && !safeMode.active && canvasState.step !== 'glossy' ? frame : null);
+  const [wide, setWide] = useState(true);
+  const [alternative, setAlternative] = useState(false);
+  const aerial = useRivierSatellite(rivierMap && !safeMode.active && canvasState.step !== 'glossy' ? frame : null, wide, alternative);
   const effectiveWorkspaceMode: DesignWorkspaceMode = simple ? DEFAULT_DESIGN_WORKSPACE_MODE : workspaceMode;
   // Leave room for the drawing even with both panels at their saved maximum.
   const effectiveDesktopPanelLayout: DesktopPanelLayout = simple && !rivierMap ? DEFAULT_DESKTOP_PANEL_LAYOUT
@@ -3671,12 +3673,14 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         ) : canvasState && frame ? (
           <>
             {rivierMap && <RivierLayers dock={rivierDock} width={effectiveDesktopPanelLayout.layers}
+              wide={wide} onWide={setWide} alternative={alternative} onAlternative={canCompareImagery ? setAlternative : undefined}
+              credit={aerial.image?.credit}
               onWidth={width => setDesktopPanelWidth('layers', width)}
               layers={activeLayers} toggle={key => setActiveLayers(prev => ({ ...prev, [key]: !prev[key] }))}
               satellite={satellite} onSatellite={setSatellite} failed={aerial.failed} retry={aerial.retry}
               safe={safeMode.active} loading={!aerial.image} />}
             <DesignCanvas
-              rivierView={rivierMap ? { image: satellite ? aerial.image : undefined } : undefined}
+              rivierView={rivierMap ? { wide, image: satellite ? aerial.image : undefined } : undefined}
               frame={frame}
               state={canvasState}
               onChange={(next) => handleChange(() => next)}

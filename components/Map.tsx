@@ -52,6 +52,7 @@ import { getFirebase } from '@/lib/firebase/init';
 import { subscribeUserMapData, createShapeSyncTransport } from '@/lib/user-sync';
 import { activeAccountLocalStorageKey, accountLocalStorageKey, activeAccountUid } from '@/lib/account-local-storage';
 import { isSampleMode } from '@/lib/sample-mode';
+import { RIVIER_MAP_CAMERA } from '@/lib/rivier-satellite';
 import { createShapeSyncController, shapeSyncKeys, shapeSyncNotice, type ShapeSyncController, type ShapeSyncStatus } from '@/lib/shape-sync/controller';
 import { createDrawShapeAdapter, type DrawLike, type DrawShapeAdapter, type PropertyEdit, type ReticleSession } from '@/lib/shape-sync/draw-adapter';
 import type { ConflictView, ResolveChoice } from '@/lib/shape-sync/protocol';
@@ -329,6 +330,7 @@ const designLabelLayer: LayerProps = {
 
 interface Props {
   onLocationSelect: (lat: number, lon: number) => void;
+  traceRivier?: boolean;
   selectedLocation: { lat: number; lon: number } | null;
   loading: boolean;
   onMapCapture?: (base64: string) => void;
@@ -381,7 +383,7 @@ const PLACE_PREVIEW_SHARE_ERROR = 'Tap the exact farm location on the map before
 
 type PlaceNamingDraft = { lat: number; lon: number; selectionGeneration: number };
 
-export default function PermaMap({ onLocationSelect: onSelectLocation, selectedLocation, loading, onMapCapture, onMapReady, onSiteDrawn, onWaterDrawn, onCaptureClick, jumpTo, onJumpComplete, onDrawingChange, locationData, onPlaceSelect, activePlaceId, people, showPeople, onTogglePeople, onDesignPresenceChange, guided }: Props) {
+export default function PermaMap({ onLocationSelect: onSelectLocation, selectedLocation, loading, onMapCapture, onMapReady, onSiteDrawn, onWaterDrawn, onCaptureClick, jumpTo, onJumpComplete, onDrawingChange, locationData, onPlaceSelect, activePlaceId, people, showPeople, onTogglePeople, onDesignPresenceChange, guided, traceRivier }: Props) {
   const appConfirm = useAppConfirm();
   const placeSaveContext = useSavedPlaceWriteContext();
   const { t, lang } = useLanguage();
@@ -493,7 +495,7 @@ export default function PermaMap({ onLocationSelect: onSelectLocation, selectedL
   // Eight sites is not all of South Africa, so the toggle stays and this stays reversible: anywhere
   // Esri is worse, HD switches straight back to Mapbox.
   const [hdImagery, setHdImagery] = useState(Boolean(ARCGIS_API_KEY));
-  const [contours, setContours] = useState(true);
+  const [contours, setContours] = useState(!traceRivier);
   // Fine (5m) contour geojson fetched from /api/contours once zoomed past FINE_CONTOUR_MIN_ZOOM.
   // null = not loaded yet / fetch failed → render falls back to the fixed-10m vector 'contours' source.
   const [fineContours, setFineContours] = useState<GeoJSON.FeatureCollection | null>(null);
@@ -501,7 +503,7 @@ export default function PermaMap({ onLocationSelect: onSelectLocation, selectedL
   const [terrain3d, setTerrain3d] = useState(false);  // flat by default — 3D can block close-zoom needed to draw boundaries
   const [show3dWarning, setShow3dWarning] = useState(false);
   const [placeSaved, setPlaceSaved] = useState(false);  // "✓ Saved" feedback for the Save-place tool
-  const [zoom, setZoom] = useState(5.2);
+  const [zoom, setZoom] = useState(traceRivier ? RIVIER_MAP_CAMERA.zoom : 5.2);
   // Boundary-edit engine: 'native' = Mapbox's built-in mapbox-gl-draw vertex editing;
   // 'custom' = big press-and-drag numbered handles. Toggleable so they can be compared.
   const [editEngine, setEditEngine] = useState<'native' | 'custom'>('custom');
@@ -568,6 +570,13 @@ export default function PermaMap({ onLocationSelect: onSelectLocation, selectedL
   const [hillshade, setHillshade] = useState(false);
   const [hoverElevation, setHoverElevation] = useState<number | null>(null);
   const [savedPins, setSavedPins] = useState<SavedPlace[]>([]);
+  const [hideGuide, setHideGuide] = useState(false);
+  const guidePlace = traceRivier && selectedLocation && !placePreviewActive
+    ? savedPins.find(pin => designSiteIdFromLocation(pin) === designSiteIdFromLocation(selectedLocation)) : undefined;
+  // A just-saved pin must own the ring, the same as when opening a saved place.
+  useEffect(() => {
+    if (guidePlace && !activePlaceId && !isSampleMode()) onPlaceSelect?.({ id: guidePlace.id, name: guidePlace.name });
+  }, [guidePlace, activePlaceId, onPlaceSelect]);
   const [activePin, setActivePin] = useState<string | null>(null);
   const [movingPin, setMovingPin] = useState<string | null>(null);
   const [customPlaceColor, setCustomPlaceColor] = useState('');
@@ -2456,6 +2465,30 @@ export default function PermaMap({ onLocationSelect: onSelectLocation, selectedL
 
   return (
     <div data-map-workspace className="relative flex w-full h-full min-h-0 flex-col">
+      {traceRivier && !hideGuide && !pinDraw && !editPin && !droppingElement && !editingFeatureId &&
+        <section lang="en" aria-label="My boundary" style={{ background: '#193625', color: '#fffefa', display: 'flex',
+          flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '9px 14px', fontSize: 14, maxHeight: '30%', overflow: 'auto' }}>
+          <div style={{ flex: '1 1 190px' }}>
+            <strong>{guidePlace?.name ?? 'Your own map · Rivier Uitsig area'}</strong>
+            <div>{!selectedLocation || placePreviewActive ? 'Pan and zoom, then tap inside your property or open a saved pin.'
+              : !guidePlace ? 'Save this point as a place before tracing.'
+              : !locationData ? (loading ? 'Loading the selected site…' : 'Tap the site again to load its details.')
+              : IS_COARSE ? 'Move the map under the crosshair. Add each corner, then tap Done.'
+              : 'Click each corner of your boundary, then choose Done.'}</div>
+          </div>
+          {selectedLocation && !placePreviewActive && !guidePlace && !activePlaceId &&
+            <button type="button" className="rounded-full px-4 min-h-11 font-bold" style={{ color: '#193625', background: '#f7dd93' }}
+              onClick={saveCurrentPlace}>{t('savePlaceButton')}</button>}
+          {guidePlace && activePlaceId === guidePlace.id && locationData && !loading &&
+            designSiteIdFromLocation(guidePlace) === siteIdForElements && <>
+              <button type="button" className="rounded-full px-4 min-h-11 font-bold" style={{ color: '#193625', background: '#f7dd93' }}
+                onClick={() => startPinDraw('site')}>{t('drawLandBoundaryButton')}</button>
+              {visibleSiteFeatures.filter(f => f.placeId === guidePlace.id).map((f,i) =>
+                <button type="button" key={f.id} className="min-h-11 px-2 underline"
+                  onClick={() => startReticleEdit(f.id, 'site')}>Edit {f.name || 'boundary ' + (i + 1)}</button>)}
+            </>}
+          <button type="button" aria-label="Hide boundary guide" className="min-h-11 min-w-11" onClick={() => setHideGuide(true)}><X size={18}/></button>
+        </section>}
       {/* A separate flow row keeps status out of both the app navigation and
           the map toolbar. Long decision trays scroll without covering the map. */}
       <div data-map-sync-region role="region" aria-label="Map sync messages and decisions"
@@ -2520,7 +2553,7 @@ export default function PermaMap({ onLocationSelect: onSelectLocation, selectedL
       <ReactMapGL
         ref={mapRef}
         mapboxAccessToken={TOKEN}
-        initialViewState={{ longitude: 25, latitude: -29, zoom: 5.2 }}
+        initialViewState={traceRivier ? RIVIER_MAP_CAMERA : { longitude: 25, latitude: -29, zoom: 5.2 }}
         mapStyle={offlineCanvas ? OFFLINE_MAP_STYLE : `mapbox://styles/mapbox/${style}`}
         terrain={!offlineCanvas && terrain3d ? { source: 'mapbox-dem', exaggeration: 1.5 } : undefined}
         minZoom={MIN_ZOOM}
