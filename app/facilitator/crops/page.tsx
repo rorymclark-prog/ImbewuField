@@ -2787,7 +2787,7 @@ function FacilitatorCropsPageInner() {
           <div className="flex flex-col min-w-0 flex-shrink-0">
             <TitleTag className="font-display font-semibold" style={{ ...TITLE_RESET, fontSize: 'clamp(15px, 1.15vw, 18px)', color: 'var(--text-primary)' }}>{cropUi(lang, 'Production plan', 'Uhlelo lokukhiqiza')}</TitleTag>
             <span className="font-sans truncate" style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 220 }}>
-              {canvasSite ? cropUi(lang, 'Plants and housing from your map', 'Izitshalo nezindlu zezilwane ezisemephini yakho') : designTitle}
+              {rivierUitsigPractice ? 'Rivier Uitsig' : canvasSite ? cropUi(lang, 'Plants and housing from your map', 'Izitshalo nezindlu zezilwane ezisemephini yakho') : designTitle}
             </span>
           </div>
         )}
@@ -2847,9 +2847,9 @@ function FacilitatorCropsPageInner() {
         ))}
       </header>
 
-      <div className="flex-shrink-0 px-3 md:px-5 py-2 font-sans" style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--text-secondary)', background: 'var(--bg-1)', borderBottom: '1px solid var(--border)' }}>
+      {!rivierUitsigPractice && <div className="flex-shrink-0 px-3 md:px-5 py-2 font-sans" style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--text-secondary)', background: 'var(--bg-1)', borderBottom: '1px solid var(--border)' }}>
         Vegetables and staples · Fruit, nuts &amp; berries · Animal products. Housing is listed. Use the site survey for animal numbers and care checks.
-      </div>
+      </div>}
 
       {lang === 'zu' && (
         <div role="note" className="flex-shrink-0 px-3 md:px-5 py-2" style={{ background: 'rgba(192,122,30,0.08)', borderBottom: '1px solid rgba(154,96,24,0.3)', color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.45 }}>
@@ -2886,7 +2886,9 @@ function FacilitatorCropsPageInner() {
         </div>
       )}
 
-      <SavedSiteUpdates onPlaces={refreshCountryPlaces} />
+      {rivierUitsigPractice
+        ? <details className="flex-shrink-0 px-3 text-xs md:px-5"><summary className="cursor-pointer py-1">Practice workspace · Site updates</summary><SavedSiteUpdates onPlaces={refreshCountryPlaces} /></details>
+        : <SavedSiteUpdates onPlaces={refreshCountryPlaces} />}
       {countrySaveNotice?.siteId === surveySiteId && <p role={countrySaveNotice.rejected ? 'alert' : 'status'} className="flex-shrink-0 px-3 py-2 font-sans text-sm md:px-5">{countrySaveNotice.message}</p>}
       {loading ? (
         <div className="flex-1 flex items-center justify-center">

@@ -618,9 +618,11 @@ export default function DesignCanvas({
 }: DesignCanvasProps) {
   const { t } = useLanguage();
   const svgRef = useRef<SVGSVGElement>(null);
-  const { imgW, imgH, mPerPx, satDataUrl } = frame;
-  const underlayDataUrl = frame.underlayDataUrl ?? null;
-  const onPaper = rivierView ? !rivierView.image : basePhoto?.mode === 'blank';
+  const { imgW, imgH, mPerPx } = frame;
+  const onPaper = basePhoto?.mode === 'blank';
+  // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
+  const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : frame.satDataUrl;
+  const underlayDataUrl = rivierView ? null : frame.underlayDataUrl ?? null;
   // The sheet renderer has the established paper convention for buildings. A map-sourced house
   // can exist only in refLayers (before it is adopted as a Studio zone), so ask the shared
   // authority for every real footprint and draw only the ones the zone loop will not paint below.
@@ -2423,9 +2425,7 @@ export default function DesignCanvas({
             pixels — baked by bakeBaseAlignment so the eight plan sheets, the print set and every
             AI render (all of which read frame.satDataUrl and paint it raw) show the same aligned
             photo this canvas does. Re-applying the transform here would double it. */}
-        {rivierView?.image ? (
-          <image href={rivierView.image.data} x={0} y={0} width={imgW} height={imgH} preserveAspectRatio="none" pointerEvents="none" />
-        ) : satDataUrl ? (
+        {satDataUrl ? (
           <image
             href={satDataUrl}
             x={0}
@@ -2433,7 +2433,8 @@ export default function DesignCanvas({
             width={imgW}
             height={imgH}
             opacity={baseOpacity}
-            preserveAspectRatio="xMidYMid slice"
+            preserveAspectRatio={rivierView ? 'none' : 'xMidYMid slice'}
+            pointerEvents={rivierView ? 'none' : undefined}
           />
         ) : underlayDataUrl ? null : (
           <rect x={0} y={0} width={imgW} height={imgH} fill="#FFFEFA" />
@@ -4469,7 +4470,7 @@ export default function DesignCanvas({
 
       {/* SATELLITE ⇄ BLANK on every farm; photo becomes the middle stop after upload. Blank
           retains the active ground scale, so this is the on-screen check of the printed plan. */}
-      {basePhoto && (
+      {basePhoto && !rivierView && (
         <button
           type="button"
           aria-pressed={basePhoto.mode !== 'satellite'}

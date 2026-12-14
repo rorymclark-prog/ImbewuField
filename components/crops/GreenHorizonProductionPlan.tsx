@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import RivierSeason from './RivierSeason';
 import { cropByKey } from '@/lib/crop-catalog';
 import { resolveHarvestTargetDateWindow, type CropPlanState, type PlanBed, type Planting } from '@/lib/crop-plan';
 import { MONTH_NAMES } from '@/lib/crop-export-schedule';
@@ -104,37 +104,37 @@ export default function GreenHorizonProductionPlan({ siteId, beds, plan, source,
       </li>
     );
   };
-  const reviewButton = <button type="button" className="inline-flex min-h-11 items-center underline" onClick={() => {
+  function reviewCycles() {
     const panel = document.querySelector<HTMLDetailsElement>('details#practice-crop-cycle');
     if (!panel) return;
     panel.open = true;
     panel.querySelector('summary')?.focus({ preventScroll: true });
     panel.scrollIntoView({ block: 'start' });
-  }}>{rivierPractice ? 'Review the practice crop cycles' : 'Review the practice crop cycle'}</button>;
+  }
+  const weekly = <GrowerWeeklyProduction siteId={siteId} beds={beds} targets={targets} plantings={plantings} cycles={cycles}
+    practice availability={practice.available} fulfilmentSave={fulfilmentSave} />;
+  if (rivierPractice) return <RivierSeason beds={beds} cycles={cycles} targets={targets} occupied={occupied}
+    area={bedArea} onReview={reviewCycles} titleId={titleId} weekly={weekly}>
+    {plannedBeds.length > 0 && <ul className="my-3 grid gap-2 md:grid-cols-2">{plannedBeds.map(bedCard)}</ul>}
+    {otherBeds.length > 0 && <details>
+      <summary className="min-h-11 cursor-pointer font-semibold">{otherBeds.length} other mapped beds</summary>
+      <ul className="grid gap-2 md:grid-cols-3">{otherBeds.map(bedCard)}</ul>
+    </details>}
+  </RivierSeason>;
   return (
     <section lang="en" aria-labelledby={titleId}
       className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-1)] p-4 text-sm">
-      <h1 id={titleId} className="font-display text-xl font-semibold">{rivierPractice ? 'Rivier Uitsig production plan' : 'Green Horizon production plan'}</h1>
-      {rivierPractice ? <>
-        <p className="mt-1 text-[var(--text-secondary)]">Sowing dates, picking dates, yields and buyer quantities are fictional practice assumptions. Actual harvest, sales and deliveries are unknown.</p>
-        {beds.length > 0 && <p className="mt-2">{beds.length} mapped beds · {showQuantity(bedArea, 'm²', true)} across the practice beds. Field outlines are approximate and separate from bed area.</p>}
-        <Link href="/samples/rivier-uitsig" prefetch={false} className="mr-4 inline-flex min-h-11 items-center underline">Rivier Uitsig layout and workspace</Link>
-        {reviewButton}
-      </> : <p className="mt-1 text-[var(--text-secondary)]">Fictional example for the mapped beds. Dates and quantities are planning estimates.</p>}
+      <h1 id={titleId} className="font-display text-xl font-semibold">Green Horizon production plan</h1>
+      <p className="mt-1 text-[var(--text-secondary)]">Fictional example for the mapped beds. Dates and quantities are planning estimates.</p>
       {target && targetWindow && (
         <p className="mt-2"><strong>Buyer target</strong> · {target.weeklyKg !== undefined
           ? `${target.weeklyKg} kg`
           : `${target.weeklyQuantity} ${target.unit === 'each' ? 'items' : target.unit}`}/week of {cropByKey(target.cropKey)?.name ?? 'the selected crop'} from {formatDate(targetWindow.start)} to before {formatDate(targetWindow.endExclusive)}. {fulfilmentSave ? 'Review confirmed deliveries by week below.' : 'Delivery quantity is unknown.'}</p>
       )}
-      {(!rivierPractice || plannedBeds.length > 0) && <ul className="my-3 grid gap-2 md:grid-cols-3">{plannedBeds.map(bedCard)}</ul>}
-      {otherBeds.length > 0 && <details className="rounded-lg border border-[var(--border)] p-3">
-        <summary className="min-h-11 cursor-pointer font-semibold">{otherBeds.length} other mapped beds</summary>
-        <ul className="grid gap-2 md:grid-cols-3">{otherBeds.map(bedCard)}</ul>
-      </details>}
+      <ul className="my-3 grid gap-2 md:grid-cols-3">{plannedBeds.map(bedCard)}</ul>
       {beds.length === 0 && <p className="mb-3">No mapped beds are available for this example.</p>}
-      <GrowerWeeklyProduction siteId={siteId} beds={beds} targets={targets} plantings={plantings} cycles={cycles}
-        practice availability={practice.available} fulfilmentSave={fulfilmentSave} />
-      {!rivierPractice && reviewButton}
+      {weekly}
+      <button type="button" className="inline-flex min-h-11 items-center underline" onClick={reviewCycles}>Review the practice crop cycle</button>
     </section>
   );
 }

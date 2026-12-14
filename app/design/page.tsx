@@ -3701,7 +3701,11 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               // Satellite → drone photo → blank, on the canvas itself. These are the same three
               // handlers as the Base step, so blank cannot acquire a second, divergent scale rule.
               basePhoto={
-                !rivierPractice && basePhotoControls(canvasState).canToggle
+                rivierMap ? {
+                  mode: satellite && aerial.image ? 'satellite' : 'blank',
+                  hasPhoto: false,
+                  onSelect: mode => setSatellite(mode === 'satellite'),
+                } : !rivierPractice && basePhotoControls(canvasState).canToggle
                   ? {
                       mode: designBaseMode(canvasState),
                       hasPhoto: basePhotoControls(canvasState).hasPhoto,

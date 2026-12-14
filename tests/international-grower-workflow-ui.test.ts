@@ -33,7 +33,8 @@ const hooks = registerHooks({ resolve(specifier, context, next) {
   };
   return next(specifier, context);
 }, load(url, context, next) {
-  if (/\/components\/crops\/(GrowerAutoPlanPanel|GreenHorizonProductionPlan|GrowerWeeklyProduction|GrowerWeeklyRecords|GrowerDailyHandover|BuyerFulfilmentPanel)\.tsx$/.test(url)) return { format: 'module', shortCircuit: true,
+  if (url.endsWith('/RivierSeason.module.css')) return { format: 'module', shortCircuit: true, source: 'export default {}' };
+  if (/\/components\/crops\/(GrowerAutoPlanPanel|GreenHorizonProductionPlan|RivierSeason|GrowerWeeklyProduction|GrowerWeeklyRecords|GrowerDailyHandover|BuyerFulfilmentPanel)\.tsx$/.test(url)) return { format: 'module', shortCircuit: true,
     source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX,
     } }).outputText };
@@ -647,6 +648,14 @@ test('Rivier Uitsig shows two fictional sow and pick cycles on the mapped beds b
   }));
   const first = render(plan);
   assert.match(first, /Rivier Uitsig production plan/);
+  assert.match(first, /Play season/);
+  assert.match(first, /aria-label="Season date" aria-valuetext="2 Nov"/);
+  assert.match(first, /34\.56 kg/);
+  assert.match(first, /12 bunches short/);
+  assert.match(first, /Planned <b>0 bunches<\/b>/);
+  assert.match(first, /Planned <b>—<\/b>/);
+  assert.match(first, /Catalogue/);
+  assert.match(first, /Bed sheet/);
   assert.match(first, /16 mapped beds · 460\.8 m²/);
   assert.match(first, /14 other mapped beds/);
   assert.match(first, /Crop, sowing and picking dates are unknown/);
@@ -673,6 +682,7 @@ test('Rivier Uitsig shows two fictional sow and pick cycles on the mapped beds b
   if (accepted.status !== 'prepared') assert.fail('The confirmed review must prepare both sample cycles for saving');
   const reopened = render(accepted.book);
   assert.equal(reopened.match(/Saved plan as accepted · direct sowing/g)?.length, 2);
+  assert.match(reopened, /34\.56 kg/, 'accepted cycles replace the drafts in the chart without double counting');
   assert.doesNotMatch(reopened, /Worked example · direct sowing/);
   assert.match(reopened, /Actual harvest, sales and deliveries are unknown/);
 });

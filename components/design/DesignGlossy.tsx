@@ -12703,6 +12703,12 @@ function relativeDate(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+// The reviewed source strings predate model selection. Keep the translated
+// sentence intact and substitute the model used by the synchronous routes.
+function directGeminiNote(text: string): string {
+  return text.replace('Gemini Pro', geminiMapModelLabel(GEMINI_IMAGE_MODELS[DEFAULT_GEMINI_IMAGE_MODEL]));
+}
+
 const PROVIDER_LABEL: Record<'gemini' | 'falgpt' | 'exact', string> = {
   gemini: 'Gemini',
   falgpt: 'gpt-image-2',
@@ -14005,7 +14011,6 @@ export default function DesignGlossy({
           // the whole render — fall back to the always-available Gemini engine and say so.
           if (producerEngine === 'openai') {
             renderedBy = 'gemini';
-            setNotice(t('designGlossyFallbackGemini'));
             modelImage = await requestProducer(
               stripDataUrl(composite),
               layerLabel,
@@ -14015,6 +14020,7 @@ export default function DesignGlossy({
               designBrief,
               promptRewrite ? 'rewrite' : 'legacy',
             );
+            setNotice(directGeminiNote(t('designGlossyFallbackGemini')));
           } else {
             throw err;
           }
@@ -17617,7 +17623,7 @@ export default function DesignGlossy({
         {/* Gemini note for the analytical sheets (01/02/09 in AI mode) — no Style, no engine. */}
         {!producerStyle && analysisStyle && (
           <div style={{ fontSize: 11.5, opacity: 0.7 }}>
-            {t('designGlossyGeminiNote')}
+            {directGeminiNote(t('designGlossyGeminiNote'))}
           </div>
         )}
 
@@ -17910,7 +17916,7 @@ export default function DesignGlossy({
           ) : (
             <>
               {analysisStyle
-                ? t('designGlossyAnalysisFootnote')
+                ? directGeminiNote(t('designGlossyAnalysisFootnote'))
                 : formatDesignTranslation(t('designGlossyEngineFootnote'), {
                   engine: selectedEngineLabel,
                 })}{' '}

@@ -53,17 +53,17 @@ export default function RivierUitsigSamplePage() {
       <AppHeader title="Rivier Uitsig example" backFallback="/samples" />
       <div className={styles.content}>
         <div className={styles.wrap}>
-          <header className={view.hero}>
+          <section className={view.hero} aria-labelledby="rivier-title">
             <div className={view.intro}>
               <span className={view.kicker}><Sprout size={20} aria-hidden /> Practice market garden</span>
-              <h1>Rivier Uitsig</h1>
+              <h1 id="rivier-title">Rivier Uitsig</h1>
               <p>Explore {RIVIER_UITSIG_FIELDS.length} fields by satellite. Zoom in to edit {RIVIER_UITSIG_BEDS.length} practice beds across {bedArea.toFixed(1)} m².</p>
               {active
                 ? <Link className={view.mapAction} href={layoutHref} prefetch={false}>{mapAction}</Link>
                 : <button className={view.mapAction} type="button" onClick={() => openExample(layoutHref)}>{mapAction}</button>}
             </div>
             <div className={view.landscape}><RivierLandscape /></div>
-          </header>
+          </section>
 
           <nav aria-label="Rivier Uitsig workspace" className={view.choices}>
             {destinations.map(({ label, title, description, artwork, href }) => {
