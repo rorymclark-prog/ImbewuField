@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '14 December 2026', sha: 'c0aadb228', changes: [
+    'Play the Rivier Uitsig season and filter the bed sheet to see each crop.',
+    'Compare weekly buyer targets and preview expected picking dates in the catalogue.',
+  ] },
   { when: '14 December 2026', sha: '3a8d17a72', changes: [
     'Explore Rivier Uitsig on satellite imagery and zoom straight to the practice beds.',
     'Resize Layers on desktop, hide labels or outlines, and switch to paper.',
