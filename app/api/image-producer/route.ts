@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS as GEMINI_MODELS, GEMINI_PNG_OUTPUT, type GeminiImageModel as GeminiModel } from '@/lib/ai-render/model';
 import { NextRequest, NextResponse } from 'next/server';
 import { buildProducerPrompt, buildProducerPromptLegacy, STYLE_LINES, type StylePreset } from '@/lib/producer-prompt';
 import { guardPaidApiRequest } from '@/lib/api-auth';
@@ -25,12 +26,6 @@ export const maxDuration = 60;
 // The image budget is 60/hour for a signed-in caller and 8/hour anonymously. A burst of twenty in
 // ten minutes — the editing session the old number was chosen for — still passes.
 
-const GEMINI_MODELS = {
-  flash: 'gemini-3.1-flash-image',
-  pro: 'gemini-3-pro-image',
-  'pro-preview': 'gemini-3-pro-image-preview',
-} as const;
-type GeminiModel = keyof typeof GEMINI_MODELS;
 
 // StylePreset, STYLE_LINES and buildProducerPrompt now live in lib/producer-prompt.ts, shared
 // with the client so the background render-queue path (functions/) builds the IDENTICAL prompt.
@@ -39,10 +34,10 @@ async function callGemini(
   key: string,
   imageBase64: string,
   prompt: string,
-  model: GeminiModel = 'pro-preview',
+  model: GeminiModel = DEFAULT_GEMINI_IMAGE_MODEL,
 ): Promise<NextResponse> {
-  const modelId = GEMINI_MODELS[model] ?? GEMINI_MODELS['pro-preview'];
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${key}`;
+  const modelId = GEMINI_MODELS[model] ?? GEMINI_MODELS[DEFAULT_GEMINI_IMAGE_MODEL];
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
   const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [
     { text: prompt },
     { inline_data: { mime_type: 'image/jpeg', data: imageBase64 } },
@@ -54,14 +49,18 @@ async function callGemini(
     // variance Rory saw across repeated produces of the same design. Image
     // generation still isn't deterministic at any temperature, so this is a
     // lever, not a guarantee.
-    generationConfig: { responseModalities: ['image', 'text'], temperature: 0.4 },
+    generationConfig: {
+      responseModalities: ['IMAGE', 'TEXT'],
+      ...(model === 'nano3' ? GEMINI_PNG_OUTPUT : {}),
+      temperature: 0.4,
+    },
   };
 
   let res: Response;
   try {
     res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(geminiBody),
     });
   } catch (e) {
@@ -87,10 +86,10 @@ async function callGemini(
     );
   }
   let out: string | null = null;
-  for (const c of (data as { candidates?: { content?: { parts?: { inlineData?: { data?: string }; inline_data?: { data?: string } }[] } }[] }).candidates ?? []) {
+  for (const c of (data as { candidates?: { content?: { parts?: { thought?: boolean; inlineData?: { data?: string }; inline_data?: { data?: string } }[] } }[] }).candidates ?? []) {
     for (const p of c.content?.parts ?? []) {
       const inl = p.inlineData ?? p.inline_data;
-      if (inl?.data) out = inl.data;
+      if (!p.thought && inl?.data) out = inl.data;
     }
   }
   if (!out) {
@@ -226,9 +225,6 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
-  // Most advanced Gemini image model — settled winner across an exhaustive
-  // provider comparison (see memory: "Provider verdict") — default when the
-  // caller doesn't specify.
-  const model: GeminiModel = body.model && Object.hasOwn(GEMINI_MODELS, body.model) ? body.model : 'pro-preview';
+  const model: GeminiModel = body.model && Object.hasOwn(GEMINI_MODELS, body.model) ? body.model : DEFAULT_GEMINI_IMAGE_MODEL;
   return callGemini(geminiKey, imageBase64, prompt, model);
 }

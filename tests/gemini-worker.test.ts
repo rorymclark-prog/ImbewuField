@@ -1,12 +1,45 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { geminiEdit, GEMINI_IMAGE_MODELS, geminiModelForQuality } from '../functions/src/gemini.ts';
+import { geminiEdit } from '../functions/src/gemini.ts';
+import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality } from '../lib/ai-render/model.ts';
 
-test('the high-quality Studio setting uses Gemini Pro rather than the draft model', () => {
-  assert.equal(geminiModelForQuality('high'), 'pro-preview');
-  assert.equal(geminiModelForQuality('medium'), 'flash');
-  assert.equal(geminiModelForQuality('low'), 'flash');
+test('each Studio tier sends its advertised model and size without mistaking a thought image for the map', async (t) => {
+  const calls: Array<{ url: string; config: any }> = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    calls.push({ url, config: JSON.parse(String(init.body)).generationConfig });
+    return Response.json({ candidates: [{ content: { parts: [
+      { thought: true, inlineData: { mimeType: 'image/png', data: 'draft' } },
+      { inlineData: { mimeType: 'image/png', data: 'final' } },
+    ] } }] });
+  });
+  for (const [quality, model, size] of [
+    ['high', 'gemini-3-pro-image', '2K'],
+    ['medium', 'gemini-nano-banana-3', '2K'],
+    ['low', 'gemini-nano-banana-3', '1K'],
+  ] as const) {
+    const result = await geminiEdit('fake_key', 'source', 'map', 0, geminiModelForQuality(quality),
+      { aspectRatio: '4:3', imageSize: geminiImageSize(quality) });
+    assert.equal(result, 'final');
+    const { url, config } = calls.at(-1)!;
+    assert.equal(url, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`);
+    if (quality === 'high') {
+      assert.deepEqual(config.imageConfig, { aspectRatio: '4:3', imageSize: size });
+    } else {
+      assert.equal(config.imageConfig, undefined);
+      assert.deepEqual(config.responseFormat.image, {
+        mimeType: 'IMAGE_PNG', delivery: 'INLINE', aspectRatio: 'ASPECT_RATIO_FOUR_BY_THREE',
+        imageSize: size === '1K' ? 'IMAGE_SIZE_ONE_K' : 'IMAGE_SIZE_TWO_K',
+      });
+    }
+  }
+  assert.equal(calls.length, 3);
+});
+
+test('a rejected Nano Banana 3 size cannot silently buy a different resolution', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('Unsupported imageConfig', { status: 400 }));
+  await assert.rejects(geminiEdit('fake_key', 'source', 'map', 0, 'nano3', { imageSize: '2K' }), /Gemini 400/);
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test('geminiEdit sends the correct shape and strict prompt', async (t) => {
@@ -43,12 +76,13 @@ test('geminiEdit sends the correct shape and strict prompt', async (t) => {
     // for responseModalities:["IMAGE"] — a call that cannot succeed, and whose failure is
     // indistinguishable from a bad key or an outage. This test pinned that mistake in place, so it
     // now pins the opposite: whatever model id is used here must be one of the image models.
-    assert.equal(fetchCall.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=fake_key');
+    assert.equal(fetchCall.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent');
     assert.ok(
       Object.values(GEMINI_IMAGE_MODELS).some((id) => fetchCall.url.includes(`/models/${id}:`)),
       'the worker must call a Gemini model that can return an image',
     );
     assert.equal(fetchCall.init.method, 'POST');
+    assert.equal(fetchCall.init.headers['x-goog-api-key'], 'fake_key');
     
     const body = JSON.parse(fetchCall.init.body);
     
@@ -95,7 +129,7 @@ test('geminiEdit sends the correct shape and strict prompt', async (t) => {
       routeModalities,
       'the worker must ask for the same modalities as the route that is known to return images',
     );
-    assert.ok(body.generationConfig.responseModalities.includes('image'));
+    assert.deepEqual(body.generationConfig.responseModalities, ['IMAGE', 'TEXT']);
 
   } finally {
     global.fetch = originalFetch;

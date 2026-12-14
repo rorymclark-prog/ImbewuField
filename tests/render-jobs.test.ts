@@ -179,6 +179,9 @@ test('completed queue results keep the durable job vendor in every user-visible 
   assert.equal(renderJobAttribution('openai', OPENAI_MAP_MODEL).label, OPENAI_MAP_MODEL_LABEL);
   assert.equal(renderJobAttribution('openai', 'gpt-image-2').label, 'gpt-image-2');
   assert.equal(renderJobAttribution('gemini', OPENAI_MAP_MODEL).label, 'Gemini');
+  assert.equal(renderJobAttribution('gemini', 'gemini-nano-banana-3').label, 'Gemini Nano Banana 3');
+  assert.equal(renderJobAttribution('gemini', 'gemini-3-pro-image').label, 'Gemini Nano Banana Pro');
+  assert.equal(renderJobAttribution('gemini', 'gemini-3.1-flash-image').label, 'Gemini Nano Banana 2');
 
   const glossy = readFileSync(new URL('../components/design/DesignGlossy.tsx', import.meta.url), 'utf8');
   const finish = glossy.slice(glossy.indexOf('async function handleSnapshot('));

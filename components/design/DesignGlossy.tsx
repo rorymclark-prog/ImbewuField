@@ -57,7 +57,10 @@ import { structureRegisterText } from '@/lib/structure-register';
 import { HISTORICAL_BASELINE_MARKER, historicalBaselineForSite, historicalBaselineFromPrompt, historicalBaselinePrompt, historicalPhotoPoint, historicalPhotoTransform, historicalPhotoExtent, UBHEJANE_BEFORE_WORKS, type HistoricalBaseline } from '@/lib/historical-map-baseline';
 import { bedFootprintRegister, buildFinishedSheetPolishPrompt, WATER_POLISH_ROUTE_GUIDE, buildLockedIllustrationPrompt, buildPhasingRestylePrompt, PHASING_ARTWORK_PROMPT_MARKER, buildSatelliteOverlayPrompt, buildSectorRestylePrompt, buildSectorSheetPolishPrompt, isModelChromeStyle, buildProducerPrompt, buildProducerPromptLegacy, buildShowcasePrompt, buildShowcasePromptLegacy, SHEET_NO, type StylePreset } from '@/lib/producer-prompt';
 import { zoneBadgePositions } from '@/lib/canvas-labels';
-import { OPENAI_MAP_MODEL_LABEL, openAiMapModelLabel } from '@/lib/ai-render/model';
+import {
+  DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS, geminiImageSize, geminiMapModelLabel,
+  geminiModelForQuality, OPENAI_MAP_MODEL_LABEL, openAiMapModelLabel,
+} from '@/lib/ai-render/model';
 import { enqueueRenderJob, mapSerially, subscribeRenderJob, fetchRenderOutput, fetchRenderJobScene, qualityCacheSuffix, recordResumeAttempt, clearResumeAttempts, resumeAttemptsExhausted, renderJobAttribution, type RenderQuality } from '@/lib/render-jobs';
 import { createRenderSceneSnapshot, decodeRenderSceneSnapshot, type RenderSceneSnapshot } from '@/lib/render-scene';
 import { buildObliquePrompt, obliqueAnchors, obliqueAnchorBrief, obliqueRoofGuides, obliqueRoofBrief, isObliqueJobStyle, obliqueJobStyle, obliqueStyleFromJob, obliqueStyleDescription, obliqueTerrainEvidence, paintObliqueReferenceBoard, OBLIQUE_BOARD, OBLIQUE_REVIEW_NOTICE, type AiMapView } from '@/lib/oblique-render';
@@ -498,7 +501,7 @@ const LINE_COLORS: Record<string, string> = {
 // side effect of making the other one selectable.
 const ENGINES: Array<{ key: 'falgpt' | 'gemini'; label: string; sub: string }> = [
   { key: 'falgpt', label: OPENAI_MAP_MODEL_LABEL, sub: 'sharpest · background (~mins)' },
-  { key: 'gemini', label: 'Gemini', sub: 'cheaper · background (~mins)' },
+  { key: 'gemini', label: 'Gemini', sub: 'Nano Banana 3 · Pro on High' },
 ];
 
 /**
@@ -2168,9 +2171,9 @@ async function requestProducer(
       elementsText,
       designBrief,
       stylePreset,
-      model: 'pro-preview',
+      model: DEFAULT_GEMINI_IMAGE_MODEL,
       mapKind: 'full',
-      engine, // 'openai' = gpt-image-2 via fal's async queue; 'gemini' = Gemini Pro image
+      engine, // 'openai' = gpt-image-2 via fal's async queue; 'gemini' = Gemini Nano Banana 3
       promptVariant,
     }),
   });
@@ -12701,7 +12704,7 @@ function relativeDate(iso: string): string {
 }
 
 const PROVIDER_LABEL: Record<'gemini' | 'falgpt' | 'exact', string> = {
-  gemini: 'Gemini Pro',
+  gemini: 'Gemini',
   falgpt: 'gpt-image-2',
   exact: 'Design Map',
 };
@@ -12745,15 +12748,15 @@ function galleryResultBadge(item: GalleryItem): string {
   if (item.freshness !== 'current') return 'Older render · generate again for the current layout';
   if (item.resultKind === 'exact') return 'Design Map';
   if (item.resultKind === 'hybrid') {
-    return `AI Polished · ${item.validationStatus === 'unscored' ? 'comparison unavailable' : 'check against exact map'} · ${item.provider === 'gemini' ? 'Gemini' : openAiMapModelLabel(item.model)}`;
+    return `AI Polished · ${item.validationStatus === 'unscored' ? 'comparison unavailable' : 'check against exact map'} · ${item.provider === 'gemini' ? geminiMapModelLabel(item.model) : openAiMapModelLabel(item.model)}`;
   }
   if (item.resultKind === 'ai-polished') {
     // The SHELVED second pass. Named for what it is so a sheet already in a gallery still says
     // honestly which of the two it came from.
-    return `AI Polished + 2nd pass · check against exact map · ${item.provider === 'gemini' ? 'Gemini' : openAiMapModelLabel(item.model)}`;
+    return `AI Polished + 2nd pass · check against exact map · ${item.provider === 'gemini' ? geminiMapModelLabel(item.model) : openAiMapModelLabel(item.model)}`;
   }
   if (item.resultKind === 'ai-illustrated') {
-    return `AI illustrated · ${item.provider === 'gemini' ? 'Gemini' : item.provider === 'openai' ? openAiMapModelLabel(item.model) : 'provider unknown'}`;
+    return `AI illustrated · ${item.provider === 'gemini' ? geminiMapModelLabel(item.model) : item.provider === 'openai' ? openAiMapModelLabel(item.model) : 'provider unknown'}`;
   }
   return 'Older saved map · provenance unavailable';
 }
@@ -13192,6 +13195,8 @@ export default function DesignGlossy({
   // only inside More options, on a different screen from the buttons that spend, for the same
   // reason the quality dial did; it now renders in both mounts alongside it. Hidden when there is
   // only one engine to choose, because a picker with one option is furniture, not a choice.
+  const geminiQualityLabel = (tier: RenderQuality) =>
+    `${geminiMapModelLabel(GEMINI_IMAGE_MODELS[geminiModelForQuality(tier)])} · ${geminiImageSize(tier)}`;
   const enginePicker = ENGINES.length > 1 ? (
               <div>
                 <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.4, opacity: 0.55, marginBottom: 6 }}>
@@ -13265,7 +13270,9 @@ export default function DesignGlossy({
                       }}
                     >
                       <span style={{ fontWeight: 800, fontSize: 13 }}>{t(q.labelKey)}</span>
-                      {q.subKey && <span style={{ fontSize: 10.5, opacity: active ? 0.85 : 0.6 }}>{t(q.subKey)}</span>}
+                      {engine === 'gemini'
+                        ? <span style={{ fontSize: 11, opacity: active ? 1 : 0.8 }}>{geminiQualityLabel(q.key)}</span>
+                        : q.subKey && <span style={{ fontSize: 10.5, opacity: active ? 0.85 : 0.6 }}>{t(q.subKey)}</span>}
                     </button>
                   );
                 })}
@@ -13884,7 +13891,7 @@ export default function DesignGlossy({
             imageBase64: stripDataUrl(await capForAiInput(composite)),
             satBase64: frame.satDataUrl ? stripDataUrl(await capForAiInput(frame.satDataUrl)) : undefined,
             provider: 'gemini',
-            geminiModel: 'pro-preview',
+            geminiModel: DEFAULT_GEMINI_IMAGE_MODEL,
             context: {
               placeName,
               layer,
@@ -13900,7 +13907,8 @@ export default function DesignGlossy({
         }
         const finalImage = image.startsWith('data:') ? image : `data:image/jpeg;base64,${image}`;
         setResultImage(finalImage);
-        const record: SavedGlossy = { image: finalImage, provider: useProvider, at: new Date().toISOString() };
+        const model = useProvider === 'gemini' ? GEMINI_IMAGE_MODELS[DEFAULT_GEMINI_IMAGE_MODEL] : undefined;
+        const record: SavedGlossy = { image: finalImage, provider: useProvider, model, at: new Date().toISOString() };
         saveGlossy(state.siteId, mapKey, record);
         setSaved(record);
         const mapLabel = analysisStyle
@@ -13910,7 +13918,7 @@ export default function DesignGlossy({
             : `${GLOSSY_FILTERS.find((f) => f.key === filter)?.label ?? filter} map`;
         pushGallery(`${mapLabel} · AI illustrated`, finalImage, {
           resultKind: 'ai-illustrated',
-          provider: useProvider === 'gemini' ? 'gemini' : 'openai',
+          provider: useProvider === 'gemini' ? 'gemini' : 'openai', model,
           geometryLock: false,
           showcase: true,
         });
@@ -13932,7 +13940,7 @@ export default function DesignGlossy({
     const styleDef = PRODUCER_STYLES.find((s) => s.key === producerStyle);
     if (!styleDef) return;
     // The engine picker applies to styles too: gpt-image-2 (the "used to be very good" one, via
-    // the image-producer's 'openai' path) or Gemini Pro.
+    // the image-producer's 'openai' path) or Gemini Nano Banana 3.
     const producerEngine: 'gemini' | 'openai' = engine === 'gemini' ? 'gemini' : 'openai';
     if (layerContentCount(state, refLayers, filter) === 0) {
       setError(emptyLayerMessage(filter, t));
@@ -13980,6 +13988,7 @@ export default function DesignGlossy({
       //    construction: buildZoneOverlay burns the EXACT zone regions over whatever the model
       //    paints, so the zones themselves can never drift.
       let modelImage: string;
+      let renderedBy = producerEngine;
       {
         try {
           modelImage = await requestProducer(
@@ -13995,6 +14004,7 @@ export default function DesignGlossy({
           // gpt-image-2 (via fal.ai) frequently returns 403 (fal/OpenAI verification). Don't fail
           // the whole render — fall back to the always-available Gemini engine and say so.
           if (producerEngine === 'openai') {
+            renderedBy = 'gemini';
             setNotice(t('designGlossyFallbackGemini'));
             modelImage = await requestProducer(
               stripDataUrl(composite),
@@ -14086,12 +14096,13 @@ export default function DesignGlossy({
       );
       // h. Show, cache (mapKey = producer:<style>) and add to the session gallery.
       setResultImage(sheet);
-      const record: SavedGlossy = { image: sheet, provider: producerEngine === 'openai' ? 'falgpt' : 'gemini', at: new Date().toISOString() };
+      const model = renderedBy === 'gemini' ? GEMINI_IMAGE_MODELS[DEFAULT_GEMINI_IMAGE_MODEL] : undefined;
+      const record: SavedGlossy = { image: sheet, provider: renderedBy === 'openai' ? 'falgpt' : 'gemini', model, at: new Date().toISOString() };
       saveGlossy(state.siteId, mapKey, record);
       setSaved(record);
       pushGallery(`${layerLabel} · ${styleDef.label} · AI Polished · review against exact map`, sheet, {
         resultKind: 'hybrid',
-        provider: producerEngine === 'openai' ? 'openai' : 'gemini',
+        provider: renderedBy, model,
         geometryLock,
         showcase: false,
       });
@@ -14468,6 +14479,7 @@ export default function DesignGlossy({
         try {
           saveGlossy(state.siteId, `producer:${styleKey}:${f}`, {
             image: sheet,
+            model: producerEngine === 'gemini' || fellBack ? GEMINI_IMAGE_MODELS[DEFAULT_GEMINI_IMAGE_MODEL] : undefined,
             provider: producerEngine === 'openai' && !fellBack ? 'falgpt' : 'gemini',
             at: new Date().toISOString(),
           });
@@ -14475,6 +14487,7 @@ export default function DesignGlossy({
         pushGallery(`${layerLabel} · ${styleDef.label} · AI Polished · review against exact map`, sheet, {
           resultKind: 'hybrid',
           provider: producerEngine === 'openai' && !fellBack ? 'openai' : 'gemini',
+          model: producerEngine === 'gemini' || fellBack ? GEMINI_IMAGE_MODELS[DEFAULT_GEMINI_IMAGE_MODEL] : undefined,
           geometryLock,
           showcase: false,
         });
@@ -16678,7 +16691,7 @@ export default function DesignGlossy({
   // maps, but never present it in the main preview while the paid style pass is still running:
   // doing that made the selected style look as though it had silently degraded to Geometry Lock.
   const visibleResultImage = lockedPolishStage === null ? resultImage : null;
-  const selectedEngineLabel = ENGINES.find((entry) => entry.key === engine)?.label ?? '';
+  const selectedEngineLabel = engine === 'gemini' ? geminiQualityLabel(quality) : OPENAI_MAP_MODEL_LABEL;
   const lockedPolishStyleLabel =
     PRODUCER_STYLES.find((style) => style.key === polishStyleRef.current)?.label ?? 'selected style';
   const selectedStyleLabel = PRODUCER_STYLES.find((style) => style.key === producerStyle)?.label
@@ -16718,7 +16731,7 @@ export default function DesignGlossy({
       review={{
         pins: () => {checkReviewOwner(); return editSheetPins(comparisonItem.id, gallerySiteId);},
         save: change => {checkReviewOwner(); return editSheetPins(comparisonItem.id, gallerySiteId, change);},
-        renderLabel: !aiRenderOn || gallerySiteId !== state.siteId ? 'Open the farm with AI access to render a corrected illustration.' : `${queueEngine === 'gemini' ? 'Gemini' : OPENAI_MAP_MODEL_LABEL} · ${quality} quality`,
+        renderLabel: !aiRenderOn || gallerySiteId !== state.siteId ? 'Open the farm with AI access to render a corrected illustration.' : `${selectedEngineLabel} · ${quality} quality`,
         render: aiRenderOn && gallerySiteId === state.siteId ? async (selected, illustration) => {
           if (startingCorrection.current || loading || queueJobId) throw new Error('Wait for the active render to finish.');
           const item = comparisonItem, owner = renderUser?.uid;
@@ -17508,7 +17521,7 @@ export default function DesignGlossy({
             <div style={{ fontSize: 12, opacity: 0.65 }}>
               {formatDesignTranslation(t('designGlossySavedRender'), {
                 date: relativeDate(saved.at),
-                provider: saved.provider === 'falgpt' ? openAiMapModelLabel(saved.model) : PROVIDER_LABEL[saved.provider],
+                provider: saved.provider === 'falgpt' ? openAiMapModelLabel(saved.model) : saved.provider === 'gemini' ? geminiMapModelLabel(saved.model) : PROVIDER_LABEL[saved.provider],
               })}
             </div>
           )}
@@ -17664,9 +17677,7 @@ export default function DesignGlossy({
                   {loading !== null && loading !== 'exact' ? 'Styling every sheet… hang on' : `Style all sheets — ${PRODUCER_STYLES.find((s) => s.key === (producerStyle ?? DEFAULT_PRODUCER_STYLE))?.label}`}
                 </button>
                 <div style={{ fontSize: 11, opacity: 0.72, lineHeight: 1.5, marginTop: 6 }}>
-                  {engine === 'gemini'
-                    ? 'Gemini renders in the background — cheaper per sheet; the sheets drop into your gallery when ready and you can keep working. (Print / Export always builds the exact plan set.)'
-                    : `${selectedEngineLabel} renders in the background. The sheets appear in Saved maps when ready. Print / Export builds the exact plan set.`}
+                  {`${selectedEngineLabel} renders in the background. The sheets appear in Saved maps when ready. Print / Export builds the exact plan set.`}
                 </div>
               </div>)}
               <button

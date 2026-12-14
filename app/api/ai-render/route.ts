@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS as GEMINI_MODELS, GEMINI_PNG_OUTPUT, type GeminiImageModel as GeminiModel } from '@/lib/ai-render/model';
 import { NextRequest, NextResponse } from 'next/server';
 import { middayFromLat } from '@/lib/sector';
 import { isValidEarthLatitude } from '@/lib/solar';
@@ -9,12 +10,6 @@ import { resolveAiRenderAccess } from '@/lib/ai-render/server-access';
 // Gemini image generation can take 10-60s — Vercel max.
 export const maxDuration = 60;
 
-const GEMINI_MODELS = {
-  'flash': 'gemini-3.1-flash-image',
-  'pro':   'gemini-3-pro-image',
-  'pro-preview': 'gemini-3-pro-image-preview',
-} as const;
-type GeminiModel = keyof typeof GEMINI_MODELS;
 
 type RenderLayer = 'overall' | 'base' | 'sector' | 'zone' | 'water' | 'earthworks' | 'opportunity' | 'planting' | 'implementation';
 
@@ -538,10 +533,10 @@ async function callGemini(
   satBase64: string | null,
   photos: string[],
   prompt: string,
-  model: GeminiModel = 'flash',
+  model: GeminiModel = DEFAULT_GEMINI_IMAGE_MODEL,
 ): Promise<NextResponse> {
-  const modelId = GEMINI_MODELS[model] ?? GEMINI_MODELS.flash;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${key}`;
+  const modelId = GEMINI_MODELS[model] ?? GEMINI_MODELS[DEFAULT_GEMINI_IMAGE_MODEL];
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
   const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [
     { text: prompt },
     // The composite is PNG (see buildComposite); the satellite/photos remain JPEG.
@@ -551,14 +546,17 @@ async function callGemini(
   ];
   const geminiBody = {
     contents: [{ parts }],
-    generationConfig: { responseModalities: ['image', 'text'] },
+    generationConfig: {
+      responseModalities: ['IMAGE', 'TEXT'],
+      ...(model === 'nano3' ? GEMINI_PNG_OUTPUT : {}),
+    },
   };
 
   let res: Response;
   try {
     res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(geminiBody),
     });
   } catch (e) {
@@ -584,10 +582,10 @@ async function callGemini(
     );
   }
   let out: string | null = null;
-  for (const c of (data as { candidates?: { content?: { parts?: { inlineData?: { data?: string }; inline_data?: { data?: string } }[] } }[] }).candidates ?? []) {
+  for (const c of (data as { candidates?: { content?: { parts?: { thought?: boolean; inlineData?: { data?: string }; inline_data?: { data?: string } }[] } }[] }).candidates ?? []) {
     for (const p of c.content?.parts ?? []) {
       const inl = p.inlineData ?? p.inline_data;
-      if (inl?.data) out = inl.data;
+      if (!p.thought && inl?.data) out = inl.data;
     }
   }
   if (!out) {
@@ -829,7 +827,7 @@ export async function POST(req: NextRequest) {
   const photos = (body.photos ?? []).slice(0, 3).map(stripDataUrl).filter(Boolean);
   const prompt = buildPrompt(body.context ?? {});
   const provider = body.provider ?? 'gemini';
-  const geminiModel: GeminiModel = (body.geminiModel && Object.hasOwn(GEMINI_MODELS, body.geminiModel)) ? body.geminiModel : 'flash';
+  const geminiModel: GeminiModel = (body.geminiModel && Object.hasOwn(GEMINI_MODELS, body.geminiModel)) ? body.geminiModel : DEFAULT_GEMINI_IMAGE_MODEL;
 
   if (provider === 'openai') {
     const openaiKey = process.env.OPENAI_API_KEY;

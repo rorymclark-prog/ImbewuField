@@ -135,8 +135,8 @@ test('Glossy owns the whole studio width instead of inheriting the drawing rails
     'the drawing map must keep a gutter matching the farmer-adjusted Layers dock');
   assert.match(page, /const elementsReservedPx = reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.elements\)/,
     'elementsReservedPx must still be the real reserved-space calculation for All tools');
-  assert.match(page, /const layersReservedPx = simple \? 0 : reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.layers\)/,
-    'layersReservedPx must still be the real reserved-space calculation for All tools, and 0 only because Simple hides the Layers panel entirely');
+  assert.match(page, /const layersReservedPx = simple && !rivierDock \? 0 : reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.layers\)/,
+    'layersReservedPx must still be the real reserved-space calculation for All tools, and 0 only where Simple has no docked Layers panel');
 });
 
 test('the live Glossy component, not the prototype route, owns all three preview rails', () => {

@@ -2499,7 +2499,8 @@ export default function DesignPalette({
             background: 'transparent',
             color: GREEN,
             display: 'flex',
-            alignItems: 'center',
+            alignItems: 'center', justifyContent: 'center',
+            width: desktopAside && workspaceMode !== 'tray' ? '100%' : undefined,
             gap: 5,
             flexShrink: 0,
             cursor: 'pointer',
@@ -2564,7 +2565,7 @@ export default function DesignPalette({
             title={t('designPaletteFloatTitle')}
             aria-label={t('designPaletteFloatLabel')}
             style={{
-              display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
+              display: desktopAside && workspaceMode !== 'tray' ? 'none' : 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
               minHeight: 44, padding: '0 9px', borderRadius: 9,
               border: '1px solid rgba(0,0,0,0.12)', background: PAPER, color: '#6B6355',
               fontSize: 12, fontWeight: 600, cursor: 'pointer',
@@ -3225,6 +3226,10 @@ export default function DesignPalette({
           }}
         >
           <span style={{ fontWeight: 800, fontSize: 13, color: DARK, marginRight: 'auto' }}>⠿ {t('designPaletteElements')}</span>
+          {workspaceMode !== 'tray' && !chipsFloating && <button type="button" onPointerDown={e => e.stopPropagation()}
+            aria-label={t('designPaletteFloatLabel')} title={t('designPaletteFloatTitle')}
+            style={{ fontSize: 12, fontWeight: 700, padding: '5px 8px', color: GREEN, background: '#edf2e8', borderRadius: 8 }}
+            onClick={() => setChipsFloating(true)}>{t('designPaletteFloat')}</button>}
         </div>
       )}
       {/* THE SAME LADDER ON DESKTOP. This handle used to exist only in the phone branch above, so
@@ -3253,13 +3258,21 @@ export default function DesignPalette({
         <div
           role="separator"
           aria-label="Drag to resize the Elements panel"
+          aria-orientation="vertical" aria-valuenow={desktopElementsWidth} tabIndex={0}
+          aria-valuemin={clampDesktopPanelWidth('elements', 0)} aria-valuemax={clampDesktopPanelWidth('elements', 1000)}
+          onKeyDown={e => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault();
+              onDesktopPanelWidthChange('elements', clampDesktopPanelWidth('elements', desktopElementsWidth + (e.key === 'ArrowRight' ? 16 : -16)));
+            }
+          }}
           onPointerDown={(event) => beginDesktopResize('elements', event)}
           style={{
             /* Straddles the edge like the Layers handle — 7px in, 7px out —
                doubling the old 9px all-outside target. */
             position: 'absolute', top: 0, bottom: 0, right: -7,
             width: 14, cursor: 'ew-resize', zIndex: 16, touchAction: 'none',
-            background: 'linear-gradient(90deg, transparent 6px, rgba(31,77,43,0.38) 6px, rgba(31,77,43,0.38) 9px, transparent 9px)',
+            background: 'linear-gradient(#527359, #527359) center / 8px 56px no-repeat',
           }}
         />
       )}

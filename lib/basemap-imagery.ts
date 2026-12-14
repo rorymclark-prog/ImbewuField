@@ -256,13 +256,14 @@ export async function fetchBasemapForFrame(
   frame: BasemapFrame,
   mapboxUrl: string,
   fetchMapbox: (url: string) => Promise<string>,
+  requireComplete = false,
 ): Promise<string> {
   if (satelliteProvider() === ESRI_PROVIDER) {
     // Phone-grade devices stitch at @1x (lib/device-grade.ts): the tile canvas and the decoded
     // result are startup allocations on the page that keeps dying, and half the pixels is half
     // the bill. Laptops keep the retina stitch.
     return fetchEsriBasemapDataUrl(
-      frame.centerLng, frame.centerLat, frame.zoom, frame.imgW, frame.imgH, deviceImageryRatio(),
+      frame.centerLng, frame.centerLat, frame.zoom, frame.imgW, frame.imgH, deviceImageryRatio(), requireComplete,
     );
   }
   return fetchMapbox(mapboxUrl);
@@ -285,6 +286,7 @@ export async function fetchEsriBasemapDataUrl(
   imgW: number,
   imgH: number,
   pixelRatio = 2,
+  requireComplete = false,
 ): Promise<string> {
   // Refuse before touching the network, not after. Firing tile requests with no token either 403s
   // or — worse — is accepted by some other tier, which would put the app back in the noncommercial
@@ -320,6 +322,7 @@ export async function fetchEsriBasemapDataUrl(
     for (let tx = plan.tx0; tx <= plan.tx1; tx++) {
       jobs.push(
         load(esriTileUrl(plan.tileZoom, tx, ty, ARCGIS_API_KEY)).then((img) => {
+          if (!img && requireComplete) throw new Error('Satellite tile unavailable');
           if (!img) return;
           const { dx, dy, dw, dh } = tileDestRect(plan, tx, ty);
           ctx.drawImage(img, dx, dy, dw, dh);

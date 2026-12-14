@@ -4,6 +4,41 @@
 export const OPENAI_MAP_MODEL = 'gpt-image-2.5-sunburst';
 export const OPENAI_MAP_MODEL_LABEL = 'GPT Image 2.5 Sunburst';
 
+// The picker, both synchronous routes and the background worker share these choices.
+// Older clients still request pro-preview. Resolve that alias to the stable Pro endpoint.
+export const GEMINI_IMAGE_MODELS = {
+  nano3: 'gemini-nano-banana-3',
+  pro: 'gemini-3-pro-image',
+  'pro-preview': 'gemini-3-pro-image',
+  flash: 'gemini-3.1-flash-image',
+} as const;
+export type GeminiImageModel = keyof typeof GEMINI_IMAGE_MODELS;
+export const DEFAULT_GEMINI_IMAGE_MODEL = 'nano3';
+
+export function geminiModelForQuality(quality: 'high' | 'medium' | 'low'): GeminiImageModel {
+  return quality === 'high' ? 'pro' : DEFAULT_GEMINI_IMAGE_MODEL;
+}
+
+export function geminiImageSize(quality: 'high' | 'medium' | 'low'): '1K' | '2K' {
+  return quality === 'low' ? '1K' : '2K';
+}
+
+export function geminiMapModelLabel(model?: string): string {
+  switch (model) {
+    case GEMINI_IMAGE_MODELS.nano3: return 'Gemini Nano Banana 3';
+    case GEMINI_IMAGE_MODELS.pro: return 'Gemini Nano Banana Pro';
+    case 'gemini-3-pro-image-preview': return 'Gemini Nano Banana Pro (preview)';
+    case GEMINI_IMAGE_MODELS.flash: return 'Gemini Nano Banana 2';
+    default: return 'Gemini';
+  }
+}
+
+// Nano Banana 3 can default to JPEG for opaque inputs. Protected-region comparison
+// and the gallery pipeline expect a lossless PNG, even when imageConfig is omitted.
+export const GEMINI_PNG_OUTPUT = {
+  responseFormat: { image: { mimeType: 'IMAGE_PNG', delivery: 'INLINE' } },
+} as const;
+
 export function isMapModelId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(value);
 }

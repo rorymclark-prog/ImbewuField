@@ -1,25 +1,4 @@
-// One Gemini image edit.
-//
-// THE MODEL WAS A TEXT MODEL. This asked `gemini-2.5-flash` for `responseModalities: ["IMAGE"]`,
-// which that model cannot produce — the call fails, and the failure is indistinguishable from "the
-// key is wrong" or "Gemini is down" from the outside. The header above still said "Gemini 1.5
-// Flash", so the name had already drifted twice without the call ever being exercised: the app only
-// enqueues jobs with engine 'openai', so this branch has never run in production.
-//
-// It now uses the same image models the app's own Gemini route uses (app/api/ai-render/route.ts),
-// which are the ones that actually work against this key. Flash is the default here rather than Pro
-// because this is the BACKGROUND worker — batch work where cost matters more than the last few
-// percent of fidelity — while the interactive route defaults to pro-preview.
-//
-// If you change these ids, change them in both places. They are duplicated rather than imported
-// because functions/ builds independently of the Next app and cannot reach lib/.
-export const GEMINI_IMAGE_MODELS = {
-  flash: 'gemini-3.1-flash-image',
-  pro: 'gemini-3-pro-image',
-  'pro-preview': 'gemini-3-pro-image-preview',
-} as const;
-export type GeminiImageModel = keyof typeof GEMINI_IMAGE_MODELS;
-const DEFAULT_GEMINI_IMAGE_MODEL: GeminiImageModel = 'flash';
+import { DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS, GEMINI_PNG_OUTPUT, type GeminiImageModel } from '../../lib/ai-render/model';
 
 const MAX_RETRIES = 3;
 const MAX_429_RETRIES = 8;
@@ -62,28 +41,24 @@ export function geminiAspectRatio(dims: { w: number; h: number } | null): string
   return best.label;
 }
 
-/**
- * The job's quality dial, translated into this engine's units.
- *
- * It was being dropped on the floor: `job.quality` is read only on the OpenAI branch, so a
- * farmer who chose a quality got it on one engine and silently not on the other.
- *
- * 'high' maps to 2K, NOT 4K, deliberately. openaiEdit targets ~3.3 MP and 2K is the nearest
- * equivalent; 4K is roughly four times the pixels and a matching jump in what a render costs,
- * and nobody has decided to spend that. Wiring an existing user-chosen dial to its engine
- * equivalent is parity; quietly buying a bigger image than the other engine gets is not.
- */
-export function geminiImageSize(quality: 'high' | 'medium' | 'low'): '1K' | '2K' {
-  return quality === 'low' ? '1K' : '2K';
-}
+// Keep size, aspect and encoding together in the generateContent responseFormat
+// for Nano Banana 3. Other models use the older imageConfig string values.
+const imageAspects: Record<string, string> = {
+  '1:1': 'ONE_BY_ONE', '2:3': 'TWO_BY_THREE', '3:2': 'THREE_BY_TWO',
+  '3:4': 'THREE_BY_FOUR', '4:3': 'FOUR_BY_THREE', '4:5': 'FOUR_BY_FIVE',
+  '5:4': 'FIVE_BY_FOUR', '9:16': 'NINE_BY_SIXTEEN', '16:9': 'SIXTEEN_BY_NINE',
+  '21:9': 'TWENTY_ONE_BY_NINE',
+};
 
-/**
- * High is the Studio's default paid setting, so it must use the quality model the screen promises.
- * Lower settings remain available for a faster, lower-cost draft rather than quietly making every
- * render expensive. This applies only after a farmer deliberately starts a render.
- */
-export function geminiModelForQuality(quality: 'high' | 'medium' | 'low'): GeminiImageModel {
-  return quality === 'high' ? 'pro-preview' : 'flash';
+function nanoOutput(config?: { aspectRatio?: string; imageSize?: string }) {
+  const { aspectRatio, imageSize } = config ?? {};
+  if (aspectRatio && !Object.prototype.hasOwnProperty.call(imageAspects, aspectRatio)) throw new Error('Unsupported map aspect ratio');
+  if (imageSize && imageSize !== '1K' && imageSize !== '2K') throw new Error('Unsupported map size');
+  return { responseFormat: { image: {
+    ...GEMINI_PNG_OUTPUT.responseFormat.image,
+    ...(aspectRatio ? { aspectRatio: 'ASPECT_RATIO_' + imageAspects[aspectRatio] } : {}),
+    ...(imageSize ? { imageSize: imageSize === '1K' ? 'IMAGE_SIZE_ONE_K' : 'IMAGE_SIZE_TWO_K' } : {}),
+  } } };
 }
 
 export async function geminiEdit(
@@ -97,6 +72,8 @@ export async function geminiEdit(
   dropImageConfig = false,
   review?: Buffer,
 ): Promise<string> {
+  const output = model === 'nano3' ? nanoOutput(imageConfig)
+    : imageConfig && !dropImageConfig ? { imageConfig } : {};
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ATTEMPT_TIMEOUT_MS);
   let res: Response;
@@ -123,9 +100,9 @@ export async function geminiEdit(
     // one, the proven one wins.
     const strictPrompt = prompt;
     
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_IMAGE_MODELS[model]}:generateContent?key=${key}`, {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_IMAGE_MODELS[model]}:generateContent`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{
           role: "user",
@@ -136,19 +113,8 @@ export async function geminiEdit(
           ]
         }],
         generationConfig: {
-          // MATCHES app/api/ai-render/route.ts EXACTLY, and that is the whole point. This worker's
-          // branch has never run in production, so nothing here is known to work; that route's
-          // shape has actually returned images against this same key. Where the two differed, the
-          // proven one wins — this asked for ["IMAGE"] alone, which may or may not be accepted,
-          // and a rejected modality config fails indistinguishably from a bad key. The parser
-          // below picks the image part out with .find(), so the extra text part costs nothing.
-          responseModalities: ['image', 'text'],
-          // ADDED BEHIND A FALLBACK, on purpose. Gemini's hybrid render works today; an
-          // unrecognised config field would 400 and break the one thing on this branch that
-          // does work. So it is sent, and a 400 whose body names imageConfig retries once
-          // without it (see below) — parity where the API supports it, no regression where
-          // it does not.
-          ...(imageConfig && !dropImageConfig ? { imageConfig } : {}),
+          responseModalities: ['IMAGE', 'TEXT'],
+          ...output,
         }
       }),
       signal: ctrl.signal,
@@ -177,10 +143,10 @@ export async function geminiEdit(
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    // The imageConfig escape hatch. If this key or model does not know the field, the request
+    // The legacy Flash imageConfig escape hatch. If this key or model does not know the field, the request
     // 400s naming it — retry once without, so asking for parity can never cost us the render
     // that already worked. Any other 400 is a real error and still throws.
-    if (res.status === 400 && imageConfig && !dropImageConfig && /imageConfig|aspectRatio|imageSize|image_config/i.test(detail)) {
+    if (model === 'flash' && res.status === 400 && imageConfig && !dropImageConfig && /imageConfig|aspectRatio|imageSize|image_config/i.test(detail)) {
       return geminiEdit(key, imageB64, prompt, attempt, model, imageConfig, true, review);
     }
     throw new Error(`Gemini ${res.status}: ${detail.slice(0, 200)}`);
@@ -188,7 +154,10 @@ export async function geminiEdit(
   
   const data = await res.json() as any;
   const parts = data?.candidates?.[0]?.content?.parts;
-  const imagePart = parts?.find((p: any) => p.inlineData && p.inlineData.mimeType.startsWith('image/'));
+  const imagePart = parts?.find((p: any) => !p.thought && p.inlineData?.mimeType?.startsWith('image/'));
+  if (model === 'nano3' && imagePart && imagePart.inlineData.mimeType !== 'image/png') {
+    throw new Error('Gemini returned an incompatible map format. A PNG is required.');
+  }
   
   if (!imagePart?.inlineData?.data) {
     // SAY WHY. A 200 with no image is the model declining, or a safety block, or a modality config

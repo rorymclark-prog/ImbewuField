@@ -34,10 +34,10 @@ import { PNG } from 'pngjs';
 import { compareRenders } from '../../lib/render-difference';
 import { decideManagedAiRenderAccess } from '../../lib/ai-render/access';
 import { loadAiMapContext } from './ai-map-access';
-import { OPENAI_MAP_MODEL, openAiMapRequestedSize } from '../../lib/ai-render/model';
+import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality, OPENAI_MAP_MODEL, openAiMapRequestedSize } from '../../lib/ai-render/model';
 export { aiMapAccess } from './ai-map-access';
 export { imbewuConnector } from './connector';
-import { geminiEdit, geminiAspectRatio, geminiImageSize, geminiModelForQuality } from './gemini';
+import { geminiEdit, geminiAspectRatio } from './gemini';
 import { friendlyProviderError } from './provider-errors';
 import {
   RENDER_SHEET_KEYS,
@@ -414,7 +414,10 @@ export const runRenderJob = onDocumentCreated(
 
       // Stamp the server-selected model, never a model id supplied by the client. A finished job
       // can be reopened after the next model upgrade and must still name its original generator.
+      const quality = job.quality === 'medium' || job.quality === 'low' ? job.quality : 'high';
+      const geminiModel = geminiModelForQuality(quality);
       if (job.engine === 'openai') await ref.update({ model: OPENAI_MAP_MODEL });
+      if (job.engine === 'gemini') await ref.update({ model: GEMINI_IMAGE_MODELS[geminiModel] });
       const key = OPENAI_API_KEY.value();
       // A Gemini job with no Gemini secret must die HERE, named, before any sheet is attempted.
       // The branch below has never run in production, and its last bug (asking a text model for an
@@ -479,23 +482,12 @@ export const runRenderJob = onDocumentCreated(
             // (every earlier render has 0% black), so gate the reference on there being no mask.
             let outB64: string;
             
-            // Absent on job docs written before the quality dial existed — read as 'high', the
-            // setting every render used until then, so old and in-flight jobs are unchanged.
-            const quality = job.quality === 'medium' || job.quality === 'low' ? job.quality : 'high';
-
             const currentAccount = await getAuth().getUser(job.uid);
             const currentAccess = decideManagedAiRenderAccess((await loadAiMapContext(db, currentAccount)).policy);
             if (!currentAccess.allowed) throw new Error(currentAccess.message);
 
             if (job.engine === 'gemini') {
-              // PARITY WITH THE OPENAI BRANCH. This used to hand Gemini a prompt and an image and
-              // nothing else: no aspect match (openaiEdit computes one via pickSize) and no quality
-              // dial (job.quality was read only in the else). An engine given less to work with
-              // returns less, and the paid-render difference gate — which is deliberately
-              // engine-blind and must stay that way, it is what stops us charging for a render
-              // that changed nothing — then reads that as a Hybrid not worth polishing and cancels
-              // Full Treatment. Both arguments are best-effort: geminiEdit retries without them if
-              // the API rejects the field.
+              // Keep the paid size and nearest supported sheet aspect across retries.
               const geminiConfig = {
                 ...(geminiAspectRatio(pngDims(buf)) ? { aspectRatio: geminiAspectRatio(pngDims(buf))! } : {}),
                 imageSize: geminiImageSize(quality),
@@ -505,7 +497,7 @@ export const runRenderJob = onDocumentCreated(
                 buf.toString('base64'),
                 prompt,
                 0,
-                geminiModelForQuality(quality),
+                geminiModel,
                 geminiConfig,
                 false, review,
               );

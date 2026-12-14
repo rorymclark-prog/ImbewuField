@@ -180,6 +180,7 @@ export interface DesignCanvasProps {
   onToggleSector?: () => void;
   /** Satellite and paper are always available; a farmer photo becomes a third position after
    * upload. The rail never hides the paper-preview control from a no-photo farm. */
+  rivierView?: { image?: { data: string; credit: string } };
   basePhoto?: { mode: DesignBaseMode; hasPhoto: boolean; onSelect: (mode: DesignBaseMode) => void } | null;
   // Slope + aspect (from lib/elevation) → the approximate on-contour guide lines.
   slopeDeg?: number;
@@ -588,6 +589,7 @@ export default function DesignCanvas({
   onToggleSiteReferences,
   onToggleSector,
   basePhoto,
+  rivierView,
   slopeDeg,
   aspectDeg,
   sectorSite,
@@ -618,7 +620,7 @@ export default function DesignCanvas({
   const svgRef = useRef<SVGSVGElement>(null);
   const { imgW, imgH, mPerPx, satDataUrl } = frame;
   const underlayDataUrl = frame.underlayDataUrl ?? null;
-  const onPaper = basePhoto?.mode === 'blank';
+  const onPaper = rivierView ? !rivierView.image : basePhoto?.mode === 'blank';
   // The sheet renderer has the established paper convention for buildings. A map-sourced house
   // can exist only in refLayers (before it is adopted as a Studio zone), so ask the shared
   // authority for every real footprint and draw only the ones the zone loop will not paint below.
@@ -916,6 +918,17 @@ export default function DesignCanvas({
     setView(computeAutoFit());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boundarySig, imgW, imgH]);
+
+  function focusPracticeBeds() {
+    const beds = state.items.filter(item => item.id.startsWith('rivier-uitsig-bed-'));
+    if (!beds.length) return;
+    const xs = beds.map(item => item.x * imgW);
+    const ys = beds.map(item => item.y * imgH);
+    const k = clamp(Math.min(imgW / (Math.max(...xs) - Math.min(...xs) + 64),
+      imgH / (Math.max(...ys) - Math.min(...ys) + 80)), 1, 6);
+    setView({ k, tx: (imgW - k * (Math.max(...xs) + Math.min(...xs))) / 2,
+      ty: (imgH - k * (Math.max(...ys) + Math.min(...ys))) / 2 });
+  }
 
   function runAutoFit() {
     setView(computeAutoFit());
@@ -2329,6 +2342,16 @@ export default function DesignCanvas({
   // preventDefault + our own pointer handlers either way.
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+      {rivierView && activeLayers.planting && state.items.some(item => item.id.startsWith('rivier-uitsig-bed-')) &&
+        <button type="button" lang="en" onClick={view.k > 2 ? runAutoFit : focusPracticeBeds}
+          style={{ position: 'absolute', top: 12, left: 60, zIndex: 2, padding: '0 14px', height: 40,
+            background: '#ffedb9', borderRadius: 22, color: '#183622', fontWeight: 700, fontSize: 14 }}>
+          {view.k > 2 ? 'All fields' : 'Zoom to beds'}
+        </button>}
+      {rivierView?.image && <small lang="en" style={{ position: 'absolute', zIndex: 1, left: 8, bottom: 8,
+        background: '#142418df', color: 'white', padding: '2px 6px', borderRadius: 4, fontSize: 11, pointerEvents: 'none' }}>
+        {rivierView.image.credit}
+      </small>}
       {/* Fill the container BOTH ways (meet = letterbox) so the whole site is always in
           view and the canvas never overflows and pushes the palette off-screen. */}
       <svg
@@ -2337,7 +2360,7 @@ export default function DesignCanvas({
         preserveAspectRatio="xMidYMid meet"
         // The letterbox belongs to the canvas as much as the drawn frame does. Keeping it dark
         // on the blank base made the paper-preview read like a black map with a white strip.
-        style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', background: onPaper ? '#FFFEFA' : '#0B120B' }}
+        style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', background: onPaper ? '#FFFEFA' : rivierView ? '#243b2c' : '#0B120B' }}
         onPointerDown={handleBackgroundPointerDown}
         onPointerMove={(e) => {
           handleBackgroundPointerMove(e);
@@ -2400,7 +2423,9 @@ export default function DesignCanvas({
             pixels — baked by bakeBaseAlignment so the eight plan sheets, the print set and every
             AI render (all of which read frame.satDataUrl and paint it raw) show the same aligned
             photo this canvas does. Re-applying the transform here would double it. */}
-        {satDataUrl ? (
+        {rivierView?.image ? (
+          <image href={rivierView.image.data} x={0} y={0} width={imgW} height={imgH} preserveAspectRatio="none" pointerEvents="none" />
+        ) : satDataUrl ? (
           <image
             href={satDataUrl}
             x={0}
@@ -2518,9 +2543,12 @@ export default function DesignCanvas({
           // Only reveal the adopt button in Select mode, so an armed draw tool can neither
           // trigger adoption nor have the button overlap the drawing surface.
           const isActive = activeTracedId === layer.featureId && interactive;
+          // Leave the two banks legible at farm scale and give them the focus when zoomed in.
+          const vegetableField = rivierView && layer.featureId === 'rivier-uitsig-outline-v01';
           const centroid = ringCentroid(layer.points);
           const cx = centroid[0] * imgW;
           const cy = centroid[1] * imgH;
+          const labelY = vegetableField ? cy - worldPx(26) : cy;
           const onTracedDown = (e: React.PointerEvent) => {
             if (!interactive) return;
             e.stopPropagation();
@@ -2556,7 +2584,7 @@ export default function DesignCanvas({
                     fill={areaFillOf(layer.color)}
                     fillOpacity={areaFill.opacity}
                     stroke={layer.color}
-                    strokeWidth={chrome(isActive ? 2.5 : 1.75)}
+                    strokeWidth={rivierView ? worldPx(2) : chrome(isActive ? 2.5 : 1.75)}
                     strokeDasharray={chromeDash('2 4')}
                     strokeLinecap="round"
                     pointerEvents="none"
@@ -2586,11 +2614,11 @@ export default function DesignCanvas({
               {/* Name tag — sits at the centroid so the farmer can see what each traced
                   shape is. When active, the tag is replaced by the "Use in design" button.
                   Hidden when the Labels layer is off (declutter). */}
-              {!isActive && activeLayers.labels && (
-                <g transform={`translate(${cx.toFixed(1)},${cy.toFixed(1)})`} pointerEvents="none">
+              {!isActive && activeLayers.labels && !(vegetableField && view.k > 2) && (
+                <g transform={`translate(${cx.toFixed(1)},${labelY.toFixed(1)})`} pointerEvents="none">
                   {/* Counter-scaled like the item pills: a name tag is chrome, not geometry, so
                       it keeps one screen size at every zoom instead of ballooning with the map. */}
-                  <g transform={`scale(${(1 / view.k).toFixed(3)})`}>
+                  <g transform={`scale(${(rivierView ? worldPx(1.25) : 1 / view.k).toFixed(3)})`}>
                   <foreignObject x={-56} y={-10} width={112} height={20} style={{ overflow: 'visible' }}>
                     <div
                       style={{
@@ -2614,7 +2642,7 @@ export default function DesignCanvas({
                       }}
                     >
                       {adopted && <Check size={11} aria-hidden style={{ display: 'inline-block', verticalAlign: '-1px', marginRight: 3 }} />}
-                      {layer.name}
+                      {rivierView && layer.featureId.startsWith('rivier-uitsig-outline-') ? layer.name.split(' · ')[0] : layer.name}
                     </div>
                   </foreignObject>
                   </g>
@@ -2731,10 +2759,11 @@ export default function DesignCanvas({
             // Ground-feature word-pills (House/Lawn/Paving…) are useful context on most steps but
             // buried the map in text on the Zones step ("words almost the whole screen"). Hide the
             // WORDS there — the coloured fills still orient you — while keeping zone number badges.
-            const featureLabelsOn = activeLayers.labels && state.step !== 'zones';
+            const practiceBank = rivierView && z.id.startsWith('rivier-uitsig-bank-');
+            const featureLabelsOn = activeLayers.labels && state.step !== 'zones' && (!practiceBank || view.k > 2);
             const labelVisible = feat ? featureLabelsOn : true;
             return (
-              <g key={z.id} opacity={owned ? 1 : LOCKED_OPACITY}>
+              <g key={z.id} opacity={owned || (practiceBank && state.step === 'review') ? 1 : LOCKED_OPACITY}>
                 {/* Invisible fat hit-stroke along the edge — thin/narrow beds have little
                     fill area to tap, so a wide transparent perimeter catches the pointer
                     even when the interior fill is only a sliver. */}
@@ -2805,7 +2834,7 @@ export default function DesignCanvas({
                   {/* Counter-scaled: the name pill, the editor and the zone badge are chrome, not
                       geometry — one screen size at every zoom. Drag/edit handlers live on the
                       OUTER group and work in world units, so behaviour is untouched. */}
-                  <g transform={`scale(${(1 / view.k).toFixed(3)})`}>
+                  <g transform={`scale(${(practiceBank ? worldPx(1.2) : 1 / view.k).toFixed(3)})`}>
                   {feat ? (
                     editingLabelId === z.id ? (
                       (() => {
@@ -3642,7 +3671,7 @@ export default function DesignCanvas({
               key={item.id}
               transform={`translate(${cx.toFixed(1)},${cy.toFixed(1)})`}
               onPointerDown={(e) => startDragItem(e, item.id)}
-              opacity={(owned ? 1 : LOCKED_OPACITY) * water.opacity}
+              opacity={(owned || (rivierView && state.step === 'review' && item.id.startsWith('rivier-uitsig-bed-')) ? 1 : LOCKED_OPACITY) * water.opacity}
               style={{ cursor: interactive ? 'grab' : 'default', pointerEvents: owned ? 'auto' : 'none' }}
             >
               {/* Footprint + selection outline rotate together (rect only); the icon disc,

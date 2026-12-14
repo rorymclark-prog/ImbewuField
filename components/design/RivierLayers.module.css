@@ -1,0 +1,26 @@
+.dock { position: fixed; inset: 116px 12px 12px auto; z-index: 16; }
+.overlay { position: absolute; top: 10px; right: 12px; z-index: 25; }
+.panel, .trigger {
+  background: #fffefa; color: #233624; border: 1px solid #d6dacd;
+  border-radius: 16px; box-shadow: 0 8px 26px #15251321;
+}
+.panel { display: flex; flex-direction: column; height: 100%; }
+.overlay .panel { position: absolute; right: 0; top: 48px; width: min(292px, 90vw); height: auto; max-height: min(62dvh, 480px); }
+.panel header, .trigger, .row { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 650; }
+.panel header { padding: 14px 16px; border-bottom: 1px solid #dedfd6; }
+.panel header button { margin-left: auto; padding: 4px; }
+.trigger { min-height: 42px; padding: 0 14px; border-radius: 22px; }
+.scroller { overflow-y: auto; padding: 14px; }
+.switcher { display: flex; padding: 4px; border-radius: 12px; background: #ebeee5; margin-bottom: 10px; }
+.switcher button { flex: 1; border-radius: 9px; min-height: 40px; font-size: 14px; font-weight: 650; }
+.switcher button[aria-pressed=true] { color: white; background: #254c32; box-shadow: 0 2px 6px #19322530; }
+.row { width: 100%; min-height: 52px; border-bottom: 1px solid #e6e8df; text-align: left; font-size: 14px; }
+.row:hover { background: #f3f6ed; }
+.row span { margin-left: auto; flex: none; width: 36px; border-radius: 20px; padding: 3px; background: #74786d; }
+.row span::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: white; }
+.row[aria-checked=true] span { background: #306740; }
+.row[aria-checked=true] span::before { transform: translateX(14px); }
+.panel p { font-size: 13px; line-height: 1.5; margin: 14px 0 6px; color: #586250; }
+.handle { position: absolute; inset: 0 auto 0 -9px; width: 18px; touch-action: none; cursor: ew-resize; display: grid; place-items: center; }
+.handle::after { content: ''; width: 8px; height: 56px; border-radius: 10px; background: #527359; box-shadow: 0 0 0 2px white; }
+.handle:hover::after { background: #123722; }

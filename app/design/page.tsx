@@ -157,6 +157,9 @@ import { zoneAdviceFromSuggestions, type ZoneAdvicePin } from '@/components/desi
 import SpeakButton from '@/components/SpeakButton';
 import LessonLink from '@/components/design/LessonLink';
 import MenuButton from '@/components/MenuButton';
+import RivierLayers from '@/components/design/RivierLayers';
+import { useRivierSatellite } from '@/components/design/RivierLandscape';
+import { RIVIER_UITSIG_SITE_ID } from '@/lib/rivier-uitsig-layout';
 import { usePhoneViewport } from '@/lib/use-phone-viewport';
 import { useLanguage } from '@/lib/i18n';
 import { useAppLevel } from '@/lib/app-level';
@@ -1168,14 +1171,24 @@ function DesignStudioInner() {
   const isPhone = usePhoneViewport();
   const [desktopPanelLayout, setDesktopPanelLayout] = useState<DesktopPanelLayout>(DEFAULT_DESKTOP_PANEL_LAYOUT);
   const [workspaceMode, setWorkspaceMode] = useState<DesignWorkspaceMode>(DEFAULT_DESIGN_WORKSPACE_MODE);
-  // Simple has no workspace-layout picker and no panel-width drag handles — one fixed layout at
-  // the sensible defaults, whatever a farmer's stored All-tools preference happens to be.
+  const rivierMap = rivierPractice && canvasState?.siteId === RIVIER_UITSIG_SITE_ID;
+  const [satellite, setSatellite] = useState(true);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  useEffect(() => {
+    const measure = () => setViewportWidth(window.innerWidth);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  const rivierDock = rivierMap && simple && !isPhone && viewportWidth >= 1040;
+  const aerial = useRivierSatellite(rivierMap && !safeMode.active && canvasState.step !== 'glossy' ? frame : null);
   const effectiveWorkspaceMode: DesignWorkspaceMode = simple ? DEFAULT_DESIGN_WORKSPACE_MODE : workspaceMode;
-  const effectiveDesktopPanelLayout: DesktopPanelLayout = simple ? DEFAULT_DESKTOP_PANEL_LAYOUT : desktopPanelLayout;
-  // The Layers panel (the full layer-visibility matrix) never renders in Simple, so the canvas
-  // reserves no gutter for it there — only the curated Elements panel still docks.
+  // Leave room for the drawing even with both panels at their saved maximum.
+  const effectiveDesktopPanelLayout: DesktopPanelLayout = simple && !rivierMap ? DEFAULT_DESKTOP_PANEL_LAYOUT
+    : rivierDock ? { ...desktopPanelLayout, elements: Math.min(desktopPanelLayout.elements, viewportWidth - desktopPanelLayout.layers - 400) }
+    : desktopPanelLayout;
   const elementsReservedPx = reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.elements);
-  const layersReservedPx = simple ? 0 : reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.layers);
+  const layersReservedPx = simple && !rivierDock ? 0 : reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.layers);
   useEffect(() => {
     try { setDesktopPanelLayout(restoreDesktopPanelLayout(window.localStorage.getItem(DESIGN_PANEL_LAYOUT_KEY))); }
     catch { /* default panel widths keep the canvas useful when storage is unavailable */ }
@@ -3657,7 +3670,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           />
         ) : canvasState && frame ? (
           <>
+            {rivierMap && <RivierLayers dock={rivierDock} width={effectiveDesktopPanelLayout.layers}
+              onWidth={width => setDesktopPanelWidth('layers', width)}
+              layers={activeLayers} toggle={key => setActiveLayers(prev => ({ ...prev, [key]: !prev[key] }))}
+              satellite={satellite} onSatellite={setSatellite} failed={aerial.failed} retry={aerial.retry}
+              safe={safeMode.active} loading={!aerial.image} />}
             <DesignCanvas
+              rivierView={rivierMap ? { image: satellite ? aerial.image : undefined } : undefined}
               frame={frame}
               state={canvasState}
               onChange={(next) => handleChange(() => next)}
@@ -4314,7 +4333,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           }}
           desktopAside={!isPhone}
           desktopPanelLayout={effectiveDesktopPanelLayout}
-          onDesktopPanelWidthChange={simple ? undefined : setDesktopPanelWidth}
+          onDesktopPanelWidthChange={simple && !rivierMap ? undefined : setDesktopPanelWidth}
           workspaceMode={effectiveWorkspaceMode}
           textScaleControl={{ value: mapTextScale, onChange: setMapTextScale }}
           selectedIdentity={selectedIdentity}

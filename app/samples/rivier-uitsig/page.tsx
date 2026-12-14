@@ -1,7 +1,11 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
+import { ArrowRight, ArrowUpRight, Map as MapIcon, RotateCcw, Sprout } from 'lucide-react';
+import RivierLandscape from '@/components/design/RivierLandscape';
+import view from './Rivier.module.css';
 import AppHeader from '@/components/layout/AppHeader';
 import TabBar from '@/components/TabBar';
 import styles from '@/components/SampleExperience.module.css';
@@ -10,9 +14,21 @@ import { RIVIER_UITSIG_BEDS, RIVIER_UITSIG_FIELDS, RIVIER_UITSIG_LAYOUT_PROVENAN
 import { enterSampleMode } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 
-const sampleHref = '/samples/rivier-uitsig';
-const cropPlanHref = `/facilitator/crops?canvasSite=${encodeURIComponent(RIVIER_UITSIG_SITE_ID)}`;
+const destinations = [
+  {
+    label: 'Open practice production plan', title: 'Production plan',
+    description: 'Follow lettuce and Swiss chard from sowing to picking in beds A01 and B01.',
+    artwork: 'crops', href: `/facilitator/crops?canvasSite=${encodeURIComponent(RIVIER_UITSIG_SITE_ID)}`,
+  },
+  {
+    label: 'Open Task Planner', title: 'Task Planner',
+    description: 'Once you save plantings, check the work ahead by month or season.',
+    artwork: 'tasks', href: '/cropplan',
+  },
+] as const;
+
 const layoutHref = `/design?lat=${RIVIER_UITSIG_SITE.lat}&lon=${RIVIER_UITSIG_SITE.lon}`;
+const sampleHref = '/samples/rivier-uitsig';
 const bedArea = RIVIER_UITSIG_BEDS.reduce((area, bed) => area + bed.nominalWidthM * bed.nominalLengthM, 0);
 const imageryDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' })
   .format(new Date(RIVIER_UITSIG_LAYOUT_PROVENANCE.imageryDate));
@@ -30,42 +46,75 @@ export default function RivierUitsigSamplePage() {
     window.location.assign(href);
   }
 
+  const mapAction = <><MapIcon size={20} aria-hidden />Open field layout<ArrowRight size={20} aria-hidden /></>;
+
   return (
     <main lang="en" className={styles.page}>
       <AppHeader title="Rivier Uitsig example" backFallback="/samples" />
       <div className={styles.content}>
         <div className={styles.wrap}>
-          <section className={styles.card}>
-            <h1>Rivier Uitsig</h1>
-            <p>Open the practice production plan to see sowing and picking work already laid out on mapped beds.</p>
-            <p>The practice dates, quantities and yield estimates are fictional. Actual farm production and sales are unknown.</p>
-            <nav aria-label="Rivier Uitsig workspace" className={styles.actions}>
-              {active ? <>
-                <Link className={`${styles.button} ${styles.primary}`} href={cropPlanHref} prefetch={false}>Open practice production plan</Link>
-                <Link className={styles.button} href={layoutHref} prefetch={false}>Open field layout</Link>
-                <Link className={styles.button} href="/cropplan" prefetch={false}>Open Task Planner</Link>
-              </> : <>
-                <button type="button" className={styles.primary} onClick={() => openExample(cropPlanHref)}>Open practice production plan</button>
-                <button type="button" onClick={() => openExample(layoutHref)}>Open field layout</button>
-              </>}
-            </nav>
-            {error && <p role="alert">{error}</p>}
-            <p>Edits stay in this tab until you reload, reset or change examples.</p>
-            {active && <button type="button" onClick={() => openExample(sampleHref)}>Reset practice workspace</button>}
-          </section>
-          <section className={styles.card} aria-labelledby="rivier-layout-title">
+          <header className={view.hero}>
+            <div className={view.intro}>
+              <span className={view.kicker}><Sprout size={20} aria-hidden /> Practice market garden</span>
+              <h1>Rivier Uitsig</h1>
+              <p>Explore {RIVIER_UITSIG_FIELDS.length} fields by satellite. Zoom in to edit {RIVIER_UITSIG_BEDS.length} practice beds across {bedArea.toFixed(1)} m².</p>
+              {active
+                ? <Link className={view.mapAction} href={layoutHref} prefetch={false}>{mapAction}</Link>
+                : <button className={view.mapAction} type="button" onClick={() => openExample(layoutHref)}>{mapAction}</button>}
+            </div>
+            <div className={view.landscape}><RivierLandscape /></div>
+          </header>
+
+          <nav aria-label="Rivier Uitsig workspace" className={view.choices}>
+            {destinations.map(({ label, title, description, artwork, href }) => {
+              if (artwork === 'tasks' && !active) return null;
+              const preview = <>
+                <span className={`${view.preview} ${view[artwork]}`} aria-hidden>
+                  <Image unoptimized width={112} height={112} alt=""
+                    src={artwork === 'crops' ? '/crop-art/lettuce.png' : '/element-art-2/journal_planting.png'} />
+                  <Image unoptimized width={112} height={112} alt=""
+                    src={artwork === 'crops' ? '/crop-art/swiss-chard.png' : '/element-art-2/journal_harvest.png'} />
+                </span>
+                <span className={view.copy}>
+                  <span className={view.title}>{title}<ArrowUpRight size={22} aria-hidden /></span>
+                  <span id={artwork + '-hint'}>{description}</span>
+                </span>
+              </>;
+              const props = { className: view.choice, 'aria-label': label, 'aria-describedby': artwork + '-hint' };
+              return active
+                ? <Link {...props} key={href} href={href} prefetch={false}>{preview}</Link>
+                : <button {...props} key={href} type="button" onClick={() => openExample(href)}>{preview}</button>;
+            })}
+          </nav>
+          {error && <p role="alert">{error}</p>}
+
+          <section className={view.fields} aria-labelledby="rivier-layout-title">
             <h2 id="rivier-layout-title">Fields and beds</h2>
-            <p>{RIVIER_UITSIG_BEDS.length} illustrative beds in two banks cover {bedArea.toFixed(1)} m² of growing space.</p>
-            <p>Zoom into the vegetable area to see banks A and B and edit individual beds.</p>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {RIVIER_UITSIG_FIELDS.map(field => <div key={field.id}>
-                <dt>{field.id === 'V01' ? 'Vegetable area' : field.id}</dt>
-                <dd className="font-semibold">Approx. {field.approximateAreaHa.toFixed(2)} ha</dd>
-              </div>)}
+            <dl>
+              {RIVIER_UITSIG_FIELDS.map(field => {
+                const xs = field.outlineM.map(([x]) => x);
+                const ys = field.outlineM.map(([, y]) => y);
+                const box = [Math.min(...xs), -Math.max(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+                return <div key={field.id}>
+                  <dt>
+                    <svg aria-hidden viewBox={box.join(' ')}>
+                      <polygon points={field.outlineM.map(([x, y]) => x + ',' + -y).join(' ')} />
+                    </svg>
+                    {field.id === 'V01' ? 'Vegetable area' : field.id}
+                  </dt>
+                  <dd>Approx. {field.approximateAreaHa.toFixed(2)} ha</dd>
+                </div>;
+              })}
             </dl>
-            <p>Field outlines were traced from the {imageryDate} view ({RIVIER_UITSIG_LAYOUT_PROVENANCE.attribution}). The map uses an artificial location, and the outlines are approximate.</p>
+            <p>Field outlines are approximate, traced from the {imageryDate} view ({RIVIER_UITSIG_LAYOUT_PROVENANCE.attribution}). The beds, dates, quantities and yield estimates are illustrative. Actual farm production and sales are unknown.</p>
           </section>
-          <Link className={styles.link} href="/samples">Choose a different example</Link>
+          <footer className={view.footer}>
+            <p>Edits stay in this tab until you reload, reset or change examples.</p>
+            <div>
+              <Link href="/samples">Choose a different example <ArrowRight size={18} aria-hidden /></Link>
+              {active && <button type="button" onClick={() => openExample(sampleHref)}><RotateCcw size={16} aria-hidden />Reset practice workspace</button>}
+            </div>
+          </footer>
         </div>
       </div>
       <div className="no-print"><TabBar hideAtDesktop /></div>

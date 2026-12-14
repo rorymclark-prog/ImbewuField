@@ -26,7 +26,7 @@ test('the Design Studio page reads Simple / All tools from lib/app-level.ts', ()
   assert.match(PAGE, /const simple = useAppLevel\(\) === 'simple'/, 'page.tsx must compute a `simple` flag from useAppLevel()');
 });
 
-test('Simple hides the workspace-layout picker and the desktop panel-width resize handles', () => {
+test('Simple keeps the guided workspace and enables panel resizing for the Rivier map', () => {
   assert.match(
     PAGE,
     /!isPhone && !simple && canvasState\?\.step !== 'glossy' && \(\s*<div\s*\n\s*role="group"\s*\n\s*aria-label=\{tr\('Workspace layout'/,
@@ -34,8 +34,8 @@ test('Simple hides the workspace-layout picker and the desktop panel-width resiz
   );
   assert.match(
     PAGE,
-    /onDesktopPanelWidthChange=\{simple \? undefined : setDesktopPanelWidth\}/,
-    'Simple must not hand DesignPalette a panel-width setter (that is what disables the resize handles)',
+    /onDesktopPanelWidthChange=\{simple && !rivierMap \? undefined : setDesktopPanelWidth\}/,
+    'Only Rivier opts into adjustable Simple docks',
   );
   // DesignPalette must actually honour the missing setter by not rendering a drag handle at all —
   // a caller with no way to resize the panel must not still show a grip that does nothing.

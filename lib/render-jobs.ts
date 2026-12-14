@@ -14,7 +14,7 @@ import { validCorrectionNotes, LOCAL_CORRECTION_PROMPT } from './map-correction-
 
 import { getFirebase } from '@/lib/firebase/init';
 import { UserFacingError } from '@/lib/user-facing-error';
-import { isMapModelId, openAiMapModelLabel } from './ai-render/model';
+import { geminiMapModelLabel, isMapModelId, openAiMapModelLabel } from './ai-render/model';
 import { isSampleMode, SAMPLE_MODE_RENDER_REFUSAL } from '@/lib/sample-mode';
 import { doc, onSnapshot, serverTimestamp, setDoc, Timestamp, type FirestoreError } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, ref, uploadBytes, uploadString } from 'firebase/storage';
@@ -172,7 +172,7 @@ export function renderJobAttribution(engine: string, model?: string): {
   label: string;
 } {
   return engine === 'gemini'
-    ? { saved: 'gemini', gallery: 'gemini', label: 'Gemini' }
+    ? { saved: 'gemini', gallery: 'gemini', label: geminiMapModelLabel(model) }
     : { saved: 'falgpt', gallery: 'openai', label: openAiMapModelLabel(model) };
 }
 

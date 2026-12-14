@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { rivierSatelliteFrame } from '../lib/rivier-satellite.ts';
+import { makeMercatorProjector } from '../lib/design-canvas.ts';
 import type { FeatureCollection, Polygon } from 'geojson';
 import { fieldBlockRectangleFootprint } from '../lib/bed-block.ts';
 import { computeCanvasFrame, normaliseCanvasState, projectorForFrame, type PlacedItem, type ZoneShape } from '../lib/design-canvas.ts';
@@ -81,4 +83,21 @@ test('projected outlines and native footprint corners preserve the source scale 
       assert.ok(footprint.some(([x, y]) => Math.hypot(x - corner[0], y - corner[1]) < 0.025), bed.label);
     }
   }
+});
+
+test('satellite pixels line up with the original KML at all four fields without moving practice beds', () => {
+  const view = rivierSatelliteFrame(canvas.frame);
+  const position = makeMercatorProjector(view.centerLng, view.centerLat, view.zoom, view.imgW, view.imgH, 0, 0);
+  const drawing = projectorForFrame(canvas.frame);
+  const shapes: FeatureCollection<Polygon> = JSON.parse(seeds.imbewu_farm_shapes);
+  // Source vertices from the original field survey drawing, not generated from the transform.
+  const firstCorners = [[30.1006389, -29.4268333], [30.1009222, -29.4274583],
+    [30.1032417, -29.4262222], [30.0994028, -29.4276917]];
+  for (const [i, point] of firstCorners.entries()) {
+    const [x, y] = position(point);
+    const [u, v] = drawing(shapes.features[i].geometry.coordinates[0][0]);
+    assert.ok(Math.abs(x - u * view.imgW) < 0.3 && Math.abs(y - v * view.imgH) < 0.3, 'KML corner ' + i);
+  }
+  assert.equal(canvas.frame.centerLat, raw.frame.centerLat);
+  assert.equal(canvas.frame.centerLng, raw.frame.centerLng);
 });

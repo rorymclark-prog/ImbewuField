@@ -3,8 +3,8 @@ import { computeCanvasFrame, normaliseRotation, type DesignCanvasState, type Zon
 import type { DesignLayer } from './design-studio';
 import { coordinateSiteIdParts } from './site-id';
 
-// The layout uses a fictional anchor. The original geographic origin and imagery
-// are deliberately absent; these offsets retain the source drawing's scale.
+// The layout uses a fictional anchor. Keep the display-only satellite registration
+// separate so climate, saved plans and production receipts stay in the practice workspace.
 export const RIVIER_UITSIG_SITE_ID = 'site:0.50000,0.50000';
 // Keep the anchor independent of Design Studio initialization. Server routes
 // can reach sample mode while the shared design modules are still loading.
@@ -60,7 +60,7 @@ export const RIVIER_UITSIG_BEDS = BED_RINGS.map(([label, outlineM]) => ({
   outlineM,
 }));
 
-function samplePoint([east, north]: MetrePoint): [number, number] {
+export function samplePoint([east, north]: MetrePoint): [number, number] {
   const longitudinalMetres = METRES_PER_DEGREE * Math.cos(RIVIER_UITSIG_SITE.lat * Math.PI / 180);
   return [RIVIER_UITSIG_SITE.lon + east / longitudinalMetres, RIVIER_UITSIG_SITE.lat + north / METRES_PER_DEGREE];
 }
@@ -81,7 +81,7 @@ function bankId(bank: string): string {
   return `rivier-uitsig-bank-${bank.toLowerCase()}`;
 }
 
-export function buildRivierUitsigStorageSeeds(): Record<string, string> {
+export function rivierDrawing() {
   const siteId = RIVIER_UITSIG_SITE_ID;
   const shapes: FeatureCollection<Polygon> = {
     type: 'FeatureCollection',
@@ -106,6 +106,12 @@ export function buildRivierUitsigStorageSeeds(): Record<string, string> {
     };
   });
   const { frame, project } = computeCanvasFrame(layers, RIVIER_UITSIG_SITE.lat, RIVIER_UITSIG_SITE.lon);
+  return { shapes, frame, project };
+}
+
+export function buildRivierUitsigStorageSeeds(): Record<string, string> {
+  const siteId = RIVIER_UITSIG_SITE_ID;
+  const { shapes, frame, project } = rivierDrawing();
   const projectMetres = (point: MetrePoint) => project(samplePoint(point));
   const zones: ZoneShape[] = RIVIER_UITSIG_BANKS.map(bank => {
     const beds = RIVIER_UITSIG_BEDS.filter(bed => bed.label.startsWith(bank.id));
