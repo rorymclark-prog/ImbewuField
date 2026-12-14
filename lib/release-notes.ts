@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '14 December 2026', sha: '3a8d17a72', changes: [
+    'Explore Rivier Uitsig on satellite imagery and zoom straight to the practice beds.',
+    'Resize the Layers panel on desktop, switch off labels or field outlines, and swap the photo for paper.',
+    'Gemini maps use Nano Banana 3 at Low and Medium quality and Nano Banana Pro at High.',
+  ] },
   { when: '13 December 2026', sha: '86a4092da', changes: [
     'Open a planned crop task and check the date, bed and crop before saving your note.',
     'Recover unfinished journal notes in the same browser when local storage is available.',
