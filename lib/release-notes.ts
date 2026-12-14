@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '14 December 2026', sha: '9ce287455', changes: [
+    'Open your own map from Rivier Uitsig to save a place and trace its boundary.',
+    'Zoom out beyond the four fields and compare satellite sources in Layers.',
+  ] },
   { when: '14 December 2026', sha: 'c0aadb228', changes: [
     'Play the Rivier Uitsig season and filter the bed sheet to see each crop.',
     'Compare weekly buyer targets and preview expected picking dates in the catalogue.',
