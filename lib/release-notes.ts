@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '15 December 2026', sha: '67df32102', changes: [
+    'Explore monthly rain, tank level and slope runoff on the example farm, and inspect all 16 beds at Rivier Uitsig.',
+    'Watch two captioned field-study films on the example farm, Rivier Uitsig and partners pages.',
+  ] },
   { when: '13 December 2026', sha: '86a4092da', changes: [
     'Open a planned crop task and check the date, bed and crop before saving your note.',
     'Recover unfinished journal notes in the same browser when local storage is available.',
