@@ -22,6 +22,8 @@ import Illustration from '@/components/Illustration';
 import WaterYear from '@/components/WaterYear';
 import RainOnTerrainFilm from '@/components/RainOnTerrainFilm';
 import KeylineSwaleFilm from '@/components/KeylineSwaleFilm';
+import FieldStudyTelemetryScene from '@/components/samples/FieldStudyTelemetryScene';
+import FieldStudyFilmsCard from '@/components/samples/FieldStudyFilmsCard';
 import CropGateYear from '@/components/CropGateYear';
 import ShadeFall from '@/components/ShadeFall';
 import SowNow from '@/components/SowNow';
@@ -262,6 +264,10 @@ function ExampleInner() {
             </span>
           </div>
         </div>
+
+        {/* Astra-inspired interactive Highveld site telemetry twin & narrated field-study film */}
+        <FieldStudyTelemetryScene />
+        <FieldStudyFilmsCard defaultFilm="site-study" />
 
         {/* The same year as a film: the storm on the site's real ground, then the tank month by month. */}
         <RainOnTerrainFilm />

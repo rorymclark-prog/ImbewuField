@@ -1,0 +1,276 @@
+.root {
+  position: relative;
+  border-radius: 18px;
+  padding: clamp(16px, 2vw, 24px);
+  background: linear-gradient(155deg, #06140d 0%, #0b2117 55%, #071710 100%);
+  border: 1px solid rgba(110, 231, 183, 0.24);
+  box-shadow: 0 18px 42px rgba(4, 15, 10, 0.34);
+  color: #ecfdf5;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(20px, 2vw, 25px);
+  line-height: 1.22;
+  color: #f0fdf4;
+  margin: 4px 0 0;
+}
+
+.sub {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  color: #bbf7d0;
+  margin: 4px 0 0;
+  max-width: 66ch;
+}
+
+.zoomGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.root button.zoomBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 231, 183, 0.28);
+  background: rgba(13, 38, 25, 0.8);
+  color: #d1fae5;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.root button.zoomBtn:hover {
+  border-color: rgba(110, 231, 183, 0.68);
+  background: rgba(19, 55, 36, 0.94);
+}
+
+.root button.zoomBtnActive {
+  background: #10b981;
+  border-color: #34d399;
+  color: #042215;
+}
+
+.root button.zoomBtnActive:hover {
+  background: #34d399;
+  border-color: #6ee7b7;
+  color: #031b11;
+}
+
+.root button.zoomBtn:focus-visible,
+.root button.bedBtn:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+.canvasShell {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(110, 231, 183, 0.22);
+  background: #05110b;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.fieldChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fieldChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 231, 183, 0.24);
+  background: rgba(10, 30, 20, 0.82);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: #d1fae5;
+}
+
+.fieldChipHighlight {
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
+.bankSelector {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+.bankGroup {
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(10, 30, 20, 0.78);
+  border: 1px solid rgba(110, 231, 183, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bankLabel {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+}
+
+.bedGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.root button.bedBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(110, 231, 183, 0.24);
+  background: rgba(13, 38, 25, 0.88);
+  color: #d1fae5;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.root button.bedBtn:hover {
+  border-color: rgba(110, 231, 183, 0.65);
+  background: rgba(20, 58, 38, 0.96);
+}
+
+.root button.bedBtnActive {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
+.inspector {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(10, 31, 20, 0.9);
+  border: 1px solid rgba(110, 231, 183, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inspectorTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.inspectorTitle {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  color: #f0fdf4;
+  margin: 0;
+}
+
+.practiceBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cycleGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+}
+
+.cycleStep {
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: rgba(7, 22, 14, 0.85);
+  border: 1px solid rgba(110, 231, 183, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stepHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  color: #6ee7b7;
+}
+
+.stepText {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ecfdf5;
+}
+
+.disclaimer {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.45;
+  color: #a7f3d0;
+}

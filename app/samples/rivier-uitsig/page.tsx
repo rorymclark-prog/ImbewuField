@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import AppHeader from '@/components/layout/AppHeader';
 import TabBar from '@/components/TabBar';
+import RivierBankExplorer from '@/components/samples/RivierBankExplorer';
+import FieldStudyFilmsCard from '@/components/samples/FieldStudyFilmsCard';
 import styles from '@/components/SampleExperience.module.css';
 import { RIVIER_UITSIG_BEDS, RIVIER_UITSIG_FIELDS, RIVIER_UITSIG_LAYOUT_PROVENANCE, RIVIER_UITSIG_SITE,
   RIVIER_UITSIG_SITE_ID } from '@/lib/rivier-uitsig-layout';
@@ -65,6 +67,8 @@ export default function RivierUitsigSamplePage() {
             </dl>
             <p>Field outlines were traced from the {imageryDate} view ({RIVIER_UITSIG_LAYOUT_PROVENANCE.attribution}). The map uses an artificial location, and the outlines are approximate.</p>
           </section>
+          <RivierBankExplorer />
+          <FieldStudyFilmsCard defaultFilm="rivier-banks" />
           <Link className={styles.link} href="/samples">Choose a different example</Link>
         </div>
       </div>
