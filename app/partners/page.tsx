@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import {
   Satellite, CalendarDays, Sprout, BarChart3, FileText, GraduationCap,
   WifiOff, Languages, Users, Camera, Smartphone, Mail, Building2, ArrowRight,
@@ -6,6 +7,7 @@ import {
 import BackButton from '@/components/BackButton';
 import Screenshot from '@/components/partners/Screenshot';
 import ProgrammeEvidenceLoop from '@/components/partners/ProgrammeEvidenceLoop';
+import FieldStudyFilmsCard from '@/components/samples/FieldStudyFilmsCard';
 
 // Public showcase page for NGOs and funders — "the place an organisation lands to see what the
 // app does and get it onto phones" (Rory, briefing this page). Deliberately outside the signed-in
@@ -266,6 +268,45 @@ export default function PartnersPage() {
         </section>
 
         <ProgrammeEvidenceLoop />
+
+        {/* ── Interactive field-study films & twins ──────────────────────────── */}
+        <section
+          id="field-studies"
+          className="px-5 sm:px-8 lg:px-10 py-14 sm:py-16 border-b"
+          style={{ borderColor: 'var(--border)', background: 'var(--bg-1)' }}
+        >
+          <div className="max-w-5xl mx-auto">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+              <div className="max-w-2xl">
+                <SectionEyebrow>Field studies &amp; interactive twins</SectionEyebrow>
+                <h2 className="mt-3 font-display font-semibold text-[26px] sm:text-[32px] leading-[1.2] tracking-[-0.02em] text-[var(--text-primary)]">
+                  Walk a site before you dig, then zoom into 16 mapped beds
+                </h2>
+                <p className="mt-3 text-[15px] leading-relaxed text-[var(--text-secondary)]">
+                  Explore both field-study films directly below, or open the live interactive scenes for the KwaZulu-Natal Highveld telemetry study and the Rivier Uitsig 16-bed spatial layout.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href="/example"
+                  prefetch={false}
+                  className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 min-h-[44px] text-[14px] font-sans font-semibold text-[var(--on-forest)] bg-forest hover:bg-forest-light transition-colors"
+                >
+                  Open Highveld telemetry <ArrowRight size={15} />
+                </Link>
+                <Link
+                  href="/samples/rivier-uitsig"
+                  prefetch={false}
+                  className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 min-h-[44px] text-[14px] font-sans font-semibold text-[var(--color-forest-800)] border-2 border-[var(--color-forest-800)] hover:bg-forest hover:text-[var(--on-forest)] transition-colors"
+                >
+                  Open 16-bed explorer <ArrowRight size={15} />
+                </Link>
+              </div>
+            </div>
+
+            <FieldStudyFilmsCard defaultFilm="site-study" />
+          </div>
+        </section>
 
         {/* ── For funders & NGOs ───────────────────────────────────────────── */}
         <section id="funders" className="px-5 sm:px-8 lg:px-10 py-14 sm:py-20" style={{ background: 'rgba(31,77,43,0.06)' }}>

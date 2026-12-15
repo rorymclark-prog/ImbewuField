@@ -9,6 +9,8 @@ import { RIVIER_MAP_LINK, RIVIER_IMAGE_NOTE } from '@/lib/rivier-satellite';
 import view from './Rivier.module.css';
 import AppHeader from '@/components/layout/AppHeader';
 import TabBar from '@/components/TabBar';
+import RivierBankExplorer from '@/components/samples/RivierBankExplorer';
+import FieldStudyFilmsCard from '@/components/samples/FieldStudyFilmsCard';
 import styles from '@/components/SampleExperience.module.css';
 import { RIVIER_UITSIG_BEDS, RIVIER_UITSIG_FIELDS, RIVIER_UITSIG_LAYOUT_PROVENANCE, RIVIER_UITSIG_SITE,
   RIVIER_UITSIG_SITE_ID } from '@/lib/rivier-uitsig-layout';
@@ -114,6 +116,8 @@ export default function RivierUitsigSamplePage() {
             <p>Field outlines are approximate, traced from the {imageryDate} view ({RIVIER_UITSIG_LAYOUT_PROVENANCE.attribution}). The beds, dates, quantities and yield estimates are illustrative. Actual farm production and sales are unknown.</p>
             <p>{RIVIER_IMAGE_NOTE} The tracing date is separate from the satellite capture dates.</p>
           </section>
+          <RivierBankExplorer />
+          <FieldStudyFilmsCard defaultFilm="rivier-banks" />
           <footer className={view.footer}>
             <p>Edits stay in this tab until you reload, reset or change examples.</p>
             <div>

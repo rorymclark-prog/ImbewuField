@@ -104,6 +104,7 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/watershed/WatershedVoxelGame.tsx': 'players operate the 3D watershed HUD, meters, weather and tool strip; zero-debt 12px floor',
   'components/watershed/WatershedFallbackBoard.tsx': 'players operate the 2D watershed fallback grid; zero-debt 12px floor',
   'app/samples/market-garden/page.tsx': 'growers explore their way into the market-garden example from a phone',
+  'components/samples/FieldStudyFilmsCard.tsx': 'growers read film controls, chapter names and study notes on phones',
   'components/samples/GreenHorizonSuccessionLab.tsx': 'growers test staggered sowing intervals for the market-garden lettuce box target on phones; zero-debt 12px floor',
   'app/invoice/page.tsx': 'farmers enter and read their own saved invoice amounts; zero-debt 12px floor',
   'components/invoice/InvoiceCurrencyChoice.tsx': 'farmers explicitly choose and review the recorded invoice currency; zero-debt 12px floor',
