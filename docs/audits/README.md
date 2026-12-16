@@ -305,6 +305,8 @@ is historical; it does not describe the current release status.
 
 ## Crop and production planning: start here
 
+[Provisional crop exports with no allowed months — 9 December 2026](2026-12-09/provisional-empty-month-export-codex.md) records the printable wording for an explicit empty planting window.
+
 [Weekly market-garden production — 27 November 2026](2026-11-27/weekly-market-garden-production.md) records weekly buyer quantities, checked bed dates and link-based harvest readback.
 
 [Weekly buyer fulfilment — 28 November 2026](2026-11-28/buyer-week-fulfilment.md) covers checked order allocations and the printable weekly summary.
@@ -392,6 +394,8 @@ or main. Local Downloads packs remain dated reading snapshots.
 [ImbewuField connector implementation and verification — 3 November 2026](2026-11-03/assistant-connector-codex.md). Native linking and production deployment are separate gates from the verified emulator and browser journey.
 
 ## Date index
+
+- [Provisional crop exports with no allowed months — 9 December 2026](2026-12-09/provisional-empty-month-export-codex.md).
 
 - [Sowing-calendar rule: held-out test — 11 November 2026](2026-11-11/calendar-rule-holdout-claude.md).
 - [Crop plan: the four open decisions — 11 November 2026](2026-11-11/crop-plan-decisions-claude.md).
