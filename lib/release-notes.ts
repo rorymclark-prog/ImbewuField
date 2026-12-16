@@ -41,6 +41,13 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '16 December 2026', sha: 'a3ec38d5a', changes: [
+    'Scroll through every site and reach both buttons on Assistant connections.',
+    'See which months a bed would be overbooked, including after a December sowing.',
+    'The seedling list adds exact counts and ranges across sowing months.',
+    'Open the matching buyer week from a daily handover and check the same totals on the packing sheet.',
+    'Check the picking year in the Rivier Uitsig catalogue and see when no planting months are allowed in a crop preview.',
+  ] },
   { when: '14 December 2026', sha: '9ce287455', changes: [
     'Open your own map from Rivier Uitsig to save a place and trace its boundary.',
     'Zoom out beyond the four fields and compare satellite sources in Layers.',
