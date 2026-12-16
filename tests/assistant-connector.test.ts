@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { fitPhotoRegistration } from '../lib/assistant-registration.ts';
 import { originalType, assertSite, safeRedirect, provenance, scopes } from '../functions/src/connector/policy.ts';
 import { createRequire } from 'node:module';
@@ -72,4 +73,14 @@ test('OAuth callbacks reject credential-bearing and executable URLs while suppor
 test('prototype property names cannot become OAuth permissions', () => {
   assert.throws(() => scopes(['toString']), /Unsupported/);
   assert.throws(() => scopes(['constructor']), /Unsupported/);
+});
+
+test('assistant sign-in, site choice and connections share a keyboard-scrollable viewport inside the locked shell', () => {
+  const page = readFileSync(new URL('../app/connect/imbewu/page.tsx', import.meta.url), 'utf8');
+  const main = page.match(/<main\b([^>]*)>([\s\S]*?)<\/main>/);
+  assert.ok(main);
+  for (const token of ['h-dvh', 'overflow-y-auto', 'tabIndex={0}']) assert.ok(main[1].includes(token), token);
+  for (const label of ['Continue with Google', 'Choose sites', 'Allow selected access', 'Cancel connection', 'Site originals']) {
+    assert.ok(main[2].includes(label), label);
+  }
 });
