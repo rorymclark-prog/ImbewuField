@@ -332,6 +332,76 @@ test('daily buyer lines recheck harvest, sale and plan evidence without carrying
   }
 });
 
+test('daily handover opens the exact overlapping buyer window and preserves the date on recheck', async () => {
+  const weekly = buildGreenHorizonLettuceTarget();
+  const short = { ...weekly, id: 'short-window', outlet: 'Short window', window: { ...weekly.window, endExclusive: '2026-11-06' } };
+  const targets = [weekly, short];
+  const sales = { sources: [], incomplete: true, isCurrent: () => true, checkCurrent: async () => true };
+  let reads = 0, focus = 0;
+  const disclosure = { open: false, querySelector: () => ({ focus() { focus++; } }) };
+  const operations = {
+    status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
+    readGardenReport: async () => { reads++; return null; },
+    readBuyerSales: async () => sales, checkCurrent: async () => true,
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const view = (orders = targets, source = operations, readOnly = false) => React.createElement(WeeklyRecords, {
+    siteId: weekly.siteId, operations: source,
+    daily: {
+      plan: { siteId: weekly.siteId, beds: [], cycles: [], practice: false, incomplete: false }, targetSiteId: weekly.siteId,
+    },
+    fulfilment: {
+      targetSiteId: weekly.siteId, targets: orders, beds: [], cycles: [],
+      save: readOnly ? undefined : {
+        context: null, onSave() { assert.fail('Navigation and recheck must not write buyer records'); },
+      },
+    },
+  });
+  let screen!: ReactTestRenderer;
+  const date = () => screen.root.findByProps({ id: 'daily-harvest-handover' }).findByProps({ type: 'date' });
+  const review = () => screen.root.findByProps({ 'aria-label': 'Weekly buyer order review' });
+  const windowAction = (end: string) => screen.root.findByProps({ 'aria-label': `Review buyer orders from 2026-11-02 to ${end}` });
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: globalThis });
+  try {
+    await act(async () => { screen = create(view(), { createNodeMock: element => element.type === 'details' ? disclosure : null }); });
+    await act(async () => date().props.onChange({ currentTarget: { value: '2026-11-04' } }));
+    await act(async () => windowAction('2026-11-05').props.onClick());
+    assert.equal(disclosure.open, true);
+    assert.equal(focus, 1);
+    assert.match(text(review()), /Short window.*Delivery evidence could not be fully checked/);
+    assert.doesNotMatch(text(review()), /Weekly veg boxes/);
+    const check = screen.root.findAllByType('button').find(button => text(button) === 'Check harvest and sales');
+    assert.ok(check);
+    await act(async () => check.props.onClick());
+    assert.equal(reads, 2);
+    assert.equal(date().props.value, '2026-11-04');
+    assert.match(text(review()), /Short window/);
+    await act(async () => windowAction('2026-11-08').props.onClick());
+    assert.match(text(review()), /Weekly veg boxes/);
+    assert.doesNotMatch(text(review()), /Short window/);
+    await act(async () => screen.update(view([short], {
+      ...operations, gardenRevision: 2, book: { ...operations.book, harvestTargets: [short] },
+    } as typeof operations)));
+    assert.match(text(review()), /The selected request window is no longer saved/);
+    assert.equal(date().props.value, '2026-11-04');
+    await act(async () => screen.update(view([short], {
+      ...operations, gardenRevision: 3, book: { ...operations.book, harvestTargets: [short] },
+      async readBuyerSales() { assert.fail('A worked example must not read buyer sales.'); },
+    } as typeof operations, true)));
+    await act(async () => windowAction('2026-11-05').props.onClick());
+    assert.match(text(review()), /Short window.*Delivery evidence could not be fully checked/);
+    assert.equal(screen.root.findAllByProps({ 'aria-label': 'Buyer entry' }).length, 0);
+  } finally {
+    if (screen) await act(async () => screen.unmount());
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
+    else Reflect.deleteProperty(globalThis, 'self');
+  }
+});
+
 test('daily no-order fallback distinguishes a checked empty book from rejected saved orders', async () => {
   const target = buildGreenHorizonLettuceTarget();
   const atSite = { plan: { siteId: target.siteId, beds: [], cycles: [], practice: false, incomplete: false }, targetSiteId: target.siteId };
@@ -466,9 +536,12 @@ test('weekly order review scopes each delivery to the saved order and exact wind
   const delivery: BuyerFulfilmentEntry = { ...first.window, kind: 'delivery',
     sourceId: sale.id, sourceFingerprint: sale.fingerprint, on: sale.sourceOn, unit: 'kg', quantity: 3 };
   const box = { ...first, fulfilment: [delivery] };
+  const zero = { ...first, id: 'zero-target', outlet: 'Cafe', fulfilment: [{ ...delivery, quantity: 0 }] };
+  const market = { id: 'market', siteId: first.siteId, cropKey: 'carrots', outlet: 'Market',
+    timing: 'date-window', window: first.window, unit: 'bunches', weeklyQuantity: 6 } satisfies HarvestTarget;
   const partial = { ...first, id: 'partial-week', outlet: 'Short window', window: { ...first.window, endExclusive: '2026-11-06' } };
   const foreign = { ...first, id: 'foreign-target', siteId: 'other-site', outlet: 'Other garden buyer' };
-  const targets = [box, partial, foreign];
+  const targets = [box, zero, market, partial, foreign];
   const operations = {
     status: 'ready', book: { harvestTargets: targets }, gardenRevision: 1, isCurrent: () => true,
     readBuyerSales: async () => ({ sources: [sale], incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
@@ -481,6 +554,13 @@ test('weekly order review scopes each delivery to the saved order and exact wind
   });
   let screen!: ReactTestRenderer;
   const review = () => screen.root.findByProps({ 'aria-label': 'Weekly buyer order review' });
+  const rows = () => review().findByProps({ 'aria-label': 'Buyer orders for review' });
+  const showOrders = async (value: string) => {
+    const filter = review().findAllByType('select').find(node => node.findAllByType('option')
+      .some(option => option.props.value === 'records'));
+    assert.ok(filter);
+    await act(async () => filter.props.onChange({ target: { value } }));
+  };
   try {
     await act(async () => { screen = create(render()); });
     const disclosure = screen.root.findAllByType('details').find(node =>
@@ -490,15 +570,31 @@ test('weekly order review scopes each delivery to the saved order and exact wind
     assert.match(text(review()), /Requested8 kgChecked delivery3 kgChecked delivery is below the request/);
     assert.match(text(review()), /2026-11-02 · 3 kg · Checked/);
     assert.doesNotMatch(text(review()), /Other garden buyer|Private ledger buyer|private-sale-doc/);
-    const week = review().findByType('select');
+    await showOrders('differences');
+    assert.match(text(rows()), /Checked delivery3 kgChecked delivery is below the request/);
+    assert.match(text(rows()), /Cafe.*Checked delivery0 kgChecked delivery is zero/);
+    assert.doesNotMatch(text(rows()), /Market|Short window|Other garden buyer/);
+    await showOrders('records');
+    assert.match(text(rows()), /Market.*6 bunchesChecked deliveryUnknown/);
+    assert.doesNotMatch(text(rows()), /Cafe|Weekly veg boxes/);
+    const week = review().findAllByType('select').find(node => node.props.value === '["2026-11-02","2026-11-09"]');
+    assert.ok(week);
     await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-06"]' } }));
-    const rows = review().findByProps({ 'aria-label': 'Buyer orders for review' });
-    assert.match(text(rows), /Short window/);
-    assert.doesNotMatch(text(rows), /3 kg|Weekly veg boxes/);
+    assert.match(text(rows()), /Short window/);
+    assert.doesNotMatch(text(rows()), /3 kg|Weekly veg boxes/);
     await act(async () => week.props.onChange({ target: { value: '["2026-11-02","2026-11-09"]' } }));
 
-    const changed = {
+    const incomplete = {
       ...operations, gardenRevision: 2,
+      readBuyerSales: async () => ({ sources: [sale], incomplete: true, isCurrent: () => true, checkCurrent: async () => true }),
+    } as typeof operations;
+    await act(async () => screen.update(render(incomplete)));
+    assert.match(text(rows()), /Checked delivery3 kgDelivery evidence could not be fully checked/);
+    await showOrders('differences');
+    assert.match(text(review()), /No buyer orders match this view/);
+    await showOrders('records');
+    const changed = {
+      ...operations, gardenRevision: 3,
       readBuyerSales: async () => ({ sources: [{ ...sale, fingerprint: 'b'.repeat(64) }],
         incomplete: false, isCurrent: () => true, checkCurrent: async () => true }),
     } as typeof operations;

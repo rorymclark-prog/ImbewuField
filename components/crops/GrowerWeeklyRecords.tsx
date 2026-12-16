@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import Link from 'next/link';
 import { activeAccountUid } from '@/lib/account-local-storage';
 import { cropByKey } from '@/lib/crop-catalog';
-import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
 import { recordQuantity, recordUnit } from '@/lib/farm-records';
 import { projectHarvestAllocations, type HarvestAllocations } from '@/lib/international/harvest-allocations';
 import type { GardenLinkedHarvest, GardenReportRead } from '@/lib/international/projects/garden-report-source';
@@ -104,7 +103,7 @@ function LinkedHarvestDetail({ receipt, recordId, operations, targetSiteId, beds
 export default function GrowerWeeklyRecords({ siteId, operations, fulfilment, daily }: {
   siteId: string;
   operations: ReturnType<typeof useGrowerOperations>;
-  fulfilment?: { targetSiteId: string; targets: readonly HarvestTarget[]; save: BuyerFulfilmentSave; beds: readonly PlanBed[]; cycles: readonly WeeklyProductionCycle[] };
+  fulfilment?: { targetSiteId: string; targets: readonly HarvestTarget[]; save?: BuyerFulfilmentSave; beds: readonly PlanBed[]; cycles: readonly WeeklyProductionCycle[] };
   daily?: { plan: DailyGardenPlan; targetSiteId: string };
 }) {
   const workspace = useSampleWorkspace();
@@ -162,10 +161,10 @@ export default function GrowerWeeklyRecords({ siteId, operations, fulfilment, da
     recheck();
     if (operations.status === 'held') void operations.refresh();
   }
-  const renderDay = daily ? (buyers: DailyBuyerEvidence | null, sales: BuyerSaleRead | null) =>
+  const renderDay: ComponentProps<typeof BuyerFulfilmentPanel>['renderDay'] = daily ? (buyers, sales, onReviewWindow) =>
     <GrowerDailyHandover key={JSON.stringify([siteId, workspace, owner])}
       plan={daily.plan} harvest={current} checkingHarvest={checking} buyers={buyers} sales={sales}
-      checkPlan={operations.checkCurrent} onRecheck={recheckDay} /> : undefined;
+      checkPlan={operations.checkCurrent} onRecheck={recheckDay} onReviewWindow={onReviewWindow} /> : undefined;
   const dayWithoutFulfilment = renderDay && daily && !fulfilment ? renderDay(readDailyRequests(operations, daily.targetSiteId), null) : null;
   return <>{dayWithoutFulfilment}<section aria-label="Recorded production and sales" className="grid gap-3 rounded-lg border border-[var(--border)] p-3 text-sm md:grid-cols-2">
     <div>

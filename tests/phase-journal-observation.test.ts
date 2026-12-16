@@ -145,6 +145,43 @@ test('the phase review withdraws a checked empty snapshot after the guarded jour
   assert.equal(local.writes, writes);
 });
 
+test('a follow-up opens only the chosen checked observation and keeps its comparison text separate from the new note', () => {
+  const baseline = { ...observed, title: 'Before installing the drip line',
+    notes: 'Timed the same one-litre jug at the west bed tap before installation.' };
+  const written = journal.savePhaseJournalObservation(baseline, confirm(), readJournal());
+  assert.ok(written.ok);
+  reads.add(written.entries);
+  const row = written.entries.find(entry => entry.id !== old.id)!;
+  const work = openPhaseWorkReview(place.id);
+  assert.ok(work);
+  try {
+    const writes = local.writes;
+    assert.equal(work.readObservation('beds', 'bed-a', row.id), null);
+    assert.equal(work.readObservation('perennials', 'drip-line', row.id), null);
+    assert.equal(work.readObservation('beds', 'drip-line', old.id), null);
+    const reference = work.readObservation('beds', 'drip-line', row.id);
+    assert.ok(reference);
+    assert.ok(reference.isCurrent());
+    assert.deepEqual([reference.recordId, reference.observedOn, reference.title, reference.notes],
+      [row.id, baseline.date, baseline.title, baseline.notes]);
+    assert.doesNotMatch(JSON.stringify(work.read('beds')), /one-litre jug/);
+    const followUp = work.prepareObservation('beds', 'drip-line');
+    assert.ok(followUp);
+    drafts.add(followUp);
+    assert.equal(local.writes, writes);
+
+    const update = { ...observed, date: '2026-11-18', notes: 'Follow-up recorded using the original jug and tap.' };
+    const saved = journal.savePhaseJournalObservation(update, followUp, readJournal());
+    assert.ok(saved.ok);
+    reads.add(saved.entries);
+    assert.equal(saved.entries.find(entry => entry.id === row.id)?.notes, baseline.notes);
+    const updated = saved.entries.find(entry => entry.id !== row.id && entry.id !== old.id);
+    assert.equal(updated?.notes, update.notes);
+    assert.equal(reference.isCurrent(), false);
+    assert.equal(work.readObservation('beds', 'drip-line', row.id), null);
+  } finally { work.release(); }
+});
+
 test('a recorded link to a removed feature is held while other mapped work remains', () => {
   const written = journal.savePhaseJournalObservation(observed, confirm(), readJournal());
   assert.ok(written.ok);
@@ -388,6 +425,33 @@ test('an ordinary journal save cannot create, replace or remove the reference on
   const historical = saved.entries.find(row => row.id === note.id)!;
   assert.equal(journal.inspectJournalPhaseLink(historical).status, 'recorded');
   assert.equal(historical.notes, 'Corrected what I saw.');
+});
+
+test('Rivier Uitsig has a checked empty sample journal that accepts its first observation', () => {
+  const real = new Map(local.rows);
+  assert.equal(samples.enterSampleMode('rivier-uitsig'), true);
+  try {
+    const site = source.phaseJournalSites().find(row => row.name === 'Rivier Uitsig');
+    assert.ok(site);
+    const work = openPhaseWorkReview(site.id);
+    assert.ok(work?.sample);
+    try {
+      const beds = work.read('beds');
+      assert.equal(beds?.evidence, 'checked');
+      const bed = beds?.features.find(feature => feature.label === 'A01');
+      assert.ok(bed);
+      assert.deepEqual(bed.observations, []);
+      const draft = work.prepareObservation('beds', bed.id);
+      assert.ok(draft);
+      drafts.add(draft);
+      const written = journal.savePhaseJournalObservation(observed, draft, readJournal());
+      assert.ok(written.ok);
+      reads.add(written.entries);
+      assert.equal(written.entries.length, 1);
+      assert.equal(written.entries[0].notes, observed.notes);
+    } finally { work.release(); }
+  } finally { samples.exitSampleMode(); }
+  assert.deepEqual(local.rows, real);
 });
 
 test('an observation prepared in sample mode does not read or modify the real journal', () => {

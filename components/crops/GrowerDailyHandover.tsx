@@ -9,6 +9,7 @@ import { buildDailyHandoverPrint, handoverWindowStatus } from '@/lib/internation
 import { dailyBuyerWindows, dailyPicking, firstPracticePickingDay,
   type DailyBuyerEvidence, type DailyGardenPlan } from '@/lib/international/daily-garden-handover';
 import { addGrowerUtcDays, isGrowerUtcDate } from '@/lib/international/grower-planning';
+import type { WeeklyProductionWindow } from '@/lib/international/grower-weekly-production';
 import { reportableGardenSites } from '@/lib/international/projects/garden-report';
 import type { GardenHarvestDay, GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { formatExactUnitDecimal } from '@/lib/length-units';
@@ -18,7 +19,7 @@ import { loadPlaces } from '@/lib/saved-places';
 const control = 'min-h-11 rounded-lg border border-[var(--border)] bg-[var(--bg-0)] px-3 disabled:opacity-50';
 const panel = 'min-w-0 break-words rounded-lg border border-[var(--border)] p-3';
 
-export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, buyers, sales, checkPlan, onRecheck }: {
+export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, buyers, sales, checkPlan, onRecheck, onReviewWindow }: {
   plan: DailyGardenPlan;
   harvest: GardenReportRead | null;
   checkingHarvest: boolean;
@@ -26,6 +27,7 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
   sales?: BuyerSaleRead | null;
   checkPlan: () => Promise<boolean>;
   onRecheck?: () => void;
+  onReviewWindow?: (window: WeeklyProductionWindow) => void;
 }) {
   const [pickedDay, setPickedDay] = useState<string | null>(null);
   const [read, setRead] = useState<{ request: object; result: GardenHarvestDay | null; planCurrent: boolean } | null>(null);
@@ -183,6 +185,9 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
             <li key={JSON.stringify([window.start, window.endExclusive])}>
               <p className="font-medium">Request window <span className="whitespace-nowrap">{window.start}</span>
                 {' to '}<span className="whitespace-nowrap">{addGrowerUtcDays(window.endExclusive, -1)}</span></p>
+              {onReviewWindow && <button type="button" className="min-h-11 underline"
+                aria-label={`Review buyer orders from ${window.start} to ${addGrowerUtcDays(window.endExclusive, -1)}`}
+                onClick={() => onReviewWindow(window)}>Review buyer orders</button>}
               <ul className="mt-1 grid gap-2 md:grid-cols-2">{window.orders.map(order => <li key={order.targetId} className={panel}>
                 <strong>{order.buyer} · {order.crop}</strong>
                 <p>Requested for this window: {packingQuantityText(order.requested, order.unit)}.</p>

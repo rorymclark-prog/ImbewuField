@@ -13,6 +13,14 @@ interface PhaseWorkObservation {
   readonly category: string;
 }
 
+export interface PhaseObservationReference {
+  readonly recordId: string;
+  readonly observedOn: string;
+  readonly title: string;
+  readonly notes: string;
+  isCurrent(): boolean;
+}
+
 export interface PhaseWorkPhase {
   readonly phaseKey: string;
   readonly title: string;
@@ -28,6 +36,7 @@ export interface PhaseWorkReview {
   readonly hasAmbiguousNames: boolean;
   readonly phases: readonly { key: string; title: string }[];
   read(phaseKey: string): PhaseWorkPhase | null;
+  readObservation(phaseKey: string, featureId: string, recordId: string): PhaseObservationReference | null;
   prepareObservation(phaseKey: string, featureId: string): PhaseJournalDraft | null;
   isCurrent(): boolean;
   release(): void;
@@ -94,15 +103,24 @@ export function openPhaseWorkReview(placeId: string): PhaseWorkReview | null {
     return false;
   };
   if (!isCurrent()) return null;
+  const read = (phaseKey: string): PhaseWorkPhase | null => {
+    if (!isCurrent()) return null;
+    const phase = source.phases.find(candidate => candidate.key === phaseKey);
+    if (!phase) return null;
+    const view = projectPhase(source, placeId, phase, journal?.rows ?? null);
+    return isCurrent() ? view : null;
+  };
   return {
     siteName: source.siteName, sample, hasAmbiguousNames: source.hasAmbiguousNames,
     phases: source.phases.map(({ key, title }) => ({ key, title })),
-    read(phaseKey) {
-      if (!isCurrent()) return null;
-      const phase = source.phases.find(candidate => candidate.key === phaseKey);
-      if (!phase) return null;
-      const view = projectPhase(source, placeId, phase, journal?.rows ?? null);
-      return isCurrent() ? view : null;
+    read,
+    readObservation(phaseKey, featureId, recordId) {
+      const feature = read(phaseKey)?.features.find(row => row.id === featureId);
+      if (!feature?.observations.some(row => row.recordId === recordId)) return null;
+      const entry = journal?.rows?.find(row => row.id === recordId);
+      return entry && isCurrent() ? {
+        recordId: entry.id, observedOn: entry.date, title: entry.title, notes: entry.notes, isCurrent,
+      } : null;
     },
     prepareObservation(phaseKey, featureId) {
       if (!isCurrent() || !journal?.rows) return null;

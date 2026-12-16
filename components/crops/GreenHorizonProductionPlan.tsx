@@ -112,7 +112,7 @@ export default function GreenHorizonProductionPlan({ siteId, beds, plan, source,
     panel.scrollIntoView({ block: 'start' });
   }
   const weekly = <GrowerWeeklyProduction siteId={siteId} beds={beds} targets={targets} plantings={plantings} cycles={cycles}
-    practice availability={practice.available} fulfilmentSave={fulfilmentSave} />;
+    practice availability={practice.available} fulfilmentSave={fulfilmentSave} readOnlyBuyerReview={!!rivierPractice} />;
   if (rivierPractice) return <RivierSeason beds={beds} cycles={cycles} targets={targets} occupied={occupied}
     area={bedArea} onReview={reviewCycles} titleId={titleId} weekly={weekly}>
     {plannedBeds.length > 0 && <ul className="my-3 grid gap-2 md:grid-cols-2">{plannedBeds.map(bedCard)}</ul>}
