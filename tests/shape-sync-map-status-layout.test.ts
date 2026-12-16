@@ -91,7 +91,7 @@ test('actual shell keeps one canvas mounted through status, warning and conflict
     current: { properties: { name: 'Synthetic shape' } }, other: { properties: { name: 'Other synthetic shape' } } };
   const conflictCopy = bind(SEAMS.shapeConflictText(), {});
   function Shell({ notice, conflicts = [] }: { notice: Record<string, unknown> | null; conflicts?: typeof conflict[] }) {
-    return bind<React.ReactNode>(shell, { React, MapCanvas, mapViewportRef: viewportRef, pinDraw: null, editPin: null,
+    return bind<React.ReactNode>(shell, { React, MapCanvas, traceRivier: false, mapViewportRef: viewportRef, pinDraw: null, editPin: null,
       shapeSyncNoticeNow: notice, shapeConflicts: conflicts, conflictsOpen: false, setConflictsOpen: () => { toggles++; },
       downloadShapeRecovery: () => { backups++; }, resolveShapeConflict: () => {}, AlertTriangle: icon, ChevronDown: icon,
       SHAPE_CONFLICT_TEXT: conflictCopy });

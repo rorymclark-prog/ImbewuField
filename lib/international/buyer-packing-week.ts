@@ -1,12 +1,12 @@
 import { cropByKey } from '../crop-catalog';
 import { harvestTargetWeekWindows, type HarvestTarget } from '../crop-plan';
-import { addDecimalQuantity, compareDecimalQuantities, decimalQuantityNumber, type DecimalQuantity, type RecordUnit } from '../farm-records';
+import { addDecimalQuantity, compareDecimalQuantities, type DecimalQuantity, type RecordUnit } from '../farm-records';
 import { formatExactUnitDecimal } from '../length-units';
 import type { BuyerFulfilmentEntry, FulfilmentLine } from './buyer-fulfilment';
 import { weeklyProductionOrders, type WeeklyProductionWindow } from './grower-weekly-production';
 
 export interface PackingQuantity {
-  readonly checked: number | null;
+  readonly checked: string | null;
   readonly held: number;
 }
 
@@ -25,8 +25,10 @@ export interface PackingWeek {
   readonly overlappingOrders: number;
 }
 
-export function packingQuantityText(quantity: number | null, unit: RecordUnit): string {
-  return quantity === null ? 'Unknown' : `${formatExactUnitDecimal(quantity)} ${unit === 'each' ? 'items' : unit}`;
+export function packingQuantityText(quantity: number | string | null, unit: RecordUnit): string {
+  if (quantity === null) return 'Unknown';
+  const amount = typeof quantity === 'number' ? formatExactUnitDecimal(quantity) : quantity;
+  return `${amount} ${unit === 'each' ? 'items' : unit}`;
 }
 
 export const packingWeekKey = ({ start, endExclusive }: WeeklyProductionWindow): string =>
@@ -55,7 +57,7 @@ function quantity(lines: readonly FulfilmentLine[], kind: BuyerFulfilmentEntry['
     if (line.status === 'checked') total = addDecimalQuantity(total, line.entry.quantity);
     else held++;
   }
-  return { checked: total ? decimalQuantityNumber(total) : null, held };
+  return { checked: formatExactBuyerTotal(total), held };
 }
 
 function matchBuyerWeek(
@@ -112,7 +114,10 @@ export function projectBuyerPackingWeek(
 
 type DeliveryReview = 'held' | 'unavailable' | 'missing' | 'zero' | 'request-unknown' | 'below' | 'above' | 'matches';
 
-function formatExactTotal({ digits, exponent }: DecimalQuantity): string {
+/** Preserve every checked decimal place in the weekly and packing views. */
+export function formatExactBuyerTotal(total: DecimalQuantity | undefined): string | null {
+  if (!total) return null;
+  const { digits, exponent } = total;
   const coefficient = digits.toString();
   if (exponent >= 0) return coefficient + '0'.repeat(exponent);
   const offset = coefficient.length + exponent;
@@ -148,7 +153,7 @@ export function projectBuyerOrderReview(
       const total = deliveries.reduce<DecimalQuantity | undefined>((sum, line) =>
         line.status === 'checked' ? addDecimalQuantity(sum, line.entry.quantity) : sum, undefined);
       return {
-        ...order, deliveries, checkedDelivery: total ? formatExactTotal(total) : null,
+        ...order, deliveries, checkedDelivery: formatExactBuyerTotal(total),
         review: compareDelivery(deliveries.some(line => line.status === 'held'), sourceChecked, total, order.requested),
       };
     }),

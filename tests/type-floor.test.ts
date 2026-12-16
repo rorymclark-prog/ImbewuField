@@ -132,6 +132,7 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/crops/EcccObservationPanel.tsx': 'growers read station rows and quality flags on phones; zero-debt 12px floor',
   'components/crops/DwdKlObservationPanel.tsx': 'growers read DWD station intervals and source quality on phones; zero-debt 12px floor',
   'components/crops/GrowerAutoPlanPanel.tsx': 'growers review buyer priorities and dated whole-bed proposals before acting; no small-print exemption',
+  'components/crops/RivierSeason.tsx': 'growers compare picking dates, bed allocation and customer orders',
   'components/crops/GreenHorizonProductionPlan.tsx': 'growers read mapped crops, buyer quantities, picking dates and planning gaps on phones; zero-debt 12px floor',
   'components/crops/BuyerFulfilmentPanel.tsx': 'growers reconcile buyer entries and checked quantities on phones; zero-debt 12px floor',
   'components/crops/GrowerWeeklyRecords.tsx': 'growers read dated linked harvests and separate sales on phones; zero-debt 12px floor',
@@ -494,6 +495,12 @@ const all = (rel: string) => [...belowFloor(rel, 'dom'), ...belowFloor(rel, 'svg
 
 const report = (rel: string, small: Small[]) =>
   small.map((s) => `\n    ${rel}:${s.line}  ${s.px}px  ${s.text}`).join('');
+
+test('Rivier season CSS keeps its small labels at the farmer floor on phones and desktop', () => {
+  const sizes = [...source('components/crops/RivierSeason.module.css').matchAll(/font-size:\s*(?:clamp\(\s*)?([\d.]+)px/g)];
+  assert.ok(sizes.length > 0);
+  for (const [, value] of sizes) assert.ok(Number(value) >= FLOOR, `Rivier season sets type at ${value}px`);
+});
 
 test('nothing a farmer has to read is set below 12px', () => {
   const failures: string[] = [];

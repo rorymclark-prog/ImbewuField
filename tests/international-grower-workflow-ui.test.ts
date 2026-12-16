@@ -41,6 +41,7 @@ const hooks = registerHooks({ resolve(specifier, context, next) {
   return next(url, context);
 } });
 const { default: Panel } = await import('../components/crops/GrowerAutoPlanPanel.tsx');
+const { default: Season } = await import('../components/crops/RivierSeason.tsx');
 const { default: ProductionPlan } = await import('../components/crops/GreenHorizonProductionPlan.tsx');
 const { default: WeeklyRecords } = await import('../components/crops/GrowerWeeklyRecords.tsx');
 const { default: BuyerFulfilment } = await import('../components/crops/BuyerFulfilmentPanel.tsx');
@@ -606,6 +607,60 @@ test('weekly order review scopes each delivery to the saved order and exact wind
     assert.doesNotMatch(text(review()), /Weekly veg boxes|3 kg/);
   } finally {
     if (screen) act(() => screen.unmount());
+  }
+});
+
+test('weekly fulfilment and its download show exact harvested, allocated and delivered totals', async ({ mock }) => {
+  const first = buildGreenHorizonLettuceTarget();
+  const sources: CheckedFulfilmentSource[] = (['harvest', 'sale'] as const).flatMap(kind =>
+    [0.3, 0.00000000000000001].map((quantity, index): CheckedFulfilmentSource => {
+      const id = `${kind}-${index}`;
+      return { kind, id, canonicalId: id, fingerprint: 'a'.repeat(64), cropKey: 'lettuce', siteId: first.siteId,
+        sourceOn: first.window.start, unit: 'kg', quantity };
+    }));
+  const target = { ...first, fulfilment: sources.map((source): BuyerFulfilmentEntry => ({
+    ...first.window, kind: source.kind === 'harvest' ? 'harvest-allocation' : 'delivery', sourceId: source.id,
+    sourceFingerprint: source.fingerprint, on: source.sourceOn, unit: 'kg', quantity: source.quantity,
+  })) };
+  const harvest: GardenReportRead = {
+    records: { siteId: target.siteId, siteLabel: 'Fixture garden', sample: false, harvest: [], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => true, release() {},
+    readLinkedHarvestSources: async () => sources.filter(source => source.kind === 'harvest'),
+    readLinkedHarvestDetail: async () => null, readLinkedHarvestDay: async () => null,
+  };
+  const operations = {
+    status: 'ready', book: { harvestTargets: [target] }, gardenRevision: 1, isCurrent: () => true, checkCurrent: async () => true,
+    readBuyerSales: async () => ({ sources: sources.filter(source => source.kind === 'sale'), incomplete: false,
+      isCurrent: () => true, checkCurrent: async () => true }),
+  } as unknown as ReturnType<typeof useGrowerOperations>;
+  const files: Blob[] = [];
+  mock.method(URL, 'createObjectURL', (file: Blob) => { files.push(file); return 'blob:weekly-buyer-summary'; });
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} },
+  } });
+  let screen!: ReactTestRenderer;
+  try {
+    await act(async () => { screen = create(React.createElement(BuyerFulfilment, {
+      siteId: target.siteId, targetSiteId: target.siteId, targets: [target], operations, harvest,
+      save: { context: null, onSave: () => false as const }, practice: false, beds: [], cycles: [],
+      checkingHarvest: false, checkRevision: 0, onRecheckHarvest() {},
+    })); });
+    const total = '0.30000000000000001 kg';
+    const labels = ['Harvested in this garden', 'Allocated to this order', 'Recorded delivery'];
+    const weeklyTotals = screen.root.findAllByType('dl').map(node => text(node));
+    for (const label of labels) assert.ok(weeklyTotals.some(value => value.includes(`${label}${total}`)), label);
+
+    const download = screen.root.findAllByType('button').find(node => text(node) === 'Download weekly work and buyer summary');
+    assert.ok(download);
+    await act(async () => download.props.onClick());
+    assert.equal(files.length, 1);
+    const html = await files[0].text();
+    for (const label of labels) assert.ok(html.includes(`<dt>${label}</dt><dd>${total}</dd>`), label);
+  } finally {
+    if (screen) await act(async () => screen.unmount());
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
   }
 });
 
@@ -1239,5 +1294,35 @@ test('the confirmed DEMO plan link uses real Next client navigation without rese
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key);
     }
+  }
+});
+
+test('Rivier catalogue uses the picking years, excluding the boundary day and the sowing year', async () => {
+  let screen!: ReactTestRenderer;
+  const cycle = (start: string, end: string) => ({
+    siteId: 'practice', bedId: start, plantingId: null, targetId: null, basis: 'worked-example' as const,
+    cropKey: 'lettuce', wholeCycleKg: 1, schedule: {
+      fieldEntryDate: '2025-12-20', nurseryStartDate: null, firstHarvestDate: start,
+      harvestEndExclusiveDate: end, fieldClearDate: end, nextFieldEntryDate: end,
+    },
+  });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  Object.defineProperty(globalThis, 'self', { configurable: true, value: globalThis });
+  try {
+    await act(async () => { screen = create(React.createElement(Season, {
+    beds: [], occupied: new Set<string>(), targets: [], area: 0, onReview() {}, titleId: 'season', weekly: null, children: null,
+    cycles: [cycle('2026-12-30', '2027-01-03'), cycle('2027-12-31', '2028-01-01')],
+    })); });
+    await act(async () => screen.root.findAllByType('button').find(b => text(b) === 'Catalogue')!.props.onClick());
+    const body = text(screen.root);
+    assert.match(body, /Harvest calendar · 2026 \/ 2027/);
+    assert.match(body, /30 Dec 2026 – 2 Jan 2027/);
+    assert.match(body, /31 Dec 2027/);
+    assert.doesNotMatch(body, /2025|2028/);
+    assert.match(body, /Orders are closed/);
+  } finally {
+    if (screen) await act(async () => screen.unmount());
+    if (previous) Object.defineProperty(globalThis, 'self', previous);
+    else Reflect.deleteProperty(globalThis, 'self');
   }
 });

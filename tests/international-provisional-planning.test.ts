@@ -675,6 +675,24 @@ test('stale, unread and unlicensed sources stay unavailable without blocking unr
   }
 });
 
+test('a historical transfer cannot bypass a passed source review date, even with no publication date', () => {
+  for (const tier of ['historical-public-reference', 'climate-crop-derived'] as const) {
+    for (const publishedOn of ['2026-01-01', null]) {
+      const row = (reviewDueOn: string | null) => candidate('plantsPerM2', 2, {
+        tier, assumptions: ['Engineering fixture only'],
+        temporalScope: { kind: 'historical-transfer', period: 'Historical fixture', assumption: 'Fixture transfer' },
+        source: { ...source, publishedOn, reviewDueOn },
+      });
+      const result = resolved(request({ candidates: [row('2026-11-10')] }));
+      assert.equal(result.fields.plantsPerM2.activeTier, null);
+      assert.ok(result.rejected.some(r => r.reason === 'source-or-reuse-unverified'));
+      for (const due of [null, '2026-11-11', '2026-11-12']) {
+        assert.equal(resolved(request({ candidates: [row(due)] })).fields.plantsPerM2.activeTier, tier);
+      }
+    }
+  }
+});
+
 test('a dated table is not applied outside its stated period', () => {
   const input = request();
   const candidates = input.candidates.map(row => row.field === 'plantsPerM2' ? { ...row,

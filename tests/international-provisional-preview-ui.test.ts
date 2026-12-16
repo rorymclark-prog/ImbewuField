@@ -1293,7 +1293,8 @@ test('explicit save keeps partial source evidence, consumes duplicate clicks and
     await ui.click('Save provisional profile'); await act(async () => { await oldSave(); });
     assert.equal(calls, 1); assert.equal(rows.length, 1); assert.notEqual(rows[0].profileId, 'provisional-preview');
     assert.equal(rows[0].plantCountOrigin!.profileId, rows[0].profileId); assert.equal(rows[0].plantCountOrigin!.finalStand, null);
-    assert.match(ui.text(), /Historical evidence, not a current source check/); assert.match(ui.text(), /Saved estimate: Unknown plants/);
+    assert.match(ui.text(), /Historical evidence, not a current source check/);
+    assert.match(ui.text(), /Saved estimate: Unknown \(missing-inputs\); harvest weight Unknown \(missing-inputs\)/);
     assert.match(ui.text(), /undated/); assert.match(ui.text(), /climate-crop-derived/); assert.match(ui.text(), /No sowings were added/);
     assert.doesNotMatch(ui.text(), /Nothing has been saved or added/);
     assert.deepEqual(ui.writes, []);

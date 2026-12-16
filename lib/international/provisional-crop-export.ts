@@ -35,6 +35,19 @@ export function provisionalEntryWindowText(status: string): string {
   return status === 'reported-positive' ? 'Source reports this month; current suitability is unverified' : status;
 }
 
+export function provisionalDefaultOptionText(key: string, field: ResolvedProvisionalField,
+  option: ResolvedProvisionalField['defaultOptions'][number], request?: ProvisionalDraftRequest): string {
+  const range = option.reportedRange ? `; reported range ${option.reportedRange.join('–')}` : '';
+  if (!field.defaultConflict || !request) return `${provisionalInputText(option.input)}${range}`;
+  // The resolver already admitted this field and its unique candidate ID. Read
+  // the displayed basis from that record without changing canonical replay.
+  const candidate = request.candidates.find(row => row.field === key && row.id === option.candidateId);
+  const basis = candidate && Object.getOwnPropertyDescriptor(candidate, 'planningValueBasis')?.value;
+  const basisText = basis === 'reported-point' || basis === 'lower-bound' || basis === 'upper-bound'
+    ? `; planning value basis: ${basis}` : '';
+  return `${provisionalInputText(option.input)}${range}${basisText}`;
+}
+
 export function provisionalScopeText(scope: ResolvedProvisionalField['defaultOptions'][number]['scope']) {
   const geography = scope.geography, time = scope.temporalScope;
   const place = geography.kind === 'country' ? geography.countryCode
@@ -163,7 +176,7 @@ function renderProvisionalCropDocument(request: ProvisionalDraftRequest, metadat
     ${field.defaultConflict ? '<p><strong>Conflicting defaults remain unresolved. No average was invented.</strong></p>' : ''}
     ${field.status === 'invalid-override' ? '<p><strong>Invalid override: its default has not been substituted.</strong></p>' : ''}
     ${field.defaultOptions.map(option => paragraph(`Default ${option.candidateId}`,
-      `${provisionalInputText(option.input)}${option.reportedRange ? `; reported range ${option.reportedRange.join('–')}` : ''}; applies to ${provisionalScopeText(option.scope)}`)).join('')}
+      `${provisionalDefaultOptionText(key, field, option, request)}; applies to ${provisionalScopeText(option.scope)}`)).join('')}
     ${field.defaultPlanningValueBasis ? paragraph('Default planning value', field.defaultPlanningValueBasis) : ''}
     ${field.sourceBindings.map(source => `<div class="source">${paragraph('Source', `${source.title} (${source.id})`)}
       ${paragraph('URL', source.url)}${paragraph('Published', sourcePublicationText(source))}${paragraph('Accessed', source.accessedOn)}
@@ -267,14 +280,17 @@ export function buildProvisionalCycleEvidence(snapshot: GrowerPlanningSnapshot):
       `Water regime: ${original.context.waterRegime ?? 'Unknown'}. Variety: ${original.context.varietyReference ?? 'Unknown'}.`,
       `Saved design read: ${context.sourceFreshness === 'cloud-query-copy' ? 'Fetched cloud copy; not a remote write lock' : 'Device saved copy'}; not a new field measurement.`,
       `Measured area used: ${assessment.capacity.measuredAreaM2} m². Estimated plants: ${assessment.capacity.estimatedPlantCount}${assessment.capacity.budgetedStations !== undefined ? `; whole budgeted stations: ${assessment.capacity.budgetedStations}` : ''}. Gross estimated harvest: ${formatDerivedMassKilograms(assessment.capacity.estimatedYieldKg, 'kg')} kg for the whole cycle, not weekly deliveries.`,
-      `Planned field entry: ${assessment.schedule.fieldEntryDate}; first harvest: ${assessment.schedule.firstHarvestDate}; picking ends before ${assessment.schedule.harvestEndExclusiveDate}; next field entry ${assessment.schedule.nextFieldEntryDate} (UTC). These are estimates, not observed work or guaranteed harvest.`,
+      `Planned field entry: ${assessment.schedule.fieldEntryDate}; first harvest: ${assessment.schedule.firstHarvestDate}; picking ends before ${assessment.schedule.harvestEndExclusiveDate}; field clear: ${assessment.schedule.fieldClearDate}; next field entry ${assessment.schedule.nextFieldEntryDate} (UTC). These are estimates, not observed work or guaranteed harvest.`,
       ...(snapshot.measuredAreaM2.arithmeticBasis ? [`Saved rectangle: ${snapshot.measuredAreaM2.arithmeticBasis.widthM} m × ${snapshot.measuredAreaM2.arithmeticBasis.heightM} m. This is the recorded area basis, not a new measurement or physical row-layout check.`] : []),
     ];
     const spacing = snapshot.profile.plantCountOrigin;
     if (spacing) lines.push(`Chosen spacing: row ${spacing.rowCm} cm; in-row ${spacing.inRowCm} cm. Final surviving plants per station: ${spacing.finalStand ?? 'Unknown'}. Whole measured area and station interpretation declared by grower; not physical layout clearance.`,
       'Whole stations are floored before multiplying by final surviving plants. Source seed counts do not establish final stand.');
+    if (assessment.schedule.nurseryStartDate !== null) lines.push(`Nursery start (UTC): ${assessment.schedule.nurseryStartDate}.`);
     const nurseryQualifier = saskatchewanNurseryResultQualifier(current.result.fields);
-    if (nurseryQualifier) lines.push(`Nursery start (UTC): ${assessment.schedule.nurseryStartDate ?? 'Unknown'}.`, nurseryQualifier);
+    if (nurseryQualifier) lines.push(nurseryQualifier);
+    const firstHarvestQualifier = wisconsinTomatoFirstHarvestResultQualifier(current.result.fields.fieldEntryToFirstHarvestDays);
+    if (firstHarvestQualifier) lines.push(firstHarvestQualifier);
     const canadaQualifier = canadaCabbageResultQualifier(current.result.fields);
     if (canadaQualifier) lines.push(canadaQualifier);
     const tomatoReferences = provisionalTomatoReferenceLines(original, current.result.fields);
@@ -286,7 +302,8 @@ export function buildProvisionalCycleEvidence(snapshot: GrowerPlanningSnapshot):
       lines.push(`${label}: ${provisionalInputText(field.activeInput)}; ${field.status}; basis ${provisionalEvidenceTierText(field.activeTier)}. Evidence default: ${provisionalInputText(field.baselineDefault)}.`);
       if (field.activeInput.state === 'provided') lines.push(`${label} input provenance: ${field.activeInput.provenance.kind}; recorded ${field.activeInput.provenance.recordedAt}.`);
       if (field.defaultConflict) lines.push(`${label}: conflicting defaults; no average supplied.`);
-      for (const option of field.defaultOptions) lines.push(`${label} default option: ${provisionalInputText(option.input)}${option.reportedRange ? `; reported range ${option.reportedRange.join('–')}` : ''}; applies to ${provisionalScopeText(option.scope)}.`);
+      for (const option of field.defaultOptions) lines.push(`${label} default option: ${provisionalDefaultOptionText(key, field, option, original)}; applies to ${provisionalScopeText(option.scope)}.`);
+      if (field.defaultPlanningValueBasis) lines.push(`${label} default planning value: ${field.defaultPlanningValueBasis}.`);
       for (const source of field.sourceBindings) lines.push(`${label} source: ${source.title}; ${source.url}. Published ${sourcePublicationText(source)}; accessed ${source.accessedOn ?? 'Unknown'}; review due ${source.reviewDueOn ?? 'Unknown'}; evidence state ${source.evidenceState}. Reuse: ${source.reuseTerms}. Attribution: ${source.attribution}. Limitations: ${provisionalTomatoReferenceDetail(source.limitations, tomatoQualifier)}.`);
       for (const assumption of field.assumptions.map(item => provisionalTomatoReferenceDetail(item, tomatoQualifier)).filter(Boolean)) lines.push(`${label} assumption: ${assumption}`);
     }

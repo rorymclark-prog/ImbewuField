@@ -5,7 +5,7 @@ import { CROPS, MONTHS_SHORT } from '@/lib/crop-catalog';
 import { growerPlanningScopeKey, normaliseGrowerMeasuredAreaInput, type GrowerPlanningScope } from '@/lib/international/grower-planning';
 import { formatDerivedMassKilograms } from '@/lib/mass-units';
 import { downloadFile } from '@/lib/crop-export-deliver';
-import { buildProvisionalCropPreviewHtml, provisionalTomatoReferenceLines, provisionalTomatoReferenceDetail, provisionalEvidenceTierText, provisionalPlaceLabel, provisionalEntryWindowText, provisionalNumericFields as numericFields, provisionalLabels as labels, provisionalInputText as inputText, provisionalScopeText as scopeText } from '@/lib/international/provisional-crop-export';
+import { buildProvisionalCropPreviewHtml, provisionalTomatoReferenceLines, provisionalTomatoReferenceDetail, provisionalEvidenceTierText, provisionalPlaceLabel, provisionalEntryWindowText, provisionalDefaultOptionText, provisionalNumericFields as numericFields, provisionalLabels as labels, provisionalInputText as inputText, provisionalScopeText as scopeText } from '@/lib/international/provisional-crop-export';
 import { growerWorkflowResourceSiteId, type GrowerWorkflowSource } from '@/lib/international/grower-workflow-source';
 import { resolveProvisionalCropPlan, type ProvisionalFieldCandidate, type ProvisionalDraftRequest } from '@/lib/international/provisional-crop-planning';
 import { usdaGreatLakesCabbageReference, usdaGreatLakesCabbageCandidates, usdaGreatLakesRegionMatches, USDA_CABBAGE_SPACING, type UsdaCabbageNurseryBasis } from '@/lib/international/providers/usda-great-lakes-cabbage';
@@ -96,6 +96,11 @@ function savedAreaText(value: unknown) {
   return area?.state === 'provided' ? String(area.value) : 'Unknown';
 }
 
+function estimatedHarvestWeightText(value: number | null): string {
+  const formatted = value === null ? null : formatDerivedMassKilograms(value, 'kg');
+  return formatted === null ? 'Unknown' : `${formatted} kg`;
+}
+
 function TemperatureAssessment({ value }: { value: ProvisionalTemperatureResult }) {
   return <section aria-label="Historical temperature comparison" className="space-y-2 break-words rounded border border-[var(--border)] p-3 text-sm">
     <h4 className="font-semibold">Historical temperature comparison</h4>
@@ -119,7 +124,7 @@ function EvidenceFields({ fields, spacing, request }: { fields: Extract<Resoluti
         {value.status === 'overridden' && value.activeInput.state === 'missing' && <p>{key === 'plantsPerM2' && spacing ? 'The chosen spacing method does not use an entered/default density.' : 'Grower withheld this value. Its evidence default remains visible but is not used.'}</p>}
         {value.defaultConflict && <p role="note">Conflicting defaults remain unresolved; no average was invented.</p>}
         {value.status === 'invalid-override' && <p role="alert">Invalid override. Correct or reset this field; its default has not been substituted.</p>}
-        {value.defaultOptions.map(option => <p key={option.candidateId}>Default {option.candidateId}: {inputText(option.input)}{option.reportedRange ? `; reported range ${option.reportedRange.join('–')}` : ''}. Applies to {scopeText(option.scope)}.</p>)}
+        {value.defaultOptions.map(option => <p key={option.candidateId}>Default {option.candidateId}: {provisionalDefaultOptionText(key, value, option, request)}. Applies to {scopeText(option.scope)}.</p>)}
         {value.defaultPlanningValueBasis && <p>Default planning value: {value.defaultPlanningValueBasis}</p>}
         {value.sourceBindings.map((item, i) => <div key={`${item.id}:${i}`} className="break-words"><p>Source: {item.title} · {item.url}. Published: {sourcePublicationText(item)}; accessed: {item.accessedOn ?? 'Unknown'}; review due: {item.reviewDueOn ?? 'Unknown'}. Reuse: {item.reuseTerms}. Evidence state: {item.evidenceState}.</p><p>{item.attribution}</p><p>{provisionalTomatoReferenceDetail(item.limitations, tomatoQualifier)}</p></div>)}
         {value.assumptions.map(item => provisionalTomatoReferenceDetail(item, tomatoQualifier)).filter(Boolean).map(item => <p key={item}>Assumption: {item}</p>)}
@@ -474,7 +479,7 @@ function Editor(props: ProvisionalCropPreviewProps) {
         <p>Saved measured area: {savedAreaText(saved.request.measuredAreaM2)} m².</p>
         {saved.request.countBasis && <p>Chosen spacing: {saved.request.countBasis.rowCm} cm between rows; {saved.request.countBasis.inRowCm} cm within rows; final survivors per station: {saved.request.countBasis.finalStand || 'Unknown'}. This is an area budget, not physical layout fit.</p>}
         {saved.request.countBasis && <p>Saved budgeted whole stations: {saved.result.assessment.budgetedStations.value ?? 'Unknown'} ({saved.result.assessment.budgetedStations.status}).</p>}
-        <p>Saved estimate: {saved.result.assessment.estimatedPlantCount.value ?? 'Unknown'} plants ({saved.result.assessment.estimatedPlantCount.status}); harvest weight {saved.result.assessment.estimatedYieldKg.value ?? 'Unknown'} kg ({saved.result.assessment.estimatedYieldKg.status}).</p>
+        <p>Saved estimate: {saved.result.assessment.estimatedPlantCount.value === null ? 'Unknown' : `${saved.result.assessment.estimatedPlantCount.value} plants`} ({saved.result.assessment.estimatedPlantCount.status}); harvest weight {estimatedHarvestWeightText(saved.result.assessment.estimatedYieldKg.value)} ({saved.result.assessment.estimatedYieldKg.status}).</p>
         <p>Saved entry window: {provisionalEntryWindowText(saved.result.assessment.entryWindow)}. Current planting suitability is unverified.</p>
         {canadaCabbageResultQualifier(saved.result.fields) && <p>{canadaCabbageResultQualifier(saved.result.fields)}</p>}
         {saved.result.temperatureComparison && <TemperatureAssessment value={saved.result.temperatureComparison} />}
@@ -482,6 +487,7 @@ function Editor(props: ProvisionalCropPreviewProps) {
         <ProvisionalSchedule result={saved.result} />
         {saskatchewanNurseryResultQualifier(saved.result.fields) && <p>{saskatchewanNurseryResultQualifier(saved.result.fields)}</p>}
         <TomatoReferences request={saved.request} fields={saved.result.fields} />
+        {!!saved.result.assessment.uncertainties.length && <p>Uncertainties: {saved.result.assessment.uncertainties.join(', ')}</p>}
         <EvidenceFields fields={saved.result.fields} spacing={!!saved.request.countBasis} request={saved.request} />
         {!!saved.result.rejected.length && <details><summary className="min-h-11 cursor-pointer">Saved evidence not used</summary><ul>{saved.result.rejected.map((item, i) => <li key={i}>{item.id}: {item.reason}</li>)}</ul></details>}
       </details>)}
@@ -753,7 +759,7 @@ function Editor(props: ProvisionalCropPreviewProps) {
       {result.spacingSelection && <p role="note">Spacing-cell estimate: {result.spacingSelection.issue} ({result.spacingSelection.status})</p>}
       {draft.countMode === 'spacing' && <p>Budgeted whole stations: {result.assessment.budgetedStations.value ?? 'Unknown'} ({result.assessment.budgetedStations.status}). Area budget only; physical layout fit is unassessed.</p>}
       <p>Estimated plants: {result.assessment.estimatedPlantCount.value ?? 'Unknown'} ({result.assessment.estimatedPlantCount.status})</p>
-      <p>Estimated harvest weight: {result.assessment.estimatedYieldKg.value === null ? 'Unknown' : `${formatDerivedMassKilograms(result.assessment.estimatedYieldKg.value, 'kg')} kg`} ({result.assessment.estimatedYieldKg.status})</p>
+      <p>Estimated harvest weight: {estimatedHarvestWeightText(result.assessment.estimatedYieldKg.value)} ({result.assessment.estimatedYieldKg.status})</p>
       <ProvisionalSchedule result={result} />
       {saskatchewanNurseryResultQualifier(result.fields) && <p>{saskatchewanNurseryResultQualifier(result.fields)}</p>}
       {preview && <TomatoReferences request={preview.request} fields={result.fields} />}

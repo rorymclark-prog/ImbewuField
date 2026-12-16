@@ -53,7 +53,7 @@ interface BuyerPackingPrint extends PackingWeek {
 /** Counts and approved labels only. The printable file carries no source identifiers. */
 export function buildBuyerPackingPrint(week: BuyerPackingPrint): string {
   const rows = week.orders.map(order => {
-    const amount = (value: number | null) => html(packingQuantityText(value, order.unit));
+    const amount = (value: number | string | null) => html(packingQuantityText(value, order.unit));
     const evidence = ({ checked, held }: PackingQuantity) =>
       `${amount(checked)}${held ? `<span class="held">${held} held for review</span>` : ''}`;
     return `<tr><th scope="row">${html(order.buyer)}<span>${html(order.crop)}</span></th>

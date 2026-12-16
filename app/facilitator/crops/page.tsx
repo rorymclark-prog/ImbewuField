@@ -2600,10 +2600,16 @@ function FacilitatorCropsPageInner() {
     const harvest = harvestEndMonthForCrop(pickerMonth, pickerCrop);
     // Exclude the planting being edited from its own overlap check — otherwise
     // editing would always see itself as "already committed" on this bed.
+    const candidate = restampEditedOnce({
+      ...legacyPlantings.find(p => p.id === editingPlantingId),
+      id: editingPlantingId ?? '', bedId: pickerBedId, cropKey: pickerCrop.key, sowMonth: pickerMonth,
+      areaFraction: pickerFraction < 1 ? pickerFraction : undefined, existing: pickerExisting || undefined,
+    }, currentYear, currentMonth);
     return bedOverlapWarning(
       pickerBedId, entry, harvest, pickerFraction, plantings, editingPlantingId ?? undefined,
+      { now: { year: currentYear, month: currentMonth }, candidate },
     );
-  }, [pickerBedId, pickerCrop, pickerMonth, pickerFraction, plantings, editingPlantingId]);
+  }, [pickerBedId, pickerCrop, pickerMonth, pickerFraction, pickerExisting, plantings, legacyPlantings, editingPlantingId, currentYear, currentMonth]);
   const pickerHasUnverifiedTiming = useMemo(() =>
     pickerBedId
       ? bedHasUnverifiedTiming(pickerBedId, plantings, editingPlantingId ?? undefined)
@@ -2615,7 +2621,9 @@ function FacilitatorCropsPageInner() {
     && productionSiteId === buildGreenHorizonLettuceTarget().siteId
     ? <GreenHorizonProductionPlan siteId={productionSiteId} beds={beds} plan={plan} source={selectedGrowerSource}
       fulfilmentSave={{ context: harvestSaveContext, onSave: saveHarvestTargets }} /> : null;
-  const rivierUitsigPractice = getSampleWorkspace() === 'rivier-uitsig' && productionSiteId === RIVIER_UITSIG_SITE_ID
+  // The chosen sample lives in this tab. The first client render must use
+  // the same heading and update controls as the server until it mounts.
+  const rivierUitsigPractice = mounted && getSampleWorkspace() === 'rivier-uitsig' && productionSiteId === RIVIER_UITSIG_SITE_ID
     ? buildRivierUitsigPlanningDraft() : undefined;
   const rivierUitsigProduction = productionSiteId && rivierUitsigPractice
     ? <GreenHorizonProductionPlan siteId={productionSiteId} beds={beds} plan={plan} source={selectedGrowerSource}
@@ -6057,7 +6065,7 @@ function CropPickerModal({
                   <>
                     {' '}
                     <span style={{ color: 'var(--text-muted)' }}>
-                      (Together they need {Math.round(overlapWarning.totalFraction * 100)}% of the bed.)
+                      (At the busiest point they need {Math.round(overlapWarning.totalFraction * 100)}% of the bed.)
                     </span>
                   </>
                 )}

@@ -18,7 +18,13 @@ const DAY = 86400000;
 const day = (date: string) => Date.parse(date) / DAY;
 const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const label = (n: number) => fmt.format(n * DAY);
-const dates = (start: string, end: string) => label(day(start)) + (day(end) - day(start) > 1 ? ' – ' + label(day(end) - 1) : '');
+const year = (n: number) => new Date(n * DAY).getUTCFullYear();
+const dated = (n: number) => label(n) + ' ' + year(n);
+function dates(start: string, endExclusive: string) {
+  const first = day(start), last = day(endExclusive) - 1;
+  if (first === last) return dated(first);
+  return (year(first) === year(last) ? label(first) : dated(first)) + ' – ' + dated(last);
+}
 const crop = (key: string) => cropByKey(key)?.name ?? 'Crop';
 const art = (key: string) => key === 'lettuce' || key === 'swiss-chard' ? '/crop-art/' + key + '.png' : '/element-art-2/journal_planting.png';
 const color = (key: string) => key === 'lettuce' ? '#3d8056' : key === 'swiss-chard' ? '#b54c64' : '#496ba0';
@@ -29,6 +35,7 @@ function Calendar({ cycles, beds }: {cycles: Cycle[]; beds: readonly PlanBed[]})
   const start = Math.min(...cycles.map(c => day(c.schedule.fieldEntryDate)));
   const end = Math.max(...cycles.map(c => day(c.schedule.harvestEndExclusiveDate))) - 1;
   const span = end - start + 1;
+  const seasonLabel = year(start) === year(end) ? label : dated;
   const pct = (n: number) => (100 * n / span) + '%';
   const [offset, setOffset] = useState(() => Math.min(...cycles.map(c => day(c.schedule.firstHarvestDate))) - start);
   const [playing, play] = useState(false);
@@ -49,7 +56,7 @@ function Calendar({ cycles, beds }: {cycles: Cycle[]; beds: readonly PlanBed[]})
         play(!playing);
       }}>{playing ? <Pause size={15}/> : <Play size={15} fill="currentColor"/>}{playing ? 'Pause' : paused ? 'Resume' : 'Play season'}</button>
     </div>
-    <div className={s.axis}><span>{new Date(start * DAY).getUTCFullYear()}</span>
+    <div className={s.axis}><span>{year(start) === year(end) ? year(start) : year(start) + '–' + year(end)}</span>
       <div>{Array.from({ length: Math.min(span, 5) }, (_, i) =>
         <span key={i}>{label(start + Math.round((span - 1) * i / Math.max(1, Math.min(4, span - 1))))}</span>)}</div>
     </div>
@@ -59,7 +66,7 @@ function Calendar({ cycles, beds }: {cycles: Cycle[]; beds: readonly PlanBed[]})
       const stage = current < from ? 'Before entry' : current === from ? (nurseryStartDate ? 'Field entry' : 'Sowing')
         : current < pick ? 'Growing' : current < until ? 'Picking' : 'After picking';
       return <button type="button" className={s.row} key={c.plantingId ?? c.bedId}
-        title={'Jump to first pick · ' + label(pick)} onClick={() => seek(pick - start)}>
+        title={'Jump to first pick · ' + seasonLabel(pick)} onClick={() => seek(pick - start)}>
         <span className={s.name}><img src={art(c.cropKey)} alt=""/><span><b>{crop(c.cropKey)}</b>
           <small>{beds.find(b => b.id === c.bedId)?.label} · {stage}</small></span></span>
         <span className={s.plot}>
@@ -67,14 +74,14 @@ function Calendar({ cycles, beds }: {cycles: Cycle[]; beds: readonly PlanBed[]})
             <span className={s.grow} style={{ left: pct(from - start), width: pct(pick - from), backgroundColor: color(c.cropKey) }}/>
             <span className={s.pick} style={{ left: pct(pick - start), width: pct(until - pick) }}/>
           </span>
-          <span className={s.ends}><span>{nurseryStartDate ? 'Enter' : 'Sow'} {label(from)}</span><b>Pick {dates(firstHarvestDate, harvestEndExclusiveDate)}</b></span>
+          <span className={s.ends}><span>{nurseryStartDate ? 'Enter' : 'Sow'} {seasonLabel(from)}</span><b>Pick {dates(firstHarvestDate, harvestEndExclusiveDate)}</b></span>
           <span className={s.marker} style={{ left: pct(current - start + .5) }}/>
         </span>
       </button>;
     })}
-    <label className={s.seek}><strong><CalendarDays size={17}/> {label(current)}</strong>
+    <label className={s.seek}><strong><CalendarDays size={17}/> {seasonLabel(current)}</strong>
       <input type="range" min={0} max={span - 1} value={current - start} aria-label="Season date"
-        aria-valuetext={label(current)} onChange={event => seek(Number(event.target.value))}/></label>
+        aria-valuetext={seasonLabel(current)} onChange={event => seek(Number(event.target.value))}/></label>
     <div className={s.key}><span><i/>Growing</span><span><i className={s.pick}/>Picking</span><span>Select a crop to jump to first pick</span></div>
   </section>;
 }
@@ -164,7 +171,7 @@ function Beds({ beds, cycles, occupied }: Pick<Props, 'beds' | 'cycles' | 'occup
         return rows.length ? rows.map(c => <tr key={c.plantingId ?? b.id}>
           <th>{b.label}</th><td>{showQuantity(b.areaM2, 'm²', true)}</td>
           <td><span className={s.name}><img src={art(c.cropKey)} alt=""/>{crop(c.cropKey)}</span></td>
-          <td>{label(day(c.schedule.fieldEntryDate))}</td><td>{dates(c.schedule.firstHarvestDate, c.schedule.harvestEndExclusiveDate)}</td>
+          <td>{dated(day(c.schedule.fieldEntryDate))}</td><td>{dates(c.schedule.firstHarvestDate, c.schedule.harvestEndExclusiveDate)}</td>
           <td>{kg(c.wholeCycleKg)}</td><td>{c.basis === 'accepted' ? 'Saved plan' : 'Example'}</td>
         </tr>) : <tr key={b.id}><th>{b.label}</th><td>{showQuantity(b.areaM2, 'm²', true)}</td>
           <td colSpan={5}>{occupied.has(b.id) ? 'Check saved crop details below' : 'No crop recorded'}</td></tr>;
@@ -175,7 +182,11 @@ function Beds({ beds, cycles, occupied }: Pick<Props, 'beds' | 'cycles' | 'occup
 export default function RivierSeason({ beds, cycles, area, occupied, targets, onReview, titleId, weekly, children }: Props) {
   const [sheet, open] = useState<Sheet>('Overview');
   const overview = sheet === 'Overview';
-  const years = [...new Set(cycles.map(c => c.schedule.fieldEntryDate.slice(0, 4)))].sort();
+  const years = [...new Set(cycles.flatMap(({ schedule }) => {
+    const first = year(day(schedule.firstHarvestDate));
+    const last = year(day(schedule.harvestEndExclusiveDate) - 1);
+    return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  }))].sort((a, b) => a - b);
   return <section lang="en" aria-labelledby={titleId} className={s.season}>
     <header className={s.hero}>
       <Link href="/samples/rivier-uitsig" prefetch={false} className={s.kicker}><Sprout size={19}/>Practice garden <ArrowUpRight size={16}/></Link>
@@ -204,11 +215,11 @@ export default function RivierSeason({ beds, cycles, area, occupied, targets, on
         {!targets.length && <p>No buyer targets to show.</p>}
       </>}
       {sheet === 'Catalogue' && <>
-        <div className={s.heading}><h2>Harvest calendar · {years.join(' / ')}</h2><span className={s.badge}>Private preview</span></div>
+        <div className={s.heading}><h2>Harvest calendar{years.length ? ' · ' + years.join(' / ') : ''}</h2><span className={s.badge}>Private preview</span></div>
         <p>These are expected picking dates in the practice plan. Stock and prices are unconfirmed. Orders are closed.</p>
         <div className={s.orders}>{cycles.map(c => <article key={c.plantingId ?? c.bedId} className={s.product}>
           <img src={art(c.cropKey)} alt=""/><div><h2>{crop(c.cropKey)}</h2><p>Expected picking</p>
-            <b>{dates(c.schedule.firstHarvestDate, c.schedule.harvestEndExclusiveDate)} {c.schedule.firstHarvestDate.slice(0, 4)}</b>
+            <b>{dates(c.schedule.firstHarvestDate, c.schedule.harvestEndExclusiveDate)}</b>
             <p>{c.basis === 'accepted' ? 'Saved practice plan' : 'Draft example'}</p></div>
         </article>)}</div>
         {!cycles.length && <p>No expected picking dates yet.</p>}

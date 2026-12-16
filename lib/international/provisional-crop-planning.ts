@@ -259,7 +259,9 @@ export function resolveProvisionalCropPlan(request: ProvisionalDraftRequest) {
           && isGrowerUtcDate(source.accessedOn) && source.accessedOn <= request.asOf
           && ((source.publishedOn === null && (source.publishedMonth === undefined || source.publishedMonth === null) && source.publishedYear == null)
             || sourcePublicationIsKnownBy(source, request.asOf))
-          && (source.reviewDueOn === null || isGrowerUtcDate(source.reviewDueOn));
+          // Readiness may report "undated" before it checks expiry. Historical
+          // transfer relaxes publication precision only, never a review deadline.
+          && (source.reviewDueOn === null || (isGrowerUtcDate(source.reviewDueOn) && source.reviewDueOn >= request.asOf));
         if (state !== 'available-reference' && !historicalEstimate) { reject('source-or-reuse-unverified'); continue; }
         if (field === 'allowedEntryMonths' && candidate.positiveWindowEvidence !== true) { reject('positive-window-evidence-missing'); continue; }
       } else if (value.provenance.kind !== 'grower-estimate') { reject('estimate-provenance-mismatch'); continue; }

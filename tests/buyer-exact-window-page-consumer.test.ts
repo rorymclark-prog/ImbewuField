@@ -104,7 +104,7 @@ function input(allowCataloguePlanning: boolean) {
   // that state boundary too, so extracting its JSX still exercises the buyer
   // editor rather than failing on an unrelated missing lexical binding.
   const climateState = { revision: 7 };
-  return { allowCataloguePlanning, productionSiteId: siteId, growerScope: { kind: 'mapped-site', siteId }, growerScopeKey: 'current-scope-key',
+  return { mounted: true, allowCataloguePlanning, productionSiteId: siteId, growerScope: { kind: 'mapped-site', siteId }, growerScopeKey: 'current-scope-key',
     planningScopeKey: 'current-catalogue-key', markedPlantings: [], plan: { harvestTargets: targets, growerPlanningProfiles: [], plantings },
     selectedGrowerSource: null, beds, plantings, pattern: 'mild-frost', harvestSaveContext: saveContext, saveHarvestTargets,
     checkedGrowerCycleContext, weeklyProduction: null, setReviewedAvailability() {},
@@ -231,6 +231,7 @@ test('Rivier Uitsig opens the filled overview and both draft cycles only at its 
     ...fixture, productionSiteId: RIVIER_UITSIG_SITE_ID, growerSample: true,
     getSampleWorkspace: () => 'rivier-uitsig',
   };
+  assert.deepEqual(elements(render({ ...selected, mounted: false })), [], 'session-only practice content waits for hydration');
   const overview = elements(render(selected)).find(element => element.type === boundaries.GreenHorizonProductionPlan);
   assert.ok(overview);
   assert.equal(overview.props.plan, fixture.plan);

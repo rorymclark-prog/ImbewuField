@@ -1037,3 +1037,20 @@ test('cohort identity preserves nursery, field and picking phases across Decembe
     });
   }
 });
+
+test('successive seedling purchases keep a complete range when one sowing has an exact count', () => {
+  const beds = [{ id: 'small', label: 'Small', areaM2: 0.1 }, { id: 'large', label: 'Large', areaM2: 10 }];
+  for (const [first, second] of [beds, [...beds].reverse()]) {
+    const rows = [first, second].map((bed, i) => ({
+      id: bed.id, bedId: bed.id, cropKey: 'cabbage', sowMonth: 3 + i,
+    }));
+    const separate = rows.map(row => seedBoqForPlan([row], beds)[0]);
+    assert.deepEqual(separate.find(row => row.quantityStatus === 'counted-pieces')?.count, 1);
+    assert.deepEqual(separate.find(row => row.quantityStatus === 'counted-piece-range')?.countRange, [37, 58]);
+    const [total] = seedBoqForPlan(rows, beds);
+    assert.equal(total.quantityStatus, 'counted-piece-range');
+    assert.equal(total.count, null);
+    assert.deepEqual(total.countRange, [38, 59]);
+    assert.deepEqual(total.finalPlantPositionsRange, total.countRange);
+  }
+});

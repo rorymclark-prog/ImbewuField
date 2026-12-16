@@ -1466,6 +1466,10 @@ interface BedConflictRecord {
   unverifiedTimingIds: Set<string>;
 }
 
+// Shares are decimal fractions of measured area. A minute rounding difference
+// should give the picker and the saved benchmark the same capacity decision.
+const BED_SHARE_LIMIT = 1.0001;
+
 /** Beds whose saved planting shares cannot support a defensible yield or value
  * total. A manual plan may deliberately preserve an overbooked draft, but two
  * whole-bed crops standing in the same month cannot both receive a whole-bed
@@ -1534,7 +1538,7 @@ function benchmarkAreaConflictBeds(
     // and a half beds, while the rolling path withheld the same plan
     // (independent review of 11 November 2026, Argon F-09 reproduced by Codex).
     // Its own share is therefore checked here.
-    const oversized = fraction > 1.0001;
+    const oversized = fraction > BED_SHARE_LIMIT;
     const skippedByYearFreeWalk = typeof planting.once === 'string';
     const invalidShare = !Number.isFinite(fraction) || fraction <= 0
       || (oversized && (nowMonth !== undefined || !!period || skippedByYearFreeWalk));
@@ -1621,7 +1625,7 @@ function benchmarkAreaConflictBeds(
   for (const [bedId, totals] of occupancy) {
     const who = contributors.get(bedId) ?? [];
     totals.forEach((share, index) => {
-      if (share <= 1.0001) return;
+      if (share <= BED_SHARE_LIMIT) return;
       const record = recordFor(bedId);
       for (const id of who[index] ?? []) record.plantingIds.add(id);
     });
@@ -1632,9 +1636,9 @@ function benchmarkAreaConflictBeds(
     const totals = occupancy.get(bedId) ?? [];
     const who = contributors.get(bedId) ?? [];
     const crowdedIndexes = totals
-      .map((share, index) => (share + bucket.share > 1.0001 ? index : -1))
+      .map((share, index) => (share + bucket.share > BED_SHARE_LIMIT ? index : -1))
       .filter((index) => index >= 0 && (nowMonth !== undefined || period || index > 0));
-    if (bucket.share <= 1.0001 && crowdedIndexes.length === 0) continue;
+    if (bucket.share <= BED_SHARE_LIMIT && crowdedIndexes.length === 0) continue;
     const record = recordFor(bedId);
     for (const id of bucket.ids) {
       record.plantingIds.add(id);
@@ -2281,74 +2285,84 @@ export function isSpaceHungry(crop: CropDef): boolean {
   return SPRAWLING_VINE_KEYS.has(crop.key);
 }
 
-/**
- * How much of a bed is already committed to OTHER plantings whose sow→harvest
- * window overlaps the given one — used to warn (not block) before splitting
- * a bed past 100%. `excludeId` skips the planting being edited, if any.
- */
-function monthRangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
-  // Both ranges expressed as month-of-year spans that may wrap; a wrapping
-  // range (e.g. Nov→Feb) becomes ONE ascending segment on a doubled 1-24
-  // timeline (e+12 is always > s once wrapped) — comparing "b" at both its
-  // base position and +12 catches a match that only lines up a cycle later.
-  const norm = (s: number, e: number): [number, number] => (e >= s ? [s, e] : [s, e + 12]);
-  const [as, ae] = norm(aStart, aEnd);
-  for (const [bs, be] of [norm(bStart, bEnd), norm(bStart + 12, bEnd + 12)]) {
-    if (as <= be && bs <= ae) return true;
+interface BedOverlapContext {
+  now: { year: number; month: number };
+  candidate: Planting;
+}
+
+function datedBedReservation(planting: Planting, months: number[], originIndex: number) {
+  if (!months.length) return null;
+  const sow = datedPlantingSowIndex(planting, originIndex);
+  if (sow === null) return null;
+  // A missed starter still needs a sowing confirmation if this plan has not
+  // yet been reopened and settled for the new month.
+  if (planting.once !== undefined && !planting.existing && sow < originIndex) return null;
+  // The first occupied month already accounts for the earliest field entry,
+  // including November/December tray starts whose reservation crosses years.
+  const start = sow + (months[0] - planting.sowMonth + 12) % 12;
+  const recurring = !planting.existing && planting.once === undefined && planting.confirmedOnceSowing === undefined;
+  return { start, recurring };
+}
+
+function bedReservationsInWindow(
+  bedId: string, entryMonth: number, harvestEndMonth: number, plantings: Planting[], excludeId?: string,
+  context?: BedOverlapContext,
+) {
+  const originIndex = context ? context.now.year * 12 + context.now.month - 1 : null;
+  let indices: number[];
+  if (context && originIndex !== null) {
+    const months = occupiedMonthsForPlanting(context.candidate);
+    const range = datedBedReservation(context.candidate, months, originIndex);
+    if (!range) return [];
+    // The following occurrence is needed when another recurring crop's first
+    // sowing lands after the candidate's first passage through a shared month.
+    const starts = range.recurring ? [range.start, range.start + 12] : [range.start];
+    indices = starts.flatMap(start => months.map((_, offset) => start + offset))
+      .filter(index => index >= originIndex);
+  } else {
+    const span = (harvestEndMonth - entryMonth + 12) % 12 + 1;
+    indices = Array.from({ length: span }, (_, offset) => entryMonth - 1 + offset);
   }
-  return false;
-}
 
-/** Calendar months (1-12) from `start` to `end` inclusive, wrapping through
- * December. Caps at twelve distinct months: a longer span holds every month
- * of the year, and repeating them would not tell a farmer anything more. */
-function monthsBetween(start: number, end: number): number[] {
-  const last = wrapMonth(end);
-  const months: number[] = [];
-  let month = wrapMonth(start);
-  for (let step = 0; step < 12; step++) {
-    months.push(month);
-    if (month === last) break;
-    month = wrapMonth(month + 1);
+  const slots = indices.map(index => ({ index, month: index % 12 + 1, share: 0, crops: new Set<string>() }));
+  for (const planting of plantings) {
+    if (planting.bedId !== bedId || planting.id === excludeId) continue;
+    const crop = cropByKey(planting.cropKey);
+    const months = occupiedMonthsForPlanting(planting);
+    const share = planting.areaFraction ?? 1;
+    if (!crop || !months.length || !Number.isFinite(share) || share <= 0) continue;
+    const range = originIndex === null ? null : datedBedReservation(planting, months, originIndex);
+    for (const slot of slots) {
+      let held = false;
+      if (originIndex === null) {
+        held = months.includes(slot.month);
+      } else if (range && slot.index >= range.start) {
+        const offset = slot.index - range.start;
+        held = (range.recurring ? offset % 12 : offset) < months.length;
+      }
+      if (!held) continue;
+      slot.share += share;
+      slot.crops.add(crop.name);
+    }
   }
-  return months;
+  return slots;
 }
 
-/**
- * Every OTHER planting on this bed whose sow→harvest window meets the given
- * one. Single source of truth for the crop picker's "is this ground already
- * taken" question: the number in bedOverlapFraction and the crop names in the
- * warning sentence come from the same pass, so they cannot drift apart.
- */
-function overlappingBedPlantings(
-  bedId: string, sowMonth: number, harvestEndMonth: number, plantings: Planting[], excludeId?: string,
-): { planting: Planting; crop: CropDef }[] {
-  return plantings
-    .filter((p) => !hasGrowerCycleMarker(p) && p.bedId === bedId && p.id !== excludeId)
-    .flatMap((planting) => {
-      const crop = cropByKey(planting.cropKey);
-      if (!crop || crop.timingVerified === false) return [];
-      const pStart = plannedBedEntryMonth(planting.sowMonth, crop);
-      const pHarvestEnd = harvestEndMonthForCrop(planting.sowMonth, crop);
-      return monthRangesOverlap(sowMonth, harvestEndMonth, pStart, pHarvestEnd)
-        ? [{ planting, crop }]
-        : [];
-    });
-}
-
+/** Highest share already committed in any one month of the proposed window.
+ * Shares occupied by different successions in different months cannot be added. */
 export function bedOverlapFraction(
-  bedId: string, sowMonth: number, harvestEndMonth: number, plantings: Planting[], excludeId?: string,
+  bedId: string, entryMonth: number, harvestEndMonth: number, plantings: Planting[], excludeId?: string,
 ): number {
-  return overlappingBedPlantings(bedId, sowMonth, harvestEndMonth, plantings, excludeId)
-    .reduce((sum, { planting }) => sum + (planting.areaFraction ?? 1), 0);
+  const slots = bedReservationsInWindow(bedId, entryMonth, harvestEndMonth, plantings, excludeId);
+  return Math.max(0, ...slots.map(slot => slot.share));
 }
 
 /** What to tell the farmer before a planting is added onto ground another crop
  * is already holding. */
 export interface BedOverlapWarning {
-  /** Share of the bed the other overlapping crops already hold. */
+  /** Highest share of the bed the other crops hold at the same time. */
   committedFraction: number;
-  /** That share plus the one about to be added. */
+  /** Peak share once the new planting is added. */
   totalFraction: number;
   /** The crops already in the way, named, alphabetical for a stable sentence. */
   cropNames: string[];
@@ -2372,40 +2386,36 @@ export interface BedOverlapWarning {
  */
 export function bedOverlapWarning(
   bedId: string,
-  sowMonth: number,
+  entryMonth: number,
   harvestEndMonth: number,
   addedFraction: number,
   plantings: Planting[],
   excludeId?: string,
+  context?: BedOverlapContext,
 ): BedOverlapWarning | null {
-  const others = overlappingBedPlantings(bedId, sowMonth, harvestEndMonth, plantings, excludeId);
-  const committedFraction = others.reduce((sum, { planting }) => sum + (planting.areaFraction ?? 1), 0);
+  const slots = bedReservationsInWindow(bedId, entryMonth, harvestEndMonth, plantings, excludeId, context);
+  const committedFraction = Math.max(0, ...slots.map(slot => slot.share));
   const totalFraction = committedFraction + addedFraction;
-  if (!(totalFraction > 1.001) || others.length === 0) return null;
+  if (!(totalFraction > BED_SHARE_LIMIT) || committedFraction === 0) return null;
 
-  const newMonths = monthsBetween(sowMonth, harvestEndMonth);
-  // Per crop, not pooled: the months named beside a crop's name are that
-  // crop's own clash with the new planting. Succession batches of the same
-  // crop merge under one name, and a broken set stays broken rather than
-  // being smoothed into a range (see monthSpanLabel at the render site).
   const monthsByCrop = new Map<string, Set<number>>();
-  for (const { planting, crop } of others) {
-    const occupied = new Set(occupiedMonthsForPlanting(planting));
-    const shared = newMonths.filter((month) => occupied.has(month));
-    const bucket = monthsByCrop.get(crop.name) ?? new Set<number>();
-    for (const month of shared) bucket.add(month);
-    monthsByCrop.set(crop.name, bucket);
+  for (const slot of slots) {
+    // Sharing ground is only a clash in the months its actual commitments exceed capacity.
+    if (slot.share + addedFraction <= BED_SHARE_LIMIT) continue;
+    for (const name of slot.crops) {
+      const months = monthsByCrop.get(name) ?? new Set<number>();
+      months.add(slot.month);
+      monthsByCrop.set(name, months);
+    }
   }
   const cropNames = [...monthsByCrop.keys()].sort((a, b) => a.localeCompare(b));
   return {
     committedFraction,
     totalFraction,
     cropNames,
-    // A crop whose bed-reservation edge overlaps but whose occupied months do
-    // not line up gets an empty month list rather than an invented month.
     clashes: cropNames.map((cropName) => ({
       cropName,
-      months: newMonths.filter((month) => monthsByCrop.get(cropName)!.has(month)),
+      months: [...monthsByCrop.get(cropName)!],
     })),
   };
 }
@@ -2654,6 +2664,14 @@ export function seedBoqForPlan(plantings: Planting[], beds: PlanBed[]): SeedBoqR
         existing.finalPlantPositionsRange[0] + batch.finalPlantPositionsRange[0],
         existing.finalPlantPositionsRange[1] + batch.finalPlantPositionsRange[1],
       ];
+      // An exact batch is a degenerate range. A later or earlier batch of the
+      // same planting material may need a range after per-month rounding.
+      if (existing.quantityStatus === 'counted-piece-range' || batch.quantityStatus === 'counted-piece-range') {
+        existing.quantityStatus = 'counted-piece-range';
+        existing.count = null;
+        existing.countRange = existing.finalPlantPositionsRange;
+        continue;
+      }
       if (existing.count !== null && batch.count !== null) existing.count += batch.count;
       else existing.count = null;
       if (existing.countRange !== null && batch.countRange !== null) {

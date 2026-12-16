@@ -43,6 +43,7 @@ import {
   buildBedPlanRows,
   buildBuyingSchedule,
   positionRangeLabel,
+  weightRangeLabel,
 } from '@/lib/crop-export-schedule';
 import { buildFieldSheet, buildPlanTableRows } from '@/lib/crop-export-benchmark';
 import { rotationFamilyOf } from '@/lib/crop-groups';
@@ -476,9 +477,51 @@ const CHECKS: Check[] = [
     name: 'every final-stand range is reproducible without inventing seed or midpoint pieces',
     run: (site, plantings) => {
       const out: string[] = [];
-      for (const row of seedBoqForPlan(plantings, site.beds)) {
+      const bill = seedBoqForPlan(plantings, site.beds);
+      const purchases = buildBuyingSchedule(plantings, site.beds, site.nowMonth).flatMap(month => month.items);
+      // Broadcast seed is sold by weight, with no plant grid. Rebuild the
+      // seasonal AND monthly amounts from the planted area, independently of
+      // the bill, so an absent row cannot pass just by disappearing.
+      const weighted = new Set(plantings.filter(p => !p.existing && cropByKey(p.cropKey)?.seedRateKgPerHaRange)
+        .map(p => p.cropKey));
+      for (const key of weighted) {
+        const crop = cropByKey(key)!;
+        const rows = bill.filter(row => row.cropKey === key);
+        const items = purchases.filter(item => item.cropKey === key);
+        if (crop.transplant) {
+          if (rows.length || items.length) out.push(key + ': nursery used field seed rate');
+          continue;
+        }
+        const byMonth = new Map<number, number>();
+        for (const p of plantings.filter(p => !p.existing && p.cropKey === key)) {
+          const month = wrapMonth(p.sowMonth);
+          const area = site.beds.find(b => b.id === p.bedId)!.areaM2 * (p.areaFraction ?? 1);
+          byMonth.set(month, (byMonth.get(month) ?? 0) + area);
+        }
+        const checkWeight = (row: typeof rows[number] | typeof items[number], area: number) => {
+          const expected = crop.seedRateKgPerHaRange!.map(rate => area * rate / 10_000);
+          if (row.quantityStatus !== 'sourced-weight-range' || row.unit !== 'kg seed' || row.count !== null
+            || row.finalPlantPositions !== 0 || row.finalPlantPositionsRange.some(n => n !== 0)
+            || !expected.every((kg, i) => Math.abs((row.countRange?.[i] ?? NaN) - kg) <= 1e-10 * kg)) {
+            out.push(key + ': field rate, weight or units disagree with the planted area');
+          }
+        };
+        if (rows.length !== 1 || items.length !== byMonth.size) out.push(key + ': incomplete or duplicate buying lines');
+        for (const row of rows) checkWeight(row, [...byMonth.values()].reduce((a, b) => a + b, 0));
+        for (const [month, area] of byMonth) {
+          const matches = items.filter(item => item.sowMonth === month && item.buyMonth === month);
+          if (matches.length !== 1) out.push(key + ': missing or duplicate month ' + month);
+          for (const item of matches) {
+            checkWeight(item, area);
+            if (!item.countRange || !item.note.includes(weightRangeLabel(item.countRange)) || !item.note.includes('kg/ha')) {
+              out.push(key + ': missing weight or field rate in purchase instructions');
+            }
+          }
+        }
+      }
+      for (const row of bill) {
         const crop = cropByKey(row.cropKey);
-        if (!crop) continue;
+        if (!crop || weighted.has(row.cropKey)) continue;
         const density = plantsPerM2Range(crop);
         const rawByMonth = new Map<number, { minimum: number; maximum: number }>();
         for (const planting of plantings.filter((p) => p.cropKey === row.cropKey && !p.existing)) {
@@ -521,9 +564,8 @@ const CHECKS: Check[] = [
         }
       }
 
-      for (const item of buildBuyingSchedule(plantings, site.beds, site.nowMonth)
-        .flatMap((month) => month.items)) {
-        if (item.quantityStatus !== 'spacing-confirmation-required'
+      for (const item of purchases) {
+        if (!weighted.has(item.cropKey) && item.quantityStatus !== 'spacing-confirmation-required'
           && !item.note.includes(positionRangeLabel(item.finalPlantPositionsRange))) {
           out.push(`${item.cropKey}: buying note omits its ${positionRangeLabel(item.finalPlantPositionsRange)} position range`);
         }

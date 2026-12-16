@@ -40,7 +40,7 @@ test('the sheet includes the selected site and identical week across buyer order
   assert.deepEqual(result.orders.map(({ targetId, requested, unit, allocated, delivered }) =>
     ({ targetId, requested, unit, allocated: allocated.checked, delivered: delivered.checked })), [
     { targetId: 'market', requested: 12, unit: 'bunches', allocated: null, delivered: null },
-    { targetId: 'veg-box', requested: 8, unit: 'kg', allocated: 2, delivered: null },
+    { targetId: 'veg-box', requested: 8, unit: 'kg', allocated: '2', delivered: null },
   ]);
   const partial = projectBuyerPackingWeek(siteId, shorter, targets, lines);
   assert.equal(partial.orders.length, 1);
@@ -59,7 +59,7 @@ test('shared harvest limits apply across buyers before any per-order packing sub
   assert.deepEqual(report([record]).orders.map(row => row.allocated),
     [{ checked: null, held: 1 }, { checked: null, held: 1 }]);
   assert.deepEqual(report([{ ...record, quantity: 6 }]).orders.map(row => row.allocated),
-    [{ checked: 3, held: 0 }, { checked: 3, held: 0 }]);
+    [{ checked: '3', held: 0 }, { checked: '3', held: 0 }]);
 });
 
 test('stale or wrong-site sources remain held while an explicit zero stays visible', () => {
@@ -75,7 +75,7 @@ test('stale or wrong-site sources remain held while an explicit zero stays visib
     { ...record, id: foreignId, canonicalId: foreignId, siteId: 'another-site' },
   ];
   const result = projectBuyerPackingWeek(siteId, week, targets, projectBuyerFulfilment(targets, sources, checkedOn));
-  assert.deepEqual(result.orders[0].allocated, { checked: 0, held: 2 });
+  assert.deepEqual(result.orders[0].allocated, { checked: '0', held: 2 });
   assert.deepEqual(result.orders[0].delivered, { checked: null, held: 0 });
 });
 
@@ -89,7 +89,7 @@ test('a delivery uses checked quantities but never exposes a sale reference or p
   }] }];
   const output = projectBuyerPackingWeek(siteId, week, targets, projectBuyerFulfilment(targets, [sale], checkedOn));
   assert.equal(output.orders[0].buyer, 'Veg box');
-  assert.deepEqual(output.orders[0].delivered, { checked: 3, held: 0 });
+  assert.deepEqual(output.orders[0].delivered, { checked: '3', held: 0 });
   assert.doesNotMatch(JSON.stringify(output), /private-|Private ledger/);
 });
 
@@ -145,6 +145,31 @@ test('weekly review exposes the checked subtotal of held orders and compares los
   assert.equal(review(sales).checkedDelivery, '0.30000000000000001');
   assert.equal(review(sales.slice(0, 1)).review, 'held');
   assert.equal(review(sales.slice(0, 1)).checkedDelivery, '0.3');
+});
+
+test('packing and delivery review show the same exact subtotals when small checked entries add to the request', () => {
+  const amounts = [0.1, 0.9, 0.00000000000000001];
+  const sources: CheckedFulfilmentSource[] = (['harvest', 'sale'] as const).flatMap(kind => amounts.map((quantity, index) => {
+    const id = `${kind}-${index}`;
+    return { ...record, kind, id, canonicalId: id, quantity };
+  }));
+  const fulfilment = sources.map((source): BuyerFulfilmentEntry => ({
+    ...entry, kind: source.kind === 'harvest' ? 'harvest-allocation' : 'delivery', sourceId: source.id, quantity: source.quantity,
+  }));
+  const targets = [{ ...vegBox, weeklyKg: 1, fulfilment }];
+  const lines = projectBuyerFulfilment(targets, sources, checkedOn);
+  const packing = projectBuyerPackingWeek(siteId, week, targets, lines);
+  const review = projectBuyerOrderReview(siteId, week, targets, lines, true).orders[0];
+  assert.equal(review.review, 'above');
+  assert.equal(review.checkedDelivery, '1.00000000000000001');
+  assert.equal(packing.orders[0].allocated.checked, review.checkedDelivery);
+  assert.equal(packing.orders[0].delivered.checked, review.checkedDelivery);
+
+  const report = buildBuyerPackingPrint({
+    ...packing, site: 'Example garden', start: week.start, through: '2026-11-08', practice: true,
+    incompleteEvidence: false,
+  });
+  assert.match(report, /<td>1 kg<\/td><td>1\.00000000000000001 kg<\/td><td>1\.00000000000000001 kg<\/td>/);
 });
 
 test('print preserves mixed units, zero, evidence gaps and escaped approved labels', () => {

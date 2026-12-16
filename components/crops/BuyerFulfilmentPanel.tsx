@@ -6,10 +6,10 @@ import {
 } from '@/lib/crop-plan';
 import { cropByKey } from '@/lib/crop-catalog';
 import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
-import { addDecimalQuantity, decimalQuantityNumber, type DecimalQuantity } from '@/lib/farm-records';
+import { addDecimalQuantity, type DecimalQuantity } from '@/lib/farm-records';
 import { projectBuyerFulfilment, type BuyerFulfilmentEntry, type CheckedFulfilmentSource, type FulfilmentLine } from '@/lib/international/buyer-fulfilment';
 import type { DailyBuyerEvidence } from '@/lib/international/daily-garden-handover';
-import { buyerPackingWeeks, packingQuantityText, packingWeekKey, projectBuyerOrderReview, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
+import { buyerPackingWeeks, formatExactBuyerTotal, packingQuantityText, packingWeekKey, projectBuyerOrderReview, projectBuyerPackingWeek } from '@/lib/international/buyer-packing-week';
 import type { GardenReportRead } from '@/lib/international/projects/garden-report-source';
 import { addGrowerUtcDays } from '@/lib/international/grower-planning';
 import { weeklyProductionOrders, type WeeklyProductionCycle, type WeeklyProductionWindow } from '@/lib/international/grower-weekly-production';
@@ -40,11 +40,10 @@ function entryKey(entry: BuyerFulfilmentEntry) {
   return JSON.stringify([entry.start, entry.kind, entry.sourceId]);
 }
 
-function checkedSubtotal(lines: readonly FulfilmentLine[], kind: BuyerFulfilmentEntry['kind']): number | null {
-  const values = lines.filter(line => line.status === 'checked' && line.entry.kind === kind);
-  return values.length ? decimalQuantityNumber(values.reduce<DecimalQuantity | undefined>(
-    (total, line) => addDecimalQuantity(total, line.entry.quantity), undefined,
-  )) : null;
+function checkedSubtotal(lines: readonly FulfilmentLine[], kind: BuyerFulfilmentEntry['kind']): string | null {
+  const total = lines.reduce<DecimalQuantity | undefined>((sum, line) =>
+    line.status === 'checked' && line.entry.kind === kind ? addDecimalQuantity(sum, line.entry.quantity) : sum, undefined);
+  return formatExactBuyerTotal(total);
 }
 
 const heldLabels = {
@@ -308,16 +307,16 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
     dailyBuyerEvidence && target && period ? reviewRequestWindow : undefined);
   if (!target || !period) return day ?? null;
   const allocated = checkedSubtotal(lines, 'harvest-allocation'), delivered = checkedSubtotal(lines, 'delivery');
-  const show = (value: number | null) => value === null ? 'Unknown' : `${formatExactUnitDecimal(value)} ${unit === 'each' ? 'items' : unit}`;
+  const show = (value: number | string | null) => packingQuantityText(value, unit);
   const quantities = weeklyProductionOrders(target, []).find(row => row.start === period.start);
   const linked = sources.filter(source => source.kind === 'harvest' && source.cropKey === target.cropKey && source.unit === unit
     && source.sourceOn >= period.start && source.sourceOn < period.endExclusive);
   const counts = new Map<string, number>();
   for (const source of linked) counts.set(source.id, (counts.get(source.id) ?? 0) + 1);
   const uniquelyLinked = linked.filter(source => counts.get(source.id) === 1);
-  const harvested = uniquelyLinked.length ? decimalQuantityNumber(uniquelyLinked.reduce<DecimalQuantity | undefined>(
+  const harvested = formatExactBuyerTotal(uniquelyLinked.reduce<DecimalQuantity | undefined>(
     (sum, source) => addDecimalQuantity(sum, source.quantity), undefined,
-  )) : null;
+  ));
   const totals = [
     { label: 'Ordered', value: show(quantities?.requested ?? null) },
     { label: 'Planned', value: show(quantities?.planned ?? null) },
@@ -437,8 +436,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
                 <strong>{order.buyer} · {order.crop}</strong>
                 <dl className="mt-1 grid gap-1 sm:grid-cols-2">
                   <div><dt>Requested</dt><dd>{packingQuantityText(order.requested, order.unit)}</dd></div>
-                  <div><dt>Checked delivery</dt><dd>{order.checkedDelivery === null ? 'Unknown'
-                    : `${order.checkedDelivery} ${order.unit === 'each' ? 'items' : order.unit}`}</dd></div>
+                  <div><dt>Checked delivery</dt><dd>{packingQuantityText(order.checkedDelivery, order.unit)}</dd></div>
                 </dl>
                 <p>{deliveryReviewText[order.review]}</p>
                 <details>
@@ -486,7 +484,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
         {incompleteSourceEvidence && <p>Some harvest or sale evidence is unavailable.</p>}
         <ul className="m-0 grid list-none gap-2 p-0" aria-label="Buyer orders for the packing week">
           {packing.orders.map(order => {
-            const amount = (value: number | null) => packingQuantityText(value, order.unit);
+            const amount = (value: number | string | null) => packingQuantityText(value, order.unit);
             return <li key={order.targetId} className="min-w-0 rounded-lg border border-[var(--border)] p-3 [overflow-wrap:anywhere]">
               <strong>{order.buyer} · {order.crop}</strong>
               <dl className="mt-1 grid gap-1 sm:grid-cols-3">
@@ -515,7 +513,7 @@ export default function BuyerFulfilmentPanel({ siteId, targetSiteId, targets, op
         setSelectedPeriod(event.target.value); clearDraft();
       }}>{periods.map(row => <option key={row.start} value={row.start}>{row.start}</option>)}</select></label>
     </div>
-    <dl className="grid gap-2 sm:grid-cols-2">{totals.map(row => <div key={row.label}>
+    <dl className="grid gap-2 sm:grid-cols-2">{totals.map(row => <div key={row.label} className="min-w-0 [overflow-wrap:anywhere]">
       <dt>{row.label}</dt><dd className="font-semibold">{row.value}</dd>
     </div>)}</dl>
     {(current?.sales?.incomplete || current?.harvest?.records.incomplete) && <p>Some source records need review.</p>}
