@@ -1,0 +1,116 @@
+{
+  "browser": "Chrome, Playwright CLI, local development build with sample records, English, fallback font, network requests restricted in the sample workspaces",
+  "sampleCases": [
+    {
+      "name": "Green Horizon · touch",
+      "checks": [
+        "Normal sample workflow links one 6 kg pick to the saved A1 cycle and keeps its dates and independent delivery",
+        "A checked allocation appears without copying the delivery into the harvest",
+        "The existing printable packing sheet still downloads on this exact build",
+        "2 + 5 kg is rejected against one 6 kg record and 2 + 3 kg appear for both orders in the exact week",
+        "An explicit zero remains checked and opening and closing preserves the original 6 kg pick",
+        "The selected first day brings together planned picking, 6 kg checked harvest, two independent buyer allocations including checked zero, and the explicit handover",
+        "Buyer card labels the whole window and selected date separately",
+        "Actual HTML downloaded for hosted-green-first on 2026-11-02",
+        "Next date retains only the window-level delivery status from the previous day",
+        "Actual HTML downloaded for hosted-green-next on 2026-11-03",
+        "Day navigation excludes prior-day checked amounts and respects exact exclusive picking and buyer boundaries",
+        "Refreshing the daily evidence retains the date and the checked zero",
+        "The exact weekly selection survives a daily recheck and filters separate missing bunches from checked 3 kg and checked zero.",
+        "Unlinking harvest withdraws the daily checked allocations while independently checked sales remain",
+        "Unavailable sale evidence leaves the request visible and withdraws the old checked handover",
+        "A checked private observation guides a new dated follow-up without copying the source text or changing planned status"
+      ],
+      "unexpected": 0
+    },
+    {
+      "name": "Rivier Uitsig · keyboard",
+      "checks": [
+        "The garden label persists with unavailable handover and harvest evidence",
+        "Keyboard review opens the exact read-only Rivier Uitsig request and keeps unavailable evidence in Records to check",
+        "Rivier Uitsig separates a worked picking example and request from unavailable harvest and delivery",
+        "Actual HTML downloaded for hosted-rivier-first on 2026-11-02",
+        "Rivier Uitsig respects the exclusive picking end and advances to the next buyer request window",
+        "A checked private observation guides a new dated follow-up without copying the source text or changing planned status",
+        "Actual HTML downloaded for hosted-after-switch on 2026-11-02",
+        "Switching gardens resets the date and removes the previous site’s bed evidence"
+      ],
+      "unexpected": 0
+    },
+    {
+      "name": "Overlapping weeks · keyboard",
+      "checks": [
+        "Saved a realistic short carrot request starting on the same day as the longer lettuce request.",
+        "Daily handover opens only the shorter exact window and retains the day and window when checking records again.",
+        "The longer exact window retains the checked delivery and excludes the carrot request on its exclusive end day."
+      ],
+      "unexpected": 0
+    }
+  ],
+  "comparison": "All four files equal the 5 December preview 062b7ff by SHA-256",
+  "downloads": [
+    {
+      "download": "hosted-after-switch.html",
+      "sha256": "ecd8e84a492bac1ac406aa1cad13cffd335526618a8cf4da89092ecae3aab4ac"
+    },
+    {
+      "download": "hosted-green-first.html",
+      "sha256": "8f85001e60ae8f45a0404a8c33cd7b403bb129248af666ab2be5842595eb3d49"
+    },
+    {
+      "download": "hosted-green-next.html",
+      "sha256": "0daf26842c4bc85929ec0b378291513c4fd9d0cf6ddedf23ac5bd93837f21afc"
+    },
+    {
+      "download": "hosted-rivier-first.html",
+      "sha256": "e318a53230d7c843af5b4b48f7f486251b053439cb4a8abc0f3654086153bb4d"
+    }
+  ],
+  "connectionPage": {
+    "fixture": "Static render of the real component with 24 synthetic sites and compiled CSS. No live permissions granted.",
+    "width_height_scrollTop_scrollWidth_clientWidth_scrollHeight_clientHeight": [
+      [
+        320,
+        520,
+        3239,
+        320,
+        320,
+        3759,
+        520
+      ],
+      [
+        390,
+        844,
+        2330,
+        390,
+        390,
+        3174,
+        844
+      ],
+      [
+        1366,
+        480,
+        2389,
+        1366,
+        1366,
+        2869,
+        480
+      ]
+    ],
+    "signedOutActualRoute": [
+      {
+        "x": 41,
+        "y": 231,
+        "width": 278,
+        "height": 50
+      },
+      [
+        360,
+        360,
+        430,
+        971,
+        541
+      ]
+    ]
+  }
+}

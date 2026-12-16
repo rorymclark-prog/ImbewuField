@@ -305,6 +305,8 @@ is historical; it does not describe the current release status.
 
 ## Crop and production planning: start here
 
+[Market garden crop plan and assistant connections — 16 December 2026](2026-12-16/market-garden-crop-plan.md) covers the combined planner, daily buyer review, exports and scrolling.
+
 [Provisional crop exports with no allowed months — 9 December 2026](2026-12-09/provisional-empty-month-export-codex.md) records the printable wording for an explicit empty planting window.
 
 [Weekly market-garden production — 27 November 2026](2026-11-27/weekly-market-garden-production.md) records weekly buyer quantities, checked bed dates and link-based harvest readback.
@@ -394,6 +396,8 @@ or main. Local Downloads packs remain dated reading snapshots.
 [ImbewuField connector implementation and verification — 3 November 2026](2026-11-03/assistant-connector-codex.md). Native linking and production deployment are separate gates from the verified emulator and browser journey.
 
 ## Date index
+
+- [Market garden crop plan and assistant connections — 16 December 2026](2026-12-16/market-garden-crop-plan.md).
 
 - [Provisional crop exports with no allowed months — 9 December 2026](2026-12-09/provisional-empty-month-export-codex.md).
 

@@ -45,8 +45,8 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     'Scroll through every site and reach both buttons on Assistant connections.',
     'See which months a bed would be overbooked, including after a December sowing.',
     'The seedling list adds exact counts and ranges across sowing months.',
-    'Open the matching buyer week from a daily handover and check the same totals on the packing sheet.',
-    'Check the picking year in the Rivier Uitsig catalogue and see when no planting months are allowed in a crop preview.',
+    'Open the exact buyer week from a daily handover and compare packing totals.',
+    'See harvest years in the catalogue and closed planting windows in crop previews.',
   ] },
   { when: '14 December 2026', sha: '9ce287455', changes: [
     'Open your own map from Rivier Uitsig to save a place and trace its boundary.',
