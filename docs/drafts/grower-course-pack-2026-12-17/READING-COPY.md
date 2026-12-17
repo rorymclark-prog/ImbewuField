@@ -246,7 +246,9 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 **Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 75 minutes.
-**You need:** your site sketch from Lesson 1, the seed packets you plan to use, a phone, and paper.
+**You need:** your site sketch (from the lesson *Read the site, then trace the boundary*, if you did it), the seed packets you plan to use, a phone, and paper.
+
+> **The story so far (Green Horizon).** In *Reading the Landscape*, the practice garden near Pietermaritzburg was walked and traced: a 30 m × 30 m outline, shown as **0.09 ha**, not surveyed. Inside it are three beds, each 1.2 m × 16 m: **A1 · Salad greens**, **A2 · Roots** and **B1 · Leafy greens**. Nothing has been sown or picked yet. You can start here without that lesson.
 
 ---
 
@@ -365,7 +367,7 @@ Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on 
 | **Covered on paper** | **Forecast** | It is not a promise to the buyer |
 | Plan-cycle value (in **Food, field & value**) | **Forecast** in rand | Prices you have actually been paid |
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
-| Picked kg | **Actual record**: none yet | Lesson 3 |
+| Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
 The page shows several "how much" figures that come from different sums. In an earlier audit, one practice plan showed four different lettuce figures on one screen. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
@@ -421,7 +423,7 @@ The page shows several "how much" figures that come from different sums. In an e
 
 **Covered on paper** means your estimates add up. Weather, pests, late sowing or a slow tap can all change what you pick. Tell the buyer what you *plan*, and when you will confirm.
 
-*Fix:* say "planned, not yet picked" until the harvest is weighed (Lesson 3).
+*Fix:* say "planned, not yet picked" until the harvest is weighed.
 
 ---
 
@@ -482,6 +484,8 @@ The page shows several "how much" figures that come from different sums. In an e
 **Time:** about 75 minutes, ideally on a picking morning.
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
+> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The plan showed **Covered on paper**: the sums add up, but nothing is picked yet. You can start here without those lessons.
+
 ---
 
 ## 1. Start here (plain language)
@@ -511,7 +515,7 @@ All these records are dated **2 November 2026** [A-05].
 | Step | Record | Amount | What kind of value |
 | --- | --- | --- | --- |
 | Buyer request | Weekly veg boxes (practice), week from 2 Nov | 8 kg a week | **Buyer's request** |
-| Plan | A1 lettuce cycle | about 11.5 kg per cycle (from L2's estimates) | **Forecast** |
+| Plan | A1 lettuce cycle | about 11.5 kg per cycle (from the plan's fictional estimates) | **Forecast** |
 | **Picked** | Lettuce from A1 | **6 kg** | **Actual record** |
 | **Sold** | Lettuce to Weekly veg boxes (practice) | **4 kg for R100** | **Actual record** |
 | **Handed over** | Delivery against the lettuce order, linked to that sale | **3 kg** | **Actual record** |
@@ -737,7 +741,9 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 **Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
-**You need:** the records from Lessons 1–3 (or the practice garden), a phone, and paper.
+**You need:** your own records (or the practice garden), a phone, and paper.
+
+> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, **Covered on paper** (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
 
 ---
 
@@ -764,8 +770,8 @@ A checkable report shows three things:
 
 | | Before (plan or assumption) | After (actual record) | Evidence |
 | --- | --- | --- | --- |
-| Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch (L1) |
-| Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list (L2) |
+| Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
+| Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
 | Lettuce, A1 | About 11.5 kg per cycle (fictional estimate); 8 kg/week requested; **Covered on paper** | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
 | Lettuce sale | — | 4 kg for R100 to Weekly veg boxes (practice) | Sale record |
 | Lettuce handover | 8 kg/week requested | 3 kg handed over, linked to the sale | Packing and handover sheet |
@@ -785,7 +791,7 @@ Short actions.
 2. Check each phone record against its paper note.
 3. Note any record entered late. Write its real picking date.
 4. List gaps you have not explained yet.
-5. List the assumptions the plan rested on (from Lesson 2).
+5. List the assumptions the plan rested on (your list of estimates and where each came from).
 6. Decide who the report is for: yourself, a mentor, the garden committee, a buyer, a funder.
 7. Decide what they must **not** see: home location, other members' names, prices.
 

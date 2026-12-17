@@ -9,6 +9,8 @@ Four lessons for a grower using an ordinary phone, carried through one fictional
 3. [Record the real harvest, then hand it over for packing](lessons/L3-record-a-harvest-and-hand-over-for-packing.md)
 4. [Show what changed, in a report someone else can check](lessons/L4-show-what-changed-in-a-report.md)
 
+**Placement (decided):** spread across the existing modules, each appended at the end of its module. See [`EDITOR-MAP.md`](EDITOR-MAP.md) §1 for the proposed IDs. Each lesson can be read alone; L2–L4 open with a short "story so far".
+
 The same record runs through all four: a 30 × 30 m traced boundary (0.09 ha) → three 1.2 × 16 m beds → an 8 kg/week lettuce order → 6 kg picked, 4 kg sold, 3 kg handed over → a report that keeps the plan and the records apart.
 
 Each lesson has a plain-language opening, the practice record, short field actions, the phone steps with current screen names, a "what kind of value is this?" table (assumption, forecast or actual record), an offline section, a market-garden and a community-garden case, an exercise with evidence to collect, a common mistake, facilitator notes, and three assessment questions with answers and explanations.

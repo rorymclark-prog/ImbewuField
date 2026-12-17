@@ -6,16 +6,23 @@
 
 The existing course teaches **why and how in the field** (modules) and **which buttons to press** (app guides). The four new lessons sit between the two: one practice garden carried from field to phone to report, with the value types (assumption, forecast, actual record) kept apart.
 
-| New lesson | Builds on these course lessons | Pairs with these app guides | Suggested placement |
-| --- | --- | --- | --- |
-| **L1** Read the site, then trace the boundary | `reading-landscape-l1` Understanding Water Flow · `reading-landscape-l2` Sun Angles, Shade, and Aspect · `reading-landscape-l3` Wind, Frost, and Topography · `reading-landscape-l4` Making a Simple Site Map · `intro-permaculture-l3` Zones and Sectors | MAPPING, DESIGN | After `reading-landscape-l4`, as its applied phone step |
-| **L2** From beds and a sowing window to a seasonal plan | `vegetables-staples-l1` Preparing and Planting Your Beds · `vegetables-staples-l2` Succession Planting and Intercropping · `soil-health-l3` Mulching and Cover Crops | CROP_PLAN, OFFLINE | After `vegetables-staples-l2` |
-| **L3** Record the real harvest, then hand it over for packing | `market-community-l1` Record-Keeping · `market-community-l2` Selling Surplus · `water-harvesting-l4` Greywater: Check Before Reuse (for the water rule only) | HARVEST, SALES, PAPER_SALES, OFFLINE | Between `market-community-l1` and `-l2` |
-| **L4** Show what changed, in a report someone else can check | `market-community-l1` Record-Keeping · `market-community-l3` Building Community Food Networks | CHARTS, EXPORT, EVIDENCE | After `market-community-l3`, as the course's closing exercise |
+**Decision (Rory, 17 December 2026): spread the lessons across the existing modules.** Each lesson goes at the **end** of its module under a new ID. Learner progress is stored by lesson ID (`lib/task-board.ts`, the shared completed-id set), so inserting a lesson mid-module and renumbering would mark the wrong lessons complete. Appending avoids that.
 
-**Two placement options for the editor:**
-- **A. A short applied module** ("From field to record", four lessons) after *Market Gardening & Community*. This keeps the existing modules unchanged and makes the practice garden one continuous story. **Recommended.**
-- **B. Spread** each lesson into its module as above. This keeps topics together but breaks the single practice record across modules.
+| New lesson | Module | Proposed ID (append) | Comes after | Builds on (proposed `relatedLessonIds`) | Pairs with app guides |
+| --- | --- | --- | --- | --- | --- |
+| **L1** Read the site, then trace the boundary | *Reading the Landscape* | `reading-landscape-l5` | `reading-landscape-l4` Making a Simple Site Map | `reading-landscape-l1`, `-l2`, `-l3`, `-l4`, `intro-permaculture-l3` | MAPPING, DESIGN |
+| **L2** From beds and a sowing window to a seasonal plan | *Vegetables and Staple Crops* | `vegetables-staples-l5` | `vegetables-staples-l4` Observe and Manage Pests and Disease | `vegetables-staples-l1`, `-l2`, `soil-health-l3`, `reading-landscape-l5` | CROP_PLAN, OFFLINE |
+| **L3** Record the real harvest, then hand it over for packing | *Market Gardening & Community* | `market-community-l4` | `market-community-l3` Building Community Food Networks | `market-community-l1`, `-l2`, `water-harvesting-l4`, `vegetables-staples-l5` | HARVEST, SALES, PAPER_SALES, OFFLINE |
+| **L4** Show what changed, in a report someone else can check | *Market Gardening & Community* | `market-community-l5` | `market-community-l4` (L3) | `market-community-l1`, `-l3`, `market-community-l4` | CHARTS, EXPORT, EVIDENCE |
+
+**Keeping the practice record continuous.** Spread out, a learner may meet L2 weeks after L1, or open L3 without L2. So:
+- L2, L3 and L4 each start with a short **"The story so far"** box that restates the Green Horizon record up to that point. Each lesson can be read alone.
+- The `relatedLessonIds` above link each lesson back to the previous one, so the chain stays one tap away.
+- The practice garden itself does not depend on order: the **Market garden example** page always starts from the same 6 kg / 4 kg / 3 kg records.
+
+**Module durations need updating.** Existing modules list `durationMins` of about 20–25 minutes for the whole module. Each new lesson takes about 60–75 minutes with its field and phone work (about 10–12 minutes to read). Either add the reading time only and label the exercise as separate fieldwork, or raise each module's duration. Editor's call.
+
+**Order inside *Market Gardening & Community*.** L3 and L4 now come after *Building Community Food Networks*, not between Record-Keeping and Selling Surplus. That keeps existing IDs stable. *Record-Keeping* (`-l1`) still introduces the habit; L3 is its phone and handover version.
 
 ## 2. Format: what changes when the lessons go into `COURSE_MODULES`
 
@@ -27,7 +34,7 @@ The existing course teaches **why and how in the field** (modules) and **which b
 | `quiz` | **2** questions, 4 options, `correct` index, `rationale` | **3** questions, 4 options, answer and explanation | Same shape. Either keep 3, or keep Q1 and Q3 of each. `correct` is the 0-based index (B = 1, C = 2). |
 | `infographicUrl/Alt` | Most lessons | none | Not produced. Antigravity's prototypes may supply visuals. |
 | `videoUrl` | Some | none | — |
-| `relatedLessonIds` | Some | — | Proposed in §1 ("Builds on") |
+| `relatedLessonIds` | Some | — | Proposed in §1 |
 | Translations | `lib/course-translation-drafts*.ts` per language | English only | New entries needed for each language; none written. See `GLOSSARY-FOR-ISIZULU.md`. |
 
 ## 3. Proposed `keyPoints` (four per lesson)

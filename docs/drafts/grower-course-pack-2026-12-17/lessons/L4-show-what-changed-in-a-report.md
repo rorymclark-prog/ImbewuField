@@ -3,7 +3,9 @@
 **Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `../FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
-**You need:** the records from Lessons 1–3 (or the practice garden), a phone, and paper.
+**You need:** your own records (or the practice garden), a phone, and paper.
+
+> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, **Covered on paper** (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
 
 ---
 
@@ -30,8 +32,8 @@ A checkable report shows three things:
 
 | | Before (plan or assumption) | After (actual record) | Evidence |
 | --- | --- | --- | --- |
-| Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch (L1) |
-| Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list (L2) |
+| Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
+| Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
 | Lettuce, A1 | About 11.5 kg per cycle (fictional estimate); 8 kg/week requested; **Covered on paper** | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
 | Lettuce sale | — | 4 kg for R100 to Weekly veg boxes (practice) | Sale record |
 | Lettuce handover | 8 kg/week requested | 3 kg handed over, linked to the sale | Packing and handover sheet |
@@ -51,7 +53,7 @@ Short actions.
 2. Check each phone record against its paper note.
 3. Note any record entered late. Write its real picking date.
 4. List gaps you have not explained yet.
-5. List the assumptions the plan rested on (from Lesson 2).
+5. List the assumptions the plan rested on (your list of estimates and where each came from).
 6. Decide who the report is for: yourself, a mentor, the garden committee, a buyer, a funder.
 7. Decide what they must **not** see: home location, other members' names, prices.
 

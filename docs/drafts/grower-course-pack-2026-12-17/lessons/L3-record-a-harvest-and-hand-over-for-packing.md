@@ -5,6 +5,8 @@
 **Time:** about 75 minutes, ideally on a picking morning.
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
+> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The plan showed **Covered on paper**: the sums add up, but nothing is picked yet. You can start here without those lessons.
+
 ---
 
 ## 1. Start here (plain language)
@@ -34,7 +36,7 @@ All these records are dated **2 November 2026** [A-05].
 | Step | Record | Amount | What kind of value |
 | --- | --- | --- | --- |
 | Buyer request | Weekly veg boxes (practice), week from 2 Nov | 8 kg a week | **Buyer's request** |
-| Plan | A1 lettuce cycle | about 11.5 kg per cycle (from L2's estimates) | **Forecast** |
+| Plan | A1 lettuce cycle | about 11.5 kg per cycle (from the plan's fictional estimates) | **Forecast** |
 | **Picked** | Lettuce from A1 | **6 kg** | **Actual record** |
 | **Sold** | Lettuce to Weekly veg boxes (practice) | **4 kg for R100** | **Actual record** |
 | **Handed over** | Delivery against the lettuce order, linked to that sale | **3 kg** | **Actual record** |

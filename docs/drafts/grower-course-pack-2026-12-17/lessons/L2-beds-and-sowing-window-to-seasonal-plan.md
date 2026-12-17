@@ -3,7 +3,9 @@
 **Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `../FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 75 minutes.
-**You need:** your site sketch from Lesson 1, the seed packets you plan to use, a phone, and paper.
+**You need:** your site sketch (from the lesson *Read the site, then trace the boundary*, if you did it), the seed packets you plan to use, a phone, and paper.
+
+> **The story so far (Green Horizon).** In *Reading the Landscape*, the practice garden near Pietermaritzburg was walked and traced: a 30 m × 30 m outline, shown as **0.09 ha**, not surveyed. Inside it are three beds, each 1.2 m × 16 m: **A1 · Salad greens**, **A2 · Roots** and **B1 · Leafy greens**. Nothing has been sown or picked yet. You can start here without that lesson.
 
 ---
 
@@ -122,7 +124,7 @@ Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on 
 | **Covered on paper** | **Forecast** | It is not a promise to the buyer |
 | Plan-cycle value (in **Food, field & value**) | **Forecast** in rand | Prices you have actually been paid |
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
-| Picked kg | **Actual record**: none yet | Lesson 3 |
+| Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
 The page shows several "how much" figures that come from different sums. In an earlier audit, one practice plan showed four different lettuce figures on one screen. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
@@ -178,7 +180,7 @@ The page shows several "how much" figures that come from different sums. In an e
 
 **Covered on paper** means your estimates add up. Weather, pests, late sowing or a slow tap can all change what you pick. Tell the buyer what you *plan*, and when you will confirm.
 
-*Fix:* say "planned, not yet picked" until the harvest is weighed (Lesson 3).
+*Fix:* say "planned, not yet picked" until the harvest is weighed.
 
 ---
 

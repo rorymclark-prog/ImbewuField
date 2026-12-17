@@ -57,6 +57,6 @@ Local crop names (morogo, imifino, Swiss chard / spinach) also need a speaker's 
 
 ## Open questions for Rory
 
-1. Placement: a short applied module (recommended) or spread across modules? (`EDITOR-MAP.md` §1)
+1. ~~Placement~~ **Decided 17 December: spread across modules**, appended as `reading-landscape-l5`, `vegetables-staples-l5`, `market-community-l4` and `market-community-l5` so existing lesson IDs (and saved progress) stay stable. L2–L4 now open with a "story so far" box. Module `durationMins` still needs an editor decision (`EDITOR-MAP.md` §1).
 2. Quiz length: keep three questions, or cut to the course's two?
 3. "Cascade": confirm what the ebook is before the companion outline is drafted further.
