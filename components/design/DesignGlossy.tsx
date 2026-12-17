@@ -501,7 +501,7 @@ const LINE_COLORS: Record<string, string> = {
 // side effect of making the other one selectable.
 const ENGINES: Array<{ key: 'falgpt' | 'gemini'; label: string; sub: string }> = [
   { key: 'falgpt', label: OPENAI_MAP_MODEL_LABEL, sub: 'sharpest · background (~mins)' },
-  { key: 'gemini', label: 'Gemini', sub: 'Nano Banana 3 · Pro on High' },
+  { key: 'gemini', label: geminiMapModelLabel(GEMINI_IMAGE_MODELS[DEFAULT_GEMINI_IMAGE_MODEL]), sub: 'background (~mins)' },
 ];
 
 /**

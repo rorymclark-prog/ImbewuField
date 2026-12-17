@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '17 December 2026', changes: [
+  { when: '17 December 2026', sha: 'faf57a7d0', changes: [
     'Gemini map images now use Nano Banana 3 at every quality setting.',
   ] },
   { when: '16 December 2026', sha: 'a3ec38d5a', changes: [
