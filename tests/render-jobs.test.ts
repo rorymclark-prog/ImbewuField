@@ -213,9 +213,10 @@ test('a locked Gemini Zones sheet burns exact saved regions and does not draw cr
 test('a Gemini job with no server secret fails by name before any sheet is attempted', () => {
   const source = readFileSync(new URL('../functions/src/index.ts', import.meta.url), 'utf8');
   const guard = source.indexOf('missing_gemini_secret');
-  const firstEdit = source.indexOf('await geminiEdit(');
+  const firstEdit = source.search(/await (?:renderGeminiMap|geminiEdit)\(/);
   assert.ok(guard >= 0, 'no missing-secret guard');
   assert.ok(firstEdit > guard, 'the guard must precede any Gemini call');
+  assert.ok(source.indexOf('const work = job.sheets.filter(') > guard, 'the guard must run before preparing sheets');
   assert.match(source, /GEMINI_API_KEY secret is missing/);
 });
 

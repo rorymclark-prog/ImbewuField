@@ -37,7 +37,7 @@ import { loadAiMapContext } from './ai-map-access';
 import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality, OPENAI_MAP_MODEL, openAiMapRequestedSize } from '../../lib/ai-render/model';
 export { aiMapAccess } from './ai-map-access';
 export { imbewuConnector } from './connector';
-import { geminiEdit, geminiAspectRatio } from './gemini';
+import { renderGeminiMap } from './gemini';
 import { friendlyProviderError } from './provider-errors';
 import {
   RENDER_SHEET_KEYS,
@@ -488,20 +488,7 @@ export const runRenderJob = onDocumentCreated(
             if (!currentAccess.allowed) throw new Error(currentAccess.message);
 
             if (job.engine === 'gemini') {
-              // Keep the paid size and nearest supported sheet aspect across retries.
-              const geminiConfig = {
-                ...(geminiAspectRatio(pngDims(buf)) ? { aspectRatio: geminiAspectRatio(pngDims(buf))! } : {}),
-                imageSize: geminiImageSize(quality),
-              };
-              outB64 = await geminiEdit(
-                geminiKey,
-                buf.toString('base64'),
-                prompt,
-                0,
-                geminiModel,
-                geminiConfig,
-                false, review,
-              );
+              outB64 = await renderGeminiMap(geminiKey, buf, prompt, geminiModel, geminiImageSize(quality), review);
 
               if (maskB64) {
                  const maskBuf = Buffer.from(maskB64, 'base64');

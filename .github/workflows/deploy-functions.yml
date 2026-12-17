@@ -63,7 +63,7 @@ jobs:
           fi
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version-file: .nvmrc
       - name: Write credential file
         run: printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
       - name: Build functions
@@ -74,7 +74,7 @@ jobs:
       - name: Deploy
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: npx firebase-tools@latest deploy --only functions --project fieldproof-sa --non-interactive --force
+        run: npx --yes firebase-tools@16.0.0 deploy --only functions --project fieldproof-sa --non-interactive --force
       - name: Scrub credential file
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"

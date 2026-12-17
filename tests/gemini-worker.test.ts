@@ -1,8 +1,10 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { geminiEdit } from '../functions/src/gemini.ts';
+import { PNG } from 'pngjs';
+import { geminiEdit, renderGeminiMap } from '../functions/src/gemini.ts';
 import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality } from '../lib/ai-render/model.ts';
+import { assertMatchingImageAspects } from '../lib/image-producer.ts';
 
 test('each Studio tier sends its advertised model and size without mistaking a thought image for the map', async (t) => {
   const calls: Array<{ url: string; config: any }> = [];
@@ -36,6 +38,62 @@ test('a rejected Nano Banana 3 size cannot silently buy a different resolution',
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('Unsupported imageConfig', { status: 400 }));
   await assert.rejects(geminiEdit('fake_key', 'source', 'map', 0, 'nano3', { imageSize: '2K' }), /Gemini 400/);
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+function solidPng(width: number, height: number, colour: number): PNG {
+  const png = new PNG({ width, height });
+  png.data.fill(colour);
+  return png;
+}
+
+function pngResponse(png: PNG) {
+  return Response.json({ candidates: [{ content: { parts: [
+    { inlineData: { mimeType: 'image/png', data: PNG.sync.write(png).toString('base64') } },
+  ] } }] });
+}
+
+test('a 1920 × 2083 map passes Studio registration after the Nano Banana 3 square margin is removed', async (t) => {
+  const source = solidPng(1920, 2083, 42);
+  const sourceBytes = PNG.sync.write(source);
+  for (const [imageResolution, side, cropWidth] of [['1K', 1024, 944], ['2K', 2048, 1888]] as const) {
+    const renderWidth = Math.round(side * source.width / source.height);
+    const renderLeft = Math.round(side * 81 / source.height);
+    const render = solidPng(side, side, 255);
+    PNG.bitblt(solidPng(renderWidth, side, 82), render, 0, 0, renderWidth, side, renderLeft, 0);
+    const fetch = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      const padded = PNG.sync.read(Buffer.from(body.contents[0].parts[1].inlineData.data, 'base64'));
+      assert.deepEqual([padded.width, padded.height], [source.height, source.height]);
+      assert.equal(padded.data[0], 255);
+      assert.equal(padded.data[81 * 4], 42);
+      assert.equal(padded.data[2001 * 4], 255);
+      assert.equal(body.generationConfig.responseFormat.image.aspectRatio, 'ASPECT_RATIO_ONE_BY_ONE');
+      return pngResponse(render);
+    });
+    const map = await renderGeminiMap('fake_key', sourceBytes, 'draw the sheet', 'nano3', imageResolution);
+    fetch.mock.restore();
+    const registered = PNG.sync.read(Buffer.from(map, 'base64'));
+    assert.deepEqual([registered.width, registered.height], [cropWidth, side]);
+    assertMatchingImageAspects(source, registered);
+    assert.ok(registered.data.every((byte) => byte === 82), 'crop removes the margins with no pixel resampling');
+  }
+});
+
+test('a different provider aspect fails instead of producing a stretched map', async (t) => {
+  const source = PNG.sync.write(solidPng(90, 60, 42));
+  t.mock.method(globalThis, 'fetch', async () => pngResponse(solidPng(64, 64, 82)));
+  await assert.rejects(renderGeminiMap('fake_key', source, 'draw the sheet', 'nano3', '1K'), /different aspect ratio/);
+});
+
+test('a supported sheet aspect and matching return pass through without rewriting pixels', async (t) => {
+  const source = PNG.sync.write(solidPng(90, 60, 42));
+  const expected = PNG.sync.write(solidPng(120, 80, 82)).toString('base64');
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.contents[0].parts[1].inlineData.data, source.toString('base64'));
+    return pngResponse(solidPng(120, 80, 82));
+  });
+  assert.equal(await renderGeminiMap('fake_key', source, 'draw the sheet', 'nano3', '1K'), expected);
 });
 
 test('geminiEdit sends the correct shape and strict prompt', async (t) => {

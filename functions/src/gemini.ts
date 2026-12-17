@@ -1,44 +1,14 @@
+import { imageSize } from 'image-size';
+import { PNG } from 'pngjs';
 import { DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS, GEMINI_PNG_OUTPUT, type GeminiImageModel } from '../../lib/ai-render/model';
 
 const MAX_RETRIES = 3;
 const MAX_429_RETRIES = 8;
 const ATTEMPT_TIMEOUT_MS = 60000;
+const MAX_MAP_PIXELS = 16 * 1024 * 1024;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Aspect ratios this model family accepts, as width/height. */
-const GEMINI_ASPECT_RATIOS: { label: string; ratio: number }[] = [
-  { label: '1:1', ratio: 1 },
-  { label: '2:3', ratio: 2 / 3 },
-  { label: '3:2', ratio: 3 / 2 },
-  { label: '3:4', ratio: 3 / 4 },
-  { label: '4:3', ratio: 4 / 3 },
-  { label: '4:5', ratio: 4 / 5 },
-  { label: '5:4', ratio: 5 / 4 },
-  { label: '9:16', ratio: 9 / 16 },
-  { label: '16:9', ratio: 16 / 9 },
-  { label: '21:9', ratio: 21 / 9 },
-];
-
-/**
- * The closest supported aspect ratio to the sheet we are handing over.
- *
- * PARITY, NOT DECORATION. openaiEdit asks for an aspect-matched output size via pickSize();
- * this branch asked for nothing and took whatever shape Gemini felt like returning. A sheet
- * handed back at a different aspect is either letterboxed or cropped, and the app then
- * composites its exact geometry back on top of a page whose proportions moved — so every
- * downstream comparison, and the farmer's own eye, sees a sheet that does not line up.
- */
-export function geminiAspectRatio(dims: { w: number; h: number } | null): string | null {
-  if (!dims || !dims.w || !dims.h) return null;
-  const target = dims.w / dims.h;
-  let best = GEMINI_ASPECT_RATIOS[0];
-  for (const candidate of GEMINI_ASPECT_RATIOS) {
-    if (Math.abs(candidate.ratio - target) < Math.abs(best.ratio - target)) best = candidate;
-  }
-  return best.label;
 }
 
 // Keep size, aspect and encoding together in the generateContent responseFormat
@@ -48,7 +18,77 @@ const imageAspects: Record<string, string> = {
   '3:4': 'THREE_BY_FOUR', '4:3': 'FOUR_BY_THREE', '4:5': 'FOUR_BY_FIVE',
   '5:4': 'FIVE_BY_FOUR', '9:16': 'NINE_BY_SIXTEEN', '16:9': 'SIXTEEN_BY_NINE',
   '21:9': 'TWENTY_ONE_BY_NINE',
+  '1:4': 'ONE_BY_FOUR', '4:1': 'FOUR_BY_ONE', '1:8': 'ONE_BY_EIGHT', '8:1': 'EIGHT_BY_ONE',
 };
+
+function boundedMapPngSize(bytes: Buffer) {
+  const { type, width, height } = imageSize(bytes);
+  if (type !== 'png' || width < 1 || height < 1 || width * height > MAX_MAP_PIXELS) {
+    throw new Error('Unsupported map PNG dimensions or format.');
+  }
+  return { width, height };
+}
+
+/**
+ * Put the sheet on a supported Gemini canvas and remove the same margins afterwards.
+ * The editable map isn't stretched to fit a fixed aspect, and the client still checks
+ * registration before it restores protected pixels and measured geometry.
+ */
+export async function renderGeminiMap(
+  key: string,
+  source: Buffer,
+  prompt: string,
+  model: GeminiImageModel,
+  imageResolution: '1K' | '2K',
+  review?: Buffer,
+): Promise<string> {
+  const { width, height } = boundedMapPngSize(source);
+  let aspectRatio = '1:1';
+  let canvasWidth = Math.max(width, height);
+  let canvasHeight = canvasWidth;
+  for (const ratio of Object.keys(imageAspects)) {
+    const [ratioWidth, ratioHeight] = ratio.split(':').map(Number);
+    const scale = Math.ceil(Math.max(width / ratioWidth, height / ratioHeight));
+    const candidateWidth = scale * ratioWidth;
+    const candidateHeight = scale * ratioHeight;
+    if (candidateWidth * candidateHeight >= canvasWidth * canvasHeight) continue;
+    aspectRatio = ratio;
+    canvasWidth = candidateWidth;
+    canvasHeight = candidateHeight;
+  }
+  if (canvasWidth * canvasHeight > MAX_MAP_PIXELS) {
+    throw new Error('The map is too large to frame for Gemini.');
+  }
+  const left = Math.floor((canvasWidth - width) / 2);
+  const top = Math.floor((canvasHeight - height) / 2);
+  let input = source;
+  if (canvasWidth !== width || canvasHeight !== height) {
+    const canvas = new PNG({ width: canvasWidth, height: canvasHeight });
+    canvas.data.fill(255);
+    PNG.bitblt(PNG.sync.read(source), canvas, 0, 0, width, height, left, top);
+    input = PNG.sync.write(canvas);
+    prompt += '\nThe input has a white margin around the sheet where needed for the output frame. Keep the sheet in its supplied position and leave that margin as paper.';
+  }
+  const output = await geminiEdit(key, input.toString('base64'), prompt, 0, model,
+    { aspectRatio, imageSize: imageResolution }, false, review);
+  const bytes = Buffer.from(output, 'base64');
+  const rendered = boundedMapPngSize(bytes);
+  // Gemini rounds some aspect ratios to whole pixels within its output grid.
+  const scaleX = rendered.width / canvasWidth;
+  const scaleY = rendered.height / canvasHeight;
+  if (Math.abs(scaleX - scaleY) / Math.max(scaleX, scaleY) > 1 / Math.min(rendered.width, rendered.height)) {
+    throw new Error('Gemini returned a map with a different aspect ratio than requested.');
+  }
+  const scale = Math.min(scaleX, scaleY);
+  const cropWidth = Math.max(1, Math.round(width * scale));
+  const cropHeight = Math.max(1, Math.round(height * scale));
+  if (cropWidth === rendered.width && cropHeight === rendered.height) return output;
+  const cropLeft = Math.min(Math.round(left * scaleX), rendered.width - cropWidth);
+  const cropTop = Math.min(Math.round(top * scaleY), rendered.height - cropHeight);
+  const cropped = new PNG({ width: cropWidth, height: cropHeight });
+  PNG.bitblt(PNG.sync.read(bytes), cropped, cropLeft, cropTop, cropWidth, cropHeight, 0, 0);
+  return PNG.sync.write(cropped).toString('base64');
+}
 
 function nanoOutput(config?: { aspectRatio?: string; imageSize?: string }) {
   const { aspectRatio, imageSize } = config ?? {};
