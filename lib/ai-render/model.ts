@@ -16,7 +16,9 @@ export type GeminiImageModel = keyof typeof GEMINI_IMAGE_MODELS;
 export const DEFAULT_GEMINI_IMAGE_MODEL = 'nano3';
 
 export function geminiModelForQuality(quality: 'high' | 'medium' | 'low'): GeminiImageModel {
-  return quality === 'high' ? 'pro' : DEFAULT_GEMINI_IMAGE_MODEL;
+  // All quality tiers use the current model. Resolution remains controlled separately.
+  void quality;
+  return DEFAULT_GEMINI_IMAGE_MODEL;
 }
 
 export function geminiImageSize(quality: 'high' | 'medium' | 'low'): '1K' | '2K' {

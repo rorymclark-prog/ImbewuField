@@ -415,6 +415,7 @@ export const runRenderJob = onDocumentCreated(
       // Stamp the server-selected model, never a model id supplied by the client. A finished job
       // can be reopened after the next model upgrade and must still name its original generator.
       const quality = job.quality === 'medium' || job.quality === 'low' ? job.quality : 'high';
+      // Keep worker selection in step with the Studio label for every Gemini quality tier.
       const geminiModel = geminiModelForQuality(quality);
       if (job.engine === 'openai') await ref.update({ model: OPENAI_MAP_MODEL });
       if (job.engine === 'gemini') await ref.update({ model: GEMINI_IMAGE_MODELS[geminiModel] });

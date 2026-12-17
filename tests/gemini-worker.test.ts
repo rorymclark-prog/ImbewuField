@@ -14,7 +14,7 @@ test('each Studio tier sends its advertised model and size without mistaking a t
     ] } }] });
   });
   for (const [quality, model, size] of [
-    ['high', 'gemini-3-pro-image', '2K'],
+    ['high', 'gemini-nano-banana-3', '2K'],
     ['medium', 'gemini-nano-banana-3', '2K'],
     ['low', 'gemini-nano-banana-3', '1K'],
   ] as const) {
@@ -23,15 +23,11 @@ test('each Studio tier sends its advertised model and size without mistaking a t
     assert.equal(result, 'final');
     const { url, config } = calls.at(-1)!;
     assert.equal(url, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`);
-    if (quality === 'high') {
-      assert.deepEqual(config.imageConfig, { aspectRatio: '4:3', imageSize: size });
-    } else {
-      assert.equal(config.imageConfig, undefined);
-      assert.deepEqual(config.responseFormat.image, {
-        mimeType: 'IMAGE_PNG', delivery: 'INLINE', aspectRatio: 'ASPECT_RATIO_FOUR_BY_THREE',
-        imageSize: size === '1K' ? 'IMAGE_SIZE_ONE_K' : 'IMAGE_SIZE_TWO_K',
-      });
-    }
+    assert.equal(config.imageConfig, undefined);
+    assert.deepEqual(config.responseFormat.image, {
+      mimeType: 'IMAGE_PNG', delivery: 'INLINE', aspectRatio: 'ASPECT_RATIO_FOUR_BY_THREE',
+      imageSize: size === '1K' ? 'IMAGE_SIZE_ONE_K' : 'IMAGE_SIZE_TWO_K',
+    });
   }
   assert.equal(calls.length, 3);
 });
