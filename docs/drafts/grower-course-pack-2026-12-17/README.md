@@ -1,0 +1,24 @@
+# Grower course writing pack (draft, 17 December 2026)
+
+**Drafts for review. Not published, not wired into the app.**
+
+Four lessons for a grower using an ordinary phone, carried through one fictional practice garden, **Green Horizon Market Garden** (Pietermaritzburg, KwaZulu-Natal):
+
+1. [Read the site, then trace the boundary](lessons/L1-read-the-site-trace-the-boundary.md)
+2. [From beds and a sowing window to a seasonal plan](lessons/L2-beds-and-sowing-window-to-seasonal-plan.md)
+3. [Record the real harvest, then hand it over for packing](lessons/L3-record-a-harvest-and-hand-over-for-packing.md)
+4. [Show what changed, in a report someone else can check](lessons/L4-show-what-changed-in-a-report.md)
+
+The same record runs through all four: a 30 × 30 m traced boundary (0.09 ha) → three 1.2 × 16 m beds → an 8 kg/week lettuce order → 6 kg picked, 4 kg sold, 3 kg handed over → a report that keeps the plan and the records apart.
+
+Each lesson has a plain-language opening, the practice record, short field actions, the phone steps with current screen names, a "what kind of value is this?" table (assumption, forecast or actual record), an offline section, a market-garden and a community-garden case, an exercise with evidence to collect, a common mistake, facilitator notes, and three assessment questions with answers and explanations.
+
+**Start with** [`HANDBACK.md`](HANDBACK.md) for what needs review.
+Also here: [`READING-COPY.md`](READING-COPY.md) (all four lessons in one file), [`EDITOR-MAP.md`](EDITOR-MAP.md), [`FACT-AND-LINK-LEDGER.md`](FACT-AND-LINK-LEDGER.md), [`GLOSSARY-FOR-ISIZULU.md`](GLOSSARY-FOR-ISIZULU.md), [`COMPANION-OUTLINES.md`](COMPANION-OUTLINES.md).
+
+`READING-COPY.md` is generated from the lesson files. Edit the lessons, then rebuild it:
+
+```sh
+cd docs/drafts/grower-course-pack-2026-12-17
+{ cat reading-copy-header.md; for f in lessons/L*.md; do printf '\n\n---\n\n'; sed 's|`../FACT-AND-LINK-LEDGER.md`|`FACT-AND-LINK-LEDGER.md`|' "$f"; done; } > READING-COPY.md
+```
