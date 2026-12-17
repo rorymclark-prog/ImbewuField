@@ -1,6 +1,6 @@
-import { imageSize } from 'image-size';
 import { PNG } from 'pngjs';
 import { DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS, GEMINI_PNG_OUTPUT, type GeminiImageModel } from '../../lib/ai-render/model';
+import { pngDims } from './image-dimensions';
 
 const MAX_RETRIES = 3;
 const MAX_429_RETRIES = 8;
@@ -22,11 +22,11 @@ const imageAspects: Record<string, string> = {
 };
 
 function boundedMapPngSize(bytes: Buffer) {
-  const { type, width, height } = imageSize(bytes);
-  if (type !== 'png' || width < 1 || height < 1 || width * height > MAX_MAP_PIXELS) {
+  const dims = pngDims(bytes);
+  if (!dims || dims.w < 1 || dims.h < 1 || dims.w * dims.h > MAX_MAP_PIXELS) {
     throw new Error('Unsupported map PNG dimensions or format.');
   }
-  return { width, height };
+  return { width: dims.w, height: dims.h };
 }
 
 /**

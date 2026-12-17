@@ -38,6 +38,7 @@ import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality, OPENAI_MAP
 export { aiMapAccess } from './ai-map-access';
 export { imbewuConnector } from './connector';
 import { renderGeminiMap } from './gemini';
+import { pngDims } from './image-dimensions';
 import { friendlyProviderError } from './provider-errors';
 import {
   RENDER_SHEET_KEYS,
@@ -168,15 +169,6 @@ function jpegDims(buf: Buffer): { w: number; h: number } | null {
     i += 2 + buf.readUInt16BE(i + 2);
   }
   return null;
-}
-// Read a PNG's pixel dimensions from its IHDR chunk (always the first chunk, fixed offsets) — the
-// composite the client actually sends (DesignGlossy.tsx buildComposite: canvas.toDataURL('image/png'))
-// has ALWAYS been PNG, never JPEG, so jpegDims alone silently returned null on every real render and
-// pickSize fell back to 'auto' on every single sheet — the explicit ~3.3 MP aspect-matched size this
-// worker was built to request has never actually fired (found in the 2026-07-18 prompt-quality audit).
-function pngDims(buf: Buffer): { w: number; h: number } | null {
-  if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) return null;
-  return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
 }
 // Aspect-matched gpt-image-2 output size at ~3.3 MP — the most stable detail (outputs above
 // 2560×1440 are documented "experimental"). Both edges must be multiples of 16, aspect ≤ 3:1,
