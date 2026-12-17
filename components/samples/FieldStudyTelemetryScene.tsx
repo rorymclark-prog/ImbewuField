@@ -521,7 +521,7 @@ export default function FieldStudyTelemetryScene() {
             Highveld site telemetry &amp; water-catchment scene
           </h2>
           <p className={s.sub}>
-            Scrub January to December to inspect how {DEMO_LOCATION.rainfall.annual} mm/yr rainfall, a {DEMO_LOCATION.elevation.slopeDeg}° north-facing slope at {DEMO_LOCATION.elevation.elevation} m, {ROOF_AREA_M2} m² roof catchment, and a 1:1000 contour swale behave across seasons.
+            Explore monthly NASA POWER rainfall estimates and an illustrative roof, tank and swale. The tank level is simulated.
           </p>
         </div>
 
@@ -574,7 +574,7 @@ export default function FieldStudyTelemetryScene() {
           ref={canvasRef}
           className={s.canvas}
           role="img"
-          aria-label={`Isometric telemetry scene for ${MONTHS_FULL[monthIdx]} showing ${monthRain.toFixed(1)} mm rainfall, ${DEMO_LOCATION.elevation.elevation} m elevation, ${DEMO_LOCATION.elevation.slopeDeg}° slope, 120 m² roof, 10,000 L tank at ${tankPct}%, and 1:1000 contour swale`}
+          aria-label={`Highveld example for ${MONTHS_FULL[monthIdx]} with ${monthRain.toFixed(1)} mm estimated rainfall and a simulated tank level of ${tankPct}%`}
         />
       </div>
 

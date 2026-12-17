@@ -38,7 +38,7 @@ export const FIELD_STUDY_FILMS: readonly FilmSpec[] = [
     captionSrc: '/films/imbewu-site-study.vtt',
     href: '/example',
     linkLabel: 'Open Highveld site report',
-    notes: 'Built directly from the read-only Highveld demonstration site telemetry (DEMO_LOCATION). Press play or jump to any chapter below.',
+    notes: 'The Highveld example uses NASA POWER rainfall estimates and illustrates a possible catchment layout.',
     chapters: [
       { timeS: 0, timestamp: '0:00', label: 'Elevation (962 m) & 1.3° N slope' },
       { timeS: 12, timestamp: '0:12', label: '791 mm/yr summer storm & 1:1000 swale' },
@@ -99,7 +99,7 @@ export default function FieldStudyFilmsCard({
         <div>
           <span className={s.eyebrow}>
             <Film size={14} aria-hidden />
-            Field-study films · 720p narrated walkthroughs
+            Captioned field-study films
           </span>
           <h2 id="field-study-films-title" className={s.title}>
             {film.title}
