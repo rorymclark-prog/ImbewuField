@@ -98,7 +98,7 @@ test('does not return focus to an opener that left the page; container focus mod
 
 test('every overlay calls useDialogFocus', () => {
   for (const f of [
-    'components/ThemePanel.tsx', 'components/NavDrawer.tsx', 'components/AddSheet.tsx',
+    'components/ThemePanel.tsx', 'components/NavDrawer.tsx', 'components/AddSheet.tsx', 'components/Onboarding.tsx',
     'components/EvidenceCatalogue.tsx', 'components/EvidenceSheet.tsx', 'components/ProfileSheet.tsx',
     'components/PopiaConsent.tsx', 'components/design/BasePhotoImport.tsx', 'components/design/LessonLink.tsx',
     'components/AppConfirm.tsx', 'app/records/page.tsx',

@@ -219,7 +219,21 @@ for(const lang of langs)test(`${lang}: the real discovery invitation and onboard
  const t=controlT(lang),h=await actualUpdateUi(lang,{kind:'discovery'});
  try{assert.ok(h.text().includes(t('tourMenuTipTitle')));assert.ok(h.text().includes(t('tourMenuTipBodyBefore')+t('navTour')+t('tourMenuTipBodyAfter')));assert.ok(h.text().includes(t('updatesDraftNotice')));assert.equal(h.renderer.root.findByType('dialog').props.lang,lang);await h.click('tourMenuTipShowMenu');assert.equal(h.calls.menu,1);assert.equal(h.renderer.root.findAllByType('dialog').length,0);assert.equal(JSON.parse([...h.storage.values()][0]).menuTipDismissed,true);}finally{await h.dispose();}
  const sample=await actualUpdateUi(lang,{kind:'discovery',sample:true});try{assert.equal(sample.renderer.root.findAllByType('dialog').length,0);}finally{await sample.dispose();}
- const o=await actualUpdateUi(lang,{kind:'onboarding'});try{const names={zu:'isiZulu',st:'Sesotho',ts:'itsonga',ve:'Tshivenḓa'};const languageButton=o.renderer.root.findAll(n=>n.type==='button'&&updateNodeText(n).toLowerCase().includes(names[lang].toLowerCase()))[0];assert.ok(languageButton,'actual language picker');await act(async()=>languageButton.props.onClick());assert.ok(o.text().includes(t('tourOnboardingCta')));await o.buttonText(t('tourOnboardingCta'));assert.deepEqual(o.calls.completed,[lang]);assert.deepEqual(o.calls.routes,['/tour']);}finally{await o.dispose();}
+ const o=await actualUpdateUi(lang,{kind:'onboarding'});
+ try{
+  const modal=o.renderer.root.findByProps({role:'dialog','aria-modal':'true'});
+  const title=modal.findByProps({id:modal.props['aria-labelledby']});
+  assert.ok(updateNodeText(title));
+  const languageButton=modal.findByProps({lang,'aria-pressed':false});
+  assert.equal(languageButton.type,'button');
+  await act(async()=>languageButton.props.onClick());
+  assert.equal(languageButton.props['aria-pressed'],true);
+  assert.equal(languageButton.props['data-autofocus'],'');
+  assert.ok(o.text().includes(t('tourOnboardingCta')));
+  await o.buttonText(t('tourOnboardingCta'));
+  assert.deepEqual(o.calls.completed,[lang]);
+  assert.deepEqual(o.calls.routes,['/tour']);
+ }finally{await o.dispose();}
 });
 
 test('late native chunks cannot relabel a different selected language, and chunk failures disclose English source',async()=>{

@@ -83,12 +83,23 @@ export async function actualUpdateUi(initial:ControlLanguage,options:UpdateUiOpt
  };
  scope.FeatureUpdatePreview=compiled('components/FeatureUpdatePreview.tsx','FeatureUpdatePreview',scope);
  scope.UpdateCopyText=compiled('components/UpdateCopyText.tsx','UpdateCopyText',scope);
+ // Load the real hook in the fixture's document scope, because compiled() removes imports.
+ scope.useDialogFocus=compiled('lib/use-dialog-focus.ts','useDialogFocus',scope);
  const kind=options.kind??'banner',file=kind==='banner'?'components/PWAUpdateNotifier.tsx':kind==='guide'?'components/UpdateGuide.tsx':kind==='history'?'app/updates/page.tsx':kind==='discovery'?'components/TourDiscovery.tsx':'components/Onboarding.tsx';
  const name=kind==='banner'?'PWAUpdateNotifier':kind==='guide'?'UpdateGuide':kind==='history'?'UpdatesPage':kind==='discovery'?'TourDiscoveryProvider':'Onboarding';const Component=compiled(file,name,scope);
  const props:any=kind==='banner'?{initialBuildSha:'qa-old-build'}:kind==='guide'?{loadedBuildSha:'qa-current-build'}:{};
  const panels:Array<{scrollTop:number}>=[];
  let renderer!:ReactTestRenderer;
- await act(async()=>{renderer=create(React.createElement(Component,props),{createNodeMock:element=>{const node={scrollTop:0,showModal:()=>{},close:()=>{}};if(element.type==='section')panels.push(node);return node;}});});
+ await act(async()=>{
+  renderer=create(React.createElement(Component,props),{createNodeMock:element=>{
+   const node={scrollTop:0,showModal:()=>{},close:()=>{}};
+   if(element.type==='section')panels.push(node);
+   if(element.props.role==='dialog'){
+    return {...node,querySelector:()=>null,querySelectorAll:()=>[],hasAttribute:()=>false,focus:()=>{}};
+   }
+   return node;
+  }});
+ });
  return{renderer,session,storage,calls,timers,panels,
   text:()=>renderer.toJSON()?updateNodeText(renderer.root):'',
   async language(next:ControlLanguage){if(!options.loader)await loadUpdateCopy(next);lang=next;await act(async()=>renderer.update(React.createElement(Component,props)));},

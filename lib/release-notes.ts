@@ -41,11 +41,12 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '17 December 2026', sha: '52928d253', changes: [
+  { when: '17 December 2026', sha: '632370f45', changes: [
     'Explore monthly rain on the example farm and inspect all 16 beds at Rivier Uitsig.',
     'Watch captioned field-study films on the example farm, Rivier Uitsig and Partners.',
     'Gemini map images now use Nano Banana 3 at every quality setting.',
     'Gemini map illustrations fit back onto the original sheet proportions.',
+    'Choose a language by keyboard and read the map’s close hint in dark mode.',
   ] },
   { when: '16 December 2026', sha: 'a3ec38d5a', changes: [
     'Scroll through every site and reach both buttons on Assistant connections.',
