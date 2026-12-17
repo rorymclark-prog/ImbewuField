@@ -265,7 +265,7 @@ function ExampleInner() {
           </div>
         </div>
 
-        {/* Astra-inspired interactive Highveld site telemetry twin & narrated field-study film */}
+        {/* Highveld tank simulation and captioned field-study film */}
         <FieldStudyTelemetryScene />
         <FieldStudyFilmsCard defaultFilm="site-study" />
 

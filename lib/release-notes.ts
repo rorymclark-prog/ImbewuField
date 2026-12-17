@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '17 December 2026', sha: '0e50fb75c', changes: [
+  { when: '17 December 2026', sha: '52928d253', changes: [
     'Explore monthly rain on the example farm and inspect all 16 beds at Rivier Uitsig.',
     'Watch captioned field-study films on the example farm, Rivier Uitsig and Partners.',
     'Gemini map images now use Nano Banana 3 at every quality setting.',

@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { DEMO_COORDS, DEMO_LOCATION, DEMO_WATER_DATA } from '@/lib/demo-site';
 import { numberLabel } from '@/lib/format-figures';
+import { DEFAULT_HOUSEHOLD } from '@/lib/household';
+import { waterYear } from '@/lib/water-year';
 import s from './FieldStudyTelemetryScene.module.css';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -37,6 +39,12 @@ interface Drop {
 
 const TANK_CAPACITY_L = Math.round(DEMO_WATER_DATA.estVolumeKL * 1000);
 const ROOF_AREA_M2 = DEMO_WATER_DATA.areaM2;
+const DEMO_TANK_YEAR = waterYear({
+  monthlyMm: DEMO_LOCATION.rainfall.monthly,
+  roofM2: ROOF_AREA_M2,
+  people: DEFAULT_HOUSEHOLD,
+  tankL: TANK_CAPACITY_L,
+});
 
 function createDrops(count: number): Drop[] {
   const out: Drop[] = [];
@@ -59,17 +67,8 @@ function isSummerMonth(monthIdx: number): boolean {
 }
 
 function estimatedTankFillRatio(monthIdx: number): number {
-  // Deterministic tank level proxy from DEMO_LOCATION monthly rain + 120 m² roof vs household draw
-  let levelL = 6200;
-  const monthlyDrawL = 280 * 30;
-  // Run from October (start of summer wet season) around to monthIdx
-  for (let step = 0; step < 12; step += 1) {
-    const idx = (9 + step) % 12;
-    const catchL = DEMO_LOCATION.rainfall.monthly[idx] * ROOF_AREA_M2 * 0.85;
-    levelL = Math.max(800, Math.min(TANK_CAPACITY_L, levelL + catchL - monthlyDrawL));
-    if (idx === monthIdx) break;
-  }
-  return levelL / TANK_CAPACITY_L;
+  const month = DEMO_TANK_YEAR?.months.find(({ month }) => month === monthIdx);
+  return (month?.endL ?? 0) / TANK_CAPACITY_L;
 }
 
 export default function FieldStudyTelemetryScene() {
@@ -370,15 +369,17 @@ export default function FieldStudyTelemetryScene() {
 
       // Tank water column inside
       const waterH = tankH * fillRatio;
-      const waterGrad = ctx.createLinearGradient(0, tankY - waterH, 0, tankY);
-      waterGrad.addColorStop(0, 'rgba(56, 189, 248, 0.85)');
-      waterGrad.addColorStop(1, 'rgba(14, 116, 144, 0.9)');
-      ctx.fillStyle = waterGrad;
-      ctx.fillRect(tankX - tankR + 2, tankY - waterH, tankR * 2 - 4, waterH);
-      ctx.beginPath();
-      ctx.ellipse(tankX, tankY - waterH, tankR - 2, (tankR - 2) * 0.38, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#7dd3fc';
-      ctx.fill();
+      if (waterH > 0) {
+        const waterGrad = ctx.createLinearGradient(0, tankY - waterH, 0, tankY);
+        waterGrad.addColorStop(0, 'rgba(56, 189, 248, 0.85)');
+        waterGrad.addColorStop(1, 'rgba(14, 116, 144, 0.9)');
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(tankX - tankR + 2, tankY - waterH, tankR * 2 - 4, waterH);
+        ctx.beginPath();
+        ctx.ellipse(tankX, tankY - waterH, tankR - 2, (tankR - 2) * 0.38, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fill();
+      }
 
       // Tank top rim
       ctx.beginPath();
@@ -521,7 +522,7 @@ export default function FieldStudyTelemetryScene() {
             Highveld site telemetry &amp; water-catchment scene
           </h2>
           <p className={s.sub}>
-            Explore monthly NASA POWER rainfall estimates and an illustrative roof, tank and swale. The tank level is simulated.
+            Explore monthly NASA POWER rainfall estimates and an illustrative roof, tank and swale. The tank shows the simulated level at the end of each month for a household of {DEFAULT_HOUSEHOLD}.
           </p>
         </div>
 
@@ -574,7 +575,7 @@ export default function FieldStudyTelemetryScene() {
           ref={canvasRef}
           className={s.canvas}
           role="img"
-          aria-label={`Highveld example for ${MONTHS_FULL[monthIdx]} with ${monthRain.toFixed(1)} mm estimated rainfall and a simulated tank level of ${tankPct}%`}
+          aria-label={`Highveld example for ${MONTHS_FULL[monthIdx]} with ${monthRain.toFixed(1)} mm estimated rainfall and a simulated month-end tank level of ${tankPct}%`}
         />
       </div>
 

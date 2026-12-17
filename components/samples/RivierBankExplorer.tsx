@@ -475,7 +475,7 @@ export default function RivierBankExplorer() {
               Bed {selectedBed.label} · {selectedCycle.crop}
             </h3>
             <p className={s.disclaimer}>
-              Measured footprint: {selectedBed.nominalWidthM} m × {selectedBed.nominalLengthM} m = {(selectedBed.nominalWidthM * selectedBed.nominalLengthM).toFixed(1)} m² (of {RIVIER_UITSIG_BEDS.length} × 28.8 m² = {TOTAL_BED_AREA_M2.toFixed(1)} m² across Banks A &amp; B)
+              Practice footprint: {selectedBed.nominalWidthM} m × {selectedBed.nominalLengthM} m = {(selectedBed.nominalWidthM * selectedBed.nominalLengthM).toFixed(1)} m² (of {RIVIER_UITSIG_BEDS.length} × 28.8 m² = {TOTAL_BED_AREA_M2.toFixed(1)} m² across Banks A &amp; B)
             </p>
           </div>
           <span className={s.practiceBadge}>
