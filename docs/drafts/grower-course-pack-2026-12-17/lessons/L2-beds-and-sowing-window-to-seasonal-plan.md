@@ -2,8 +2,11 @@
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `../FACT-AND-LINK-LEDGER.md`.
 
-**Time:** about 75 minutes.
-**You need:** your site sketch (from the lesson *Read the site, then trace the boundary*, if you did it), the seed packets you plan to use, a phone, and paper.
+**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 30–45 minutes at the beds, plus 30–40 minutes on the phone.
+
+**You need:** your site sketch, the seed packets you plan to use, a phone, and paper. (The sketch comes from the lesson *Read the site, then trace the boundary*. No sketch? Draw a quick one.)
 
 > **The story so far (Green Horizon).** In *Reading the Landscape*, the practice garden near Pietermaritzburg was walked and traced: a 30 m × 30 m outline, shown as **0.09 ha**, not surveyed. Inside it are three beds, each 1.2 m × 16 m: **A1 · Salad greens**, **A2 · Roots** and **B1 · Leafy greens**. Nothing has been sown or picked yet. You can start here without that lesson.
 
@@ -150,7 +153,7 @@ Compare with the buyer: 8 kg a week. The practice target also assumes only 80% o
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
 | Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
-The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw *11.52 kg for the cycle* (A1), *38.4 kg* a year in the ten-year projection, and a separate practice card that talks about *16 kg* beds [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
+The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and *16 kg* beds on a separate practice card [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
 ---
 
@@ -227,14 +230,14 @@ The page shows several "how much" figures that come from different sums. On the 
 **Q1. A target shows *Covered on paper* (or the plan review shows more capacity than the order needs). What does that tell you?**
 - A. The lettuce has been picked and weighed
 - B. The buyer has confirmed the order
-- C. The plan's estimates could meet the target, if they hold ✅
+- C. The plan's estimates could meet the target, if they hold (correct answer)
 - D. The app has approved your sowing month
 
 *Answer: C.* "On paper" means the planned harvest adds up. Nothing has been picked (A). The buyer's confirmation is separate (B). The target panel says saving a target does not approve farming advice (D).
 
 **Q2. When you add a crop, the app says *Outside the usual sowing window for this region — still allowed.* What should you do first?**
 - A. Delete the crop
-- B. Check the seed packet and your local frost and rain notes ✅
+- B. Check the seed packet and your local frost and rain notes (correct answer)
 - C. Ignore it; the app allowed it
 - D. Change the calendar to *Hot area, no frost*
 
@@ -242,7 +245,7 @@ The page shows several "how much" figures that come from different sums. On the 
 
 **Q3. Green Horizon's chard plan shows 12 bunches, then 0 the next week. The buyer wants 12 every week. What is the best first step?**
 - A. Wait and see what grows
-- B. Tell the buyer about the gap now and plan a fix ✅
+- B. Tell the buyer about the gap now and plan a fix (correct answer)
 - C. Record 12 bunches anyway
 - D. Increase the yield estimate until the gap disappears
 

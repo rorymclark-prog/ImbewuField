@@ -27,7 +27,7 @@ The status column uses these values:
 | F-08 | Someone with diarrhoea or vomiting should not pick or pack fresh produce that day. | L3 | Supported | Kitinoja & Kader ch. 11: "Workers who are ill with hepatitis A or who have symptoms of nausea, vomiting or diarrhea should not be assigned to harvest fresh produce." R638 reg. 11 bars food handling by a person suspected of suffering from "jaundice, diarrhoea, vomiting, fever". R638 regulates food premises, including stalls. The lesson applies the principle to the garden and does not cite R638's certificate requirement. |
 | F-09 | Any water used to wash or cool produce must be safe to drink. Don't use river, dam or used household water. | L3 | Partly supported | Kitinoja & Kader ch. 11: "All water which comes in contact with produce for washing or hydrocooling must be safe to drink." R638 defines "water" as potable water complying with SANS 241. **"River, dam or used household water"** is my example of water that is not known to be safe. Reviewer to confirm. |
 | F-10 | Leave greywater out of harvest and packing. For any reuse, follow the course's own greywater lesson. | L3 | Partly supported | Rodda, Carden, Armitage & du Plessis (2011), *Water SA* 37(5), a WRC project: "there are presently no formal guidelines for the use of greywater in South Africa"; restrictions include "Use irrigation methods that minimise contact of greywater with above-ground plant parts" and "Do not use kitchen greywater unless treated with minimum of a mulch filter." https://scielo.org.za/pdf/wsa/v37n5/v37n5a14.pdf. The existing course lesson `water-harvesting-l4` (*Greywater: Check Before Reuse*) already says to ask the municipality and a qualified sanitation adviser. The new lessons give **no** greywater irrigation advice and defer to that lesson. |
-| F-11 | Before harvesting a sprayed crop, follow the waiting period on the product label. Use only products registered for that crop. | L3 (facilitator note) | Not verified | The registrar's *Residue Guidelines* (old.dalrrd.gov.za) did not open (connection reset, 17 December 2026). Act 36 of 1947 is named in search results only. **Kept as label-reading advice and flagged for agronomist review.** It is not a legal statement in the lesson. |
+| F-11 | Before harvesting a sprayed crop, follow the waiting period on the product label. Use only products registered for that crop. | L3 (facilitator note) | Not verified | The registrar's *Residue Guidelines* (old.dalrrd.gov.za) did not open (connection reset, 17 December 2026). Act 36 of 1947 is named in search results only. **Kept as label-reading advice and flagged for agronomist review.** It is not a legal statement in the lesson. *18 December: the 1947 text of Act 36 (gov.za PDF) was opened; it has no rule on using a remedy only as the label says. Search results point to a later section 7bis and Government Notice R.1716 of 1991, neither opened. Still **Not verified**; the lessons keep the qualitative "follow the label" wording and the item is in `EXPERT-REVIEW-LOG.md`.* |
 
 ## B. Water and growing
 
@@ -46,7 +46,7 @@ The status column uses these values:
 | F-17 | A bunch is not a fixed weight. Weigh, or weigh a sample bunch and write it down. | L3 | Partly supported | University of Maryland Extension, *To Weigh or Not to Weigh*: "Produce may be sold by weight, count, or measure." https://extension.umd.edu/resource/weigh-or-not-weigh. The app's own **Kg harvested** guidance says: "A count of bunches or crates is not a measured weight" (`lib/course-app-guides.ts`, HARVEST_GUIDE). No South African source was found. **Presented as a record-keeping rule, not a trading rule.** |
 | F-18 | A phone's location is usually accurate to a few metres under open sky, and worse near buildings and trees. | L1 | Supported | GPS.gov, *GPS Accuracy*: "GPS-enabled smartphones are typically accurate to within a 4.9 m (16 ft.) radius under open sky … However, their accuracy worsens near buildings, bridges, and trees." https://www.gps.gov/gps-accuracy |
 | F-19 | A line traced on a phone map is a planning outline, not a legal boundary. Legal boundaries come from diagrams approved by the Surveyor-General and prepared by a land surveyor. | L1 | Partly supported | Land Survey Act 8 of 1997, s14: "No general plan or diagram of any piece of land shall be accepted in any deeds registry … unless … approved by the Surveyor-General"; s16: prepared "under the direction of and signed by a land surveyor". https://www.gov.za/sites/default/files/gcis_document/201409/a8-97.pdf. That a traced outline does not meet this is **inference**. The app's own mapping guide says the same: "Traced lines, satellite imagery and device GPS do not by themselves establish a surveyed or legal boundary." |
-| F-20 | UTC is two hours behind South African time, so work done between midnight and 02:00 shows under the previous UTC date. | L3 | Not re-sourced | South African Standard Time is UTC+2 with no daylight saving. Widely known, but no primary source opened in this pack. **Reviewer to confirm or cite.** |
+| F-20 | UTC is two hours behind South African time, so work done between midnight and 02:00 shows under the previous UTC date. | L3 | Not re-sourced | South African Standard Time is UTC+2 with no daylight saving. Widely known, but no primary source opened in this pack. **Reviewer to confirm or cite.** *18 December: secondary sources say South African Standard Time is UTC+2, defined in Government Gazette No. 40125 of 8 July 2016; the gazette was not opened.* |
 
 ## D. App facts (ImbewuField `main` at `f92b4e67`, 17 December 2026)
 
@@ -121,3 +121,33 @@ Seen on `https://imbewufield.vercel.app` running `main` at `b81efdd4`, with the 
 | O-25 | `/reports` → Sign in | L4 | `screen-29-reports.txt` |
 | O-26 | Daily handover labels all present | L3 | `screen-25-daily.txt` |
 | O-27 | Production = `b81efdd4`; lesson-relevant files unchanged since `f92b4e67` | All | `git diff --name-only f92b4e67 b81efdd4` |
+
+## G. Source-only app facts added on Day 2 (`main` at `b81efdd4`)
+
+| ID | Fact | Used in | Source | Check |
+| --- | --- | --- | --- | --- |
+| S-01 | A grower can't edit or delete a saved harvest. **Recent harvests** has no control; `deleteProduction` exists but nothing calls it. Sales and expenses have a two-tap delete. | L3 §6, field card 3, mentor guide, Variation A, recovery R3 | `components/MyRecords.tsx` (`ProductionList`), `lib/db/queries.ts:475`, `app/records/page.tsx:443–455` | R-9 |
+| S-02 | A buyer entry holds one quantity and one **Actual handover date**; **Edit buyer entry** reloads both, and **Remove buyer entry** sits beside it. | Capstone marking, Part 3 Q4 | `components/crops/BuyerFulfilmentPanel.tsx` (`chooseEntry`, lines 210–222, 525–526) | R-10 |
+
+## H. Link check (18 December 2026)
+
+Every external URL in the pack was opened with `curl -L` through the session's proxy on 18 December 2026. "200" means the page loaded; the quotes were confirmed on 17 December (sections A–C).
+
+| URL | Result | Used for |
+| --- | --- | --- |
+| http://www.fao.org/4/t0073e/T0073E03.htm | 200 | F-01 to F-05 |
+| https://www.fao.org/4/ae075e/ae075e23.htm | 200 | F-05, F-07 to F-09 |
+| https://extension.psu.edu/keeping-produce-fresh-best-practices-for-producers | 200 | F-03, F-04 |
+| https://extension.psu.edu/does-it-matter-what-time-of-day-you-irrigate-with-drip-irrigation | 200 | F-13 |
+| https://fieldreport.caes.uga.edu/publications/C964/conserving-water-in-the-vegetable-garden/ | 200 | F-12, F-13 |
+| https://extension.colostate.edu/resource/mulches-for-the-vegetable-garden/ | 200 | F-12 |
+| https://extension.umd.edu/resource/weigh-or-not-weigh | 200 | F-17 |
+| https://www.gps.gov/gps-accuracy | 200 | F-18 |
+| https://www.gov.za/sites/default/files/gcis_document/201409/a8-97.pdf | 200 | F-19 (Land Survey Act) |
+| https://www.gov.za/sites/default/files/gcis_document/201806/41730gon638.pdf | 200 | F-07 (R638) |
+| https://scielo.org.za/pdf/wsa/v37n5/v37n5a14.pdf | 200 | F-10 |
+| https://imbewufield.vercel.app and `/samples/market-garden` | 200 | All app steps |
+| https://arc.agric.za/arc-vopi/Pages/Production-Guidelines.aspx | No response within 30 s (twice); the ARC home page loads | F-14 stays partly supported, no figures used |
+| old.dalrrd.gov.za and www.dalrrd.gov.za | No response within 30 s | F-11, F-14 |
+
+**Region.** The growing, water and food-safety steps in the lessons are general practice from FAO, extension services and South African regulation. None of them is a planting date, spacing or yield for a particular region. Green Horizon's numbers are labelled fictional exercise inputs. Sowing months are always sent back to the seed packet and local extension advice [F-14].

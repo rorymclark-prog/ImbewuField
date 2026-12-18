@@ -1,17 +1,19 @@
-# Grower course: four lessons (reading copy)
+# Grower course: four lessons (reading copy, review edition)
 
-**Draft for review, 17 December 2026. Not published.**
+**Draft for review, 18 December 2026. Not published.**
 
-This file joins the four lesson files in `lessons/` for reading straight through. **Edit the lesson files, not this copy**; rebuild it with the command in `README.md`. Claim IDs like [F-05] and [A-16] refer to `FACT-AND-LINK-LEDGER.md`.
+This file joins the four lesson files in `lessons/` for reading straight through. **Edit the lesson files, not this copy**; rebuild it with the command in `README.md`. Claim IDs like [F-05], [A-16] and [O-11] refer to `FACT-AND-LINK-LEDGER.md`; R-numbers refer to `REVIEWER-PHONE-CHECKLIST.md`.
 
-The practice garden, Green Horizon Market Garden, is fictional. Its numbers are exercise inputs, not crop advice.
+The practice garden, Green Horizon Market Garden, is fictional. Its numbers are exercise inputs, not crop advice. The examples are set in KwaZulu-Natal, South Africa, but the steps are meant for any area: check sowing months, water and spraying rules with your seed packet and your local extension office.
+
+Each lesson gives a **reading time** (at 150 words a minute) and a separate **fieldwork** estimate. Field cards, a mentor's guide, practice variations and a capstone are in `field-materials/`.
 
 ## Contents
 
-1. Read the site, then trace the boundary
-2. From beds and a sowing window to a seasonal plan
-3. Record the real harvest, then hand it over for packing
-4. Show what changed, in a report someone else can check
+1. Read the site, then trace the boundary (proposed `reading-landscape-l5`)
+2. From beds and a sowing window to a seasonal plan (proposed `vegetables-staples-l5`)
+3. Record the real harvest, then hand it over for packing (proposed `market-community-l4`)
+4. Show what changed, in a report someone else can check (proposed `market-community-l5`)
 
 
 ---
@@ -20,7 +22,10 @@ The practice garden, Green Horizon Market Garden, is fictional. Its numbers are 
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden is fictional. Claim IDs in square brackets, like [F-18], refer to `FACT-AND-LINK-LEDGER.md`.
 
-**Time:** about 60 minutes (30 outside, 30 on the phone).
+**Reading time:** about 15 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 45–60 minutes at the site, plus 20–30 minutes on the phone.
+
 **You need:** a phone with the ImbewuField app open once with signal, paper, a pencil, and a tape measure or a measured stride. A compass app is useful.
 
 ---
@@ -149,7 +154,7 @@ Every number in this lesson is one of three kinds. Say which before you rely on 
 - **Before you leave signal:** open the map and the pages you will use once. Then go to **Saved on this device** (the offline page) and tap **Prepare fieldwork on this device**. The page asks you to stay signed in. When it finishes it says: *Pages and available fieldwork records are saved on this device. Test reopening without signal before travelling.* Do that test [A-12], [O-20].
 - **Map pictures may not load without signal.** You may see a blank or blurry background. Your traced corners are still your corners.
 - **No signal at all?** Walk with paper. Trace on the phone later, back in signal, using your measured sides.
-- **Known issue:** if you open a page offline that you never opened on this phone, the app shows **Home** while the address bar shows the page you asked for. This was seen on the public app on 18 December 2026. That is not your data disappearing. Go back to signal and open the page once [A-10], [O-21].
+- **Known issue:** some pages have never been opened on this phone. If you open one offline, the app shows **Home**. The address bar still shows the page you asked for. This was seen on the public app on 18 December 2026. That is not your data disappearing. Go back to signal and open the page once [A-10], [O-21].
 
 ---
 
@@ -212,7 +217,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Q1. The map shows *0.09 ha* for your garden. What does that mean?**
 - A. 9 hectares
-- B. 900 square metres ✅
+- B. 900 square metres (correct answer)
 - C. 90 square metres
 - D. 0.09 square metres
 
@@ -220,7 +225,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Q2. You traced your boundary from the satellite picture. What makes it a stronger record?**
 - A. Zooming in further and tracing again
-- B. Walking the edge, measuring the sides and fixing corners to match ✅
+- B. Walking the edge, measuring the sides and fixing corners to match (correct answer)
 - C. Tapping **Looks right** in Design Studio
 - D. Sharing it with the municipality
 
@@ -228,7 +233,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Q3. You have marked 2 corners and the second one is in the wrong place. What should you tap?**
 - A. **Cancel**
-- B. **Undo** ✅
+- B. **Undo** (correct answer)
 - C. **Done**
 - D. **Save place**
 
@@ -250,8 +255,11 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `FACT-AND-LINK-LEDGER.md`.
 
-**Time:** about 75 minutes.
-**You need:** your site sketch (from the lesson *Read the site, then trace the boundary*, if you did it), the seed packets you plan to use, a phone, and paper.
+**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 30–45 minutes at the beds, plus 30–40 minutes on the phone.
+
+**You need:** your site sketch, the seed packets you plan to use, a phone, and paper. (The sketch comes from the lesson *Read the site, then trace the boundary*. No sketch? Draw a quick one.)
 
 > **The story so far (Green Horizon).** In *Reading the Landscape*, the practice garden near Pietermaritzburg was walked and traced: a 30 m × 30 m outline, shown as **0.09 ha**, not surveyed. Inside it are three beds, each 1.2 m × 16 m: **A1 · Salad greens**, **A2 · Roots** and **B1 · Leafy greens**. Nothing has been sown or picked yet. You can start here without that lesson.
 
@@ -398,7 +406,7 @@ Compare with the buyer: 8 kg a week. The practice target also assumes only 80% o
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
 | Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
-The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw *11.52 kg for the cycle* (A1), *38.4 kg* a year in the ten-year projection, and a separate practice card that talks about *16 kg* beds [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
+The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and *16 kg* beds on a separate practice card [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
 ---
 
@@ -475,14 +483,14 @@ The page shows several "how much" figures that come from different sums. On the 
 **Q1. A target shows *Covered on paper* (or the plan review shows more capacity than the order needs). What does that tell you?**
 - A. The lettuce has been picked and weighed
 - B. The buyer has confirmed the order
-- C. The plan's estimates could meet the target, if they hold ✅
+- C. The plan's estimates could meet the target, if they hold (correct answer)
 - D. The app has approved your sowing month
 
 *Answer: C.* "On paper" means the planned harvest adds up. Nothing has been picked (A). The buyer's confirmation is separate (B). The target panel says saving a target does not approve farming advice (D).
 
 **Q2. When you add a crop, the app says *Outside the usual sowing window for this region — still allowed.* What should you do first?**
 - A. Delete the crop
-- B. Check the seed packet and your local frost and rain notes ✅
+- B. Check the seed packet and your local frost and rain notes (correct answer)
 - C. Ignore it; the app allowed it
 - D. Change the calendar to *Hot area, no frost*
 
@@ -490,7 +498,7 @@ The page shows several "how much" figures that come from different sums. On the 
 
 **Q3. Green Horizon's chard plan shows 12 bunches, then 0 the next week. The buyer wants 12 every week. What is the best first step?**
 - A. Wait and see what grows
-- B. Tell the buyer about the gap now and plan a fix ✅
+- B. Tell the buyer about the gap now and plan a fix (correct answer)
 - C. Record 12 bunches anyway
 - D. Increase the yield estimate until the gap disappears
 
@@ -513,7 +521,10 @@ The page shows several "how much" figures that come from different sums. On the 
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden, its buyers and its records are fictional. Claim IDs in square brackets, like [F-05], refer to `FACT-AND-LINK-LEDGER.md`. The food-safety points need sign-off by a food-safety or agronomy reviewer before publication.
 
-**Time:** about 75 minutes, ideally on a picking morning.
+**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 30–60 minutes on a picking morning, plus 20–30 minutes on the phone.
+
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
 > **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: enough on paper, but nothing is picked yet. You can start here without those lessons.
@@ -682,7 +693,7 @@ The crop progress report then lists the harvest under **Actual harvest**, with i
 ## 7. Practice cases
 
 **Case A — Green Horizon, short-weighed box (market garden).** The packer sets 4 kg aside for veg boxes. The driver delivers 3 kg. The buyer's message says "3 kg received".
-- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened. If the last 1 kg is delivered later that week, edit the existing buyer entry to 4 kg and note the second date; the app does not accept a second entry for the same sale in the same week [O-18].*
+- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened. Is the last 1 kg delivered later that week? Then edit the existing buyer entry to 4 kg and write the second date on paper. The app does not accept a second entry for the same sale in the same week [O-18].*
 
 **Case B — carrots for the community kitchen (community garden).** Four volunteers pick carrots on Saturday. The kitchen wants 6 bunches. Nobody brought a scale; one volunteer counts 7 bunches. The kitchen cook takes 6 and one goes home with a volunteer.
 - What do you record? *Picked: 7 bunches (unit: bunches), with a note "not weighed". Handover: 6 bunches to the kitchen, with the date. Next time, weigh three bunches so a later report can estimate kilograms honestly.*
@@ -742,7 +753,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Q1. The buyer ordered 8 kg. You picked and weighed 6 kg. What goes in *Quantity picked*?**
 - A. 8 kg, because that was the order
-- B. 6 kg, what the scale showed ✅
+- B. 6 kg, what the scale showed (correct answer)
 - C. 7 kg, an average
 - D. Nothing until you reach 8 kg
 
@@ -750,7 +761,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Q2. You save a harvest with no signal. The app says it is saved on your phone. What next?**
 - A. Enter it again when you get signal
-- B. Leave it; it sends when signal returns. Keep your paper note until you see it in Recent harvests ✅
+- B. Leave it; it sends when signal returns. Keep your paper note until you see it in Recent harvests (correct answer)
 - C. Clear the browser data to force a sync
 - D. Delete it and record it tomorrow
 
@@ -758,7 +769,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Q3. You sold 4 kg, but the driver handed over 3 kg. What do you record?**
 - A. Change the sale to 3 kg
-- B. A handover of 3 kg with the actual date, and a note about the missing 1 kg ✅
+- B. A handover of 3 kg with the actual date, and a note about the missing 1 kg (correct answer)
 - C. A handover of 4 kg, since that was sold
 - D. Nothing; the sale is enough
 
@@ -781,7 +792,10 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `FACT-AND-LINK-LEDGER.md`.
 
-**Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
+**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 30–45 minutes at a table with your notes and a phone. Best done in pairs: one grower, one person acting as mentor.
+
 **You need:** your own records (or the practice garden), a phone, and paper.
 
 > **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, enough on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
@@ -809,7 +823,7 @@ A checkable report shows three things:
 
 ## 2. The practice garden: what changed at Green Horizon
 
-| | Before (plan or assumption) | After (actual record) | Evidence |
+| Item | Before (plan or assumption) | After (actual record) | Evidence |
 | --- | --- | --- | --- |
 | Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
 | Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
@@ -990,7 +1004,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 **Q1. A report says "8 kg lettuce target met". The records show one harvest: 6 kg picked on 2 November. What should a mentor do?**
 - A. Accept it; 8 kg was planned
-- B. Ask for it to be corrected: 8 kg is the weekly order, 6 kg is the recorded harvest ✅
+- B. Ask for it to be corrected: 8 kg is the weekly order, 6 kg is the recorded harvest (correct answer)
 - C. Change the harvest record to 8 kg
 - D. Remove the lettuce from the report
 
@@ -998,7 +1012,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 **Q2. Plan vs actual shows *Plan comparison unavailable*. What does that mean for your report?**
 - A. Your harvest records are lost
-- B. The plan has nothing checked to compare against yet. Report the picked and sold records, and say there was no plan comparison ✅
+- B. The plan has nothing checked to compare against yet. Report the picked and sold records, and say there was no plan comparison (correct answer)
 - C. You must enter a forecast as a harvest so the graph shows
 - D. The report cannot be made
 
@@ -1006,7 +1020,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 **Q3. You picked lettuce on 30 November but typed it on 1 December. Where does it count in Farm reports' monthly totals?**
 - A. November
-- B. December ✅
+- B. December (correct answer)
 - C. Half in each
 - D. It is not counted
 

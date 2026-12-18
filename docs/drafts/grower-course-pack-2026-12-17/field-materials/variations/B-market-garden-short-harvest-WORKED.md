@@ -16,7 +16,7 @@ c) **18 kg** in the picking week (the yield estimate) and **90%** sellable. Both
 
 ## 3. Reconcile the short harvest
 
-| | kg | Kind of value |
+| Amount | kg | Kind of value |
 | --- | --- | --- |
 | Ordered | 15 | Buyer's order |
 | Planned (estimate) | 18 | Forecast |

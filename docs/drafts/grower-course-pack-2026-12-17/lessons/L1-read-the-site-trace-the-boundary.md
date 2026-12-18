@@ -2,7 +2,10 @@
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden is fictional. Claim IDs in square brackets, like [F-18], refer to `../FACT-AND-LINK-LEDGER.md`.
 
-**Time:** about 60 minutes (30 outside, 30 on the phone).
+**Reading time:** about 15 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 45–60 minutes at the site, plus 20–30 minutes on the phone.
+
 **You need:** a phone with the ImbewuField app open once with signal, paper, a pencil, and a tape measure or a measured stride. A compass app is useful.
 
 ---
@@ -131,7 +134,7 @@ Every number in this lesson is one of three kinds. Say which before you rely on 
 - **Before you leave signal:** open the map and the pages you will use once. Then go to **Saved on this device** (the offline page) and tap **Prepare fieldwork on this device**. The page asks you to stay signed in. When it finishes it says: *Pages and available fieldwork records are saved on this device. Test reopening without signal before travelling.* Do that test [A-12], [O-20].
 - **Map pictures may not load without signal.** You may see a blank or blurry background. Your traced corners are still your corners.
 - **No signal at all?** Walk with paper. Trace on the phone later, back in signal, using your measured sides.
-- **Known issue:** if you open a page offline that you never opened on this phone, the app shows **Home** while the address bar shows the page you asked for. This was seen on the public app on 18 December 2026. That is not your data disappearing. Go back to signal and open the page once [A-10], [O-21].
+- **Known issue:** some pages have never been opened on this phone. If you open one offline, the app shows **Home**. The address bar still shows the page you asked for. This was seen on the public app on 18 December 2026. That is not your data disappearing. Go back to signal and open the page once [A-10], [O-21].
 
 ---
 
@@ -194,7 +197,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Q1. The map shows *0.09 ha* for your garden. What does that mean?**
 - A. 9 hectares
-- B. 900 square metres ✅
+- B. 900 square metres (correct answer)
 - C. 90 square metres
 - D. 0.09 square metres
 
@@ -202,7 +205,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Q2. You traced your boundary from the satellite picture. What makes it a stronger record?**
 - A. Zooming in further and tracing again
-- B. Walking the edge, measuring the sides and fixing corners to match ✅
+- B. Walking the edge, measuring the sides and fixing corners to match (correct answer)
 - C. Tapping **Looks right** in Design Studio
 - D. Sharing it with the municipality
 
@@ -210,7 +213,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Q3. You have marked 2 corners and the second one is in the wrong place. What should you tap?**
 - A. **Cancel**
-- B. **Undo** ✅
+- B. **Undo** (correct answer)
 - C. **Done**
 - D. **Save place**
 

@@ -46,7 +46,7 @@ The grower's paper notebook for the same day says:
 
 1. Copy and fill in this table:
 
-| | kg | Kind of value | Where it is recorded (app, paper, both) |
+| Amount | kg | Kind of value | Where it is recorded (app, paper, both) |
 | --- | --- | --- | --- |
 | Estimated for the cycle | | | |
 | Needed to pick for the week | | | |

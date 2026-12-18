@@ -2,7 +2,10 @@
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden, its buyers and its records are fictional. Claim IDs in square brackets, like [F-05], refer to `../FACT-AND-LINK-LEDGER.md`. The food-safety points need sign-off by a food-safety or agronomy reviewer before publication.
 
-**Time:** about 75 minutes, ideally on a picking morning.
+**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 30–60 minutes on a picking morning, plus 20–30 minutes on the phone.
+
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
 > **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: enough on paper, but nothing is picked yet. You can start here without those lessons.
@@ -171,7 +174,7 @@ The crop progress report then lists the harvest under **Actual harvest**, with i
 ## 7. Practice cases
 
 **Case A — Green Horizon, short-weighed box (market garden).** The packer sets 4 kg aside for veg boxes. The driver delivers 3 kg. The buyer's message says "3 kg received".
-- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened. If the last 1 kg is delivered later that week, edit the existing buyer entry to 4 kg and note the second date; the app does not accept a second entry for the same sale in the same week [O-18].*
+- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened. Is the last 1 kg delivered later that week? Then edit the existing buyer entry to 4 kg and write the second date on paper. The app does not accept a second entry for the same sale in the same week [O-18].*
 
 **Case B — carrots for the community kitchen (community garden).** Four volunteers pick carrots on Saturday. The kitchen wants 6 bunches. Nobody brought a scale; one volunteer counts 7 bunches. The kitchen cook takes 6 and one goes home with a volunteer.
 - What do you record? *Picked: 7 bunches (unit: bunches), with a note "not weighed". Handover: 6 bunches to the kitchen, with the date. Next time, weigh three bunches so a later report can estimate kilograms honestly.*
@@ -231,7 +234,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Q1. The buyer ordered 8 kg. You picked and weighed 6 kg. What goes in *Quantity picked*?**
 - A. 8 kg, because that was the order
-- B. 6 kg, what the scale showed ✅
+- B. 6 kg, what the scale showed (correct answer)
 - C. 7 kg, an average
 - D. Nothing until you reach 8 kg
 
@@ -239,7 +242,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Q2. You save a harvest with no signal. The app says it is saved on your phone. What next?**
 - A. Enter it again when you get signal
-- B. Leave it; it sends when signal returns. Keep your paper note until you see it in Recent harvests ✅
+- B. Leave it; it sends when signal returns. Keep your paper note until you see it in Recent harvests (correct answer)
 - C. Clear the browser data to force a sync
 - D. Delete it and record it tomorrow
 
@@ -247,7 +250,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Q3. You sold 4 kg, but the driver handed over 3 kg. What do you record?**
 - A. Change the sale to 3 kg
-- B. A handover of 3 kg with the actual date, and a note about the missing 1 kg ✅
+- B. A handover of 3 kg with the actual date, and a note about the missing 1 kg (correct answer)
 - C. A handover of 4 kg, since that was sold
 - D. Nothing; the sale is enough
 

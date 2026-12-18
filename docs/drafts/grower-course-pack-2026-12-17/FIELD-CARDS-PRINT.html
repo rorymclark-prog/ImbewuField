@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Field cards (draft)</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <style>
+    @page { size: A4; margin: 14mm 14mm 12mm; }
+    body { font-family: "Public Sans", Arial, sans-serif; font-size: 11pt; line-height: 1.35; color: #20190F; background: #FFFFFF; max-width: 180mm; margin: 0 auto; }
+    h1 { font-family: Newsreader, Georgia, serif; font-size: 17pt; margin: 0 0 4pt; color: #1F4D2B; }
+    h2 { font-size: 12pt; margin: 9pt 0 3pt; color: #1F4D2B; border-bottom: 1px solid #E2D8C4; }
+    p, ol, ul { margin: 3pt 0; }
+    ol { padding-left: 18pt; }
+    li { margin: 1pt 0; }
+    table { border-collapse: collapse; width: 100%; margin: 4pt 0; }
+    th, td { border: 1px solid #6b6252; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+    th { background: #F2EEE3; }
+    td:empty { height: 22pt; }
+    em { color: #4a4234; }
+    .card { page-break-after: always; break-after: page; }
+    .card:last-of-type { page-break-after: auto; break-after: auto; }
+    .cover { page-break-after: always; break-after: page; }
+    @media screen { .card { border-bottom: 2px dashed #C07A1E; padding-bottom: 16pt; margin-bottom: 16pt; } body { padding: 16px; } }
+  </style>
+</head>
+<body>
+<section id="field-cards-four-grower-lessons" class="cover">
+<h1>Field cards: four grower lessons</h1>
+<p><strong>Draft for review, not published.</strong> One card per page.
+Print on A4, single-sided. The practice garden and all numbers are
+fictional; they are not planting, water or price advice for any region.
+Check sowing months with your seed packet and local extension
+office.</p>
+<p>Cards: 1 Read the site, then trace the boundary · 2 From beds and a
+sowing window to a seasonal plan · 3 Record the real harvest, then hand
+it over for packing · 4 Show what changed, in a report someone else can
+check.</p>
+</section>
+<section id="field-card-1-read-the-site-then-trace-the-boundary"
+class="card">
+<h1>Field card 1 · Read the site, then trace the boundary</h1>
+<p><em>Lesson: Read the site, then trace the boundary
+(<code>reading-landscape-l5</code>). Draft for review.</em></p>
+<p><strong>Take:</strong> paper, pencil, a tape or a known pace, a
+phone. <strong>Time at the site:</strong> about 45–60 minutes (estimate;
+walking time varies).</p>
+<h2 id="at-the-site">At the site</h2>
+<ol type="1">
+<li>Start at one corner. Walk the whole edge. Mark corners A, B, C, D on
+paper.</li>
+<li>Measure or pace each side. Write each length.</li>
+<li>Mark shade from buildings, trees and fences. Shade moves; come back
+later if you can.</li>
+<li>Mark the tap, tank or gutter. Mark where water runs or pools after
+rain.</li>
+<li>Note the slope: which way does water leave?</li>
+<li>Mark the windy side, the gate, the wheelbarrow path and any
+hazard.</li>
+<li>Draw the site from above. Add a north arrow. Write <strong>“to
+check”</strong> next to anything you are not sure of.</li>
+</ol>
+<h2 id="on-the-phone">On the phone</h2>
+<ol start="8" type="1">
+<li><strong>Find your land</strong> → <strong>Add to my map</strong> →
+<strong>Land boundary</strong>.</li>
+<li>Tap each corner in walking order, or use <strong>Add
+corner</strong>. On a real corner with clear sky, use
+<strong>GPS</strong>.</li>
+<li>Wrong corner: <strong>Undo</strong>. With fewer than 3 corners,
+<strong>Cancel</strong> throws the whole drawing away.</li>
+<li>Shape closed: <strong>Done</strong> → <strong>Name your
+land</strong> → <strong>Save name</strong>.</li>
+<li>Open <strong>Parcels</strong>. Read the area in
+<strong>ha</strong>.</li>
+</ol>
+<h2 id="quick-check">Quick check</h2>
+<ul>
+<li>Paper: ____ m × ____ m = ____ m². Divide by 10 000 = ____ ha.</li>
+<li>Does the phone’s ha match your paper, roughly? If the phone shows 10
+times more or less, a corner is wrong.</li>
+<li>The map area is <strong>traced, not surveyed</strong>. Did you write
+that down?</li>
+</ul>
+<h2 id="record-an-observation">Record an observation</h2>
+<table>
+<thead>
+<tr class="header">
+<th>What I saw</th>
+<th>Where (corner or side)</th>
+<th>Sure, or “to check”?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="even">
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Paper area: ________ ha Phone area: ________ ha Date: ________</p>
+</section>
+<section
+id="field-card-2-from-beds-and-a-sowing-window-to-a-seasonal-plan"
+class="card">
+<h1>Field card 2 · From beds and a sowing window to a seasonal plan</h1>
+<p><em>Lesson: From beds and a sowing window to a seasonal plan
+(<code>vegetables-staples-l5</code>). Draft for review.</em></p>
+<p><strong>Take:</strong> your site sketch, seed packets, a tape, paper,
+a phone. <strong>Time at the site:</strong> about 30–45 minutes
+(estimate).</p>
+<h2 id="at-the-site-1">At the site</h2>
+<ol type="1">
+<li>Measure each bed: width × length = area in m².</li>
+<li>Read each seed packet. Write the sowing months it gives for your
+kind of area.</li>
+<li>Note your frost (none, light, hard) and your rain season (summer or
+winter). Ask an older grower nearby.</li>
+<li>Check water: where it comes from, and whether it lasts through the
+driest month.</li>
+<li>Note what is already growing and roughly how old it is.</li>
+<li>List your estimates: plants per m², kg per m², days to first pick.
+Write where each came from.</li>
+</ol>
+<h2 id="on-the-phone-1">On the phone</h2>
+<ol start="7" type="1">
+<li>Crop plan → confirm the site country once (<strong>Save country
+details</strong>).</li>
+<li><strong>+ crop</strong> on a bed → choose the crop → <strong>Sow
+month</strong> → <strong>How much of the bed?</strong> → <strong>Add to
+bed</strong>.</li>
+<li>Read <strong>What the projection assumes</strong>. Does the climate
+line match your frost and rain notes?</li>
+<li>Before an automatic plan, confirm the bed is free (<strong>I confirm
+availability for …</strong>). Without it the plan finds 0 kg.</li>
+<li>Save the plan you accept. Only saved cycles can link a harvest
+later.</li>
+</ol>
+<h2 id="quick-check-1">Quick check</h2>
+<ul>
+<li>Bed area: ____ m × ____ m = ____ m².</li>
+<li>Order ____ kg ÷ share you can sell (for example 0.8) = ____ kg you
+need to pick.</li>
+<li>Name one value that is an <strong>assumption</strong> and one that
+is a <strong>forecast</strong>.</li>
+</ul>
+<h2 id="record-an-observation-1">Record an observation</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Bed</th>
+<th>Crop</th>
+<th>Sow month (packet)</th>
+<th>Sow month (app)</th>
+<th>Match?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="even">
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>My assumptions (and where each came from):
+______________________________________</p>
+</section>
+<section
+id="field-card-3-record-the-real-harvest-then-hand-it-over-for-packing"
+class="card">
+<h1>Field card 3 · Record the real harvest, then hand it over for
+packing</h1>
+<p><em>Lesson: Record the real harvest, then hand it over for packing
+(<code>market-community-l4</code>). Draft for review.</em></p>
+<p><strong>Take:</strong> clean food-only crates, a scale, soap and safe
+water, paper, a phone. <strong>Time at the site:</strong> about 30–60
+minutes, depending on the pick (estimate).</p>
+<h2 id="at-the-site-2">At the site</h2>
+<ol type="1">
+<li>Wash hands with soap and clean water. Anyone with diarrhoea or
+vomiting does not pick or pack today.</li>
+<li>Pick in the coolest part of the day. Put crates on a clean surface,
+then into shade straight away.</li>
+<li>Only water safe to drink touches produce. Never river, dam or used
+household water.</li>
+<li>Sprayed crop? Check the label’s waiting period before you pick.</li>
+<li>Weigh the empty crate, then the full crate. Subtract. Bunches: weigh
+three and write the average.</li>
+<li>Write: crop, bed, weight, date, time, who picked.</li>
+</ol>
+<h2 id="on-the-phone-on-picking-day-if-you-can">On the phone (on picking
+day if you can)</h2>
+<ol start="7" type="1">
+<li><strong>My Records</strong> → <strong>Picked</strong> →
+<strong>Produce / product</strong>, <strong>Quantity picked</strong>,
+<strong>Unit</strong> → <strong>Save harvest</strong>. The record takes
+<strong>today’s</strong> date.</li>
+<li>Recording late? Task Planner → <strong>Link recorded
+harvest</strong> → set the real <strong>Actual harvest date</strong>.
+This needs a saved crop cycle.</li>
+<li>Sold? <strong>Sold</strong> → <strong>Quantity sold</strong>,
+<strong>Amount (R)</strong> → <strong>Save sale &amp;
+invoice</strong>.</li>
+<li>Handed over? <strong>Buyer fulfilment</strong> → <strong>Save buyer
+entry</strong>. A second drop in the same week: <strong>Edit buyer
+entry</strong>, not a new entry.</li>
+<li>No signal? Save <strong>once</strong> anyway. A saved harvest can’t
+be deleted, so don’t type it again “to be sure”. If it does happen, note
+it on paper.</li>
+</ol>
+<h2 id="quick-check-2">Quick check</h2>
+<ul>
+<li>Picked ____ − sold ____ = ____ not sold. Why? ______________</li>
+<li>Sold ____ − handed over ____ = ____ still owed. When?
+______________</li>
+<li>Does every phone record have a paper note?</li>
+</ul>
+<h2 id="record-an-observation-2">Record an observation</h2>
+<table>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Crop and bed</th>
+<th>Picked (kg or bunches)</th>
+<th>Sold</th>
+<th>Handed over</th>
+<th>Gap explained?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="even">
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Picked by: ________ Date: ________ Time: ________</p>
+</section>
+<section
+id="field-card-4-show-what-changed-in-a-report-someone-else-can-check"
+class="card">
+<h1>Field card 4 · Show what changed, in a report someone else can
+check</h1>
+<p><em>Lesson: Show what changed, in a report someone else can check
+(<code>market-community-l5</code>). Draft for review.</em></p>
+<p><strong>Take:</strong> your paper notes, scale photos, signed packing
+sheets, a phone. <strong>Time:</strong> about 30–45 minutes, mostly at a
+table (estimate).</p>
+<h2 id="before-the-report">Before the report</h2>
+<ol type="1">
+<li>Lay out the paper notes. Match each one to a phone record.</li>
+<li>Mark any record entered late. Write its real picking date.</li>
+<li>List the gaps you have not explained yet.</li>
+<li>List the plan’s assumptions and where each came from.</li>
+<li>Decide who the report is for, and what they must
+<strong>not</strong> see (home location, names, prices).</li>
+</ol>
+<h2 id="on-the-phone-2">On the phone</h2>
+<ol start="6" type="1">
+<li>No <strong>Charts</strong>? Home → <strong>Settings</strong> →
+<strong>How much to show</strong> → <strong>All tools</strong>.</li>
+<li><strong>Charts</strong> → <strong>Plan vs actual</strong>. If it
+says <strong>Plan comparison unavailable</strong>, write down the
+reason.</li>
+<li><strong>Production &amp; finance reports</strong> → choose the
+period. Entries count in the month they were
+<strong>entered</strong>.</li>
+<li>Task Planner → <strong>Crop progress reports</strong> →
+<strong>Download report</strong>. Check the harvest date, quantity and
+record name against your paper.</li>
+<li>Signed in with your own site? <strong>Site reports</strong> →
+<strong>Generate report</strong> → check every sentence → <strong>Export
+PDF</strong>.</li>
+</ol>
+<h2 id="quick-check-3">Quick check</h2>
+<ul>
+<li>Is every number in the report one of: an assumption, a forecast or
+an actual record? Is each labelled?</li>
+<li>Does any sentence say “target met” or “on track” from one day’s
+pick? Change it.</li>
+<li>Could a mentor find the paper note behind each actual record?</li>
+</ul>
+<h2 id="record-an-observation-3">Record an observation</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Claim in the report</th>
+<th>Kind (assumption, forecast, actual)</th>
+<th>Evidence (paper note, photo, record name)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="even">
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Report for: ________ Checked by: ________ Date: ________</p>
+</section>
+</body>
+</html>

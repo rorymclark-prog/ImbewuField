@@ -39,7 +39,7 @@ c) Name the two numbers in the plan that are **assumptions**.
 
 **3. Reconcile the short harvest.** Copy and fill in:
 
-| | kg | Kind of value |
+| Amount | kg | Kind of value |
 | --- | --- | --- |
 | Ordered | | |
 | Planned (estimate) | | |

@@ -40,8 +40,8 @@ The column "Wording already in the app" quotes isiZulu strings that are already 
 | season | (1) A climate season (summer, winter). (2) In **My Records** exports, a fixed reporting block of three months (September–November and so on). | Sports season; spice ("season the food"). | "Isikhathi" (time, period) and "isizini" (loanword) both appear. | The lessons use both senses. Make the reporting sense clear wherever it appears, because it is not a growing season. |
 | target (buyer target, weekly target) | An amount a buyer wants each week, which the grower plans towards. | Something you shoot at; a person being aimed at. | — | Use a word meaning a planned amount or goal, not a word for aiming at a person. |
 | order | (1) A buyer's request for produce. (2) Sequence ("tap corners in order"). | A command. | — | The lessons use both senses. The translator needs to tell them apart in each sentence. |
-| covered on paper | The planner's status when planned plantings could, in theory, meet a target. **No food has been picked yet.** Other statuses: **Not covered yet**; **Covered on paper, may be early**. | Covered as in protected (ground cover, a cover crop). | Not checked in the isiZulu UI. | Keep "on paper" explicit. It is the whole point of the status. |
-| share of the bed | The fraction of one bed that a planting uses (half, quarter). | Sharing with people; a company share; "Share" to send a file. | "Yabelana" is used for sharing with people. Do **not** reuse it for a share of a bed. | Three senses of "share" appear in the course: a bed share, sharing a file, and Fair Share (an ethic). Each needs its own word. |
+| covered on paper | The planner's status when planned plantings could, in theory, meet a target. **No food has been picked yet.** Other statuses: **Not covered yet**; **Covered on paper, may be early**. | Covered as in protected (ground cover, a cover crop). | Not checked in the isiZulu UI. | Keep "on paper" explicit. It is the whole point of the status. *18 December:* the practice garden never shows this status (O-12); the lessons now also say "enough on paper" in plain words. Use the same "on paper" idea for both. |
+| share of the bed | The part of one bed that a planting uses. *18 December:* on the phone the choice is **Whole bed**, or *Split this bed (intercrop or stagger a succession)?* (O-09). | Sharing with people; a company share; "Share" to send a file. | "Yabelana" is used for sharing with people. Do **not** reuse it for a share of a bed. | Three senses of "share" appear in the course: a bed share, sharing a file, and Fair Share (an ethic). Each needs its own word. |
 
 ## C. Values: assumption, forecast and record
 
@@ -97,6 +97,49 @@ The column "Wording already in the app" quotes isiZulu strings that are already 
 | facilitator | The person running the lesson with a group. | — | — | — |
 | practice / example / sample | Invented records for learning. **Not real farm data.** | A soil or water sample. | "Isibonelo" (example) and "isampula" (loanword) both appear, for example "imodi yesampula". | **Reviewer decision needed:** "isampula" can be confused with a soil sample. Lessons 1 and 4 mention both senses. |
 | tour | The guided sample walkthrough in the app (**Tour**). | A holiday trip. | **Tour** → "Uhambo"; "uhambo lokufundisa" (*teaching tour*). | — |
+
+## G. Terms added on 18 December 2026 (field materials and phone walk)
+
+| English term | Sense in these lessons | Other senses to avoid | Wording already in the app (unreviewed) | Note for translator and reviewer |
+| --- | --- | --- | --- | --- |
+| entry date / picking date | *Entry date*: the day a record is typed into the phone. *Picking date*: the day the produce was picked. They can differ. | — | Not checked in the isiZulu UI. | The two must have different words. Lesson 3 and both variations depend on the difference. |
+| duplicate | The same harvest saved twice by mistake. | A copy made on purpose (a photocopy). | — | Make clear it is a mistake to flag, not a backup copy. |
+| availability (bed availability) | Whether a bed is free to plant in a given period, which the grower must confirm (**I confirm availability for A1 …**). | Being free to meet someone; stock being in a shop. | Not checked in the isiZulu UI. | The planner finds 0 kg until the bed is confirmed. The word must mean "the bed is free", not "the crop is available". |
+| capacity (estimated capacity) | How much a planting could give on paper, worked out from estimates. | The size of a container; a person's ability. | — | It is a forecast. Keep it apart from *picked*. |
+| enough on paper | The plan's estimate is at least what is needed. Nothing is picked yet. | — | — | Same idea as *covered on paper*. |
+| short harvest / shortfall | Less was picked or packed than the order needed. | — | — | Neutral, not blaming. |
+| sorted out (damaged, too small) | Produce removed while packing because it can't be sold. | Sorted as in solved ("it's sorted"). | — | Different from produce **kept** for the family and from produce **given**. |
+| gift / given (not sold) | Produce handed to households or a soup kitchen without payment. It is not recorded as a sale. | — | — | Must not use the word for *sale*. Variation A depends on it. |
+| rota | A turn-taking plan for who picks on which day. | — | — | A community-garden word; check what growers actually say. |
+| record keeper | The one person who types the paper sheet into the phone. | A file clerk; an archivist. | — | A role in a group, not a job title. |
+| workspace (practice workspace) | The practice garden's own page with its buttons (**Open market garden workspace**). | An office. | — | Learners must recognise the button. Keep the screen name if the app shows English. |
+| reset | Practice records go back to the start, for example after reloading the page. | Resetting a phone to factory settings. | — | Make clear only the practice records reset, not the phone. |
+| missed step | A step a learner skipped, which changes what the screen shows (for example 0 kg). | — | — | Neutral; not "failure". |
+| recovery exercise | A short task for a learner who missed a step. | Recovery from illness. | — | Prefer a plain "try again" sense. |
+
+## H. Context and examples for the native-language reviewer
+
+Each line gives a sentence as it appears in the lessons or field materials, where it appears, and what the translation must keep. Check each in context, not only in the table above.
+
+| Term | Example sentence (English, as written) | Where | What must survive in translation |
+| --- | --- | --- | --- |
+| land boundary, traced | "The map area is **traced, not surveyed**." | Field card 1, quick check | A drawn outline is not a legal or surveyed boundary. |
+| corner, Undo, Cancel | "Wrong corner: **Undo**. With fewer than 3 corners, **Cancel** throws the whole drawing away." | Field card 1, step 10 | **Undo** removes one corner; **Cancel** removes all. The two words must not sound alike. |
+| area, hectare | "30 m × 30 m should be close to 0.09 ha." | Lesson 1, step 13 | Area as size, not place. Keep the number and unit unchanged. |
+| assumption | "That 80% is an **assumption**. Write it on your assumption list." | Lesson 2, §4e | Something chosen or expected, not measured. |
+| forecast | "*Estimated gross capacity: 11.52 kg* … is not a promise to the buyer." | Lesson 2, §5 | A worked-out guess. Must not sound like a promise or a result. |
+| availability | "The planner will not assume a bed is free." | Lesson 2, step 18 | The bed being free, confirmed by the grower. |
+| unknown | "*Planned quantity unknown*." | Lesson 2, step 22 | Not measured yet. Not zero. |
+| picked / entry date | "The entry counts in the month you **save** it." | Lesson 3, §4a box | The day of typing is not the day of picking. |
+| handover | "Follow the lettuce: **6 picked → 4 sold → 3 handed over.**" | Lesson 3, §2 | Three different events, three different words. |
+| sold vs given | "Only the **stall sale** goes in **Sold**." | Variation A, worked task 4 | A gift is not a sale. |
+| duplicate | "Mark the duplicate on the sheet … and use **21** in every report." | Variation A, worked task 3 | A mistake to flag; the paper total wins. |
+| short of the order | "Short of the order: 4 kg (15 − 11)." | Variation B, task 3 | Neutral; worked out from records. |
+| tell the buyer early | "Telling the shop a day early let the shop buy elsewhere." | Variation B, worked task 4 | Respectful, practical tone. |
+| not known yet | "Gaps you can't explain are written as 'not known yet', not filled with a guess." | Capstone, before you hand in | Honest uncertainty, not failure. |
+| on track / target met | "Does any sentence say 'target met' or 'on track' from one day's pick? Change it." | Field card 4, quick check | The translation of "target met" must sound as strong as the English, so learners see why it is wrong. |
+| drinking-quality water | "Only water safe to drink touches produce. Never river, dam or used household water." | Field card 3, step 3 | A food-safety rule; must stay a firm instruction, not advice. |
+| sick picker | "Anyone with diarrhoea or vomiting does not pick or pack today." | Field card 3, step 1 | Firm, plain, and not shaming. Check the polite but clear word for each symptom. |
 
 ## Terms deliberately left in English
 

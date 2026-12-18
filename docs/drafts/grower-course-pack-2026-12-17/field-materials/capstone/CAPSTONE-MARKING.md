@@ -56,7 +56,7 @@ Four parts, 5 points each, **20 points** in all.
 
 1.
 
-| | kg | Kind of value | Where recorded |
+| Amount | kg | Kind of value | Where recorded |
 | --- | --- | --- | --- |
 | Estimated for the cycle | 11.52 | Forecast | App (plan) |
 | Needed to pick for the week | 10 | Forecast from an assumption | App (plan) |

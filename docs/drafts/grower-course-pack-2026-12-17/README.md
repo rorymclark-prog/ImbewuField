@@ -1,4 +1,4 @@
-# Grower course writing pack (draft, 17 December 2026)
+# Grower course writing pack (review edition, 18 December 2026)
 
 **Drafts for review. Not published, not wired into the app.**
 
@@ -15,7 +15,9 @@ The same record runs through all four: a 30 Ã— 30 m traced boundary (0.09 ha) â†
 
 Each lesson has a plain-language opening, the practice record, short field actions, the phone steps with current screen names, a "what kind of value is this?" table (assumption, forecast or actual record), an offline section, a market-garden and a community-garden case, an exercise with evidence to collect, a common mistake, facilitator notes, and three assessment questions with answers and explanations.
 
-**Start with** [`HANDBACK.md`](HANDBACK.md) for what needs review.
+**Start with** [`HANDBACK.md`](HANDBACK.md): what is here, what was checked, known gaps, and the decisions needed before publishing. For a quick pass, use [`TEN-MINUTE-REVIEW-CHECKLIST.md`](TEN-MINUTE-REVIEW-CHECKLIST.md).
+
+**Review edition (Day 3):** [`FIELD-CARDS-PRINT.html`](FIELD-CARDS-PRINT.html) (print-friendly field cards; rebuild with `sh field-materials/field-cards/build-print.sh`), [`EXPERT-REVIEW-LOG.md`](EXPERT-REVIEW-LOG.md), the reconciled [`EDITOR-MAP.md`](EDITOR-MAP.md), the sourced [`FACT-AND-LINK-LEDGER.md`](FACT-AND-LINK-LEDGER.md) and the extended [`GLOSSARY-FOR-ISIZULU.md`](GLOSSARY-FOR-ISIZULU.md).
 
 **Three-day field-readiness review (18 December 2026):** progress is recorded in [`CHECKPOINTS.md`](CHECKPOINTS.md). Day 1 added [`DAY-1-JOURNEY-AUDIT.md`](DAY-1-JOURNEY-AUDIT.md) (what was observed on the public app), [`JOURNEY-MATRIX.md`](JOURNEY-MATRIX.md) (step by step) and [`REVIEWER-PHONE-CHECKLIST.md`](REVIEWER-PHONE-CHECKLIST.md) (what still needs a signed-in or real-phone check). Saved screen text is in `evidence/phone-walk-2026-12-18/`. Day 2 added the [field materials](field-materials/README.md): four field cards, a mentor's session guide, two practice variations and a capstone.
 Also here: [`READING-COPY.md`](READING-COPY.md) (all four lessons in one file), [`EDITOR-MAP.md`](EDITOR-MAP.md), [`FACT-AND-LINK-LEDGER.md`](FACT-AND-LINK-LEDGER.md), [`GLOSSARY-FOR-ISIZULU.md`](GLOSSARY-FOR-ISIZULU.md), [`COMPANION-OUTLINES.md`](COMPANION-OUTLINES.md).

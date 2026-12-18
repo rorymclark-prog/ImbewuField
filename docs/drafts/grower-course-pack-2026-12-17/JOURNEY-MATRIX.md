@@ -19,7 +19,7 @@
 | 1.5 | **Find your land**, type a town | *Search town or address* box (O-02) | — | Box name corrected | Seen |
 | 1.6 | **Add to my map** → **Land boundary** | Draw hint and **Cancel / Undo / GPS / Add corner / Done** (O-03) | — | Corner tapping wording | Seen |
 | 1.7 | Place one corner | *1 corner marked — add 2 more, then tap Finish* (O-03) | — | Notes the hint says Finish, the button says **Done** | Seen |
-| 1.8 | Wrong corner → **Undo** | Last corner removed | — | Quiz Q3 rewritten around this | Source (O-03 shows the button) |
+| 1.8 | Wrong corner → **Undo** | Last corner removed | — | Quiz Q3 rewritten around this | Source · R-1 (O-03 shows the button) |
 | 1.9 | **Cancel** with 1–2 corners | Drawing gone at once (O-04) | — | Rule corrected: **Discard?** only from 3 corners | Seen |
 | 1.10 | Finish with **Done**, name the land | **Name your land**, chips, **Save name** | Screenshot of the named parcel and its ha | None | Source · R-1 |
 | 1.11 | Compare map area with the paced area | Parcel row in ha | Paced vs map area, difference noted | None | Seen (row) |

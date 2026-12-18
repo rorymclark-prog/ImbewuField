@@ -35,3 +35,16 @@ Naming chips and **Edit shape**; the Design Studio sector card; **Covered on pap
 - Lessons 3 and 4: "covered on paper" in the story boxes changed to "enough on paper", so it is not read as the app's **Covered on paper** status, which the practice garden never shows.
 
 **Next:** Day 3 fact-check and review edition.
+
+## Checkpoint 3 · Day 3, fact-checked review edition (18 December 2026)
+
+**Done**
+- **Links:** all 14 external URLs opened again; 13 load. ARC and DALRRD do not respond, and no figure relies on them (ledger §H).
+- **Claims:** F-11 (spray waiting periods) stays **Not verified**: the 1947 text of Act 36 was opened, but the label-use rule is in a later amendment that could not be reached. F-20 (UTC+2) has secondary sources only. Both stay qualitative in the lessons. Two source-only app facts added (S-01 harvest can't be deleted; S-02 one date per buyer entry).
+- **Region:** steps are framed as general practice. Sowing months always go back to the seed packet and local extension office; the reading copy and print cover say so. All Green Horizon and variation numbers are labelled fictional.
+- **Plain language and screen readers:** quiz answers marked "(correct answer)" instead of an emoji; empty table header cells named; long learner sentences split; no skipped heading levels; reading and fieldwork times on separate lines.
+- **Durations (draft editorial decision):** reading time only in `durationMins`: Reading the Landscape 25 → 40, Vegetables and Staple Crops 30 → 50, Market Gardening & Community 20 → 60. Fieldwork labelled as a separate estimate in each lesson and field card.
+- **Glossary:** 14 new terms (§G) and 17 in-context examples for the native-language reviewer (§H).
+- **Review edition files:** reading copy rebuilt; print-friendly field cards (5 A4 pages, checked in Chromium); reconciled editor's map (§7 materials map, §8 product findings); expert review log; ten-minute checklist; handback with commits, observed checks, known gaps and decisions D-1 to D-12.
+
+**Not done:** no expert sign-off, no native-speaker check, no signed-in or real-phone run (R-1 to R-10), no translations, nothing published.

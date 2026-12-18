@@ -2,7 +2,10 @@
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `../FACT-AND-LINK-LEDGER.md`.
 
-**Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
+**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+
+**Fieldwork (separate estimate):** about 30–45 minutes at a table with your notes and a phone. Best done in pairs: one grower, one person acting as mentor.
+
 **You need:** your own records (or the practice garden), a phone, and paper.
 
 > **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, enough on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
@@ -30,7 +33,7 @@ A checkable report shows three things:
 
 ## 2. The practice garden: what changed at Green Horizon
 
-| | Before (plan or assumption) | After (actual record) | Evidence |
+| Item | Before (plan or assumption) | After (actual record) | Evidence |
 | --- | --- | --- | --- |
 | Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
 | Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
@@ -211,7 +214,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 **Q1. A report says "8 kg lettuce target met". The records show one harvest: 6 kg picked on 2 November. What should a mentor do?**
 - A. Accept it; 8 kg was planned
-- B. Ask for it to be corrected: 8 kg is the weekly order, 6 kg is the recorded harvest ✅
+- B. Ask for it to be corrected: 8 kg is the weekly order, 6 kg is the recorded harvest (correct answer)
 - C. Change the harvest record to 8 kg
 - D. Remove the lettuce from the report
 
@@ -219,7 +222,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 **Q2. Plan vs actual shows *Plan comparison unavailable*. What does that mean for your report?**
 - A. Your harvest records are lost
-- B. The plan has nothing checked to compare against yet. Report the picked and sold records, and say there was no plan comparison ✅
+- B. The plan has nothing checked to compare against yet. Report the picked and sold records, and say there was no plan comparison (correct answer)
 - C. You must enter a forecast as a harvest so the graph shows
 - D. The report cannot be made
 
@@ -227,7 +230,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 **Q3. You picked lettuce on 30 November but typed it on 1 December. Where does it count in Farm reports' monthly totals?**
 - A. November
-- B. December ✅
+- B. December (correct answer)
 - C. Half in each
 - D. It is not counted
 

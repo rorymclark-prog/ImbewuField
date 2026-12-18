@@ -1,6 +1,6 @@
 # Editor's map: how the four lessons fit the existing course
 
-**Status: draft for review.** Read against ImbewuField `main` at `f92b4e67` (17 December 2026): `lib/course-modules.ts` (`COURSE_MODULES`) and `lib/course-app-guides.ts` (`APP_GUIDES`, served at `/student/guides/<id>`). Nothing in the application, the course data or the source translations has been changed.
+**Status: draft for review; reconciled 18 December 2026.** Read against ImbewuField `main` at `f92b4e67` (17 December 2026), then checked on the public app at `b81efdd4` (18 December 2026; `DAY-1-JOURNEY-AUDIT.md`). Sources: `lib/course-modules.ts` (`COURSE_MODULES`) and `lib/course-app-guides.ts` (`APP_GUIDES`, served at `/student/guides/<id>`). Nothing in the application, the course data or the source translations has been changed.
 
 ## 1. Where the lessons sit
 
@@ -28,7 +28,15 @@ The existing course teaches **why and how in the field** (modules) and **which b
 - The `relatedLessonIds` above link each lesson back to the previous one, so the chain stays one tap away.
 - The practice garden itself does not depend on order: the **Market garden example** page always starts from the same 6 kg / 4 kg / 3 kg records.
 
-**Module durations need updating.** Existing modules list `durationMins` of about 20–25 minutes for the whole module. Each new lesson takes about 60–75 minutes with its field and phone work (about 10–12 minutes to read). Either add the reading time only and label the exercise as separate fieldwork, or raise each module's duration. Editor's call.
+**Module durations (draft editorial decision, 18 December 2026, for review).** `durationMins` counts **reading time only**. Fieldwork is shown in each lesson as a **separate estimate** and is not added to the module total. Reading time is estimated from the learner-facing words (lesson text without the status line, facilitator notes or reviewer notes) at 150 words a minute, rounded up to the next 5 minutes. Slower or second-language readers will take longer; the lessons say so.
+
+| Module | Current `durationMins` (`lib/course-modules.ts`) | New lesson(s) | Reading estimate | Proposed `durationMins` | Fieldwork, separate estimate (not in the total) |
+| --- | --- | --- | --- | --- | --- |
+| Reading the Landscape | 25 (line 178) | `reading-landscape-l5` (≈1 990 words) | 15 | **40** | 45–60 min at the site + 20–30 min on the phone |
+| Vegetables and Staple Crops | 30 (line 611) | `vegetables-staples-l5` (≈2 710 words) | 20 | **50** | 30–45 min at the beds + 30–40 min on the phone |
+| Market Gardening & Community | 20 (line 1250) | `market-community-l4` (≈2 550 words), `market-community-l5` (≈2 540 words) | 20 + 20 | **60** | 30–60 min picking + 20–30 min phone; 30–45 min at a table |
+
+The word counts and the 150-words-a-minute rate are assumptions; Rory confirms or changes them (`HANDBACK.md`, decision D-4). The field cards give the same fieldwork estimates.
 
 **Order inside *Market Gardening & Community*.** L3 and L4 now come after *Building Community Food Networks*, not between Record-Keeping and Selling Surplus. That keeps existing IDs stable. *Record-Keeping* (`-l1`) still introduces the habit; L3 is its phone and handover version.
 
@@ -37,13 +45,13 @@ The existing course teaches **why and how in the field** (modules) and **which b
 | `Lesson` field | Existing lessons | New lessons (draft) | Conversion note |
 | --- | --- | --- | --- |
 | `title` | Title, then a colon and subtitle | Same style | Use as written |
-| `body` | Plain paragraphs, about 300–600 words | about 2,200–2,500 words, with tables, steps and boxes | **Too long for `body`.** Use sections 1 and 3 (plain opening + field actions) as `body`. Move the phone steps to an app guide or a linked page. Move facilitator notes out of the learner view. |
+| `body` | Plain paragraphs, about 300–600 words | about 2,000–2,700 learner-facing words each (counted 18 December), with tables, steps and boxes | **Too long for `body`.** Use sections 1 and 3 (plain opening + field actions) as `body`. Move the phone steps to an app guide or a linked page. Move facilitator notes out of the learner view. |
 | `keyPoints` | 4 | none in the draft | Proposed below (§3) |
-| `quiz` | **2** questions, 4 options, `correct` index, `rationale` | **3** questions, 4 options, answer and explanation | Same shape. Either keep 3, or keep Q1 and Q3 of each. `correct` is the 0-based index (B = 1, C = 2). |
+| `quiz` | **2** questions, 4 options, `correct` index, `rationale` | **3** questions, 4 options, answer marked *(correct answer)* in text, and explanation | Same shape. Either keep 3, or keep Q1 and Q3 of each. `correct` is the 0-based index (B = 1, C = 2). |
 | `infographicUrl/Alt` | Most lessons | none | Not produced. Antigravity's prototypes may supply visuals. |
 | `videoUrl` | Some | none | — |
 | `relatedLessonIds` | Some | — | Proposed in §1 |
-| Translations | `lib/course-translation-drafts*.ts` per language | English only | New entries needed for each language; none written. See `GLOSSARY-FOR-ISIZULU.md`. |
+| Translations | `lib/course-translation-drafts*.ts` per language | English only | New entries needed for each language; none written. Tests require equal lesson counts per translated module (§1), so the entries, or an agreed placeholder, must land in the same change. See `GLOSSARY-FOR-ISIZULU.md`. |
 
 ## 3. Proposed `keyPoints` (four per lesson)
 
@@ -56,14 +64,14 @@ The existing course teaches **why and how in the field** (modules) and **which b
 **L2**
 1. A plan is what you expect; every number in it is a forecast or an assumption.
 2. Check sowing months against the seed packet and local conditions, not one calendar.
-3. "Covered on paper" is not a promise to a buyer.
+3. Enough on paper (or **Covered on paper**, where shown) is not a promise to a buyer.
 4. List each estimate with where it came from.
 
 **L3**
 1. Record what the scale shows, on picking day.
 2. Keep picked, sold and handed-over amounts as separate records.
 3. Clean hands, clean crates, shade, and only drinking-quality water on produce.
-4. Offline saves wait on the phone; don't enter them twice.
+4. Offline saves wait on the phone; don't enter them twice. A saved harvest can't be deleted on the current app.
 
 **L4**
 1. A useful report lets someone else check each number.
@@ -99,13 +107,42 @@ The lessons use the **screen** wording. These guide texts would teach a learner 
 
 | Audit finding | What a learner may get wrong | Handled in |
 | --- | --- | --- |
-| CP-047, D6 (country hold; D6 hint not on `main`) | Thinks the plan is broken | L2 §4 box, facilitator notes |
-| CP-048 (calendar far down on a phone) | Never finds the calendar | L2 §4 step 8, facilitator notes |
-| CP-049 (two panels titled "Harvest targets") | Edits the wrong one | L2 §4 step 11 |
+| CP-047, D6 (country hold; D6 hint not on `main`) | Thinks the plan is broken | L2 §4b, facilitator notes |
+| CP-048 (calendar far down on a phone) | Never finds the calendar | L2 §4c–4d (steps 7–15), facilitator notes |
+| CP-049 (two panels titled "Harvest targets") | Edits the wrong one | L2 §4f (steps 22–24) |
 | CP-057 (unrounded kg) | Copies long decimals into reports | L4 checklist (via "record IDs and dates") — not addressed directly; see handback |
 | CP-068/069 (several "how much" figures) | Picks the biggest | L2 §5 |
-| CP-070/071 (repeated rows) | Counts a harvest twice | L3 common mistake (offline double entry) |
+| CP-070/071 (repeated rows) | Counts a harvest twice | L3 common mistake and §6 (offline double entry); Variation A task 3 |
 | CP-072 ("Unknown" shown many times) | Reads "Unknown" as zero | L4 §5 rule: no record = not an actual |
 | CP-073–083, CP-097 (calendars by region) | Trusts the app's month | L2 §3 box, Q2 |
-| CP-079 (coverage statuses) | Reads "Covered on paper" as a promise | L2 common mistake, Q1 |
+| CP-079 (coverage statuses) | Reads "Covered on paper" as a promise | L2 §4f step 23, common mistake, Q1 (the practice garden does not show the status: O-12) |
 | D8 (offline page shows Home; fix not on `main`) | Thinks data is lost | Every lesson's offline section |
+| Day 1 walk (O-11) | Trusts an automatic plan that found 0 kg | L2 §4e step 18 (deliberate missed step) |
+| Day 1 walk (O-16) | Can't find **Link recorded harvest** | L3 §4b box |
+| Day 1 walk (O-22) | No **Charts** tab | L4 §4a box |
+
+## 7. Lessons, field materials and assessment
+
+| Lesson (proposed ID) | Field card | Mentor guide | Practice variation | Capstone part | Recovery |
+| --- | --- | --- | --- | --- | --- |
+| L1 `reading-landscape-l5` | Card 1 | §3 Lesson 1; checklist 1–4 | A task 1; B task 1 | Part 1 | R1, R5 |
+| L2 `vegetables-staples-l5` | Card 2 | §3 Lesson 2; checklist 5–7 | A task 2; B tasks 2, 7 | Part 2 | R2, R5 |
+| L3 `market-community-l4` | Card 3 | §3 Lesson 3; checklist 8–11 | A tasks 3–6; B tasks 3–6, 8 | Part 3 | R3 |
+| L4 `market-community-l5` | Card 4 | §3 Lesson 4; checklist 12 | A task 7; B task 7 | Part 4 | R4, R5 |
+
+All field materials are in `field-materials/`. They are drafts like the lessons and would need the same decisions before publishing: where they live (course page, printable download, mentor-only area), and whether the learner and marking copies are separated by role.
+
+## 8. Product findings that affect the lessons
+
+These are recorded in `DAY-1-JOURNEY-AUDIT.md` §7, outside this writing lane. If the app changes, update the lesson lines listed.
+
+| Finding | Lesson lines that depend on it |
+| --- | --- |
+| Relay planner card numbers (O-06) | L2 §4a box, §5 paragraph |
+| Plan vs actual unavailable in the official sample (O-23) | L4 §4a step 5 |
+| Finish / Done wording (O-03) | L1 §4 intro, mentor guide |
+| Screen-reader names differ from visible text (O-16, O-19) | Mentor guide accessibility note |
+| D8 offline fallback (O-21) | Every lesson's offline section |
+| Seeded journal note not matched (O-19) | L4 §4c step 17 |
+| Charts hidden for growers by default (O-22) | L4 §4a box, card 4 step 6, recovery R5 |
+| No way to remove a duplicate harvest (source) | L3 §6, card 3 step 11, Variation A, recovery R3 |
