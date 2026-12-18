@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '18 December 2026', sha: '3ab90031d', changes: [
+  { when: '18 December 2026', sha: '3d34eb8c3', changes: [
     'See all four Rivier Uitsig fields by satellite and switch to paper in Layers.',
     'Resize the Rivier Uitsig Layers panel on desktop or expand its drawer on a phone.',
   ] },
