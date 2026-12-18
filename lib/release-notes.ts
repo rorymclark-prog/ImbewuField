@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '18 December 2026', sha: 'ce28b8d61', changes: [
+    'See all four Rivier Uitsig fields by satellite and switch to paper in Layers.',
+    'Resize the Rivier Uitsig Layers panel on desktop or expand its drawer on a phone.',
+  ] },
   { when: '17 December 2026', sha: '632370f45', changes: [
     'Explore monthly rain on the example farm and inspect all 16 beds at Rivier Uitsig.',
     'Watch captioned field-study films on the example farm, Rivier Uitsig and Partners.',
