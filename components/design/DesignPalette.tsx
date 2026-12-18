@@ -324,6 +324,8 @@ export interface DesignPaletteProps {
    *  visibility matrix + per-element-type eye toggles), multi-select, Tidy/Snap/Clean up, and
    *  shows only a curated starter set of the element palette per step (with "Show all"). */
   simple?: boolean;
+  /** Rivier hosts these same advanced controls inside its own Layers panel. */
+  layerPanelTarget?: HTMLElement | null;
 }
 
 const GOLD = '#F7C97E';
@@ -573,6 +575,7 @@ export default function DesignPalette({
   hiddenSections,
   onBottomStopChange,
   simple = false,
+  layerPanelTarget,
   phoneSheetRef,
 }: DesignPaletteProps) {
   const { t, lang } = useLanguage();
@@ -1121,6 +1124,11 @@ export default function DesignPalette({
   // or the phone sheet's body) owns that.
 
   function renderToolRow() {
+    const showLayers = layerPanelTarget === undefined
+      ? (desktopAside && !isPhone) || (layersOpen && layersAnchor)
+      : layerPanelTarget !== null;
+    const placeLayerPanel = (panel: React.ReactNode) =>
+      layerPanelTarget ? createPortal(panel, layerPanelTarget) : panel;
     return (
       <>
         {/* Tool row: Select · Undo · Delete (scrolls) + Layers pinned right (always visible, so
@@ -1588,7 +1596,7 @@ export default function DesignPalette({
               Simple has no layer-visibility matrix at all — one fixed set of layers, all shown. */}
           {!simple && (
           <div style={{ position: 'relative', flexShrink: 0, display: desktopAside && !isPhone ? 'contents' : undefined }}>
-            <button
+            {layerPanelTarget === undefined && <button
               ref={layersButtonRef}
               type="button"
               onClick={() => setLayersOpen((v) => !v)}
@@ -1614,8 +1622,8 @@ export default function DesignPalette({
               {hiddenLayerCount > 0 && (
                 <span style={{ fontSize: 10, fontWeight: 800, color: layersOpen ? GOLD : GREEN }}>{hiddenLayerCount} {t('designPaletteOff')}</span>
               )}
-            </button>
-            {!simple && ((desktopAside && !isPhone) || (layersOpen && layersAnchor)) && (
+            </button>}
+            {!simple && showLayers && placeLayerPanel(
               /* TWO layers of box on purpose. The outer carries position, width
                  and chrome and NEVER scrolls; the inner scrolls the rows. The
                  width-resize handle used to live inside a single scrolling box,
@@ -1626,7 +1634,7 @@ export default function DesignPalette({
                  (Rory: "i cant easily grab a handle still to adjust width").
                  Hanging it off this non-scrolling outer is the whole fix. */
               <div
-                style={{
+                style={layerPanelTarget ? { display: 'contents' } : {
                   position: 'fixed',
                   top: desktopAside && !isPhone ? (effectiveLayersFloating ? layersFloatPos.y : 116) : layersAnchor?.openBelow ? layersAnchor.bottom + 6 : undefined,
                   bottom: desktopAside && !isPhone ? (effectiveLayersFloating ? undefined : 12) : layersAnchor?.openBelow ? undefined : layersAnchor ? window.innerHeight - layersAnchor.top + 6 : undefined,
@@ -1663,7 +1671,7 @@ export default function DesignPalette({
                   <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.5, marginRight: 'auto' }}>
                     {t('designPaletteLayers')}
                   </span>
-                  {desktopAside && !isPhone && workspaceMode === 'docked' && (
+                  {!layerPanelTarget && desktopAside && !isPhone && workspaceMode === 'docked' && (
                     <button
                       type="button"
                       onClick={() => setLayersFloating((floating) => !floating)}
@@ -2155,7 +2163,7 @@ export default function DesignPalette({
                     </span>
                   </div>
                 )}
-                {desktopAside && !isPhone && effectiveLayersFloating && (
+                {!layerPanelTarget && desktopAside && !isPhone && effectiveLayersFloating && (
                   <div
                     onPointerDown={(event) => {
                       const panel = event.currentTarget.parentElement;
@@ -2173,7 +2181,7 @@ export default function DesignPalette({
                   </div>
                 )}
               </div>
-                {desktopAside && !isPhone && workspaceMode !== 'tray' && onDesktopPanelWidthChange && (
+                {!layerPanelTarget && desktopAside && !isPhone && workspaceMode !== 'tray' && onDesktopPanelWidthChange && (
                   /* Child of the NON-scrolling outer (see the comment above) so
                      nothing clips it. Straddles the edge — 7px inside, 7px out —
                      so there's a real target on both sides of the border. Simple has no

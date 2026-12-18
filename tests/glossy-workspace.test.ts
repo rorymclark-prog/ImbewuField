@@ -127,16 +127,18 @@ test('Glossy owns the whole studio width instead of inheriting the drawing rails
   // Simple / All tools (swarm/design-simple) named these two margins after the reserved-space
   // values instead of inlining the call, so the same numbers could also feed the StepGuide
   // positioning below and be forced to 0 for a hidden Layers panel in Simple — but for All tools
-  // (simple === false) elementsReservedPx/layersReservedPx are exactly the farmer-adjusted docks
-  // this test always pinned.
+  // (simple === false) the regular Studio still uses the farmer-adjusted docks. Rivier's
+  // dedicated dock reserves its width even when the Elements panel floats.
   assert.match(page, /marginLeft: isPhone \|\| canvasState\?\.step === 'glossy' \? 0 : elementsReservedPx/,
     'the drawing map must keep a gutter matching the farmer-adjusted Elements dock');
   assert.match(page, /marginRight: isPhone \|\| canvasState\?\.step === 'glossy' \? 0 : layersReservedPx/,
     'the drawing map must keep a gutter matching the farmer-adjusted Layers dock');
   assert.match(page, /const elementsReservedPx = reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.elements\)/,
     'elementsReservedPx must still be the real reserved-space calculation for All tools');
-  assert.match(page, /const layersReservedPx = simple && !rivierDock \? 0 : reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.layers\)/,
-    'layersReservedPx must still be the real reserved-space calculation for All tools, and 0 only where Simple has no docked Layers panel');
+  assert.match(page, /: simple \|\| rivierMap \? 0 : reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.layers\)/,
+    'the regular dock must still reserve its real width, while overlays reserve none');
+  assert.match(page, /rivierPanelLayout \? reservedDesktopPanelSpace\('docked', rivierPanelLayout\.layers\)/,
+    'the dedicated Rivier desktop dock must reserve its actual width');
 });
 
 test('the live Glossy component, not the prototype route, owns all three preview rails', () => {

@@ -160,6 +160,8 @@ import MenuButton from '@/components/MenuButton';
 import RivierLayers from '@/components/design/RivierLayers';
 import { canCompareImagery, useRivierSatellite } from '@/components/design/RivierLandscape';
 import { RIVIER_UITSIG_SITE_ID } from '@/lib/rivier-uitsig-layout';
+import { computeRivierDesktopPanelLayout, RIVIER_DOCK_MIN_WIDTH } from '@/lib/rivier-satellite';
+import { DESKTOP_ELEMENTS_PANEL_MAX, DESKTOP_ELEMENTS_PANEL_MIN, DESKTOP_LAYERS_PANEL_MAX, DESKTOP_LAYERS_PANEL_MIN } from '@/lib/design-panel-layout';
 import { usePhoneViewport } from '@/lib/use-phone-viewport';
 import { useLanguage } from '@/lib/i18n';
 import { useAppLevel } from '@/lib/app-level';
@@ -1180,17 +1182,25 @@ function DesignStudioInner() {
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, []);
-  const rivierDock = rivierMap && simple && !isPhone && viewportWidth >= 1040;
+  // One obvious right-hand Layers panel for Rivier Uitsig across BOTH Simple and All-tools desktop
+  // widths down to 960 px; narrower screens and phones use RivierLayers's scrollable drawer.
+  const rivierDock = rivierMap && !isPhone && viewportWidth >= RIVIER_DOCK_MIN_WIDTH;
+  const [rivierAdvancedLayers, setRivierAdvancedLayers] = useState<HTMLDivElement | null>(null);
   const [wide, setWide] = useState(true);
   const [alternative, setAlternative] = useState(false);
   const aerial = useRivierSatellite(rivierMap && !safeMode.active && canvasState.step !== 'glossy' ? frame : null, wide, alternative);
   const effectiveWorkspaceMode: DesignWorkspaceMode = simple ? DEFAULT_DESIGN_WORKSPACE_MODE : workspaceMode;
-  // Leave room for the drawing even with both panels at their saved maximum.
-  const effectiveDesktopPanelLayout: DesktopPanelLayout = simple && !rivierMap ? DEFAULT_DESKTOP_PANEL_LAYOUT
-    : rivierDock ? { ...desktopPanelLayout, elements: Math.min(desktopPanelLayout.elements, viewportWidth - desktopPanelLayout.layers - 400) }
-    : desktopPanelLayout;
+  const rivierPanelLayout = rivierDock ? computeRivierDesktopPanelLayout(viewportWidth, desktopPanelLayout, {
+      elementsMin: DESKTOP_ELEMENTS_PANEL_MIN,
+      elementsMax: DESKTOP_ELEMENTS_PANEL_MAX,
+      layersMin: DESKTOP_LAYERS_PANEL_MIN,
+      layersMax: DESKTOP_LAYERS_PANEL_MAX,
+    }) : undefined;
+  const effectiveDesktopPanelLayout: DesktopPanelLayout = rivierPanelLayout
+    ?? (simple && !rivierMap ? DEFAULT_DESKTOP_PANEL_LAYOUT : desktopPanelLayout);
   const elementsReservedPx = reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.elements);
-  const layersReservedPx = simple && !rivierDock ? 0 : reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.layers);
+  const layersReservedPx = rivierPanelLayout ? reservedDesktopPanelSpace('docked', rivierPanelLayout.layers)
+    : simple || rivierMap ? 0 : reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.layers);
   useEffect(() => {
     try { setDesktopPanelLayout(restoreDesktopPanelLayout(window.localStorage.getItem(DESIGN_PANEL_LAYOUT_KEY))); }
     catch { /* default panel widths keep the canvas useful when storage is unavailable */ }
@@ -3673,6 +3683,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         ) : canvasState && frame ? (
           <>
             {rivierMap && <RivierLayers dock={rivierDock} width={effectiveDesktopPanelLayout.layers}
+              maxWidth={rivierPanelLayout?.layersMax ?? DESKTOP_LAYERS_PANEL_MAX}
+              onAdvancedTarget={simple ? undefined : setRivierAdvancedLayers}
               wide={wide} onWide={setWide} alternative={alternative} onAlternative={canCompareImagery ? setAlternative : undefined}
               credit={aerial.image?.credit}
               onWidth={width => setDesktopPanelWidth('layers', width)}
@@ -3706,7 +3718,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               // handlers as the Base step, so blank cannot acquire a second, divergent scale rule.
               basePhoto={
                 rivierMap ? {
-                  mode: satellite && aerial.image ? 'satellite' : 'blank',
+                  mode: satellite && !safeMode.active && !aerial.failed ? 'satellite' : 'blank',
                   hasPhoto: false,
                   onSelect: mode => setSatellite(mode === 'satellite'),
                 } : !rivierPractice && basePhotoControls(canvasState).canToggle
@@ -4456,6 +4468,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           siteBiome={site?.biome}
           siteMinTempC={plantingColdMinimum(locationData?.climate)}
           simple={simple}
+          layerPanelTarget={rivierMap ? rivierAdvancedLayers : undefined}
         />
       )}
 

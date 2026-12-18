@@ -1,28 +1,45 @@
 .dock { position: fixed; inset: 116px 12px 12px auto; z-index: 16; }
 .overlay { position: absolute; top: 10px; right: 12px; z-index: 25; }
+.backdrop { position: fixed; inset: 0; background: rgba(15, 28, 17, 0.48); z-index: 84; }
 .panel, .trigger {
   background: #fffefa; color: #233624; border: 1px solid #d6dacd;
   border-radius: 16px; box-shadow: 0 8px 26px #15251321;
 }
 .panel { display: flex; flex-direction: column; height: 100%; }
-.overlay .panel { position: absolute; right: 0; top: 48px; width: min(292px, 90vw); height: auto; max-height: min(62dvh, 480px); }
+.drawer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 85;
+  width: auto; max-width: 100%; box-sizing: border-box; height: auto; max-height: 58dvh;
+  border-radius: 20px 20px 0 0; border-bottom: 0;
+}
+.drawer.expanded { max-height: 82dvh; }
 .panel header, .trigger, .row { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 650; }
-.panel header { padding: 14px 16px; border-bottom: 1px solid #dedfd6; }
-.panel header button { margin-left: auto; padding: 4px; }
-.trigger { min-height: 42px; padding: 0 14px; border-radius: 22px; }
-.scroller { overflow-y: auto; padding: 14px; }
-.personal { display: flex; align-items: center; justify-content: center; border-radius: 12px; min-height: 46px; background: #fae3aa; color: #233624; font-weight: 700; font-size: 15px; }
-.panel .scroller p { margin: 6px 0 12px; }
+.panel header { padding: 12px 16px; border-bottom: 1px solid #dedfd6; }
+.drawerActions { display: flex; margin-left: auto; gap: 4px; }
+.panel header button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; }
+.trigger { min-height: 44px; padding: 0 16px; border-radius: 22px; }
+.scroller { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+.personal { display: flex; align-items: center; justify-content: center; border-radius: 12px; min-height: 46px; background: #fae3aa; color: #233624; font-weight: 700; font-size: 15px; text-decoration: none; }
+.panel .scroller p { margin: 6px 0 10px; }
 .switcher { display: flex; padding: 4px; border-radius: 12px; background: #ebeee5; margin-bottom: 10px; }
-.switcher button { flex: 1; border-radius: 9px; min-height: 40px; font-size: 14px; font-weight: 650; }
+.switcher button { flex: 1; border-radius: 9px; min-height: 44px; font-size: 14px; font-weight: 650; }
 .switcher button[aria-pressed=true] { color: white; background: #254c32; box-shadow: 0 2px 6px #19322530; }
+.provenance { padding: 10px 12px; border-radius: 12px; background: #f3f6ed; border: 1px solid #d6dacd; margin-bottom: 10px; font-size: 13px; line-height: 1.45; color: #233624; }
+.provenance strong { display: block; font-size: 13px; color: #193625; }
+.provenance p { margin: 4px 0 0 !important; font-size: 12.5px; color: #485443; }
+.fallbackNote { color: #7a4408 !important; font-weight: 650; }
 .row { width: 100%; min-height: 52px; border-bottom: 1px solid #e6e8df; text-align: left; font-size: 14px; }
 .row:hover { background: #f3f6ed; }
 .row span { margin-left: auto; flex: none; width: 36px; border-radius: 20px; padding: 3px; background: #74786d; }
-.row span::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: white; }
+.row span::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: white; transition: transform 140ms ease; }
 .row[aria-checked=true] span { background: #306740; }
 .row[aria-checked=true] span::before { transform: translateX(14px); }
-.panel p { font-size: 13px; line-height: 1.5; margin: 14px 0 6px; color: #586250; }
+.panel p { font-size: 13px; line-height: 1.5; margin: 14px 0 6px; color: #4f5948; }
+.advanced { margin-top: 8px; }
+.advanced summary { cursor: pointer; min-height: 44px; padding: 12px 0; font-size: 14px; font-weight: 650; }
 .handle { position: absolute; inset: 0 auto 0 -9px; width: 18px; touch-action: none; cursor: ew-resize; display: grid; place-items: center; }
 .handle::after { content: ''; width: 8px; height: 56px; border-radius: 10px; background: #527359; box-shadow: 0 0 0 2px white; }
-.handle:hover::after { background: #123722; }
+.handle:hover::after, .handle:focus-visible::after { background: #123722; }
+.panel :focus-visible, .trigger:focus-visible, .handle:focus-visible { outline: 2px solid #9a6018; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .row span::before { transition: none; }
+}

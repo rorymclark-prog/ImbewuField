@@ -69,3 +69,28 @@ export function elementCardMetrics(columns: 1 | 2 | 3): { artSize: number; minHe
 export function reservedDesktopPanelSpace(mode: DesignWorkspaceMode, width: number): number {
   return mode === 'docked' ? width + 24 : 0;
 }
+
+export const DESKTOP_PANEL_KEYBOARD_STEP = 24;
+
+export function stepDesktopPanelWidth(
+  panel: keyof DesktopPanelLayout,
+  currentWidth: number,
+  key: string,
+  shiftKey = false,
+): number | null {
+  const [min, max] = panel === 'elements'
+    ? [DESKTOP_ELEMENTS_PANEL_MIN, DESKTOP_ELEMENTS_PANEL_MAX]
+    : [DESKTOP_LAYERS_PANEL_MIN, DESKTOP_LAYERS_PANEL_MAX];
+  const step = shiftKey ? DESKTOP_PANEL_KEYBOARD_STEP * 2 : DESKTOP_PANEL_KEYBOARD_STEP;
+  if (key === 'Home') return min;
+  if (key === 'End') return max;
+  if (key === 'ArrowLeft') {
+    const delta = panel === 'layers' ? step : -step;
+    return clampDesktopPanelWidth(panel, currentWidth + delta);
+  }
+  if (key === 'ArrowRight') {
+    const delta = panel === 'layers' ? -step : step;
+    return clampDesktopPanelWidth(panel, currentWidth + delta);
+  }
+  return null;
+}

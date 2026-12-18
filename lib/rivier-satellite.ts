@@ -34,3 +34,92 @@ export const RIVIER_MAP_CAMERA = { longitude: 30.1026, latitude: -29.42726, zoom
 // Esri World Imagery Metadata 2026_r11, layer 5, SRC_DATE for a point inside
 // each field. This archive is a reference, never a timestamp for a live tile.
 export const RIVIER_IMAGE_NOTE = 'Esri’s November 2026 archive shows 23 March 2025 near V01 and 15 July 2025 near F01–F03. Live tiles may change.';
+export const RIVIER_MAPBOX_DATE_NOTE = 'Mapbox capture date unknown.';
+export const RIVIER_DOCK_MIN_WIDTH = 960;
+const RIVIER_CANVAS_MIN_GUTTER = 380;
+
+export interface RivierImageryProvenance {
+  providerLabel: string;
+  captureDateNote: string;
+  fallbackNotice: string | null;
+}
+
+/**
+ * Single source of truth for provider name & capture-date honesty inside RivierLayers.
+ * Always names the active provider when loaded, flags Esri->Mapbox failover (e.g. ArcGIS 498),
+ * and states clearly when capture dates are reference archive dates vs unknown.
+ */
+export function describeRivierImageryProvenance(input: {
+  satellite: boolean;
+  safe: boolean;
+  loading: boolean;
+  failed: boolean;
+  alternative: boolean;
+  canCompare: boolean;
+  credit?: string;
+}): RivierImageryProvenance {
+  if (input.safe) {
+    return {
+      providerLabel: 'Paper (safe mode)',
+      captureDateNote: 'Satellite imagery is paused in safe mode.',
+      fallbackNotice: null,
+    };
+  }
+  if (!input.satellite) {
+    return {
+      providerLabel: 'Paper',
+      captureDateNote: '',
+      fallbackNotice: null,
+    };
+  }
+  if (input.failed) {
+    return {
+      providerLabel: 'Satellite unavailable',
+      captureDateNote: 'Real imagery could not load; showing outlines and beds on paper. Tap Satellite to retry.',
+      fallbackNotice: null,
+    };
+  }
+  if (input.loading || !input.credit) {
+    return {
+      providerLabel: input.alternative ? 'Mapbox (loading…)' : 'Esri / Mapbox (loading…)',
+      captureDateNote: '',
+      fallbackNotice: null,
+    };
+  }
+  if (input.credit.includes('Mapbox')) {
+    const fellBackFromEsri = !input.alternative && input.canCompare;
+    return {
+      providerLabel: input.credit,
+      captureDateNote: RIVIER_MAPBOX_DATE_NOTE,
+      fallbackNotice: fellBackFromEsri ? 'Esri unavailable. Showing Mapbox.' : null,
+    };
+  }
+  return {
+    providerLabel: input.credit,
+    captureDateNote: RIVIER_IMAGE_NOTE,
+    fallbackNotice: null,
+  };
+}
+
+/**
+ * Keeps the right-hand Layers panel and left-hand Elements panel usable on narrower desktops
+ * (>= 960 px) without collapsing the drawing canvas below 380 px or shrinking below panel mins.
+ */
+export function computeRivierDesktopPanelLayout(
+  viewportWidth: number,
+  layout: { elements: number; layers: number },
+  bounds: { elementsMin: number; elementsMax: number; layersMin: number; layersMax: number },
+): { elements: number; layers: number; layersMax: number } {
+  const dockedGaps = 48;
+  const layersMaxForViewport = Math.max(
+    bounds.layersMin,
+    Math.min(bounds.layersMax, viewportWidth - bounds.elementsMin - RIVIER_CANVAS_MIN_GUTTER - dockedGaps),
+  );
+  const layers = Math.round(Math.min(layersMaxForViewport, Math.max(bounds.layersMin, layout.layers)));
+  const elementsMaxForViewport = Math.max(
+    bounds.elementsMin,
+    Math.min(bounds.elementsMax, viewportWidth - layers - RIVIER_CANVAS_MIN_GUTTER - dockedGaps),
+  );
+  const elements = Math.round(Math.min(elementsMaxForViewport, Math.max(bounds.elementsMin, layout.elements)));
+  return { elements, layers, layersMax: layersMaxForViewport };
+}

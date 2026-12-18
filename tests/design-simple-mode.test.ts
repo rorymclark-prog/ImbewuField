@@ -72,7 +72,7 @@ test('Simple has no layer-visibility matrix and no multi-select / Tidy / Snap / 
   );
   assert.match(
     PALETTE,
-    /!simple && \(\(desktopAside && !isPhone\) \|\| \(layersOpen && layersAnchor\)\)/,
+    /!simple && showLayers && placeLayerPanel\(/,
     'the Layers panel open-condition must also require !simple',
   );
   // The old regex pinned toolGlyph, an emoji extractor. Fixed Lucide icons changed that helper,

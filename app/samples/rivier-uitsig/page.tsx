@@ -60,7 +60,7 @@ export default function RivierUitsigSamplePage() {
             <div className={view.intro}>
               <span className={view.kicker}><Sprout size={20} aria-hidden /> Practice market garden</span>
               <h1 id="rivier-title">Rivier Uitsig</h1>
-              <p>Explore {RIVIER_UITSIG_FIELDS.length} fields by satellite. Zoom in to edit {RIVIER_UITSIG_BEDS.length} practice beds across {bedArea.toFixed(1)} m².</p>
+              <p>See all {RIVIER_UITSIG_FIELDS.length} fields by satellite. Open Layers to switch to paper or show outlines and labels, then zoom into {RIVIER_UITSIG_BEDS.length} practice beds across {bedArea.toFixed(1)} m².</p>
               {active
                 ? <Link className={view.mapAction} href={layoutHref} prefetch={false}>{mapAction}</Link>
                 : <button className={view.mapAction} type="button" onClick={() => openExample(layoutHref)}>{mapAction}</button>}
@@ -116,6 +116,7 @@ export default function RivierUitsigSamplePage() {
             <p>Field outlines are approximate, traced from the {imageryDate} view ({RIVIER_UITSIG_LAYOUT_PROVENANCE.attribution}). The beds, dates, quantities and yield estimates are illustrative. Actual farm production and sales are unknown.</p>
             <p>{RIVIER_IMAGE_NOTE} The tracing date is separate from the satellite capture dates.</p>
           </section>
+          <p className={view.explorerNote}>The bed explorer below uses a schematic. Choose <strong>Open field layout</strong> for satellite imagery.</p>
           <RivierBankExplorer />
           <FieldStudyFilmsCard defaultFilm="rivier-banks" />
           <footer className={view.footer}>

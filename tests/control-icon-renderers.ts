@@ -35,7 +35,7 @@ const baseScope=()=>({React,...Icons,PAPER:'#FFFEFA',DARK:'#0B120B',GREEN:'#1F4D
 const paletteHelpers=['toolLabel','selectionRing','toolButtonStyle'].map(name=>findFunction(paletteTree,name).getText(paletteTree)).join('\n');
 export function actualPaletteTools(lang:ControlLanguage,options:Record<string,unknown>={}) {
  const calls:Array<{action:string;value?:unknown}>=[];const called=(action:string)=>(value?:unknown)=>{calls.push({action,...(value===undefined?{}:{value})});};
- const scope:Record<string,unknown>={...baseScope(),t:controlT(lang),tool:'select',simple:false,canUndo:true,canRedo:true,canShowSpecies:false,angleControl:null,sizeControl:null,swaleControl:null,windControl:null,hiddenLayerCount:0,layersOpen:false,layersAnchor:null,layersButtonRef:{current:null},desktopAside:false,isPhone:true,
+ const scope:Record<string,unknown>={...baseScope(),t:controlT(lang),tool:'select',simple:false,canUndo:true,canRedo:true,canShowSpecies:false,angleControl:null,sizeControl:null,swaleControl:null,windControl:null,hiddenLayerCount:0,layersOpen:false,layersAnchor:null,layersButtonRef:{current:null},layerPanelTarget:undefined,desktopAside:false,isPhone:true,
   setTool:called('setTool'),setHintDefId:called('setHintDefId'),onUndo:called('undo'),onRedo:called('redo'),onDuplicateSelected:called('duplicate'),onTidySelected:called('tidy'),onSnapSelected:called('snap'),onCleanupSelected:called('cleanup'),onDeleteSelected:called('delete'),setLayersOpen:called('layers'),...options};
  const render=compile(paletteHelpers+'\n'+findFunction(paletteTree,'renderToolRow').getText(paletteTree),scope,'renderToolRow');
  return{element:render()as React.ReactNode,calls};

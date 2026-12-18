@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RIVIER_MAP_CAMERA, RIVIER_MAP_LINK, rivierSatelliteFrame } from '../lib/rivier-satellite.ts';
+import { RIVIER_MAP_CAMERA, RIVIER_MAP_LINK, rivierGround, rivierSatelliteFrame } from '../lib/rivier-satellite.ts';
 import { makeMercatorProjector } from '../lib/design-canvas.ts';
 import type { FeatureCollection, Polygon } from 'geojson';
 import { fieldBlockRectangleFootprint } from '../lib/bed-block.ts';
@@ -118,4 +118,21 @@ test('wider imagery doubles coverage while the normal map opens on the ground, w
   assert.ok(Math.abs(2*x - wide.imgW/2 - u*wide.imgW) < 0.3);
   assert.ok(Math.abs(2*y - wide.imgH/2 - v*wide.imgH) < 0.3);
   assert.equal(JSON.stringify(canvas.frame), saved);
+});
+
+test('default wide view and detail view both keep all four traced fields inside frame bounds', () => {
+  const shapes: FeatureCollection<Polygon> = JSON.parse(seeds.imbewu_farm_shapes);
+  assert.deepEqual(RIVIER_UITSIG_FIELDS.map(field => field.id), ['F01', 'F02', 'F03', 'V01']);
+  assert.equal(shapes.features.length, 4);
+  for (const wide of [true, false]) {
+    const view = rivierSatelliteFrame(canvas.frame, wide);
+    const project = makeMercatorProjector(view.centerLng, view.centerLat, view.zoom, view.imgW, view.imgH, 0, 0);
+    for (const [index, field] of RIVIER_UITSIG_FIELDS.entries()) {
+      for (const coord of shapes.features[index].geometry.coordinates[0]) {
+        const [x, y] = project(rivierGround([coord[0], coord[1]]));
+        assert.ok(x >= 0 && x <= view.imgW && y >= 0 && y <= view.imgH,
+          `${field.id} vertex escaped the satellite frame (wide=${wide})`);
+      }
+    }
+  }
 });

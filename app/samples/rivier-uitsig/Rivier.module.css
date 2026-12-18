@@ -146,6 +146,7 @@
 .fields dd { margin: 0; }
 .fields p, .footer p { font-size: 14px; color: var(--text-secondary); }
 .fields p:last-child { padding-top: 14px; margin: 0; border-top: 1px solid var(--border); }
+.explorerNote { margin: 18px 0 -8px; font-size: 13px; color: var(--text-secondary); }
 .footer { margin-top: 20px; }
 .footer div { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .footer a, .footer button { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
