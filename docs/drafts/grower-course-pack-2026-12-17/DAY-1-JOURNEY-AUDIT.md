@@ -123,3 +123,4 @@ These are outside this writing lane. They are recorded so the lessons can be upd
 5. **D8 offline fallback** (O-21) still shows Home under another page's address.
 6. **Seeded journal note not matched** (O-19): the practice report says no journal observations matched, though the sample has a "First lettuce pick" note.
 7. **Charts hidden for growers by default** (O-22): Lesson 4 now says how to switch; the in-app Charts guide may need the same step.
+8. **No way to remove a duplicate harvest** (found on Day 2, source only): the **Recent harvests** list has no edit or delete control; `deleteProduction` in `lib/db/queries.ts` has no caller, while sales and expenses have a two-tap delete in `app/records/page.tsx`. The offline guidance tells growers not to save twice; a grower who does has no fix. Reviewer checklist R-9.

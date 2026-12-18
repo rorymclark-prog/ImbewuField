@@ -5,7 +5,7 @@
 **Time:** about 75 minutes, ideally on a picking morning.
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
-> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: covered on paper, but nothing is picked yet. You can start here without those lessons.
+> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: enough on paper, but nothing is picked yet. You can start here without those lessons.
 
 ---
 
@@ -158,7 +158,7 @@ The crop progress report then lists the harvest under **Actual harvest**, with i
 
 ## 6. Without signal (offline)
 
-- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest, and on the current app a grower can't delete a saved harvest (source only; reviewer checklist R-9). If it happens, note the true total on paper and in a journal note.
 - **In the practice garden** the header shows **Offline** and the harvest appears straight away, without that message, because practice records never leave the browser tab. After reconnecting, the list had no duplicates [O-15]. The signed-in message still needs a check on a real account (reviewer checklist R-4).
 - **My Records keeps its own queue.** The offline page may say *Nothing waiting to send. My Records saves separately.* That is normal.
 - **Buyer entries** are saved in the crop plan on this phone.

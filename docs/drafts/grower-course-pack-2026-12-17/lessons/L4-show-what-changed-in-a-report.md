@@ -5,7 +5,7 @@
 **Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
 **You need:** your own records (or the practice garden), a phone, and paper.
 
-> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, covered on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
+> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, enough on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
 
 ---
 
@@ -34,7 +34,7 @@ A checkable report shows three things:
 | --- | --- | --- | --- |
 | Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
 | Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
-| Lettuce, A1 | 11.52 kg per cycle (fictional estimate); 8 kg/week requested, 10 kg to pick at 80% marketable; covered on paper | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
+| Lettuce, A1 | 11.52 kg per cycle (fictional estimate); 8 kg/week requested, 10 kg to pick at 80% marketable; enough on paper (no coverage status is shown for the practice garden) | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
 | Lettuce sale | — | 4 kg for R100 to Weekly veg boxes (practice) | Sale record |
 | Lettuce handover | 8 kg/week requested | 3 kg handed over, linked to the sale | Packing and handover sheet |
 | Chard, B1 | 12 bunches, then **0** the next week | Not picked yet | Weekly plan |

@@ -516,7 +516,7 @@ The page shows several "how much" figures that come from different sums. On the 
 **Time:** about 75 minutes, ideally on a picking morning.
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
-> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: covered on paper, but nothing is picked yet. You can start here without those lessons.
+> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: enough on paper, but nothing is picked yet. You can start here without those lessons.
 
 ---
 
@@ -669,7 +669,7 @@ The crop progress report then lists the harvest under **Actual harvest**, with i
 
 ## 6. Without signal (offline)
 
-- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest, and on the current app a grower can't delete a saved harvest (source only; reviewer checklist R-9). If it happens, note the true total on paper and in a journal note.
 - **In the practice garden** the header shows **Offline** and the harvest appears straight away, without that message, because practice records never leave the browser tab. After reconnecting, the list had no duplicates [O-15]. The signed-in message still needs a check on a real account (reviewer checklist R-4).
 - **My Records keeps its own queue.** The offline page may say *Nothing waiting to send. My Records saves separately.* That is normal.
 - **Buyer entries** are saved in the crop plan on this phone.
@@ -784,7 +784,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 **Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
 **You need:** your own records (or the practice garden), a phone, and paper.
 
-> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, covered on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
+> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, enough on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
 
 ---
 
@@ -813,7 +813,7 @@ A checkable report shows three things:
 | --- | --- | --- | --- |
 | Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
 | Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
-| Lettuce, A1 | 11.52 kg per cycle (fictional estimate); 8 kg/week requested, 10 kg to pick at 80% marketable; covered on paper | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
+| Lettuce, A1 | 11.52 kg per cycle (fictional estimate); 8 kg/week requested, 10 kg to pick at 80% marketable; enough on paper (no coverage status is shown for the practice garden) | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
 | Lettuce sale | — | 4 kg for R100 to Weekly veg boxes (practice) | Sale record |
 | Lettuce handover | 8 kg/week requested | 3 kg handed over, linked to the sale | Packing and handover sheet |
 | Chard, B1 | 12 bunches, then **0** the next week | Not picked yet | Weekly plan |

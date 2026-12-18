@@ -20,3 +20,10 @@
 | R-8 | Real-phone checks | On a real Android phone: place one corner with **GPS** outdoors; repeat one lesson with TalkBack on; repeat Lesson 3 on a slow connection | GPS corner lands within a few metres of where you stand; every button in the lesson can be found by its spoken name (note the two known mismatches in `DAY-1-JOURNEY-AUDIT.md` §7.4); the harvest saves on a slow connection | All lessons, accessibility notes |
 
 **Record results** in a copy of this table with a **Result** column (Pass / Fail / Different wording) and the exact words you saw. Send them to the editor. A **Fail** or different wording means the lesson line in the last column must change before publishing.
+
+## Added on Day 2 (needed by the practice variations and capstone)
+
+| ID | Check | Steps | Pass if | Material to fix if it fails |
+| --- | --- | --- | --- | --- |
+| R-9 | Correcting a duplicate harvest | **View harvest and sales** → **Picked** → save 2 kg twice → look for a way to edit or remove one entry in **Recent harvests** | Source on `main` says **no**: the harvest list has no edit or delete control and `deleteProduction` has no caller. Confirm on screen; if a control exists, record its name | Variation A worked example, task 3; capstone recovery R3; mentor guide; field card 3 step 11 |
+| R-10 | Editing a buyer entry for a second drop | **Buyer fulfilment** → **Edit buyer entry** on the 3 kg Green Horizon delivery → change to 4 kg → save | The entry saves as 4 kg with a single **Actual handover date** (source: one date per entry); also note that **Remove buyer entry** sits beside **Edit buyer entry** | Lesson 3 step 20; capstone Part 3 question 4 and its marking note |
