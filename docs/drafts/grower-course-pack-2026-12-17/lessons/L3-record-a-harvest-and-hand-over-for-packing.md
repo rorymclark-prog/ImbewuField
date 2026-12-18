@@ -1,11 +1,11 @@
 # Lesson 3 · Record the real harvest, then hand it over for packing
 
-**Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden, its buyers and its records are fictional. Claim IDs in square brackets, like [F-05], refer to `../FACT-AND-LINK-LEDGER.md`. The food-safety points need sign-off by a food-safety or agronomy reviewer before publication.
+**Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden, its buyers and its records are fictional. Claim IDs in square brackets, like [F-05], refer to `../FACT-AND-LINK-LEDGER.md`. The food-safety points need sign-off by a food-safety or agronomy reviewer before publication.
 
 **Time:** about 75 minutes, ideally on a picking morning.
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
-> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The plan showed **Covered on paper**: the sums add up, but nothing is picked yet. You can start here without those lessons.
+> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: covered on paper, but nothing is picked yet. You can start here without those lessons.
 
 ---
 
@@ -84,24 +84,30 @@ Also note: 6 kg is **one day's** pick. The order is **8 kg a week**. One day doe
 
 ### 4a. Record the harvest (Picked)
 
-1. Open **My Records**. Tap the **Picked** tab.
+1. Open **My Records** (in the practice garden: **View harvest and sales**). Tap the **Picked** tab.
 2. The form is **Log production**.
-3. **Produce / product**: choose or type the crop.
-4. **Quantity picked**: the weighed amount. **Unit**: kg is the default. Bunches, crates, trays and others are there too.
+3. **Produce / product**: choose the crop from the list.
+4. **Quantity picked**: the weighed amount. **Unit**: kg is the default. The list also has eggs, jars, bags, crates, bunches, trays and items [O-14].
 5. **Produce photo (optional)**: a photo of the crate on the scale is good evidence.
-6. Tap **Save harvest**. It appears under **Recent harvests**.
+6. Tap **Save harvest**. It appears under **Recent harvests**, with today's date [O-15].
 
-> **There is no date field on this form.** The entry counts in the month you **save** it. The app says: *Entries land in the month you recorded them; the logging forms have no date field yet.* [A-16]. So record on picking day. If you must record late, link it with the real date (4b).
+> **Forgot the quantity?** The form says *Enter a product and a quantity greater than zero.* and saves nothing [O-15].
+
+> **Commas in numbers.** The app writes kilograms the South African way: *6,0 kg* means six kilograms [O-14].
+
+> **There is no date field on this form.** A 5 kg practice harvest typed on 18 December showed as *18 Dec 2026*, whatever day it was picked [O-15]. The entry counts in the month you **save** it. The app says: *Entries land in the month you recorded them.* [A-16]. So record on picking day. If you must record late, link it with the real date (4b).
 
 ### 4b. Link it to the crop cycle, with the real picking date
 
-7. Open the Task Planner (**Dated work from your estimates**). Find the crop cycle. Tap **Link recorded harvest**.
-8. **Link an existing harvest** opens. Choose the **Harvest record**.
-9. **Actual harvest date**: the day you picked.
-10. Tick **I confirm this record and picking date belong to this crop cycle.**
-11. Tap **Link harvest record**.
+> **Missed step to watch for.** The Task Planner only offers **Link recorded harvest** for a crop cycle you have **saved**. Before that it says *No saved dated cycles can supply work here.* In the practice garden, save the lettuce cycle first (the planning lesson, section 4e, ends with **Save all 1 planned crop cycles**) [O-16].
 
-Reports later show the **Picked** date and the date it was **Recorded** separately. A gap between them is fine; a hidden gap is not.
+7. Open the Task Planner (**Dated work from your estimates**). Find the crop cycle, for example *Planned first pick for Lettuce · 2026-11-02*. Tap **Link recorded harvest**.
+8. **Link an existing harvest** opens. Choose the **Harvest record**. Each option shows when it was entered, for example *Lettuce · 6 kg · entered 2026-11-02 (UTC)* [O-16].
+9. **Actual harvest date**: the day you picked.
+10. Tick **I confirm this record and picking date belong to this crop cycle.** The link button stays grey until you tick it.
+11. Tap **Link harvest record**. In the practice garden the message is *DEMO harvest linked to this sample crop cycle.* [O-16]
+
+The crop progress report then lists the harvest under **Actual harvest**, with its harvest date, recorded quantity and record name [O-19].
 
 ### 4c. Record the sale (Sold)
 
@@ -114,7 +120,7 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
 15. **Daily harvest and buyer handover** shows one day. Set **View date (UTC)**; use **Previous day**, **Next day** or **Today**.
 16. Read the three panels: **Picking plan** (forecast), **Checked harvest** (your linked records), **Buyer handovers** (what was given).
 17. Note: *A request window does not set a handover date.* The buyer's week is not the day you delivered.
-18. Below, open **Buyer fulfilment** → **Packing and handover sheet**. Columns: **Requested**, **Checked allocation**, **Checked delivery**.
+18. Below, open **Buyer fulfilment**. **Weekly order review** shows, for Green Horizon's lettuce order: *Ordered 8 kg*, *Planned Unknown*, *Harvested in this garden Unknown*, *Allocated to this order Unknown*, *Recorded delivery 3 kg* [O-17]. **Packing and handover sheet** has the columns **Requested**, **Checked allocation** and **Checked delivery**.
 19. To add a handover, fill in:
     - **Buyer order** and **Order week**;
     - **Entry type**: **Delivery against a recorded sale**, or **Allocate linked harvest** (setting picked produce aside for an order);
@@ -122,6 +128,7 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
     - **Actual handover date**;
     - **Entry quantity**.
 20. Tap **Save buyer entry**. The app says *Buyer entry saved. The original record is retained.*
+    - **Second drop in the same week?** A new entry for the same record and week is refused: *This record already has an entry in the selected week. Edit the existing entry.* Use **Edit buyer entry** on the existing line instead [O-18].
 21. Print or share: **Download printable packing sheet** or **Download printable day**. Practice downloads start with `DEMO-`.
 
 **Warnings to act on**
@@ -151,11 +158,12 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
 
 ## 6. Without signal (offline)
 
-- **Harvests save on the phone.** Offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **In the practice garden** the header shows **Offline** and the harvest appears straight away, without that message, because practice records never leave the browser tab. After reconnecting, the list had no duplicates [O-15]. The signed-in message still needs a check on a real account (reviewer checklist R-4).
 - **My Records keeps its own queue.** The offline page may say *Nothing waiting to send. My Records saves separately.* That is normal.
 - **Buyer entries** are saved in the crop plan on this phone.
 - **Clearing site data removes downloads and unsent fieldwork.** Don't clear the browser until you are back in signal and the records have sent.
-- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone may show **Home** offline [A-10].
+- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
 - **Keep the paper note** until you see the record in **Recent harvests** on a second device or in a report.
 
 ---
@@ -163,7 +171,7 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
 ## 7. Practice cases
 
 **Case A — Green Horizon, short-weighed box (market garden).** The packer sets 4 kg aside for veg boxes. The driver delivers 3 kg. The buyer's message says "3 kg received".
-- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened.*
+- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened. If the last 1 kg is delivered later that week, edit the existing buyer entry to 4 kg and note the second date; the app does not accept a second entry for the same sale in the same week [O-18].*
 
 **Case B — carrots for the community kitchen (community garden).** Four volunteers pick carrots on Saturday. The kitchen wants 6 bunches. Nobody brought a scale; one volunteer counts 7 bunches. The kitchen cook takes 6 and one goes home with a volunteer.
 - What do you record? *Picked: 7 bunches (unit: bunches), with a note "not weighed". Handover: 6 bunches to the kitchen, with the date. Next time, weigh three bunches so a later report can estimate kilograms honestly.*
@@ -249,7 +257,8 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 ## Reviewer notes
 
-- **Claims used:** F-01 to F-11, F-17, F-20, A-03, A-05, A-06, A-10, A-12, A-16 to A-19.
+- **Claims used:** F-01 to F-11, F-17, F-20, A-03, A-05, A-06, A-10, A-12, A-16 to A-19, O-14 to O-19.
+- **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** sections 4a, 4b and 4d were followed on the practice garden, including the missed quantity, a 5 kg short harvest, an offline save and reconnect, linking the 6 kg harvest and a refused second handover. The **Sold** form (4c), the printable downloads and the signed-in offline message were not exercised (reviewer checklist R-4, R-5).
 - **Food-safety and agronomist review required:** all of section 3, Case B's "not weighed" practice, and the sprayed-crop box [F-11, not verified].
 - **Native-language review:** "picked / harvested", "pack / packing sheet", "handover", "allocation", "share" (glossary section D).
 - **Audit links:** CP-057 (unrounded kg), CP-070/071 (repeated rows), the guide mismatch on the harvest form labels.

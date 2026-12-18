@@ -1,0 +1,168 @@
+click /^Check saved design$/: ok
+click /^Load practice inputs$/: ok
+NEW TEXT after load:
+Growing estimate for this target
+Choose your saved estimate
+Saved estimate 1
+Demand priority
+Earlier demands are planned first and keep their beds; later demands use what remains.
+1. Buyer target · Lettuce
+Later
+I confirm availability for A1 · Salad greens · 19.2 m² · growing space 1, interval 1
+Available from — A1 · Salad greens, growing space 1, interval 1
+Available until (exclusive) — A1 · Salad greens, growing space 1, interval 1
+Remove interval
+Add availability interval
+I confirm availability for A2 · Roots · 19.2 m² · growing space 2, interval 1
+Available from — A2 · Roots, growing space 2, interval 1
+Available until (exclusive) — A2 · Roots, growing space 2, interval 1
+Remove interval
+Add availability interval
+I confirm availability for B1 · Leafy greens · 19.2 m² · growing space 3, interval 1
+Available from — B1 · Leafy greens, growing space 3, interval 1
+Available until (exclusive) — B1 · Leafy greens, growing space 3, interval 1
+Remove interval
+Add availability interval
+a1 cb 1
+a1 from value 2026-10-01 type date
+a1 until value 2026-11-10
+click /^Review automatic crop plan$/: ok
+NEW TEXT after review:
+Proposed whole-bed crop cycles
+Search result: ready.
+Buyer demand: 8 kg over 7 days. Gross estimated cycle capacity needed: 10 kg. Weekly delivery quantities remain unverified.
+A1 · Salad greens · Lettuce
+192 estimated plants; 11.52 kg for this whole cycle.
+Nursery start:
+No nursery phase
+Field entry:
+2026-10-01
+First harvest:
+Picking ends (exclusive):
+2026-11-05
+Field clear:
+2026-11-06
+Next field entry:
+2026-11-10
+Estimated gross capacity: 11.52 kg; remaining: 0 kg; excess: ≈1.52 kg.
+Buyer picking dates by review period
+Proposed picking dates only, not observed harvest or promised deliveries. Harvest and delivery quantities for each period remain Unknown. Saved target facts have not been independently verified.
+7-day review periods start at each buyer window’s exact start, with a shorter final period when needed. Dates are UTC; every end is exclusive, so its end day is outside that interval.
+Some picking dates in a period do not establish picking throughout the whole period, weekly supply or locally verified growing assumptions. A missing proposed window does not establish zero harvest or a delivery shortfall.
+Buyer 1 · Lettuce
+Buyer window: 2026-11-02 to before 2026-11-09 (UTC, exclusive).
+Review period 1: 2026-11-02 to before 2026-11-09 (UTC, exclusive)
+Some proposed picking dates are present.
+Harvest/delivery quantity for this period: Unknown.
+Proposed cycle 1 · A1 · Salad greens: 2026-11-02 to before 2026-11-05 (UTC, exclusive).
+A2 · Roots held: An existing sowing has no checked dated reservation here. Resolve it before declaring the bed available.
+These are proposed estimates, not planted crops, observed stock or local farming approval. No crop cycle has been added to your saved plan.
+Save all 1 planned crop cycles
+Nursery requirements for this proposed plan
+Nursery units
+Metric (m²)
+Imperial (ft²)
+Use the equipment and recipes saved above. Dates and final plant positions come from this crop proposal. No sowing has been accepted or observed.
+DEMO — example planning data
+I have reviewed the saved nursery equipment, recipes and loss estimates.
+No saved nursery containers or surfaces for this source.
+Available nursery resources
+Enter gross allocated quantities for each dated interval, before subtracting other uses. Nothing is assumed empty or free. End dates are exclusive.
+Add resource availability
+I confirm these dated resource allocations.
+Other nursery uses
+List competing uses of these containers and surfaces, including existing crops and other projects. An empty list only means none after you confirm it.
+Add competing nursery use
+I have listed all other nursery uses, including none if this list is empty.
+Review own nursery requirements
+BUTTONS: ["Save buyer entry","Review the practice crop cycle","Save country details","Check saved design","Save all 1 planned crop cycles","Check saved nursery batches"]
+SAVE BTN: Save all 1 planned crop cycles
+AFTER SAVE:
+Saved plan as accepted · field entry 1 Oct 2026 · picking 2 Nov 2026 – 4 Nov 2026
+Estimated 11.52 kg for the whole cycle.
+A1 · Salad greens · 2 Nov 2026 – 4 Nov 2026 · accepted plan
+Occupied in saved plan
+Occupied in saved plan
+Occupied in saved plan
+No linked harvests were found. Link a picked record to a dated cycle in the Task Planner.
+Saved sowing entries · 2
+Saved own dated records
+These records remain saved. Catalogue dates, quantities and complete food or free-land coverage are withheld for them. Legacy controls cannot edit or clear them.
+Lettuce · Own estimates: field entry 2026-10-01; next field entry 2026-11-10. Planned, not an observation.
+Planning purpose: buyer target.
+Open Task Planner
+DEMO — 1 planned crop cycles saved in the example workspace. No sowing, harvest, stock or sales have been recorded. Nursery resource availability remains a separate check. Open dated work in the Task Planner.
+== 22-auto-plan /facilitator/crops?canvasSite=site%3A-29.61000%2C30.39000#practice-crop-cycle (9998 chars)
+
+otp 1
+== 23-planner-after /cropplan (2577 chars)
+FOUND   Link recorded harvest
+FOUND   Record what happened
+MISSING Date you observed this
+MISSING Save observation in journal
+FOUND   Crop progress reports
+MISSING Download report
+FOUND   Lettuce
+FOUND   A1
+== 24-link-form /cropplan (3045 chars)
+FOUND   Link an existing harvest
+FOUND   Harvest record
+FOUND   Actual harvest date
+FOUND   I confirm this record and picking date belong to this crop cycle.
+FOUND   Link harvest record
+Link an existing harvest
+
+Choose the record for this crop cycle and enter the day you picked it. Each option shows when the record was entered.
+
+The link is private to your account. Your crop progress report can include the harvest date and recorded quantity.
+
+Harvest record
+Choose a harvest record
+Lettuce · 6 kg · entered 2026-11-02 (UTC)
+Actual harvest date
+I confirm this record and picking date belong to this crop cycle.
+Link harvest record
+Cancel harvest link
+
+Planned picking end boundary for Lettuce
+
+2026-11-05 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-11-05 · Exclusive end boundary · not recorded work · Planning purpose: buyer target.
+
+Mark checklist item done
+Download planned-date calendar
+Record what happened
+
+Planned field-clear boundary for Lettuce
+
+2026-11-06 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-11-06 · Exclusive end boundary · not recorded work · Planning purpose: buyer target.
+
+Mark checklist item done
+Download planned-date calendar
+Record what happened
+
+Planned next-entry boundary for Lettuce
+
+2026-11-10 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-11-10 · Availability boundary on
+options ["Choose a harvest record","Lettuce · 6 kg · entered 2026-11-02 (UTC)"]
+date type date value 
+AFTER LINK:
+DEMO harvest linked to this sample crop cycle.
+PROGRESS:
+Crop progress reports
+
+Choose a saved crop cycle. Its report includes the bed area, planned dates, matching journal notes and linked harvest records. You can review the file before sharing it.
+
+A1 · Salad greens · Planned field entry for Lettuce · 2026-10-01
+Download report
+
+Planned field entry for 
+DOWNLOADED progress-DEMO-crop-progress-report.html
+MSG: Progress report downloaded. Review it before sharing.
+
+Catalogue-derived jobs are unavailable for 1 saved sowing entry w

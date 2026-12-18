@@ -1,6 +1,6 @@
 # Lesson 2 · From beds and a sowing window to a seasonal plan
 
-**Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `../FACT-AND-LINK-LEDGER.md`.
+**Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `../FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 75 minutes.
 **You need:** your site sketch (from the lesson *Read the site, then trace the boundary*, if you did it), the seed packets you plan to use, a phone, and paper.
@@ -51,7 +51,7 @@ Sources: [A-02], [A-03].
 
 **Work it out by hand.** 19.2 m² × 0.6 kg/m² = **about 11.5 kg per cycle**, picked over about 3 days. This is arithmetic on fictional inputs. It is not what any lettuce bed will give.
 
-Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on paper*. The week after needs another sowing, or another bed.
+Compare with the buyer: 8 kg a week. The practice target also assumes only 80% of the pick is good enough to sell, so you need about 10 kg picked. One cycle of about 11.5 kg could cover one week's order *on paper*. The week after needs another sowing, or another bed. The app shows the same sum: *Estimated 11.52 kg for the cycle* [O-05].
 
 ---
 
@@ -72,42 +72,65 @@ Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on 
 
 ## 4. On the phone: build the plan
 
-**Open the practice plan**
-1. Open **Market garden example**. Tap **Open crop plan**.
-2. At the top is **Green Horizon production plan**: *Fictional example for the mapped beds. Dates and quantities are planning estimates.*
+### 4a. Open the practice plan
 
-> **Country hold.** Lower on the same page, the planner may say **Confirm the site country for regional reference** and show **Site country and region**. The Green Horizon plan shows above it regardless. For your **own** site, choose the **Site country**, tick **I confirm these details describe this mapped site.**, then tap **Save country details**. The message says *Country details saved on this device. Account confirmation is separate.* [A-11]
+1. Open **Market garden example**. Tap **Open market garden workspace**. The page reloads and shows the workspace buttons [O-01].
+2. Tap **Open crop plan**. At the top is **Green Horizon production plan**: *Fictional example for the mapped beds. Dates and quantities are planning estimates.* Each bed shows its area, 19.2 m² [O-05].
+3. Under A1 you will see *Estimated 11.52 kg for the cycle. Review before saving.* That is the same sum you did by hand [O-05].
 
-**Add a crop to a bed**
-3. Find the bed row (for example, *3 beds · 0 plots*). Tap **+ crop**.
-4. Choose the crop. Set the **Sow month**.
-5. Answer **How much of the bed?**: **Whole bed**, **Half**, **Third** or **Quarter**.
-6. Already in the ground? Tick **This is already growing (not a new planting)**.
-7. Tap **Add to bed** (or **Add as existing**).
+> **Stay inside the app.** In the practice garden, use the app's buttons and the tab bar to move around. Reloading the page or typing an address resets the practice records.
+
+> **A different practice card.** Lower on the **Market garden example** page, a *Practice relay planner* card talks about **four** lettuce beds (A1–A4) of 16 kg each. Green Horizon has **three** beds, and only A1 is lettuce. Treat that card as a separate picture of staggered sowing, not as Green Horizon's numbers [O-06].
+
+### 4b. Confirm the country (one time per site)
+
+4. Lower on the page, **Site country and region** asks you to **Confirm the site country for regional references**. Until you do, the sowing controls below stay hidden [O-07].
+5. Choose **South Africa** under **Site country**. Tick **I confirm these details describe this mapped site.** Tap **Save country details**.
+6. In the practice garden the message is *Country details saved for this sample session only.* On your own site it says *Country details saved on this device. Account confirmation is separate.* [A-11], [O-07]
+
+### 4c. Add a crop to a bed
+
+7. The bed rows now show **+ crop**, under the headings **Year one — from this month** and **Year two — repeat crops; check plant ages**. These are headings, not buttons [O-08].
+8. Tap **+ crop**. **Add a crop** lists crops. *Twelve dots = Jan to Dec. Green marks the months you can sow that crop in this site's rainfall pattern.* [O-09]
+9. Choose the crop. Read its notes: spacing, depth and days to harvest are the app's general guidance. Check them against your packet.
+10. Set **Sow month**. Read the **Conservative harvest window** line under it.
+11. **How much of the bed?** Choose **Whole bed**, or tick *Split this bed (intercrop or stagger a succession)?* to use part of it [O-09].
+12. Already in the ground? Tick **This is already growing (not a new planting)**.
+13. Tap **Add to bed**.
 
 **Read the warnings. They don't stop you.**
 - *Outside the usual sowing window for this region — still allowed.* Check your seed packet and your notes.
 - An overlap warning ends with *Still allowed.* Two crops in one bed at once may be fine (intercropping) or a mistake.
-- **Harvest window:** shows months, like *Nov–Dec*. A **Conservative harvest window** is a cautious range.
 
-**Check the calendar**
-8. Scroll down to the calendar pill. On the practice garden it reads like *Hot area, no frost · set for the sample farm*. On a phone it is far down the page; keep scrolling.
-9. The four calendar names are **Winter frost**, **Light frost at most**, **Hot area, no frost** and **Winter rainfall** [A-09]. Does the one shown match what you noted in section 3? If not, write it down: the app's months may not fit your site.
+### 4d. Check what the planner knows about your climate
 
-**Read the year bands**
-10. **Year one — from this month** and **Year two — repeat crops; check plant ages** are **headings**, not buttons. Year two lists crops to repeat; check how old perennial plants really are.
+14. Scroll down to **What the projection assumes**. For Green Horizon it says *Climate area: Growing area not resolved.* Water, frost, sun and drainage all say *not recorded* [O-10].
+15. On a site where the climate is resolved, a calendar name appears instead: **Winter frost**, **Light frost at most**, **Hot area, no frost** or **Winter rainfall** [A-09]. Compare it with your notes from section 3. If it doesn't match, the app's months may not fit your site.
 
-**Check targets**
-11. Open **Harvest targets**. There may be **two** panels with that title on the page. Use the one with **Plan from weekly demand** or **Your buyer-demand records**.
-12. Each target shows one of these [A-08]:
-    - **Not covered yet**: no planned harvest meets it.
-    - **Covered on paper**: the plan could meet it, if the estimates hold.
-    - **Covered on paper, may be early**: the plan has a harvest, but it may come before the buyer wants it.
-13. The panel says *saving a target does not approve local farming advice or promise supply.*
+### 4e. Try the practice lettuce cycle (and see a missed step)
 
-**Take it with you**
-14. **Download the plan (PDF)** for a paper copy.
-15. **Add N tasks to calendar** puts the sowing and picking dates in your phone calendar.
+16. Go back to **Market garden example** with the app's back button. Tap **Try the lettuce cycle**.
+17. Tap **Check saved design**, then **Load practice inputs**.
+18. **Missed step to try on purpose:** tick **I supply these planning dates and availability as my estimates.** and tap **Review automatic crop plan** *without* confirming any bed. The result says *Search result: with gaps* and *Estimated gross capacity: 0 kg* [O-11]. The planner will not assume a bed is free.
+19. Now tick **I confirm availability for A1 · Salad greens**. The dates are filled in from the practice inputs. Tap **Review automatic crop plan** again.
+20. Read the result [O-11]:
+    - *Search result: ready.*
+    - *Buyer demand: 8 kg over 7 days. Gross estimated cycle capacity needed: 10 kg.*
+    - *A1 · Salad greens · Lettuce: 192 estimated plants; 11.52 kg for this whole cycle.*
+    - *Estimated gross capacity: 11.52 kg; remaining: 0 kg; excess: ≈1.52 kg.*
+21. Tap **Save all 1 planned crop cycles**. The page now says *Saved plan as accepted · field entry 1 Oct 2026 · picking 2 Nov 2026 – 4 Nov 2026* [O-11].
+
+**Why 10 kg, not 8 kg?** The practice target says only 80% of what you pick is good enough to sell. 8 kg ÷ 0.8 = 10 kg to pick. That 80% is an **assumption**. Write it on your assumption list.
+
+### 4f. Targets and gaps
+
+22. Open **Weekly production and buyer orders**. For the lettuce order it shows *Requested 8 kg*, *Planned quantity unknown* and *Quantity gap unknown*. For chard it shows *Planned 12 bunches* in the week from 9 November and *Planned 0 bunches · Planning gap of 12 bunches* in the week from 16 November [O-12].
+23. **Harvest targets** lists the three buyer targets. For crops the planner can check against its own references, a target may show **Not covered yet**, **Covered on paper** or **Covered on paper, may be early** [A-08]. The fictional Green Horizon estimates are not checked this way, so the practice garden does not show these words [O-12].
+24. The targets panel says *saving a target does not approve local farming advice or promise supply.*
+
+### 4g. Take it with you
+
+25. Under **Take this plan with you**, a phone shows **Share the plan (PDF)** (a computer may say *Download*). **Add 3 tasks to calendar** puts the planned dates in your phone calendar [O-13].
 
 > **Auto-suggest a plan** asks whether you have **Reliable irrigation for every crop cycle**. Tick it only if it is true in the driest month. A plan built on water you don't have is a plan that fails in the field.
 
@@ -121,12 +144,13 @@ Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on 
 | Sow month | **Your decision** | Seed packet and local advice [F-14] |
 | Calendar name, "usual sowing window" | **The app's regional reference** | Your frost and rain notes |
 | Harvest window, "≈ N kg benchmark" | **Forecast** | Nothing yet. It becomes checkable when you pick |
-| **Covered on paper** | **Forecast** | It is not a promise to the buyer |
+| **Covered on paper**, or *Estimated gross capacity: 11.52 kg* | **Forecast** | It is not a promise to the buyer |
+| 80% marketable | **Assumption** (practice input) | Your own past picks: how much did you throw out? |
 | Plan-cycle value (in **Food, field & value**) | **Forecast** in rand | Prices you have actually been paid |
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
 | Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
-The page shows several "how much" figures that come from different sums. In an earlier audit, one practice plan showed four different lettuce figures on one screen. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
+The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw *11.52 kg for the cycle* (A1), *38.4 kg* a year in the ten-year projection, and a separate practice card that talks about *16 kg* beds [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
 ---
 
@@ -136,7 +160,7 @@ The page shows several "how much" figures that come from different sums. In an e
 - Open the crop plan once with signal, then tap **Prepare fieldwork on this device** on **Saved on this device** [A-12].
 - Changes you make offline stay on this phone. They don't appear on another phone until it syncs.
 - If you see *Not saving. This phone has no space left…*, free space before you add more. The plan is not being kept.
-- **Known issue:** a page never opened on this phone may show **Home** offline [A-10].
+- **Known issue:** a page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
 
 ---
 
@@ -165,8 +189,8 @@ The page shows several "how much" figures that come from different sums. In an e
 | Photo of each seed packet's sowing table | Phone camera |
 | Screenshot of the bed rows with crops and sow months | Phone screenshot |
 | Any "outside the usual sowing window" message, and your decision | Screenshot plus one line |
-| Screenshot of the calendar pill, and whether it matches your frost and rain notes | Screenshot plus yes/no |
-| Target status: Not covered yet / Covered on paper / … | Screenshot |
+| Screenshot of **What the projection assumes** (climate area, or calendar name), and whether it matches your frost and rain notes | Screenshot plus yes/no |
+| The plan's answer for your target: a status such as **Covered on paper**, or the capacity line from **Review automatic crop plan** | Screenshot |
 | **Assumption list:** each estimate, its value, and where it came from (packet / my records / guess) | Paper |
 | One question for an extension officer or experienced grower | Paper |
 
@@ -176,9 +200,9 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## 9. Common mistake
 
-**Telling the buyer "it's covered" because the plan says Covered on paper.**
+**Telling the buyer "it's covered" because the plan says Covered on paper, or shows more capacity than the order.**
 
-**Covered on paper** means your estimates add up. Weather, pests, late sowing or a slow tap can all change what you pick. Tell the buyer what you *plan*, and when you will confirm.
+**Covered on paper**, or *Estimated gross capacity: 11.52 kg* against *10 kg needed*, means your estimates add up. Weather, pests, late sowing or a slow tap can all change what you pick. Tell the buyer what you *plan*, and when you will confirm.
 
 *Fix:* say "planned, not yet picked" until the harvest is weighed.
 
@@ -186,10 +210,12 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## 10. Facilitator notes
 
-- **Country hold on own sites.** On a learner's own site, the regional parts of the plan wait for **Save country details**. The practice Green Horizon plan shows above the hold. On the separate 15-minute tour sample, learners may meet the hold with no hint about the country; the tour sample is in South Africa.
-- **The calendar is far down on a phone.** Show learners where it is before they start.
+- **Country hold, every site.** The bed rows, **+ crop** and the year headings stay hidden until **Save country details**, including on the practice garden. The Green Horizon summary at the top shows either way, which can make learners think the page is finished. On the separate 15-minute tour sample, learners may meet the hold with no hint about the country; the tour sample is in South Africa.
+- **Long page on a phone.** On a 360 px screen the plan, weekly orders, buyer fulfilment, country panel and bed rows run to many screens. Show learners the order before they start.
+- **Practise the missed step.** Section 4e step 18 is meant to fail: it shows that the planner never assumes a bed is free. Let learners see *Search result: with gaps* before they fix it.
+- **Relay planner card.** The *Practice relay planner* card on the sample page uses four 16 kg beds. Tell learners it is a separate illustration [O-06].
 - **Don't press Make a new plan.** When many sowings are out of season, a list appears: *N planned sowings are outside this site's sowing months*, with **Make a new plan** and **Hide this list**. Ask learners not to press **Make a new plan** in class unless you have shown what it does on the practice garden.
-- **Two panels called Harvest targets.** Point to the one with **Plan from weekly demand**.
+- **Harvest targets.** Before the country is saved the panel reads *Harvest targets · 3 Your buyer-demand records*; after, *Harvest targets · 3 Plan from weekly demand*. Green Horizon's fictional estimates are not given a coverage status [O-12].
 - **The practice numbers are not advice.** Say so aloud. The 0.6 kg/m² and 32 days are made up for the exercise.
 - **Sowing months are a local question.** If a learner asks "when should I sow lettuce?", send them to the packet, local extension and experienced neighbours. Don't answer from the practice garden.
 - **Resets.** Reloading the **Market garden example** page resets practice records [A-06].
@@ -198,7 +224,7 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## 11. Check your understanding
 
-**Q1. A lettuce target shows *Covered on paper*. What does that tell you?**
+**Q1. A target shows *Covered on paper* (or the plan review shows more capacity than the order needs). What does that tell you?**
 - A. The lettuce has been picked and weighed
 - B. The buyer has confirmed the order
 - C. The plan's estimates could meet the target, if they hold ✅
@@ -226,7 +252,8 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## Reviewer notes
 
-- **Claims used:** F-12, F-13, F-14, F-15, F-16, A-02, A-03, A-04, A-06, A-08, A-09, A-10, A-11, A-12, A-15.
+- **Claims used:** F-12, F-13, F-14, F-15, F-16, A-02, A-03, A-04, A-06, A-08, A-09, A-10, A-11, A-12, A-15, O-01, O-05 to O-13.
+- **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** sections 4a–4g were followed on the practice garden. **Covered on paper** and the calendar names were not seen there (source only; reviewer checklist R-3). The out-of-season warning and **Make a new plan** were not triggered.
 - **Agronomist review:** the field checks in section 3; the "pick outer leaves more lightly" fix in Case A; the "staggered by a few weeks" advice in Case B. No sowing month is given as advice.
 - **Native-language review:** "estimate", "on paper", "sowing window", "season", "bed" (glossary sections B and C).
 - **Audit links:** CP-047 (country hold), CP-048 (calendar far down), CP-049 (two "Harvest targets"), CP-068/069 (several "how much" figures), CP-073–083 and CP-097 (calendars by region), CP-079 (statuses).

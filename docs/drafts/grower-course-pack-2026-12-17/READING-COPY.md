@@ -18,7 +18,7 @@ The practice garden, Green Horizon Market Garden, is fictional. Its numbers are 
 
 # Lesson 1 · Read the site, then trace the boundary
 
-**Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden is fictional. Claim IDs in square brackets, like [F-18], refer to `FACT-AND-LINK-LEDGER.md`.
+**Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden is fictional. Claim IDs in square brackets, like [F-18], refer to `FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 60 minutes (30 outside, 30 on the phone).
 **You need:** a phone with the ImbewuField app open once with signal, paper, a pencil, and a tape measure or a measured stride. A compass app is useful.
@@ -94,17 +94,22 @@ Short actions. Do them in this order.
 
 ## 4. On the phone: trace the boundary
 
-These are the screen names on the current app. The app's own Mapping guide says **Finish** in places; the button on screen says **Done** (see the editor's map).
+These are the screen names on the current app. Some hints on screen and in the Mapping guide say **Finish**; the button says **Done**. They are the same thing [O-03].
+
+**Practice garden first (optional)**
+- Open **Market garden example**. Tap **Open market garden workspace**, then **Open the map** [O-01].
+- Tap **Find your land**. Under **Parcels · 1** you will see **0.09 ha**: Green Horizon's boundary is already traced [O-02].
+- In the practice garden, move between pages with the app's own buttons and tabs. Reloading the page resets the practice records.
 
 **Find the place**
 1. Open the map. Tap **Find your land**.
-2. Type in **Search town or address**, or tap **Locate me**.
+2. Type a town into the search box (*Search town or address*), or tap **Locate me**.
 3. Tap **Save place**. Give it a name you will recognise ("Green Horizon practice").
 
 **Trace the edge**
 4. Tap **Add to my map**. The question is **What do you want to add?**
 5. Choose **Land boundary**. The hint says: *Trace the edge of your land.*
-6. Tap **Add corner** at each corner, in walking order. Go round once.
+6. Tap the map at each corner, in walking order, or centre the crosshair and tap **Add corner**. Go round once. The hint counts for you: *1 corner marked — add 2 more* [O-03].
 7. Standing on a real corner with good sky? Use the **GPS** button: *Stand on a corner of your land and tap to drop it here.*
 8. Wrong corner? Tap **Undo**. It removes the last corner only.
 9. When the shape is closed, tap **Done**.
@@ -118,10 +123,10 @@ These are the screen names on the current app. The app's own Mapping guide says 
 **Fix the shape later**
 14. In **Parcels**, use **Edit shape** (the pencil). You can **Remove**, **Rename**, then **Done** or **Cancel**.
 
-> **Cancel asks twice.** The first tap on **Cancel** changes it to **Discard?**. A second tap throws the drawing away. If you only wanted to pause, don't tap it again.
+> **Cancel can throw the drawing away.** With fewer than 3 corners, one tap on **Cancel** discards the drawing at once. With 3 or more corners, the first tap changes the button to **Discard?** for about 3 seconds, and a second tap in that time discards it [O-04]. To remove only the last corner, use **Undo**.
 
 **Read the energies (optional, Design Studio)**
-15. In Design Studio, the **Sector** step shows a card called **The land's energies**. Its sun, wind, fire and water lines are the app's suggestion. Each says **Confirm on site**. Compare with your sketch before you tap **Looks right**.
+15. In Design Studio, the **Sector** step (not checked on a phone for this draft) shows a card called **The land's energies**. Its sun, wind, fire and water lines are the app's suggestion. Each says **Confirm on site**. Compare with your sketch before you tap **Looks right**.
 
 ---
 
@@ -141,10 +146,10 @@ Every number in this lesson is one of three kinds. Say which before you rely on 
 
 ## 6. Without signal (offline)
 
-- **Before you leave signal:** open the map and the pages you will use once. Then go to **Saved on this device** (the offline page) and tap **Prepare fieldwork on this device** [A-12].
+- **Before you leave signal:** open the map and the pages you will use once. Then go to **Saved on this device** (the offline page) and tap **Prepare fieldwork on this device**. The page asks you to stay signed in. When it finishes it says: *Pages and available fieldwork records are saved on this device. Test reopening without signal before travelling.* Do that test [A-12], [O-20].
 - **Map pictures may not load without signal.** You may see a blank or blurry background. Your traced corners are still your corners.
 - **No signal at all?** Walk with paper. Trace on the phone later, back in signal, using your measured sides.
-- **Known issue:** if you open a page offline that you never opened on this phone, the app may show **Home** while the address bar shows the page you asked for. That is not your data disappearing. Go back to signal and open the page once [A-10].
+- **Known issue:** if you open a page offline that you never opened on this phone, the app shows **Home** while the address bar shows the page you asked for. This was seen on the public app on 18 December 2026. That is not your data disappearing. Go back to signal and open the page once [A-10], [O-21].
 
 ---
 
@@ -221,21 +226,21 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 *Answer: B.* The walk and measurements check the drawing. Zooming in does not fix an old or shifted image. **Looks right** accepts the app's suggested sun and wind lines; it does not check the boundary. Sharing does not make a traced line a surveyed boundary.
 
-**Q3. You are tracing and tap *Cancel* once. The button now says *Discard?*. What happens if you tap it again?**
-- A. The last corner is removed
-- B. The drawing is saved without a name
-- C. The drawing is thrown away ✅
-- D. The app goes offline
+**Q3. You have marked 2 corners and the second one is in the wrong place. What should you tap?**
+- A. **Cancel**
+- B. **Undo** ✅
+- C. **Done**
+- D. **Save place**
 
-*Answer: C.* The second tap discards the whole drawing. To remove only the last corner, use **Undo**. To keep the drawing, tap **Done**.
+*Answer: B.* **Undo** removes only the last corner. With fewer than 3 corners, **Cancel** throws the whole drawing away at once, with no second chance. **Done** would close a shape with a wrong corner. **Save place** saves a location, not a corner.
 
 ---
 
 ## Reviewer notes
 
-- **Claims used:** F-18, F-19, A-01, A-02, A-06, A-10, A-12, A-13, A-14.
+- **Claims used:** F-18, F-19, A-01, A-02, A-06, A-10, A-12, A-13, A-14, O-01 to O-04, O-20, O-21.
 - **For native-language review:** "boundary", "parcel", "planning outline" and "to check" (glossary section A).
-- **Not verified in a browser** in this container. The labels come from source code (see the handback).
+- **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** observed O-01 to O-04, O-20, O-21. The Design Studio sector card, naming chips and **Edit shape** were not reached on the phone; they rest on source only. See `REVIEWER-PHONE-CHECKLIST.md` items R-1 and R-2.
 - **Fictional names:** "Nomsa" and "Ubumbano community garden" are invented for this lesson.
 
 
@@ -243,7 +248,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 # Lesson 2 · From beds and a sowing window to a seasonal plan
 
-**Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `FACT-AND-LINK-LEDGER.md`.
+**Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 75 minutes.
 **You need:** your site sketch (from the lesson *Read the site, then trace the boundary*, if you did it), the seed packets you plan to use, a phone, and paper.
@@ -294,7 +299,7 @@ Sources: [A-02], [A-03].
 
 **Work it out by hand.** 19.2 m² × 0.6 kg/m² = **about 11.5 kg per cycle**, picked over about 3 days. This is arithmetic on fictional inputs. It is not what any lettuce bed will give.
 
-Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on paper*. The week after needs another sowing, or another bed.
+Compare with the buyer: 8 kg a week. The practice target also assumes only 80% of the pick is good enough to sell, so you need about 10 kg picked. One cycle of about 11.5 kg could cover one week's order *on paper*. The week after needs another sowing, or another bed. The app shows the same sum: *Estimated 11.52 kg for the cycle* [O-05].
 
 ---
 
@@ -315,42 +320,65 @@ Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on 
 
 ## 4. On the phone: build the plan
 
-**Open the practice plan**
-1. Open **Market garden example**. Tap **Open crop plan**.
-2. At the top is **Green Horizon production plan**: *Fictional example for the mapped beds. Dates and quantities are planning estimates.*
+### 4a. Open the practice plan
 
-> **Country hold.** Lower on the same page, the planner may say **Confirm the site country for regional reference** and show **Site country and region**. The Green Horizon plan shows above it regardless. For your **own** site, choose the **Site country**, tick **I confirm these details describe this mapped site.**, then tap **Save country details**. The message says *Country details saved on this device. Account confirmation is separate.* [A-11]
+1. Open **Market garden example**. Tap **Open market garden workspace**. The page reloads and shows the workspace buttons [O-01].
+2. Tap **Open crop plan**. At the top is **Green Horizon production plan**: *Fictional example for the mapped beds. Dates and quantities are planning estimates.* Each bed shows its area, 19.2 m² [O-05].
+3. Under A1 you will see *Estimated 11.52 kg for the cycle. Review before saving.* That is the same sum you did by hand [O-05].
 
-**Add a crop to a bed**
-3. Find the bed row (for example, *3 beds · 0 plots*). Tap **+ crop**.
-4. Choose the crop. Set the **Sow month**.
-5. Answer **How much of the bed?**: **Whole bed**, **Half**, **Third** or **Quarter**.
-6. Already in the ground? Tick **This is already growing (not a new planting)**.
-7. Tap **Add to bed** (or **Add as existing**).
+> **Stay inside the app.** In the practice garden, use the app's buttons and the tab bar to move around. Reloading the page or typing an address resets the practice records.
+
+> **A different practice card.** Lower on the **Market garden example** page, a *Practice relay planner* card talks about **four** lettuce beds (A1–A4) of 16 kg each. Green Horizon has **three** beds, and only A1 is lettuce. Treat that card as a separate picture of staggered sowing, not as Green Horizon's numbers [O-06].
+
+### 4b. Confirm the country (one time per site)
+
+4. Lower on the page, **Site country and region** asks you to **Confirm the site country for regional references**. Until you do, the sowing controls below stay hidden [O-07].
+5. Choose **South Africa** under **Site country**. Tick **I confirm these details describe this mapped site.** Tap **Save country details**.
+6. In the practice garden the message is *Country details saved for this sample session only.* On your own site it says *Country details saved on this device. Account confirmation is separate.* [A-11], [O-07]
+
+### 4c. Add a crop to a bed
+
+7. The bed rows now show **+ crop**, under the headings **Year one — from this month** and **Year two — repeat crops; check plant ages**. These are headings, not buttons [O-08].
+8. Tap **+ crop**. **Add a crop** lists crops. *Twelve dots = Jan to Dec. Green marks the months you can sow that crop in this site's rainfall pattern.* [O-09]
+9. Choose the crop. Read its notes: spacing, depth and days to harvest are the app's general guidance. Check them against your packet.
+10. Set **Sow month**. Read the **Conservative harvest window** line under it.
+11. **How much of the bed?** Choose **Whole bed**, or tick *Split this bed (intercrop or stagger a succession)?* to use part of it [O-09].
+12. Already in the ground? Tick **This is already growing (not a new planting)**.
+13. Tap **Add to bed**.
 
 **Read the warnings. They don't stop you.**
 - *Outside the usual sowing window for this region — still allowed.* Check your seed packet and your notes.
 - An overlap warning ends with *Still allowed.* Two crops in one bed at once may be fine (intercropping) or a mistake.
-- **Harvest window:** shows months, like *Nov–Dec*. A **Conservative harvest window** is a cautious range.
 
-**Check the calendar**
-8. Scroll down to the calendar pill. On the practice garden it reads like *Hot area, no frost · set for the sample farm*. On a phone it is far down the page; keep scrolling.
-9. The four calendar names are **Winter frost**, **Light frost at most**, **Hot area, no frost** and **Winter rainfall** [A-09]. Does the one shown match what you noted in section 3? If not, write it down: the app's months may not fit your site.
+### 4d. Check what the planner knows about your climate
 
-**Read the year bands**
-10. **Year one — from this month** and **Year two — repeat crops; check plant ages** are **headings**, not buttons. Year two lists crops to repeat; check how old perennial plants really are.
+14. Scroll down to **What the projection assumes**. For Green Horizon it says *Climate area: Growing area not resolved.* Water, frost, sun and drainage all say *not recorded* [O-10].
+15. On a site where the climate is resolved, a calendar name appears instead: **Winter frost**, **Light frost at most**, **Hot area, no frost** or **Winter rainfall** [A-09]. Compare it with your notes from section 3. If it doesn't match, the app's months may not fit your site.
 
-**Check targets**
-11. Open **Harvest targets**. There may be **two** panels with that title on the page. Use the one with **Plan from weekly demand** or **Your buyer-demand records**.
-12. Each target shows one of these [A-08]:
-    - **Not covered yet**: no planned harvest meets it.
-    - **Covered on paper**: the plan could meet it, if the estimates hold.
-    - **Covered on paper, may be early**: the plan has a harvest, but it may come before the buyer wants it.
-13. The panel says *saving a target does not approve local farming advice or promise supply.*
+### 4e. Try the practice lettuce cycle (and see a missed step)
 
-**Take it with you**
-14. **Download the plan (PDF)** for a paper copy.
-15. **Add N tasks to calendar** puts the sowing and picking dates in your phone calendar.
+16. Go back to **Market garden example** with the app's back button. Tap **Try the lettuce cycle**.
+17. Tap **Check saved design**, then **Load practice inputs**.
+18. **Missed step to try on purpose:** tick **I supply these planning dates and availability as my estimates.** and tap **Review automatic crop plan** *without* confirming any bed. The result says *Search result: with gaps* and *Estimated gross capacity: 0 kg* [O-11]. The planner will not assume a bed is free.
+19. Now tick **I confirm availability for A1 · Salad greens**. The dates are filled in from the practice inputs. Tap **Review automatic crop plan** again.
+20. Read the result [O-11]:
+    - *Search result: ready.*
+    - *Buyer demand: 8 kg over 7 days. Gross estimated cycle capacity needed: 10 kg.*
+    - *A1 · Salad greens · Lettuce: 192 estimated plants; 11.52 kg for this whole cycle.*
+    - *Estimated gross capacity: 11.52 kg; remaining: 0 kg; excess: ≈1.52 kg.*
+21. Tap **Save all 1 planned crop cycles**. The page now says *Saved plan as accepted · field entry 1 Oct 2026 · picking 2 Nov 2026 – 4 Nov 2026* [O-11].
+
+**Why 10 kg, not 8 kg?** The practice target says only 80% of what you pick is good enough to sell. 8 kg ÷ 0.8 = 10 kg to pick. That 80% is an **assumption**. Write it on your assumption list.
+
+### 4f. Targets and gaps
+
+22. Open **Weekly production and buyer orders**. For the lettuce order it shows *Requested 8 kg*, *Planned quantity unknown* and *Quantity gap unknown*. For chard it shows *Planned 12 bunches* in the week from 9 November and *Planned 0 bunches · Planning gap of 12 bunches* in the week from 16 November [O-12].
+23. **Harvest targets** lists the three buyer targets. For crops the planner can check against its own references, a target may show **Not covered yet**, **Covered on paper** or **Covered on paper, may be early** [A-08]. The fictional Green Horizon estimates are not checked this way, so the practice garden does not show these words [O-12].
+24. The targets panel says *saving a target does not approve local farming advice or promise supply.*
+
+### 4g. Take it with you
+
+25. Under **Take this plan with you**, a phone shows **Share the plan (PDF)** (a computer may say *Download*). **Add 3 tasks to calendar** puts the planned dates in your phone calendar [O-13].
 
 > **Auto-suggest a plan** asks whether you have **Reliable irrigation for every crop cycle**. Tick it only if it is true in the driest month. A plan built on water you don't have is a plan that fails in the field.
 
@@ -364,12 +392,13 @@ Compare with the buyer: 8 kg a week. One cycle could cover one week's order *on 
 | Sow month | **Your decision** | Seed packet and local advice [F-14] |
 | Calendar name, "usual sowing window" | **The app's regional reference** | Your frost and rain notes |
 | Harvest window, "≈ N kg benchmark" | **Forecast** | Nothing yet. It becomes checkable when you pick |
-| **Covered on paper** | **Forecast** | It is not a promise to the buyer |
+| **Covered on paper**, or *Estimated gross capacity: 11.52 kg* | **Forecast** | It is not a promise to the buyer |
+| 80% marketable | **Assumption** (practice input) | Your own past picks: how much did you throw out? |
 | Plan-cycle value (in **Food, field & value**) | **Forecast** in rand | Prices you have actually been paid |
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
 | Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
-The page shows several "how much" figures that come from different sums. In an earlier audit, one practice plan showed four different lettuce figures on one screen. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
+The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw *11.52 kg for the cycle* (A1), *38.4 kg* a year in the ten-year projection, and a separate practice card that talks about *16 kg* beds [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
 ---
 
@@ -379,7 +408,7 @@ The page shows several "how much" figures that come from different sums. In an e
 - Open the crop plan once with signal, then tap **Prepare fieldwork on this device** on **Saved on this device** [A-12].
 - Changes you make offline stay on this phone. They don't appear on another phone until it syncs.
 - If you see *Not saving. This phone has no space left…*, free space before you add more. The plan is not being kept.
-- **Known issue:** a page never opened on this phone may show **Home** offline [A-10].
+- **Known issue:** a page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
 
 ---
 
@@ -408,8 +437,8 @@ The page shows several "how much" figures that come from different sums. In an e
 | Photo of each seed packet's sowing table | Phone camera |
 | Screenshot of the bed rows with crops and sow months | Phone screenshot |
 | Any "outside the usual sowing window" message, and your decision | Screenshot plus one line |
-| Screenshot of the calendar pill, and whether it matches your frost and rain notes | Screenshot plus yes/no |
-| Target status: Not covered yet / Covered on paper / … | Screenshot |
+| Screenshot of **What the projection assumes** (climate area, or calendar name), and whether it matches your frost and rain notes | Screenshot plus yes/no |
+| The plan's answer for your target: a status such as **Covered on paper**, or the capacity line from **Review automatic crop plan** | Screenshot |
 | **Assumption list:** each estimate, its value, and where it came from (packet / my records / guess) | Paper |
 | One question for an extension officer or experienced grower | Paper |
 
@@ -419,9 +448,9 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## 9. Common mistake
 
-**Telling the buyer "it's covered" because the plan says Covered on paper.**
+**Telling the buyer "it's covered" because the plan says Covered on paper, or shows more capacity than the order.**
 
-**Covered on paper** means your estimates add up. Weather, pests, late sowing or a slow tap can all change what you pick. Tell the buyer what you *plan*, and when you will confirm.
+**Covered on paper**, or *Estimated gross capacity: 11.52 kg* against *10 kg needed*, means your estimates add up. Weather, pests, late sowing or a slow tap can all change what you pick. Tell the buyer what you *plan*, and when you will confirm.
 
 *Fix:* say "planned, not yet picked" until the harvest is weighed.
 
@@ -429,10 +458,12 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## 10. Facilitator notes
 
-- **Country hold on own sites.** On a learner's own site, the regional parts of the plan wait for **Save country details**. The practice Green Horizon plan shows above the hold. On the separate 15-minute tour sample, learners may meet the hold with no hint about the country; the tour sample is in South Africa.
-- **The calendar is far down on a phone.** Show learners where it is before they start.
+- **Country hold, every site.** The bed rows, **+ crop** and the year headings stay hidden until **Save country details**, including on the practice garden. The Green Horizon summary at the top shows either way, which can make learners think the page is finished. On the separate 15-minute tour sample, learners may meet the hold with no hint about the country; the tour sample is in South Africa.
+- **Long page on a phone.** On a 360 px screen the plan, weekly orders, buyer fulfilment, country panel and bed rows run to many screens. Show learners the order before they start.
+- **Practise the missed step.** Section 4e step 18 is meant to fail: it shows that the planner never assumes a bed is free. Let learners see *Search result: with gaps* before they fix it.
+- **Relay planner card.** The *Practice relay planner* card on the sample page uses four 16 kg beds. Tell learners it is a separate illustration [O-06].
 - **Don't press Make a new plan.** When many sowings are out of season, a list appears: *N planned sowings are outside this site's sowing months*, with **Make a new plan** and **Hide this list**. Ask learners not to press **Make a new plan** in class unless you have shown what it does on the practice garden.
-- **Two panels called Harvest targets.** Point to the one with **Plan from weekly demand**.
+- **Harvest targets.** Before the country is saved the panel reads *Harvest targets · 3 Your buyer-demand records*; after, *Harvest targets · 3 Plan from weekly demand*. Green Horizon's fictional estimates are not given a coverage status [O-12].
 - **The practice numbers are not advice.** Say so aloud. The 0.6 kg/m² and 32 days are made up for the exercise.
 - **Sowing months are a local question.** If a learner asks "when should I sow lettuce?", send them to the packet, local extension and experienced neighbours. Don't answer from the practice garden.
 - **Resets.** Reloading the **Market garden example** page resets practice records [A-06].
@@ -441,7 +472,7 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## 11. Check your understanding
 
-**Q1. A lettuce target shows *Covered on paper*. What does that tell you?**
+**Q1. A target shows *Covered on paper* (or the plan review shows more capacity than the order needs). What does that tell you?**
 - A. The lettuce has been picked and weighed
 - B. The buyer has confirmed the order
 - C. The plan's estimates could meet the target, if they hold ✅
@@ -469,7 +500,8 @@ The page shows several "how much" figures that come from different sums. In an e
 
 ## Reviewer notes
 
-- **Claims used:** F-12, F-13, F-14, F-15, F-16, A-02, A-03, A-04, A-06, A-08, A-09, A-10, A-11, A-12, A-15.
+- **Claims used:** F-12, F-13, F-14, F-15, F-16, A-02, A-03, A-04, A-06, A-08, A-09, A-10, A-11, A-12, A-15, O-01, O-05 to O-13.
+- **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** sections 4a–4g were followed on the practice garden. **Covered on paper** and the calendar names were not seen there (source only; reviewer checklist R-3). The out-of-season warning and **Make a new plan** were not triggered.
 - **Agronomist review:** the field checks in section 3; the "pick outer leaves more lightly" fix in Case A; the "staggered by a few weeks" advice in Case B. No sowing month is given as advice.
 - **Native-language review:** "estimate", "on paper", "sowing window", "season", "bed" (glossary sections B and C).
 - **Audit links:** CP-047 (country hold), CP-048 (calendar far down), CP-049 (two "Harvest targets"), CP-068/069 (several "how much" figures), CP-073–083 and CP-097 (calendars by region), CP-079 (statuses).
@@ -479,12 +511,12 @@ The page shows several "how much" figures that come from different sums. In an e
 
 # Lesson 3 · Record the real harvest, then hand it over for packing
 
-**Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden, its buyers and its records are fictional. Claim IDs in square brackets, like [F-05], refer to `FACT-AND-LINK-LEDGER.md`. The food-safety points need sign-off by a food-safety or agronomy reviewer before publication.
+**Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden, its buyers and its records are fictional. Claim IDs in square brackets, like [F-05], refer to `FACT-AND-LINK-LEDGER.md`. The food-safety points need sign-off by a food-safety or agronomy reviewer before publication.
 
 **Time:** about 75 minutes, ideally on a picking morning.
 **You need:** clean crates, a scale, soap and clean water, a phone, and a pen and paper for the packing sheet.
 
-> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The plan showed **Covered on paper**: the sums add up, but nothing is picked yet. You can start here without those lessons.
+> **The story so far (Green Horizon).** The practice garden is a traced 0.09 ha plot near Pietermaritzburg with three 1.2 m × 16 m beds (*Reading the Landscape*). In *Vegetables and Staple Crops*, bed A1 was planned for lettuce: about 11.5 kg per cycle on fictional estimates, against a buyer's request of **8 kg a week** for *Weekly veg boxes (practice)*. The saved cycle showed *11.52 kg* of estimated capacity against the *10 kg* needed: covered on paper, but nothing is picked yet. You can start here without those lessons.
 
 ---
 
@@ -563,24 +595,30 @@ Also note: 6 kg is **one day's** pick. The order is **8 kg a week**. One day doe
 
 ### 4a. Record the harvest (Picked)
 
-1. Open **My Records**. Tap the **Picked** tab.
+1. Open **My Records** (in the practice garden: **View harvest and sales**). Tap the **Picked** tab.
 2. The form is **Log production**.
-3. **Produce / product**: choose or type the crop.
-4. **Quantity picked**: the weighed amount. **Unit**: kg is the default. Bunches, crates, trays and others are there too.
+3. **Produce / product**: choose the crop from the list.
+4. **Quantity picked**: the weighed amount. **Unit**: kg is the default. The list also has eggs, jars, bags, crates, bunches, trays and items [O-14].
 5. **Produce photo (optional)**: a photo of the crate on the scale is good evidence.
-6. Tap **Save harvest**. It appears under **Recent harvests**.
+6. Tap **Save harvest**. It appears under **Recent harvests**, with today's date [O-15].
 
-> **There is no date field on this form.** The entry counts in the month you **save** it. The app says: *Entries land in the month you recorded them; the logging forms have no date field yet.* [A-16]. So record on picking day. If you must record late, link it with the real date (4b).
+> **Forgot the quantity?** The form says *Enter a product and a quantity greater than zero.* and saves nothing [O-15].
+
+> **Commas in numbers.** The app writes kilograms the South African way: *6,0 kg* means six kilograms [O-14].
+
+> **There is no date field on this form.** A 5 kg practice harvest typed on 18 December showed as *18 Dec 2026*, whatever day it was picked [O-15]. The entry counts in the month you **save** it. The app says: *Entries land in the month you recorded them.* [A-16]. So record on picking day. If you must record late, link it with the real date (4b).
 
 ### 4b. Link it to the crop cycle, with the real picking date
 
-7. Open the Task Planner (**Dated work from your estimates**). Find the crop cycle. Tap **Link recorded harvest**.
-8. **Link an existing harvest** opens. Choose the **Harvest record**.
-9. **Actual harvest date**: the day you picked.
-10. Tick **I confirm this record and picking date belong to this crop cycle.**
-11. Tap **Link harvest record**.
+> **Missed step to watch for.** The Task Planner only offers **Link recorded harvest** for a crop cycle you have **saved**. Before that it says *No saved dated cycles can supply work here.* In the practice garden, save the lettuce cycle first (the planning lesson, section 4e, ends with **Save all 1 planned crop cycles**) [O-16].
 
-Reports later show the **Picked** date and the date it was **Recorded** separately. A gap between them is fine; a hidden gap is not.
+7. Open the Task Planner (**Dated work from your estimates**). Find the crop cycle, for example *Planned first pick for Lettuce · 2026-11-02*. Tap **Link recorded harvest**.
+8. **Link an existing harvest** opens. Choose the **Harvest record**. Each option shows when it was entered, for example *Lettuce · 6 kg · entered 2026-11-02 (UTC)* [O-16].
+9. **Actual harvest date**: the day you picked.
+10. Tick **I confirm this record and picking date belong to this crop cycle.** The link button stays grey until you tick it.
+11. Tap **Link harvest record**. In the practice garden the message is *DEMO harvest linked to this sample crop cycle.* [O-16]
+
+The crop progress report then lists the harvest under **Actual harvest**, with its harvest date, recorded quantity and record name [O-19].
 
 ### 4c. Record the sale (Sold)
 
@@ -593,7 +631,7 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
 15. **Daily harvest and buyer handover** shows one day. Set **View date (UTC)**; use **Previous day**, **Next day** or **Today**.
 16. Read the three panels: **Picking plan** (forecast), **Checked harvest** (your linked records), **Buyer handovers** (what was given).
 17. Note: *A request window does not set a handover date.* The buyer's week is not the day you delivered.
-18. Below, open **Buyer fulfilment** → **Packing and handover sheet**. Columns: **Requested**, **Checked allocation**, **Checked delivery**.
+18. Below, open **Buyer fulfilment**. **Weekly order review** shows, for Green Horizon's lettuce order: *Ordered 8 kg*, *Planned Unknown*, *Harvested in this garden Unknown*, *Allocated to this order Unknown*, *Recorded delivery 3 kg* [O-17]. **Packing and handover sheet** has the columns **Requested**, **Checked allocation** and **Checked delivery**.
 19. To add a handover, fill in:
     - **Buyer order** and **Order week**;
     - **Entry type**: **Delivery against a recorded sale**, or **Allocate linked harvest** (setting picked produce aside for an order);
@@ -601,6 +639,7 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
     - **Actual handover date**;
     - **Entry quantity**.
 20. Tap **Save buyer entry**. The app says *Buyer entry saved. The original record is retained.*
+    - **Second drop in the same week?** A new entry for the same record and week is refused: *This record already has an entry in the selected week. Edit the existing entry.* Use **Edit buyer entry** on the existing line instead [O-18].
 21. Print or share: **Download printable packing sheet** or **Download printable day**. Practice downloads start with `DEMO-`.
 
 **Warnings to act on**
@@ -630,11 +669,12 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
 
 ## 6. Without signal (offline)
 
-- **Harvests save on the phone.** Offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **In the practice garden** the header shows **Offline** and the harvest appears straight away, without that message, because practice records never leave the browser tab. After reconnecting, the list had no duplicates [O-15]. The signed-in message still needs a check on a real account (reviewer checklist R-4).
 - **My Records keeps its own queue.** The offline page may say *Nothing waiting to send. My Records saves separately.* That is normal.
 - **Buyer entries** are saved in the crop plan on this phone.
 - **Clearing site data removes downloads and unsent fieldwork.** Don't clear the browser until you are back in signal and the records have sent.
-- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone may show **Home** offline [A-10].
+- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
 - **Keep the paper note** until you see the record in **Recent harvests** on a second device or in a report.
 
 ---
@@ -642,7 +682,7 @@ Reports later show the **Picked** date and the date it was **Recorded** separate
 ## 7. Practice cases
 
 **Case A — Green Horizon, short-weighed box (market garden).** The packer sets 4 kg aside for veg boxes. The driver delivers 3 kg. The buyer's message says "3 kg received".
-- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened.*
+- What do you record? *A handover of 3 kg with the actual handover date, against the 4 kg sale. Don't change the sale to 3 kg to make it match; write a note about the missing 1 kg and find out what happened. If the last 1 kg is delivered later that week, edit the existing buyer entry to 4 kg and note the second date; the app does not accept a second entry for the same sale in the same week [O-18].*
 
 **Case B — carrots for the community kitchen (community garden).** Four volunteers pick carrots on Saturday. The kitchen wants 6 bunches. Nobody brought a scale; one volunteer counts 7 bunches. The kitchen cook takes 6 and one goes home with a volunteer.
 - What do you record? *Picked: 7 bunches (unit: bunches), with a note "not weighed". Handover: 6 bunches to the kitchen, with the date. Next time, weigh three bunches so a later report can estimate kilograms honestly.*
@@ -728,7 +768,8 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 ## Reviewer notes
 
-- **Claims used:** F-01 to F-11, F-17, F-20, A-03, A-05, A-06, A-10, A-12, A-16 to A-19.
+- **Claims used:** F-01 to F-11, F-17, F-20, A-03, A-05, A-06, A-10, A-12, A-16 to A-19, O-14 to O-19.
+- **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** sections 4a, 4b and 4d were followed on the practice garden, including the missed quantity, a 5 kg short harvest, an offline save and reconnect, linking the 6 kg harvest and a refused second handover. The **Sold** form (4c), the printable downloads and the signed-in offline message were not exercised (reviewer checklist R-4, R-5).
 - **Food-safety and agronomist review required:** all of section 3, Case B's "not weighed" practice, and the sprayed-crop box [F-11, not verified].
 - **Native-language review:** "picked / harvested", "pack / packing sheet", "handover", "allocation", "share" (glossary section D).
 - **Audit links:** CP-057 (unrounded kg), CP-070/071 (repeated rows), the guide mismatch on the harvest form labels.
@@ -738,12 +779,12 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 # Lesson 4 · Show what changed, in a report someone else can check
 
-**Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `FACT-AND-LINK-LEDGER.md`.
+**Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
 **You need:** your own records (or the practice garden), a phone, and paper.
 
-> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, **Covered on paper** (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
+> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, covered on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
 
 ---
 
@@ -772,7 +813,7 @@ A checkable report shows three things:
 | --- | --- | --- | --- |
 | Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
 | Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
-| Lettuce, A1 | About 11.5 kg per cycle (fictional estimate); 8 kg/week requested; **Covered on paper** | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
+| Lettuce, A1 | 11.52 kg per cycle (fictional estimate); 8 kg/week requested, 10 kg to pick at 80% marketable; covered on paper | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
 | Lettuce sale | — | 4 kg for R100 to Weekly veg boxes (practice) | Sale record |
 | Lettuce handover | 8 kg/week requested | 3 kg handed over, linked to the sale | Packing and handover sheet |
 | Chard, B1 | 12 bunches, then **0** the next week | Not picked yet | Weekly plan |
@@ -801,35 +842,40 @@ Short actions.
 
 ### 4a. See plan against actual
 
+> **No Charts tab?** Growers start on the *Simple* view, which hides **Charts**. Open **Home**, tap **Settings**, and under **How much to show** choose **All tools**. Then use the tab bar's **Records** button (in the practice garden, don't reload the page: that resets the setting) [O-22].
+
 1. Open **My Records**. Tap **Charts**.
 2. Under **Harvest graphs**, choose **Picked & sold**. This shows recorded amounts only.
 3. Choose **Plan vs actual**. It sets the plan against what you picked.
 4. The note says: *No forecast is counted as a recorded harvest.* [A-21]
-5. You may see **Plan comparison unavailable**, with a reason such as *Confirm the planning basis before using local crop benchmarks.* That means the plan has nothing checked to compare against yet. Your picked and sold records still show; say in the report that there was no comparison.
+5. You may see **Plan comparison unavailable**, with a reason. In the practice garden on 18 December 2026 the reason was *A saved planting has a bed identifier used by more than one design. Its planning source must be resolved before a finance forecast can be shown.* [O-23] Your picked and sold records still show; say in the report that there was no comparison, and why.
 6. A **dashed outline** means more was sold that month than was recorded as picked. Usually a harvest was not written down. Find it before you report.
 7. **Export this month (CSV)** gives a spreadsheet of the month's records.
 
 ### 4b. Compare periods
 
-8. In **My Records**, open **Farm reports**.
+8. In **My Records**, tap **Production & finance reports**. It opens **Farm reports** [O-24].
 9. Choose **Reporting period**: **Month**, **Season** or **Calendar year**.
 10. Choose **Compare recorded totals**: **No comparison**, **Previous calendar period** or **Same calendar period last year**.
 11. Remember: entries count in the month they were **entered**. A harvest picked on 30 November and typed on 1 December shows in December here [A-16].
 
 ### 4c. A crop progress report with dates
 
-12. Open the Task Planner (**Dated work from your estimates**).
+12. Open the Task Planner (**Dated work from your estimates**). It only lists saved crop cycles (see the harvest lesson, section 4b).
 13. Use **Record what happened** to add a field observation. Set **Date you observed this**. Tap **Save observation in journal**.
-14. Open **Crop progress reports**. Tap **Download report**.
-15. The app says: *Progress report downloaded. Review it before sharing.*
-16. Each harvest line shows the **Picked** date, the date it was **Recorded** and its record ID [A-23]. A mentor can match these to your paper notes.
+14. Open **Crop progress reports**. Choose the cycle, for example *A1 · Salad greens · Planned field entry for Lettuce · 2026-10-01*, and tap **Download report**.
+15. The app says: *Progress report downloaded. Review it before sharing.* In the practice garden the file is called `DEMO-crop-progress-report.html` [O-19].
+16. Under **Actual harvest**, each linked harvest shows its **Harvest date**, **Recorded quantity** and **Harvest record** name. Green Horizon's line reads *2026-11-02 · 6 kg · green-horizon-example-harvest* [O-19]. A mentor can match these to your paper notes.
+17. Under **Recorded work**, the report lists journal notes that match the cycle. If it says *No journal observations matched the current plan*, your notes were not linked; add one with **Record what happened** [O-19].
 
 ### 4d. A site report
 
-17. Open **Site reports**. Choose **Saved sites**, then **Open site & generate report**.
-18. **Improve this report** shows how many of 7 areas have records (for example, *3 of 7 areas have records · see what to add or review*). Add what you can before generating.
-19. Tap **Generate report**. Read it. **Save** it, then **Export PDF** if you need a file.
-20. To reopen an earlier report, choose **Saved reports**.
+**Site reports need a signed-in account.** Opening them without signing in goes to **Sign in** [O-25].
+
+18. Open **Site reports**. Choose **Saved sites**, then **Open site & generate report**.
+19. **Improve this report** shows how many of 7 areas have records (for example, *3 of 7 areas have records · see what to add or review*). Add what you can before generating.
+20. Tap **Generate report**. Read it. **Save** it, then **Export PDF** if you need a file.
+21. To reopen an earlier report, choose **Saved reports**.
 
 > **Generated text needs checking.** If any sentence in a generated report is not backed by a record in your evidence table, change or delete it before sharing.
 
@@ -860,7 +906,7 @@ Label every number in a report with one of these.
 - **Farm reports offline** show: *Offline: this report uses the records currently available on this device. Newer shared records may be missing.* If you see that, say so in the report, or wait for signal.
 - The offline page lists AI reports among things that still need a connection.
 - Downloaded files (PDF, CSV, progress report) stay on the phone. They do not update when records change. Note the download date on anything you share.
-- A page never opened on this phone may show **Home** offline [A-10].
+- A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
 
 ---
 
@@ -931,6 +977,8 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 - **Pairs work best.** One grower, one mentor. Swap roles.
 - **Privacy before sharing.** Reports can contain a location, names, prices and income. The app says *Review it before sharing.* Mean it. Agree with the group what can go to a funder.
 - **Mentor access.** In the app, a mentor sees the field teams assigned to them. A mentor checking a report outside that should get the file from the grower.
+- **Sign-in needed.** **Site reports** open only on a signed-in account. In a class using the practice garden, use **Farm reports**, **Plan vs actual** and the crop progress report instead.
+- **Charts is hidden by default.** Growers start on *Simple*. Show learners **Settings → How much to show → All tools** before section 4a.
 - **Sample-only buttons.** **Download evidence report** and **Mentor notes and follow-up** appear on the sample farm page, not on a learner's own site. Use them as a model.
 - **Generated reports.** Treat generated text like a draft from a helper: check every claim against records.
 - **The guide says "Saved sites & reports"**; the page title is **Site reports**, with **Saved sites** and **Saved reports** as choices.
@@ -968,7 +1016,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 ## Reviewer notes
 
-- **Claims used:** A-05, A-06, A-08, A-10, A-16, A-21 to A-24.
+- **Claims used:** A-05, A-06, A-08, A-10, A-16, A-21 to A-24, O-19, O-22 to O-25.
 - **Native-language review:** "report", "evidence", "forecast", "actual", "mentor", "share" (glossary sections C, E and F).
 - **Product follow-up (not for learners):** the in-app Evidence guide's "Saved sites & reports" wording; the sample-only evidence report button.
-- **Not verified in a browser** in this container.
+- **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** Charts (after **All tools**), **Plan vs actual**, **Farm reports** and the crop progress report download were followed on the practice garden. **Site reports**, **Export PDF**, the sample-farm evidence report and the offline Farm reports note were not exercised; site reports need sign-in (reviewer checklist R-6, R-7).

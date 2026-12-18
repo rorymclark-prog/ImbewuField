@@ -16,11 +16,13 @@ The same record runs through all four: a 30 Ã— 30 m traced boundary (0.09 ha) â†
 Each lesson has a plain-language opening, the practice record, short field actions, the phone steps with current screen names, a "what kind of value is this?" table (assumption, forecast or actual record), an offline section, a market-garden and a community-garden case, an exercise with evidence to collect, a common mistake, facilitator notes, and three assessment questions with answers and explanations.
 
 **Start with** [`HANDBACK.md`](HANDBACK.md) for what needs review.
+
+**Three-day field-readiness review (18 December 2026):** progress is recorded in [`CHECKPOINTS.md`](CHECKPOINTS.md). Day 1 added [`DAY-1-JOURNEY-AUDIT.md`](DAY-1-JOURNEY-AUDIT.md) (what was observed on the public app), [`JOURNEY-MATRIX.md`](JOURNEY-MATRIX.md) (step by step) and [`REVIEWER-PHONE-CHECKLIST.md`](REVIEWER-PHONE-CHECKLIST.md) (what still needs a signed-in or real-phone check). Saved screen text is in `evidence/phone-walk-2026-12-18/`.
 Also here: [`READING-COPY.md`](READING-COPY.md) (all four lessons in one file), [`EDITOR-MAP.md`](EDITOR-MAP.md), [`FACT-AND-LINK-LEDGER.md`](FACT-AND-LINK-LEDGER.md), [`GLOSSARY-FOR-ISIZULU.md`](GLOSSARY-FOR-ISIZULU.md), [`COMPANION-OUTLINES.md`](COMPANION-OUTLINES.md).
 
 `READING-COPY.md` is generated from the lesson files. Edit the lessons, then rebuild it:
 
 ```sh
 cd docs/drafts/grower-course-pack-2026-12-17
-{ cat reading-copy-header.md; for f in lessons/L*.md; do printf '\n\n---\n\n'; sed 's|`../FACT-AND-LINK-LEDGER.md`|`FACT-AND-LINK-LEDGER.md`|' "$f"; done; } > READING-COPY.md
+{ cat reading-copy-header.md; for f in lessons/L*.md; do printf '\n\n---\n\n'; sed 's|`\.\./|`|g' "$f"; done; } > READING-COPY.md
 ```

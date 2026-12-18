@@ -1,11 +1,11 @@
 # Lesson 4 · Show what changed, in a report someone else can check
 
-**Status: draft for review. Not published.** The screen names were checked against ImbewuField `main` at `f92b4e67` on 17 December 2026. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `../FACT-AND-LINK-LEDGER.md`.
+**Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `../FACT-AND-LINK-LEDGER.md`.
 
 **Time:** about 60 minutes. Best done in pairs: one grower, one person acting as mentor.
 **You need:** your own records (or the practice garden), a phone, and paper.
 
-> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, **Covered on paper** (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
+> **The story so far (Green Horizon).** A traced 0.09 ha practice plot with three beds (*Reading the Landscape*). Bed A1 planned for lettuce against an order of 8 kg a week, covered on paper (*11.52 kg* estimated against *10 kg* needed) (*Vegetables and Staple Crops*). Then, on 2 November 2026: **6 kg picked**, **4 kg sold** for R100, **3 kg handed over** (the harvest lesson, *Record the real harvest, then hand it over for packing*). This lesson turns that record into a report. You can start here without the earlier lessons.
 
 ---
 
@@ -34,7 +34,7 @@ A checkable report shows three things:
 | --- | --- | --- | --- |
 | Boundary | — | 30 × 30 m traced, 0.09 ha, **not surveyed** | Parcels screenshot, sketch |
 | Beds | Three beds planned | A1, A2, B1, each 1.2 × 16 m | Bed list |
-| Lettuce, A1 | About 11.5 kg per cycle (fictional estimate); 8 kg/week requested; **Covered on paper** | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
+| Lettuce, A1 | 11.52 kg per cycle (fictional estimate); 8 kg/week requested, 10 kg to pick at 80% marketable; covered on paper | 6 kg picked on 2 Nov | Harvest record, scale photo, journal "First lettuce pick" |
 | Lettuce sale | — | 4 kg for R100 to Weekly veg boxes (practice) | Sale record |
 | Lettuce handover | 8 kg/week requested | 3 kg handed over, linked to the sale | Packing and handover sheet |
 | Chard, B1 | 12 bunches, then **0** the next week | Not picked yet | Weekly plan |
@@ -63,35 +63,40 @@ Short actions.
 
 ### 4a. See plan against actual
 
+> **No Charts tab?** Growers start on the *Simple* view, which hides **Charts**. Open **Home**, tap **Settings**, and under **How much to show** choose **All tools**. Then use the tab bar's **Records** button (in the practice garden, don't reload the page: that resets the setting) [O-22].
+
 1. Open **My Records**. Tap **Charts**.
 2. Under **Harvest graphs**, choose **Picked & sold**. This shows recorded amounts only.
 3. Choose **Plan vs actual**. It sets the plan against what you picked.
 4. The note says: *No forecast is counted as a recorded harvest.* [A-21]
-5. You may see **Plan comparison unavailable**, with a reason such as *Confirm the planning basis before using local crop benchmarks.* That means the plan has nothing checked to compare against yet. Your picked and sold records still show; say in the report that there was no comparison.
+5. You may see **Plan comparison unavailable**, with a reason. In the practice garden on 18 December 2026 the reason was *A saved planting has a bed identifier used by more than one design. Its planning source must be resolved before a finance forecast can be shown.* [O-23] Your picked and sold records still show; say in the report that there was no comparison, and why.
 6. A **dashed outline** means more was sold that month than was recorded as picked. Usually a harvest was not written down. Find it before you report.
 7. **Export this month (CSV)** gives a spreadsheet of the month's records.
 
 ### 4b. Compare periods
 
-8. In **My Records**, open **Farm reports**.
+8. In **My Records**, tap **Production & finance reports**. It opens **Farm reports** [O-24].
 9. Choose **Reporting period**: **Month**, **Season** or **Calendar year**.
 10. Choose **Compare recorded totals**: **No comparison**, **Previous calendar period** or **Same calendar period last year**.
 11. Remember: entries count in the month they were **entered**. A harvest picked on 30 November and typed on 1 December shows in December here [A-16].
 
 ### 4c. A crop progress report with dates
 
-12. Open the Task Planner (**Dated work from your estimates**).
+12. Open the Task Planner (**Dated work from your estimates**). It only lists saved crop cycles (see the harvest lesson, section 4b).
 13. Use **Record what happened** to add a field observation. Set **Date you observed this**. Tap **Save observation in journal**.
-14. Open **Crop progress reports**. Tap **Download report**.
-15. The app says: *Progress report downloaded. Review it before sharing.*
-16. Each harvest line shows the **Picked** date, the date it was **Recorded** and its record ID [A-23]. A mentor can match these to your paper notes.
+14. Open **Crop progress reports**. Choose the cycle, for example *A1 · Salad greens · Planned field entry for Lettuce · 2026-10-01*, and tap **Download report**.
+15. The app says: *Progress report downloaded. Review it before sharing.* In the practice garden the file is called `DEMO-crop-progress-report.html` [O-19].
+16. Under **Actual harvest**, each linked harvest shows its **Harvest date**, **Recorded quantity** and **Harvest record** name. Green Horizon's line reads *2026-11-02 · 6 kg · green-horizon-example-harvest* [O-19]. A mentor can match these to your paper notes.
+17. Under **Recorded work**, the report lists journal notes that match the cycle. If it says *No journal observations matched the current plan*, your notes were not linked; add one with **Record what happened** [O-19].
 
 ### 4d. A site report
 
-17. Open **Site reports**. Choose **Saved sites**, then **Open site & generate report**.
-18. **Improve this report** shows how many of 7 areas have records (for example, *3 of 7 areas have records · see what to add or review*). Add what you can before generating.
-19. Tap **Generate report**. Read it. **Save** it, then **Export PDF** if you need a file.
-20. To reopen an earlier report, choose **Saved reports**.
+**Site reports need a signed-in account.** Opening them without signing in goes to **Sign in** [O-25].
+
+18. Open **Site reports**. Choose **Saved sites**, then **Open site & generate report**.
+19. **Improve this report** shows how many of 7 areas have records (for example, *3 of 7 areas have records · see what to add or review*). Add what you can before generating.
+20. Tap **Generate report**. Read it. **Save** it, then **Export PDF** if you need a file.
+21. To reopen an earlier report, choose **Saved reports**.
 
 > **Generated text needs checking.** If any sentence in a generated report is not backed by a record in your evidence table, change or delete it before sharing.
 
@@ -122,7 +127,7 @@ Label every number in a report with one of these.
 - **Farm reports offline** show: *Offline: this report uses the records currently available on this device. Newer shared records may be missing.* If you see that, say so in the report, or wait for signal.
 - The offline page lists AI reports among things that still need a connection.
 - Downloaded files (PDF, CSV, progress report) stay on the phone. They do not update when records change. Note the download date on anything you share.
-- A page never opened on this phone may show **Home** offline [A-10].
+- A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
 
 ---
 
@@ -193,6 +198,8 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 - **Pairs work best.** One grower, one mentor. Swap roles.
 - **Privacy before sharing.** Reports can contain a location, names, prices and income. The app says *Review it before sharing.* Mean it. Agree with the group what can go to a funder.
 - **Mentor access.** In the app, a mentor sees the field teams assigned to them. A mentor checking a report outside that should get the file from the grower.
+- **Sign-in needed.** **Site reports** open only on a signed-in account. In a class using the practice garden, use **Farm reports**, **Plan vs actual** and the crop progress report instead.
+- **Charts is hidden by default.** Growers start on *Simple*. Show learners **Settings → How much to show → All tools** before section 4a.
 - **Sample-only buttons.** **Download evidence report** and **Mentor notes and follow-up** appear on the sample farm page, not on a learner's own site. Use them as a model.
 - **Generated reports.** Treat generated text like a draft from a helper: check every claim against records.
 - **The guide says "Saved sites & reports"**; the page title is **Site reports**, with **Saved sites** and **Saved reports** as choices.
@@ -230,7 +237,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 ## Reviewer notes
 
-- **Claims used:** A-05, A-06, A-08, A-10, A-16, A-21 to A-24.
+- **Claims used:** A-05, A-06, A-08, A-10, A-16, A-21 to A-24, O-19, O-22 to O-25.
 - **Native-language review:** "report", "evidence", "forecast", "actual", "mentor", "share" (glossary sections C, E and F).
 - **Product follow-up (not for learners):** the in-app Evidence guide's "Saved sites & reports" wording; the sample-only evidence report button.
-- **Not verified in a browser** in this container.
+- **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** Charts (after **All tools**), **Plan vs actual**, **Farm reports** and the crop progress report download were followed on the practice garden. **Site reports**, **Export PDF**, the sample-farm evidence report and the offline Farm reports note were not exercised; site reports need sign-in (reviewer checklist R-6, R-7).

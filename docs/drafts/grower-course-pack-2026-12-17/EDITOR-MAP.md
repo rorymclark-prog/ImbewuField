@@ -6,7 +6,15 @@
 
 The existing course teaches **why and how in the field** (modules) and **which buttons to press** (app guides). The four new lessons sit between the two: one practice garden carried from field to phone to report, with the value types (assumption, forecast, actual record) kept apart.
 
-**Decision (Rory, 17 December 2026): spread the lessons across the existing modules.** Each lesson goes at the **end** of its module under a new ID. Learner progress is stored by lesson ID (`lib/task-board.ts`, the shared completed-id set), so inserting a lesson mid-module and renumbering would mark the wrong lessons complete. Appending avoids that.
+**Decision (Rory, 17 December 2026): spread the lessons across the existing modules.** Each lesson goes at the **end** of its module under a new ID. Appending keeps every existing lesson ID unchanged, so lesson-level material keyed on those IDs (translation drafts, decks, audio and image briefs, `relatedLessonIds`) stays attached to the right lesson.
+
+**How progress is saved (corrected 18 December 2026).** An earlier draft of this map said progress is stored per lesson in `lib/task-board.ts`. That was wrong: that file keeps task ticks. Course progress is stored **per module**: `app/student/page.tsx` toggles the module ID in the learner's `course_progress` record, and `lib/course-gating.ts` (`isModuleComplete`) unlocks the next module from it. So:
+- adding a lesson cannot corrupt anyone's saved progress;
+- a learner who has already ticked *Reading the Landscape*, *Vegetables and Staple Crops* or *Market Gardening & Community* as done will **not** be sent back to the new lesson. Rory decides whether that is acceptable or whether returning learners get a notice (`HANDBACK.md`, decision D-2).
+
+**Translations must keep pace (found 18 December 2026).** About 14 test assertions require a translated module to have the same number of lessons as the English module, for example `tests/course-content.test.ts:39` and `tests/course-translation-drafts-st-reading-landscape.test.ts:50` (*all four source lessons must be represented*). Draft translations exist for all three affected modules (Sesotho, Xitsonga, Tshivenḓa; isiZulu sources in `lib/course-translation-draft-sources-zu.ts`). Appending a lesson in English alone would fail those tests. The change that adds a lesson needs matching translation entries, or an agreed placeholder rule, in the same change (`HANDBACK.md`, decision D-3).
+
+**IDs checked (18 December 2026).** None of the four proposed IDs appears anywhere in `app/`, `components/`, `lib/` or `tests/`, and each is the next free number in its module's `<module>-l<n>` pattern.
 
 | New lesson | Module | Proposed ID (append) | Comes after | Builds on (proposed `relatedLessonIds`) | Pairs with app guides |
 | --- | --- | --- | --- | --- | --- |
