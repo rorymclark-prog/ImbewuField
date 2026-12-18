@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronsDown, ChevronsUp, Layers3, Map, Shapes, Sprout, Tag, X } from 'lucide-react';
 import type { DesignLayerState } from '@/lib/design-elements';
 import { describeRivierImageryProvenance, RIVIER_MAP_LINK } from '@/lib/rivier-satellite';
@@ -48,15 +49,9 @@ export default function RivierLayers({ dock, width, maxWidth, onWidth, layers, t
     credit,
   });
 
-  return <div lang="en" className={dock ? styles.dock : styles.overlay} style={{ width: dock ? width : undefined }}
-    onKeyDown={e => { if (e.key === 'Escape' && !dock && open) { e.preventDefault(); closeDrawer(); } }}>
-    {!dock && <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open}
-      aria-controls="rivier-layers-panel" onClick={() => setOpen(!open)}>
-      <Layers3 size={17} aria-hidden /> Layers
-    </button>}
-    {!dock && open && <div className={styles.backdrop} aria-hidden onClick={closeDrawer} />}
-    {(dock || open) && <aside ref={panelRef} id="rivier-layers-panel" aria-label="Map layers"
+  const panel = <aside lang="en" ref={panelRef} id="rivier-layers-panel" aria-label="Map layers"
       role={!dock ? 'dialog' : undefined} aria-modal={!dock ? true : undefined}
+      onKeyDown={e => { if (e.key === 'Escape' && !dock) { e.preventDefault(); closeDrawer(); } }}
       className={dock ? styles.panel : `${styles.panel} ${styles.drawer} ${expanded ? styles.expanded : ''}`}>
       <header>
         <Layers3 size={19} aria-hidden /> Layers
@@ -99,7 +94,17 @@ export default function RivierLayers({ dock, width, maxWidth, onWidth, layers, t
         </details>}
         <p>Field outlines are approximate. The practice beds may differ from what you see in the satellite image.</p>
       </div>
-    </aside>}
+    </aside>;
+
+  return <div lang="en" className={dock ? styles.dock : styles.overlay} style={{ width: dock ? width : undefined }}>
+    {!dock && <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open}
+      aria-controls="rivier-layers-panel" onClick={() => setOpen(!open)}>
+      <Layers3 size={17} aria-hidden /> Layers
+    </button>}
+    {dock ? panel : open && createPortal(<>
+      <div className={styles.backdrop} aria-hidden onClick={closeDrawer} />
+      {panel}
+    </>, document.body)}
     {dock && <div className={styles.handle} role="separator" aria-label="Drag to resize the Layers panel"
       aria-orientation="vertical" aria-valuenow={width} aria-valuemin={DESKTOP_LAYERS_PANEL_MIN} aria-valuemax={maxWidth}
       tabIndex={0} onKeyDown={e => {
