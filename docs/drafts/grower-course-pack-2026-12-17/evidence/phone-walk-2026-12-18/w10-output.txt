@@ -150,7 +150,7 @@ Planned next-entry boundary for Lettuce
 
 A1 · Salad greens · Planned from your own estimates · 2026-11-10 · Availability boundary on
 options ["Choose a harvest record","Lettuce · 6 kg · entered 2026-11-02 (UTC)"]
-date type date value 
+date type date value
 AFTER LINK:
 DEMO harvest linked to this sample crop cycle.
 PROGRESS:
@@ -161,7 +161,7 @@ Choose a saved crop cycle. Its report includes the bed area, planned dates, matc
 A1 · Salad greens · Planned field entry for Lettuce · 2026-10-01
 Download report
 
-Planned field entry for 
+Planned field entry for
 DOWNLOADED progress-DEMO-crop-progress-report.html
 MSG: Progress report downloaded. Review it before sharing.
 
