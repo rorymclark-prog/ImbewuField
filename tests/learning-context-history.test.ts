@@ -36,7 +36,9 @@ for (const oldSpan of [
     + predecessorText.slice(at + oldSpan.length);
 }
 const predecessor = Buffer.from(predecessorText);
-assert.equal(current.length, 88952); assert.equal(sha(current), 'f23d09da811b0ce020cd60287ee5fb991156bec61d43aaa40dd6b73c8c4ed5b2');
+// The live page is now the D-2 new-lesson-notice successor (December 2026); the layer projects it
+// through the education-labs page (88952 bytes, f23d09da...) before every check below.
+assert.equal(current.length, 89090); assert.equal(sha(current), '65592b9b82b51f6bafce475f0e6c597d268927a9ce2612ef2e28858c29d7c4c9');
 const shortcut = readFileSync(absolute('tests/fixtures/student-page-manual-shortcut.tsx.txt'));
 assert.equal(shortcut.length, 88519); assert.equal(sha(shortcut), 'b63181ee9d1cca5d83da3084e8a0c1c477d59720827e01da11e851fedc4a5599');
 assert.equal(predecessor.length, 88053); assert.equal(sha(predecessor), 'a361890bfdb03c22e74a01b61516f759cf93225ca20b83edf422aa37a9712272');

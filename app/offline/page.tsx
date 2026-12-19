@@ -14,6 +14,7 @@ import { canSeeNavLink } from '@/lib/role-access';
 import { isSampleMode } from '@/lib/sample-mode';
 import { translate, useLanguage } from '@/lib/i18n';
 import { useAppLevel } from '@/lib/app-level';
+import { unavailablePageFromSearch } from '@/lib/offline-unavailable';
 
 const PAGE_NAME_KEYS: Record<string, string> = {
   '/home': 'offlinePageHome', '/offline': 'offlinePageOffline', '/farmer': 'offlinePageFarmer',
@@ -62,6 +63,9 @@ export default function OfflinePage(){
   const [online,setOnline]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState<OfflineMessage|null>(null),[error,setError]=useState<string|string[]>('');
   const [pages,setPages]=useState<Record<string,FieldPageStatus>>({}),[rows,setRows]=useState<DeviceRow[]>([]),[confirmDiscard,setConfirmDiscard]=useState('');
   const paths=Object.keys(FIELD_PAGE_NAMES).filter(path=>canSeeNavLink(role,path));
+  // D8: the page the service worker could not open offline, named from this page's own address.
+  const [unavailable,setUnavailable]=useState<string|null>(null);
+  useEffect(()=>{setUnavailable(unavailablePageFromSearch(window.location.search,window.location.origin));},[]);
   const showError = (message: string) => {
     const key = OFFLINE_ERROR_KEYS[message];
     return key ? t(key) : <bdi lang="">{message}</bdi>;
@@ -134,6 +138,11 @@ export default function OfflinePage(){
     <h1 className="t-h1" style={{margin:0,color:'var(--text-primary)'}}>{lang==='en'?'Saved on this device':t('offlineTitle')}</h1>
     <div className="space-y-4 mt-4">
     {draftLocale&&<p role="note" style={{...card,background:'var(--bg-2)'}}>{t('offlineDraftNotice')}</p>}
+    {unavailable&&(()=>{const path=unavailable.split('?')[0];const key=PAGE_NAME_KEYS[path];const name=key?<bdi lang={lang}>{t(key)}</bdi>:'This page';return <section aria-live="polite" aria-label="Page not saved on this device" lang="en" className="space-y-2" style={{...card,borderColor:'var(--gold)'}}>
+      <h2 className="t-h2" style={{margin:0}}>{online?'You are connected again':<>{name} is not saved on this device</>}</h2>
+      <p style={{margin:0}}>{online?<>{name} can open now.</>:<>It needs a connection to open. Next time you have signal, open it once{paths.includes(path)?<> or use <strong>{translate('en','offlinePrepareButton')}</strong> below</>:null} so it is saved for later.</>}</p>
+      <a href={unavailable} style={{...button,display:'inline-flex',alignItems:'center',justifyContent:'center',textDecoration:'none'}}>{online?(key?<span>Open {name}</span>:'Open the page'):'Try again'}</a>
+    </section>;})()}
     {/* nav-06: was just the bold word "Connected" with no icon and no sentence, which read like
         a leftover label rather than a status. */}
     <div role="status" style={{...card,display:'flex',alignItems:'flex-start',gap:10}}>

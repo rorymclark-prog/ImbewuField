@@ -9,6 +9,7 @@ import { FIELD_CHANGED, FIELD_SYNCED } from '../lib/field-request-model.ts';
 import { fieldScope, type FieldIdentity } from '../lib/field-session.ts';
 import { canSeeNavLink } from '../lib/role-access.ts';
 import type { DeviceRow } from '../lib/field-device-store.ts';
+import { unavailablePageFromSearch } from '../lib/offline-unavailable.ts';
 
 export const offlineQaIdentity:FieldIdentity={uid:'qa-offline-user',org:'qa-offline-org',role:'mentor'};
 export function offlineQaRows():DeviceRow[]{
@@ -31,14 +32,16 @@ export interface OfflineQaOptions {
   downloadPages?:(prepare:boolean,paths:string[],status:(p:any)=>void)=>Promise<void>;
   sync?:(rows:Map<string,DeviceRow>)=>Promise<void>;
   readError?:string;api?:(path:string)=>Promise<any>;
+  /** The page's query, e.g. '?unavailable=%2Fcropplan' when the service worker sent the grower here. */
+  search?:string;
 }
 export async function actualOfflineUi(initialLanguage:ControlLanguage,options:OfflineQaOptions={}){
   let lang=initialLanguage,simple=options.simple??false,sample=options.sample??false,identity:FieldIdentity|null=options.guest?null:{...offlineQaIdentity};
   const values=new Map((options.rows??offlineQaRows()).map(r=>[r.key,structuredClone(r)]));
-  const window=new EventTarget(),navigator={onLine:options.online??true,storage:{persist:async()=>true}};
+  const window=Object.assign(new EventTarget(),{location:{origin:'https://field.test',search:options.search??''}}),navigator={onLine:options.online??true,storage:{persist:async()=>true}};
   const changes:string[]=[],downloads:Array<{blob:Blob;name:string}>=[],apiCalls:string[]=[],pageCalls:boolean[]=[];
   let downloadBlob:Blob;
-  const scope:Record<string,unknown>={React,...React,ChevronDown,Wifi,WifiOff,window,navigator,FIELD_PAGE_NAMES,FIELD_CHANGED,FIELD_SYNCED,fieldScope,canSeeNavLink,
+  const scope:Record<string,unknown>={React,...React,ChevronDown,Wifi,WifiOff,window,navigator,FIELD_PAGE_NAMES,FIELD_CHANGED,FIELD_SYNCED,fieldScope,canSeeNavLink,unavailablePageFromSearch,
     Link:({children,...props}:any)=>React.createElement('a',props,children),AppHeader:({title}:any)=>React.createElement('header',null,title),TabBar:()=>null,
     useLanguage:()=>({lang,t:controlT(lang)}),translate:(language:ControlLanguage,key:string)=>controlT(language)(key),useAppLevel:()=>simple?'simple':'full',
     useAuth:()=>({user:identity?{uid:identity.uid}:null,profile:identity?{org_id:identity.org,role:identity.role}:null,role:identity?.role??null}),fieldIdentity:()=>identity,isSampleMode:()=>sample,

@@ -7,6 +7,15 @@ import styles from '@/components/course/EducationLabs.module.css';
 export default function GreenHorizonSuccessionLab({ targetKgPerWeek }: { targetKgPerWeek: number }) {
   const [staggerDays, setStaggerDays] = useState(14);
   const st = computeSuccessionRelay(staggerDays, targetKgPerWeek);
+  // The intro quotes the Day-1 glut from the same model the chart draws. It used to print
+  // target × 4 beside "four 16 kg beds", which read as 4 × 16 = 32 and confused growers in the
+  // course review (18 December 2026): each bed gives 16 kg over two weeks, 8 kg in each.
+  const glut = computeSuccessionRelay(0, targetKgPerWeek);
+  const glutWeeks = glut.weeks.filter((w) => w.harvestKg === glut.peakGlutKg).map((w) => w.week);
+  const perBedWeeklyKg = glut.peakGlutKg / 4;
+  const glutWhen = glutWeeks.length > 1
+    ? `each of weeks ${glutWeeks.slice(0, -1).join(', ')} and ${glutWeeks[glutWeeks.length - 1]}`
+    : `week ${glutWeeks[0]}`;
 
   const tone =
     st.verdict === 'continuous-supply'
@@ -19,10 +28,10 @@ export default function GreenHorizonSuccessionLab({ targetKgPerWeek }: { targetK
     <section className={styles.card} aria-label="Interactive market-garden staggered sowing planner">
       <div className={styles.header}>
         <div>
-          <span className={styles.eyebrow}>Practice relay planner · Beds A1–A4</span>
+          <span className={styles.eyebrow}>Practice relay planner · 4 practice beds</span>
           <h3 className={`font-display ${styles.title}`}>Why staggered sowing hits the {targetKgPerWeek} kg/wk buyer box</h3>
           <p className={styles.sub}>
-            Sowing all four 16 kg lettuce beds on Day 1 floods week 7 with {targetKgPerWeek * 4} kg and leaves empty crates later. Stagger sowing intervals to deliver steady weekly boxes.
+            Four practice lettuce beds, separate from the three beds in the Green Horizon plan. Each bed gives {perBedWeeklyKg * 2} kg over two weeks, {perBedWeeklyKg} kg a week. Sown all on Day 1, they put {glut.peakGlutKg} kg into {glutWhen}, then leave empty crates. Stagger sowing to deliver steady weekly boxes.
           </p>
         </div>
       </div>
@@ -49,7 +58,7 @@ export default function GreenHorizonSuccessionLab({ targetKgPerWeek }: { targetK
       </div>
 
       <div className={styles.svgWrap}>
-        <svg className={styles.svg} viewBox="0 0 560 205" role="img" aria-label="16-week lettuce harvest curve against 8 kg/wk buyer target">
+        <svg className={styles.svg} viewBox="0 0 560 205" role="img" aria-label={`16-week lettuce harvest curve against ${targetKgPerWeek} kg/wk buyer target`}>
           <rect width="560" height="205" fill="#162419" />
           <line x1="34" y1={165 - targetKgPerWeek * 3.8} x2="540" y2={165 - targetKgPerWeek * 3.8} stroke="#f5c86b" strokeWidth="1.5" strokeDasharray="5 4" />
           <text x="536" y={159 - targetKgPerWeek * 3.8} textAnchor="end" fill="#f5c86b" fontSize="12" fontWeight="700">
@@ -88,7 +97,7 @@ export default function GreenHorizonSuccessionLab({ targetKgPerWeek }: { targetK
 
       <p className={`${styles.verdict} ${tone}`} role="status">
         {st.verdict === 'continuous-supply'
-          ? '14-day relay fills weeks 7–14 continuously at 8 kg/wk with zero buyer shortfalls or spoilage gluts.'
+          ? `14-day relay fills weeks 7–14 continuously at ${targetKgPerWeek} kg/wk with zero buyer shortfalls or spoilage gluts.`
           : st.verdict === 'glut-then-empty'
             ? `Harvest glut! All 4 beds mature together (${st.peakGlutKg} kg at once), overflowing cool storage and missing later weeks.`
             : st.verdict === 'tight-overlap'

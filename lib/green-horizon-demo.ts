@@ -166,12 +166,19 @@ export function buildGreenHorizonCropPlan(): CropPlanState {
   };
 }
 
+/** The printable sketch of the same garden in the older facilitator designer.
+ *
+ * Its beds carry their OWN identifiers. They used to reuse the Design Studio bed IDs, and
+ * lib/finance-plan-source.ts rightly refuses a planting whose bed ID belongs to two designs:
+ * the example's own A2 planting tripped it, so Plan vs actual said "Plan comparison
+ * unavailable" in the one garden the grower course uses to teach it (O-23, 18 December 2026).
+ * The crop plan, Task Planner and finance screens all read the Studio canvas first. */
 export function buildGreenHorizonFacilitatorState(): FacilitatorDesignState {
   return {
     version: 1, geomVersion: 2, pxPerM: 5, activeLayer: 'planting', hiddenLayers: [],
     title: GREEN_HORIZON_SITE.name, bgSite: { ...GREEN_HORIZON_SITE }, savedAt: RECORD_TIME,
     items: BEDS.map(bed => ({
-      id: bed.id, type: 'bed', label: bed.name, x: 0, y: 0,
+      id: bed.id.replace('green-horizon-bed-', 'green-horizon-sketch-bed-'), type: 'bed', label: bed.name, x: 0, y: 0,
       xM: bed.xM, yM: BED_TOP, wM: BED_WIDTH, hM: BED_LENGTH, rotation: 0, layer: 'planting',
     })),
     lines: [], sectors: [],

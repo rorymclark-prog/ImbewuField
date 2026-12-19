@@ -125,7 +125,8 @@ async function isolatedGuard() {
     'tests/learning-context-history-checks.ts','components/studies/LearningRegionNotice.tsx',
     'tests/fixtures/student-page-manual-shortcut.tsx.txt',
     // w25-03: the service-worker layer is projected first by slides-webp-history-checks.ts.
-    'tests/wave-25-offline-history-checks.ts','tests/fixtures/sw-route-before-w25-offline.ts.txt']);
+    'tests/wave-25-offline-history-checks.ts','tests/fixtures/sw-route-before-w25-offline.ts.txt',
+    'tests/offline-notice-history-checks.ts','tests/fixtures/sw-route-before-offline-notice.ts.txt']);
   for (const file of fieldFilmMedia.keys()) files.add(file);
   for (const file of files) { if (retiredJpegs.has(file)) continue;const destination=join(fixture,file);mkdirSync(dirname(destination),{recursive:true});copyFileSync(file,destination,constants.COPYFILE_FICLONE); }
   cpSync(folder,join(fixture,folder),{recursive:true});

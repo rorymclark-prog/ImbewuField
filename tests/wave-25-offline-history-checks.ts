@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { offlineNoticeSourceBefore } from './offline-notice-history-checks.ts';
 
 // Wave 25 (w25-03): the service worker's install step also precaches the lazy (next/dynamic) JS and CSS
 // chunks the precached pages request after hydration, so Home, /farmer and the rest can open offline from
@@ -41,7 +42,8 @@ export function ensureWave25Current(): void {
   for (const [file, row] of Object.entries(files)) {
     const before = read(row.beforePath);
     assert.equal(sha(before), row.beforeSha256, file + ': wave 25 predecessor fixture may not change');
-    const live = read(file);
+    // The newer D8 offline-notice layer must pass first; wave 25 then sees its exact predecessor.
+    const live = offlineNoticeSourceBefore(file, read(file));
     assert.equal(live.length, row.afterBytes, file + ': complete live wave 25 successor size');
     assert.equal(sha(live), row.afterSha256, file + ': complete live wave 25 successor, including every unlisted byte');
     const a = before.toString(), b = live.toString();
@@ -66,6 +68,7 @@ export function wave25SourceBefore<T extends string | Uint8Array>(file: string, 
   const row = files[file];
   if (!row) return supplied;
   ensureWave25Current();
+  supplied = offlineNoticeSourceBefore(file, supplied);
   if (sha(supplied) !== row.afterSha256) return supplied;
   const before = beforeFiles.get(file)!;
   return (typeof supplied === 'string' ? before.toString() : Buffer.from(before)) as T;
