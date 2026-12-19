@@ -1,0 +1,390 @@
+Tour
+Production plan
+Plants and housing from your map
+Vegetables and staples · Fruit, nuts & berries · Animal products. Housing is listed. Use the site survey for animal numbers and care checks.
+Country details are available from this device. Live account updates are unavailable.
+
+Country details saved for this sample session only.
+
+Green Horizon production plan
+
+Fictional example for the mapped beds. Dates and quantities are planning estimates.
+
+Buyer target · 8 kg/week of Lettuce from 2 Nov 2026 to before 9 Nov 2026. Review confirmed deliveries by week below.
+
+A1 · Salad greens
+
+19.2 m²
+
+Lettuce
+
+Worked example · field entry 1 Oct 2026 · pick 2 Nov 2026 – 4 Nov 2026
+
+Estimated 11.52 kg for the cycle. Review before saving.
+
+Some requested dates fall outside this picking window.
+
+A2 · Roots
+
+19.2 m²
+
+Carrots
+
+Saved sowing month · October. Picking dates and yield are unknown.
+
+B1 · Leafy greens
+
+19.2 m²
+
+Swiss chard (spinach)
+
+Worked example · field entry 8 Oct 2026 · pick 9 Nov 2026 – 11 Nov 2026
+
+Estimated 11.52 kg for the cycle. Review before saving.
+
+Weekly production and buyer orders
+Open daily harvest and buyer handover
+
+Planned quantities come from saved entries for each period. Picking dates and whole-cycle estimates remain separate.
+
+Sowing and first-pick dates
+Weekly veg boxes (practice) · Lettuce
+2 Nov 2026 – 8 Nov 2026
+
+Requested 8 kg
+
+Planned quantity unknown
+
+Quantity gap unknown
+
+4 days outside the dated picking windows
+
+A1 · Salad greens · 2 Nov 2026 – 4 Nov 2026 · worked example
+A1 · Salad greens
+Occupied in worked plan
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+Market stall (practice) · Swiss chard (spinach)
+9 Nov 2026 – 15 Nov 2026
+
+Requested 12 bunches
+
+Planned 12 bunches (practice entry)
+
+No gap in the entered plan
+
+4 days outside the dated picking windows
+
+B1 · Leafy greens · 9 Nov 2026 – 11 Nov 2026 · worked example
+A1 · Salad greens
+Occupied in worked plan
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+16 Nov 2026 – 22 Nov 2026
+
+Requested 12 bunches
+
+Planned 0 bunches (practice entry)
+
+Planning gap of 12 bunches
+
+No picking dates established
+
+A1 · Salad greens
+Availability unknown
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+23 Nov 2026 – 29 Nov 2026
+
+Requested 12 bunches
+
+Planned quantity unknown
+
+Quantity gap unknown
+
+No picking dates established
+
+A1 · Salad greens
+Availability unknown
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Available in example
+Community kitchen (practice) · Carrots
+2 Nov 2026 – 8 Nov 2026
+
+Requested 6 bunches
+
+Planned quantity unknown
+
+Quantity gap unknown
+
+No picking dates established
+
+A1 · Salad greens
+Occupied in worked plan
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+See sowing and picking tasks
+Linked harvests
+
+Linked harvest quantity is unknown. Saved links could not be checked for this garden.
+
+Recorded practice sales
+2026-11-02 · Lettuce · 4 kg · Weekly veg boxes (practice)
+
+Review buyer deliveries in the fulfilment panel.
+
+View sales in Records
+Buyer fulfilment
+
+Fictional delivery and allocation records for practice.
+
+Weekly order review
+Packing and handover sheet
+Buyer order
+Weekly veg boxes (practice) · Lettuce
+Market stall (practice) · Swiss chard (spinach)
+Community kitchen (practice) · Carrots
+Order week
+2026-11-02
+Ordered
+8 kg
+Planned
+Unknown
+Harvested in this garden
+Unknown
+Allocated to this order
+Unknown
+Recorded delivery
+3 kg
+
+Delivery completeness is unknown. Sale dates and picking dates are shown with their original records.
+
+Delivery · 2026-11-02 · 3 kg · Checked
+
+Edit buyer entry
+Remove buyer entry
+Check harvest and sales
+Entry type
+Delivery against a recorded sale
+Allocate linked harvest
+Checked record
+Choose a checked record
+Weekly veg boxes (practice) · 2026-11-02 · 4 kg · green-horizon-example-sale
+Actual handover date
+Entry quantity
+Save buyer entry
+Download weekly work and buyer summary
+Review the practice crop cycle
+Harvest targets · 3 Your buyer-demand records
+Provisional crop preview
+Your growing estimates
+Automatic plan from your estimates
+
+Match your saved buyer targets to whole beds or field plots using your own growing estimates. This does not choose a local crop calendar or promise weekly deliveries.
+
+Green Horizon Market Garden. Areas come from the saved design; check them against your ground measurements.
+
+Check saved design
+
+No current design has been checked for this review.
+
+Check the saved design, then load the fictional lettuce estimate and proposed dates for bed A1. Confirm its availability and the planning assumptions before reviewing the cycle.
+
+Load practice inputsLoad staggered practice inputs
+Buyer targets and priority
+
+Save buyer targets and growing estimates above first. Select each target and its matching estimate profile. Earlier targets have priority.
+
+Include Lettuce: 2026-11-02 to before 2026-11-09 (UTC, exclusive)
+Include Swiss chard (spinach): 2026-11-09 to before 2026-11-30 (UTC, exclusive)
+Include Carrots: 2026-11-02 to before 2026-11-09 (UTC, exclusive)
+Household and trial growing (no buyer)
+
+Plan your own food or a trial on the same measured beds with your own growing estimates. Enter the gross harvest weight this plan should cover across the whole harvest window. Choose kilograms or pounds independently of country or language. Blank means not entered; 0 means a known zero.
+
+This is not a nutrition or food-security assessment, a sale, or evidence that a crop or trial is suitable or safe.
+
+Add household demand
+Add trial demand
+First planning date (UTC)
+Planning ends before (UTC)
+Search work limit
+
+The search work limit is a software budget of 1–10,000 checks. Reaching it leaves the result unknown; it does not prove there is no space.
+
+Your available growing space
+
+Nothing is assumed free. Enter each available interval. Known existing occupations are checked separately and cannot be overridden here. End dates are exclusive: the end day is outside that interval. Gaps are unavailable. Adjacent intervals stay separate; a crop cycle must fit within one interval.
+
+No eligible saved bed or field-plot measurements have been checked.
+
+I supply these planning dates and availability as my estimates.
+Review automatic crop plan
+Saved planned nursery batches
+
+Check the saved plan to review nursery batches or open the separate field seed worksheet for accepted cycles without nursery raising. Field seed sourcing does not require a nursery batch, nursery equipment or a nursery review horizon. References do not record actual sowing, available seeds or live nursery stock.
+
+DEMO — references stay in this sample session.
+
+Check saved nursery batches
+
+Check the current saved plan to load eligible planned nursery batches.
+
+Site country and region
+
+Saved country: South Africa. This is the grower’s description, not local agronomy approval.
+
+South African reference planning is available for this saved site. Country confirmation does not verify local growing conditions.
+
+Review country evidence · Reference tools only; opening this link does not save country details or approve farming advice.
+
+Review or change country details
+Auto-suggest a plan
+Harvest targets · 3 Plan from weekly demand
+Nursery plannerThis site’s trays and growing surface
+BED
+YEAR ONE — FROM THIS MONTH
+YEAR TWO — REPEAT CROPS; CHECK PLANT AGES
+Dec
+NOW
+Jan
+2027
+Feb
+Mar
+Apr
+May
+Jun
+Jul
+Aug
+Sep
+Oct
+Nov
+↻ Dec
+Jan
+2028
+Feb
+Mar
+Apr
+May
+Jun
+Jul
+Aug
+Sep
+Oct
+Nov
+VEGETABLES
+A1 · Salad greens
+19.2 m²
++ crop
+A2 · Roots
+19.2 m²
+Roots & tubers
+Carrots
+Carrots
++ crop
+B1 · Leafy greens
+19.2 m²
++ crop
+STAPLE CROPS
+No staple plots on your map yet. Draw a plot in the Design Studio for maize, beans, pumpkins or sweet potato.
+FRUIT, NUTS & BERRIES
+Your trees & bushes
+From your map · tap or click a bar
+No locally confirmed picking months yet. Plants on your map are listed below; confirm when they already give food here.
+ANIMAL PRODUCTS
+Your animals
+From your map · tap or click a bar
+No locally confirmed production months yet. Hives, coops and pens on your map stay listed below and on the printed plan.
+Add a crop
+How production changes as plants grow
+
+The next ten years, starting this month. Add planting dates and expected yields under each plant above. Missing yields remain visible; young trees do not receive a mature-tree yield.
+
+● Vegetables & staples
+● Fruit, nuts & berries
+Numbers are projections in kg
+Dec 2026
+0 kg
+Dec 2027
+38.4 kg
+Dec 2028
+38.4 kg
+Dec 2029
+38.4 kg
+Dec 2030
+38.4 kg
+Dec 2031
+38.4 kg
+Dec 2032
+38.4 kg
+Dec 2033
+38.4 kg
+Dec 2034
+38.4 kg
+Dec 2035
+38.4 kg
+
+* Known subtotal only. Missing production is not zero. Striped ends show harvest that changes as plants age during the year.
+
+Dec 2026 – Nov 2027
+
+Vegetables & staples: 0 kg from cycles starting harvest in this period
+
+What the projection assumes
+Check your farm conditions
+Update site survey
+
+Climate area: Growing area not resolved. Your survey supplies the observations below.
+
+Water through the dry season
+
+Not recorded. Complete the site survey and confirm water before choosing an intensive plan.
+
+Frost on this farm
+
+Local frost observations are not recorded. Satellite monthly averages cannot establish first and last frost dates.
+
+Sun and drainage
+
+Sun: not recorded.
+
+Drainage: not recorded. Soil-test results and crop-specific needs still need checking.
+
+Crop varieties to check locally (1 crop)
+Food, production kg and growing space graphs
+
+Use your own records or a locally checked estimate. Missing amounts stay unknown. Eggs, litres and kg are kept separate.
+
+Record expected or actual production 0 records
+Record food kept in store 0 records
+Take this plan with you
+
+Files are made on this device. Download a copy to use away from the app.
+
+Your plan includes vegetables, fruit, nuts, berries and animal products from your map.
+
+Add 3 tasks to calendar
+Share the plan (PDF)
+Calendar & jobs
+A4
+A3
+A2
+Or:
+open it to print
+Future harvest PDF
+Detailed reference PDF
+save it to this device
+What each file contains
+Lima, your planting helper
+Ask for help
+Photo
