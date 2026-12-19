@@ -12,7 +12,7 @@ import { isJournalDate, todayISODate, type GrowerJournalLink } from '../field-jo
 import { recordUnit, type RecordUnit } from '../farm-records';
 import { getFirebase } from '../firebase/init';
 import type { GrowerReportHarvest } from '../grower-progress-report';
-import { getSandboxProduction, getSandboxProfile, getSandboxSales, SAMPLE_MODE_EVENT } from '../sample-mode';
+import { deleteSandboxProduction, getSandboxProduction, getSandboxProfile, getSandboxSales, SAMPLE_MODE_EVENT } from '../sample-mode';
 import { checkBuyerSaleRows } from '../international/buyer-fulfilment-source';
 import type { CheckedFulfilmentSource } from '../international/buyer-fulfilment';
 import type { ProductionLog, SalesLog } from './types';
@@ -186,6 +186,44 @@ export async function unlinkExistingCycleHarvest(link: CycleHarvestLink, isCurre
     });
     return actor.isCurrent() ? result : unavailable;
   } catch { return unavailable; }
+}
+
+export type HarvestDeleteOutcome = 'deleted' | 'linked' | 'missing' | 'held';
+
+/** Remove one harvest entry the grower saved by mistake, most often twice.
+ *
+ * The harvest form has no edit and no date field, and a grower who saved offline can tap Save
+ * again after reconnecting. Recent harvests had no control at all, so a duplicate stayed in every
+ * "Kg harvested" total with no way out (grower course review, 18 December 2026). A harvest that a
+ * crop cycle links to is the evidence behind that cycle's progress report: deleting it would leave
+ * the report quietly short, so it is refused here and the grower removes the link first. The link
+ * lives at a key derived from the record ID, so one read inside the same transaction is enough. */
+export async function deleteHarvestRecord(recordId: string): Promise<HarvestDeleteOutcome> {
+  try {
+    const actor = captureActor(() => true);
+    if (!actor || !validCycleHarvestRecordId(recordId)) return 'held';
+    const storageId = cycleHarvestDocumentId(recordId);
+    if (actor.sample) {
+      if (!getSandboxProduction().some(row => row.id === recordId)) return 'missing';
+      if (sampleScope().links.has(storageId)) return 'linked';
+      if (!actor.isCurrent()) return 'held';
+      deleteSandboxProduction(recordId);
+      return 'deleted';
+    }
+    const target = doc(production(actor), recordId);
+    const link = doc(privateLinks(actor), storageId);
+    const outcome = await runTransaction(actor.db!, async (transaction): Promise<HarvestDeleteOutcome> => {
+      const record = await transaction.get(target);
+      if (!actor.isCurrent()) return 'held';
+      if (!record.exists() || record.data().profile_id !== actor.owner) return 'missing';
+      const linked = await transaction.get(link);
+      if (!actor.isCurrent()) return 'held';
+      if (linked.exists()) return 'linked';
+      transaction.delete(target);
+      return 'deleted';
+    });
+    return outcome;
+  } catch { return 'held'; }
 }
 
 type LinkRow = { id: string; value: Partial<CycleHarvestLink>; pending?: boolean };

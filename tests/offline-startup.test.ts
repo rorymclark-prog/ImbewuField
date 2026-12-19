@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { APP_GUIDES } from '../lib/course-app-guides.ts';
 import { STUDIES_PATHWAY_PAGES } from '../lib/studies-pathway-pack.ts';
+import { unavailablePageFromSearch } from '../lib/offline-unavailable.ts';
+import { actualOfflineUi } from './offline-ui-renderer.ts';
 
 // Execute the shipped worker, with no browser HTTP cache. Checking only its URL list
 // missed the real first-visit failure: HTML was present but the app's scripts were not.
@@ -164,7 +166,45 @@ test('updates preserve one old build and lesson downloads while preferring the n
   assert.ok(h.buckets.has('imbewufield-shell-old'));
   assert.ok(h.buckets.has('imbewufield-runtime-old'));
   assert.ok(h.buckets.has('imbewu-course-v1'));
-  assert.match(await (await h.request('/unvisited', true))!.text(), /home.js/);
+  // D8 (field-readiness review, 18 December 2026): this line used to expect Home's HTML for a page
+  // never opened on the phone. That WAS the defect: the grower saw Home under their page's address.
+  // The build's offline page is saved here, so the unsaved page now goes to it and is named there.
+  const unsaved = (await h.request('/unvisited', true))!;
+  assert.equal(unsaved.status, 302);
+  assert.equal(unsaved.headers.get('location'), 'https://field.test/offline?unavailable=%2Funvisited');
+  assert.match(await (await h.request('/home', true))!.text(), /home.js/);
+});
+
+test('offline, a page never opened goes to the saved offline page, which names it', async () => {
+  const h = harness();
+  await h.lifecycle('install'); await h.lifecycle('activate');
+  // Opened once with signal: it must still reopen as itself without signal.
+  await h.request('/records', true);
+  h.offline();
+  for (const [path, encoded] of [['/cropplan', '%2Fcropplan'], ['/journal', '%2Fjournal'], ['/design?site=a&tab=beds', '%2Fdesign%3Fsite%3Da%26tab%3Dbeds']]) {
+    const response = (await h.request(path, true))!;
+    assert.equal(response.status, 302, path);
+    assert.equal(response.headers.get('location'), 'https://field.test/offline?unavailable=' + encoded, path);
+  }
+  // The offline page itself is never redirected, whatever its query, or it would loop.
+  for (const path of ['/offline', '/offline?unavailable=%2Fcropplan', '/offline?x=1']) {
+    const response = (await h.request(path, true))!;
+    assert.equal(response.status, 200, path);
+    assert.match(await response.text(), /home.js/, path);
+  }
+  const reopened = (await h.request('/records', true))!;
+  assert.equal(reopened.status, 200);
+  assert.match(await reopened.text(), /home.js/);
+});
+
+test('offline, without a saved offline page the older Home fallback is kept', async () => {
+  const h = harness();
+  await h.lifecycle('install'); await h.lifecycle('activate');
+  for (const rows of h.buckets.values()) for (const url of [...rows.keys()]) if (new URL(url).pathname === '/offline') rows.delete(url);
+  h.offline();
+  const response = (await h.request('/unvisited', true))!;
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /home.js/);
 });
 
 test('worker activation retires replaced Reading and Market cards while preserving other saved downloads', async () => {
@@ -211,4 +251,37 @@ test('worker activation retires replaced Reading and Market cards while preservi
     'the shipped worker’s later activation must respect the one-time marker');
   assert.equal(await (await course.match('/course-decks/market-community/st/slide-06.webp'))!.text(),
     'current Market replacement', 'the new migration must not evict a later selected Market card');
+});
+
+test('the offline page names only a same-origin page it was sent from', () => {
+  const origin = 'https://field.test';
+  assert.equal(unavailablePageFromSearch('?unavailable=%2Fcropplan', origin), '/cropplan');
+  assert.equal(unavailablePageFromSearch('?unavailable=%2Fdesign%3Fsite%3Da', origin), '/design?site=a');
+  for (const hostile of ['', '?x=1', '?unavailable=', '?unavailable=https%3A%2F%2Fevil.test%2F', '?unavailable=%2F%2Fevil.test',
+    '?unavailable=%2F%5Cevil.test', '?unavailable=javascript%3Aalert(1)', '?unavailable=%2Foffline', '?unavailable=cropplan']) {
+    assert.equal(unavailablePageFromSearch(hostile, origin), null, hostile);
+  }
+});
+
+test('the saved offline page names the unsaved page, and offers to open it once signal returns', async () => {
+  const offline = await actualOfflineUi('en', { online: false, search: '?unavailable=%2Fcropplan' });
+  try {
+    const notice = offline.renderer.root.findByProps({ 'aria-label': 'Page not saved on this device' });
+    assert.equal(notice.props.lang, 'en');
+    assert.match(offline.text(), /is not saved on this device/);
+    assert.match(offline.text(), /Next time you have signal, open it once/);
+    const link = notice.findByType('a');
+    assert.equal(link.props.href, '/cropplan');
+    assert.match(offline.text(), /Try again/);
+    await offline.online(true);
+    assert.match(offline.text(), /You are connected again/);
+    assert.match(offline.text(), /Open /);
+    assert.doesNotMatch(offline.text(), /is not saved on this device/);
+  } finally { await offline.dispose(); }
+  for (const search of ['', '?unavailable=https%3A%2F%2Fevil.test%2F', '?unavailable=%2Foffline']) {
+    const h = await actualOfflineUi('en', { online: false, search });
+    try {
+      assert.equal(h.renderer.root.findAllByProps({ 'aria-label': 'Page not saved on this device' }).length, 0, search);
+    } finally { await h.dispose(); }
+  }
 });

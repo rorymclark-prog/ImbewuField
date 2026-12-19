@@ -65,6 +65,32 @@ must provision — not buildable from code alone).
 
 ## Build Log (newest first)
 
+### 19 Dec 2026 — Grower course app fixes: D-10's four fixes and the D-2 notice (saved-data delete added; full suite required before merge)
+
+From the grower course field-readiness review (pack on PR #1444). Branch
+`claude/grower-app-fixes-1797680254`.
+- **Delete a duplicate harvest** (My records): two-tap delete per harvest row
+  (`deleteHarvestRecord` in `lib/db/cycle-harvest.ts`). It runs in one transaction and refuses a
+  harvest linked to a crop cycle, naming the Task Planner step that unlinks it. It also refuses
+  offline, a foreign record, a bad ID and signed-out use. In sample mode only the sandbox copy changes.
+- **O-23, Plan vs actual in the official sample:** the sample seeded the same bed IDs into the
+  studio canvas and the legacy facilitator sketch, so the finance guard refused "more than one
+  design". The sketch now has its own `green-horizon-sketch-bed-*` IDs; Plan vs actual opens once
+  the grower confirms South Africa. No farming number changed.
+- **O-06, relay planner card:** the practice card now says its four practice beds are separate from
+  the three plan beds. Its kilograms come from the unchanged model (32 kg in weeks 7 and 8).
+- **D8 / O-21, offline fallback:** offline, a page never opened on the phone now redirects to the
+  saved `/offline` page, which names the page and says it needs a connection. The redirect is
+  `?unavailable=`, same-origin only, never for `/offline` itself. Without a saved offline page
+  the old Home fallback stays. There is a new history layer
+  (`tests/offline-notice-history-checks.ts`) whose fixture holds the previous worker bytes. The old
+  `/unvisited → Home` assertion encoded the defect and was rewritten with its reason.
+- **D-2 new-lesson notice:** `lib/course-lesson-additions.ts` (empty while lessons are held, D-3)
+  and a `NewLessonNotice` chip on a finished module card. The module stays done; progress is never
+  written. The Study page gained two lines; `tests/learning-context-history-checks.ts` projects
+  them away before the older owners run.
+- PLAN_VERSION, country defaults and production data are unchanged.
+
 ### 10 Nov 2026 — Sample farm: a fixed sowing calendar of its own (no farming number changed)
 - **Record:** Update 3 in `docs/audits/2026-11-10/crop-plan-accuracy-fixes-claude.md` (CP-102). Rory: "go ahead with the
   fixed calendar for the sample farm".

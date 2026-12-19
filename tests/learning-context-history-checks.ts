@@ -27,6 +27,29 @@ const educationLabEdits: Array<[Buffer, Buffer]> = [
     Buffer.alloc(0),
   ],
 ];
+// D-2 new-lesson notice (grower course review, December 2026): the newest Study page layer adds
+// exactly one import and one chip on a finished module's card. Removing those two exact spans gives
+// back the complete education-labs page below, and every older owner projects through it.
+const newLessonNoticePageSha = '65592b9b82b51f6bafce475f0e6c597d268927a9ce2612ef2e28858c29d7c4c9';
+const newLessonNoticeAdditions = [
+  Buffer.from("import NewLessonNotice from '@/components/studies/NewLessonNotice';\n"),
+  Buffer.from('                      {done && <NewLessonNotice moduleId={mod.id} />}\n'),
+];
+export function beforeNewLessonNotice(live: Buffer): Buffer {
+  assert.equal(live.length, 89090, page + ': complete actual live successor size, with the new-lesson notice');
+  assert.equal(sha(live), newLessonNoticePageSha, page + ': complete actual live successor, with the new-lesson notice, including every unlisted byte');
+  let bytes = Buffer.from(live);
+  for (const added of newLessonNoticeAdditions) {
+    const start = bytes.indexOf(added);
+    assert.ok(start >= 0, page + ': exact new-lesson-notice addition present');
+    const end = start + added.length;
+    assert.equal(bytes.indexOf(added, end), -1, page + ': each new-lesson-notice addition occurs once');
+    bytes = Buffer.concat([bytes.subarray(0, start), bytes.subarray(end)]);
+  }
+  assert.equal(bytes.length, 88952, page + ': complete education-labs predecessor size');
+  assert.equal(sha(bytes), educationLabsPageSha, page + ': complete education-labs predecessor, including every unlisted byte');
+  return bytes;
+}
 export function beforeEducationLabs(live: Buffer): Buffer {
   assert.equal(live.length, 88952, page + ': complete actual live successor size');
   assert.equal(sha(live), educationLabsPageSha, page + ': complete actual live successor, including every unlisted byte');
@@ -111,7 +134,8 @@ function readCheckedSources() {
   // Do not reuse a successful stat signature here. Historical callers can nest
   // inside an older checked scope; a changed current read must still be visible.
   const live = readFileSync(resolve(root, page));
-  const study = beforeEducationLabs(live);
+  const labs = beforeNewLessonNotice(live);
+  const study = beforeEducationLabs(labs);
   // The redesigned screen moved both the actions and notice. Project the separately
   // verified shortcut edition through its actual edits for older language reviewers.
   const shortcut = readFileSync(resolve(root, 'tests/fixtures/student-page-manual-shortcut.tsx.txt'));
@@ -120,7 +144,7 @@ function readCheckedSources() {
   assert.equal(component.length, 9886, notice + ': complete actual live successor size');
   assert.equal(sha(component), '334871cadceedffd6dd2c6de33a9457ade8b89882685c03e5bcebb81488ae747',
     notice + ': complete actual live successor of the reviewed learning-context layer');
-  return { live, study, shortcut, withNotice, before: removeReviewedAdditions(withNotice) };
+  return { live, labs, study, shortcut, withNotice, before: removeReviewedAdditions(withNotice) };
 }
 
 export function ensureLearningContextCurrent(): void {
@@ -131,9 +155,9 @@ export function ensureLearningContextCurrent(): void {
  * exposed to the original dated owner's complete byte/hash assertions. */
 export function learningContextSourceBefore<T extends string | Uint8Array>(file: string, supplied: T): T {
   if (file !== page) return supplied;
-  const { live, study, shortcut, withNotice, before } = readCheckedSources();
+  const { live, labs, study, shortcut, withNotice, before } = readCheckedSources();
   const bytes = typeof supplied === 'string' ? Buffer.from(supplied) : supplied as Uint8Array;
-  if (!live.equals(bytes) && !study.equals(bytes) && !shortcut.equals(bytes) && !withNotice.equals(bytes)) return supplied;
+  if (!live.equals(bytes) && !labs.equals(bytes) && !study.equals(bytes) && !shortcut.equals(bytes) && !withNotice.equals(bytes)) return supplied;
   return (typeof supplied === 'string' ? before.toString()
     : Buffer.isBuffer(supplied) ? Buffer.from(before) : new Uint8Array(before)) as T;
 }

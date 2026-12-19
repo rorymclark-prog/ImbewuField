@@ -41,6 +41,12 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '19 December 2026', sha: 'b81efdd4f', changes: [
+    'Delete a duplicate harvest in My records; a harvest linked to a crop cycle stays safe.',
+    'Plan vs actual opens in the Green Horizon practice garden once South Africa is confirmed.',
+    'Offline, a page not yet saved on this phone now says so instead of opening Home.',
+    'The practice relay planner names its own four beds and shows the right kilograms.',
+  ] },
   { when: '18 December 2026', sha: '3d34eb8c3', changes: [
     'See all four Rivier Uitsig fields by satellite and switch to paper in Layers.',
     'Resize the Rivier Uitsig Layers panel on desktop or expand its drawer on a phone.',

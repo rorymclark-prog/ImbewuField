@@ -24,6 +24,7 @@ import {
   WriteTimeoutError,
 } from '@/lib/db/queries';
 import { isSampleMode } from '@/lib/sample-mode';
+import { deleteHarvestRecord, type HarvestDeleteOutcome } from '@/lib/db/cycle-harvest';
 import {
   Sprout,
   ArrowRight,
@@ -39,6 +40,7 @@ import {
   Trees,
   Eye,
   FileText,
+  Trash2,
 } from 'lucide-react';
 import type { ProductionLog, SalesLog, ExpenseLog, Design, Profile } from '@/lib/db/types';
 import CropSelect from '@/components/CropSelect';
@@ -775,8 +777,46 @@ function HarvestCropPicture({ name }: { name: string }) {
 
 /* ── Production list ─────────────────────────────────────────────────────── */
 
-function ProductionList({ items }: { items: ProductionLog[] }) {
+/** What the grower is told when a delete does not go through. Each names the next step. */
+const HARVEST_DELETE_MESSAGES: Record<Exclude<HarvestDeleteOutcome, 'deleted'> | 'offline', string> = {
+  linked: 'This harvest is linked to a crop cycle. Remove the link in the Task Planner first, then delete it here.',
+  missing: 'This harvest is no longer in your records.',
+  held: 'The harvest could not be deleted. Check your connection and try again.',
+  offline: 'Connect to the internet to delete this harvest safely.',
+};
+
+function ProductionList({ items, onDeleted }: { items: ProductionLog[]; onDeleted?: () => void }) {
   const { t, lang } = useRecordsT();
+  // Two taps, as on the Sold and Spent ledger: the first arms the row, a second within 3.5 s
+  // deletes. A harvest has no undo, and a stray tap on a phone must not cost a record.
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleteMessage, setDeleteMessage] = useState('');
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (pendingTimer.current) clearTimeout(pendingTimer.current); }, []);
+  async function requestDelete(id: string) {
+    if (deleting) return;
+    if (pendingTimer.current) clearTimeout(pendingTimer.current);
+    if (pendingDelete !== id) {
+      setDeleteMessage('');
+      setPendingDelete(id);
+      pendingTimer.current = setTimeout(() => setPendingDelete(null), 3500);
+      return;
+    }
+    setPendingDelete(null);
+    if (!isSampleMode() && typeof navigator !== 'undefined' && !navigator.onLine) {
+      setDeleteMessage(HARVEST_DELETE_MESSAGES.offline);
+      return;
+    }
+    setDeleting(id);
+    try {
+      const outcome = await deleteHarvestRecord(id);
+      setDeleteMessage(outcome === 'deleted' ? '' : HARVEST_DELETE_MESSAGES[outcome]);
+      if (outcome === 'deleted' || outcome === 'missing') onDeleted?.();
+    } finally {
+      setDeleting(null);
+    }
+  }
   if (items.length === 0) {
     if (isSampleMode()) {
       return (
@@ -814,6 +854,11 @@ function ProductionList({ items }: { items: ProductionLog[] }) {
   }
   return (
     <div className="space-y-2">
+      {deleteMessage && (
+        <p role="status" className="text-xs rounded-lg px-3 py-2" style={{ background: 'var(--bg-1)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}>
+          {recordsFill(lang, deleteMessage)}
+        </p>
+      )}
       {items.map((item) => (
         <div
           key={item.id}
@@ -857,6 +902,21 @@ function ProductionList({ items }: { items: ProductionLog[] }) {
           >
             {recordsQuantityLabel(item, lang)}
           </div>
+          <button
+            type="button"
+            aria-label={pendingDelete === item.id
+              ? recordsFill(lang, 'Sure? Tap again to delete this harvest')
+              : recordsFill(lang, 'Delete this harvest')}
+            disabled={deleting !== null}
+            onClick={() => void requestDelete(item.id)}
+            style={pendingDelete === item.id
+              ? { background: 'rgba(196,58,58,0.12)', border: '1px solid rgba(196,58,58,0.35)', borderRadius: 8, cursor: 'pointer', minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '3px 6px', color: '#B23A3A', fontSize: 12, fontFamily: 'inherit', fontWeight: 600, flexShrink: 0 }
+              : { background: 'none', border: 'none', cursor: 'pointer', minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', flexShrink: 0 }}
+          >
+            {deleting === item.id
+              ? <Loader2 size={14} className="animate-spin" />
+              : pendingDelete === item.id ? recordsFill(lang, 'Sure?') : <Trash2 size={14} />}
+          </button>
         </div>
       ))}
     </div>
@@ -1454,7 +1514,7 @@ export default function MyRecords({
       {showPicked && (
         <Card>
           <SectionLabel>{t('myRecordsRecentHarvests')}</SectionLabel>
-          <ProductionList items={production.slice(0, 10)} />
+          <ProductionList items={production.slice(0, 10)} onDeleted={handleSaved} />
         </Card>
       )}
 

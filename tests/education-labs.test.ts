@@ -275,3 +275,18 @@ test('education labs resolve to real course lessons and place cleanly across all
     }
   }
 });
+
+test('the market-garden relay card quotes the glut its own chart draws, and does not borrow Green Horizon bed names', () => {
+  // Course review, 18 December 2026: the card said "four 16 kg beds ... floods week 7 with 32 kg"
+  // and labelled them A1–A4. Growers read 4 × 16 = 32, and Green Horizon has three beds, A1 and A2 among them.
+  const glut = computeSuccessionRelay(0, 8);
+  assert.equal(glut.peakGlutKg, 32);
+  assert.deepEqual(glut.weeks.filter((w) => w.harvestKg === glut.peakGlutKg).map((w) => w.week), [7, 8]);
+  // 16 kg over two weeks per bed means 8 kg a week; four beds together give the peak.
+  assert.equal(glut.weeks.reduce((sum, w) => sum + w.harvestKg, 0), 4 * 16);
+  const card = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../components/samples/GreenHorizonSuccessionLab.tsx'), 'utf8');
+  assert.doesNotMatch(card, /Beds A1–A4/);
+  assert.doesNotMatch(card, /targetKgPerWeek \* 4/, 'the glut comes from the model, not the buyer target');
+  assert.match(card, /computeSuccessionRelay\(0, targetKgPerWeek\)/);
+  assert.match(card, /separate from the three beds in the Green Horizon plan/);
+});

@@ -26,6 +26,7 @@ import DesignDraftCopy from '@/components/studies/DesignDraftCopy';
 import { ModuleFieldCase, LessonFieldTask } from '@/components/studies/StudyFieldwork';
 import LanguageDraftNote from '@/components/LanguageDraftNote';
 import LearningRegionContext from '@/components/studies/LearningRegionNotice';
+import NewLessonNotice from '@/components/studies/NewLessonNotice';
 import AppHeader from '@/components/layout/AppHeader';
 // perf-04: the deck player (slides, animation and narration wiring) only renders once a lesson's
 // deck is actually opened — load its chunk then, not with the rest of Studies.
@@ -1160,6 +1161,7 @@ export default function StudentPage() {
                         </span>
                       )}
                       {done && <span className={styles.doneStatus}><CheckCircle size={14} aria-hidden="true" />{t('studentDone')}</span>}
+                      {done && <NewLessonNotice moduleId={mod.id} />}
                       {isCurrent && (
                         <span className="min-w-0 max-w-full whitespace-normal break-words text-xs font-sans font-semibold px-2 py-0.5 rounded-2xl"
                           style={{ background: 'color-mix(in srgb, var(--color-forest-800) 9%, transparent)', color: 'var(--color-forest-800)', border: '1px solid color-mix(in srgb, var(--color-forest-800) 19%, transparent)' }}>

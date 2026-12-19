@@ -69,7 +69,7 @@ const hooks = registerHooks({
     return next(specifier, context);
   },
 });
-const { captureBuyerSaleEvidence, captureCycleHarvestReport, captureGardenCycleHarvest, linkExistingCycleHarvest, readCycleHarvestOptions, unlinkExistingCycleHarvest } = await import('../lib/db/cycle-harvest.ts');
+const { captureBuyerSaleEvidence, captureCycleHarvestReport, captureGardenCycleHarvest, deleteHarvestRecord, linkExistingCycleHarvest, readCycleHarvestOptions, unlinkExistingCycleHarvest } = await import('../lib/db/cycle-harvest.ts');
 after(() => hooks.deregister());
 
 class TestStorage {
@@ -319,6 +319,57 @@ test('only the exact current private link can be removed even when its harvest i
   state.documents.set(rowPath, row);
   assert.deepEqual(await linkExistingCycleHarvest(association(plan, '2026-08-05'), option, current), { status: 'saved' });
   assert.equal(state.documents.get(linkPath)?.observedOn, '2026-08-05');
+});
+
+test('a grower can delete a harvest saved twice, but not one that a crop cycle report rests on', async () => {
+  // Recent harvests had no delete at all, so a harvest saved twice after reconnecting stayed in every total.
+  const duplicatePath = 'production_logs/picked-2';
+  state.documents.set(duplicatePath, row);
+  assert.equal(await deleteHarvestRecord('picked-2'), 'deleted');
+  assert.equal(state.documents.has(duplicatePath), false);
+  assert.strictEqual(state.documents.get(rowPath), row);
+  assert.equal(state.writes, 1);
+  // Deleting a linked record would leave the cycle's progress report quietly short.
+  const option = await displayed();
+  assert.deepEqual(await linkExistingCycleHarvest(association(), option, current), { status: 'saved' });
+  const writes = state.writes;
+  assert.equal(await deleteHarvestRecord(recordId), 'linked');
+  assert.strictEqual(state.documents.get(rowPath), row);
+  assert.equal(state.writes, writes);
+  // Once the grower removes the link, the same delete goes through.
+  assert.deepEqual(await unlinkExistingCycleHarvest(association(), current), { status: 'saved' });
+  assert.equal(await deleteHarvestRecord(recordId), 'deleted');
+  assert.equal(state.documents.has(rowPath), false);
+  assert.equal(await deleteHarvestRecord(recordId), 'missing');
+});
+
+test('a harvest that belongs to someone else, or a signed-out phone, cannot delete anything', async () => {
+  state.documents.set('production_logs/foreign', { ...row, profile_id: 'someone-else' });
+  assert.equal(await deleteHarvestRecord('foreign'), 'missing');
+  assert.ok(state.documents.has('production_logs/foreign'));
+  assert.equal(await deleteHarvestRecord('../escape'), 'held');
+  state.auth.currentUser = null as unknown as { uid: string };
+  assert.equal(await deleteHarvestRecord(recordId), 'held');
+  assert.strictEqual(state.documents.get(rowPath), row);
+  assert.equal(state.writes, 0);
+});
+
+test('in the practice garden a duplicate harvest is removed from the sample book, and a linked one is kept', async () => {
+  assert.equal(enterSampleMode(), true);
+  addSandboxProduction({ crop: 'Cabbage', quantity: 3, unit: 'bunches', kg: null });
+  addSandboxProduction({ crop: 'Cabbage', quantity: 3, unit: 'bunches', kg: null });
+  const [first, second] = getSandboxProduction();
+  assert.equal(await deleteHarvestRecord(first.id), 'deleted');
+  assert.equal(getSandboxProduction().some(entry => entry.id === first.id), false);
+  const options = await readCycleHarvestOptions('cabbage', current);
+  const selected = options.options.find(option => option.recordId === second.id);
+  assert.ok(selected);
+  assert.deepEqual(await linkExistingCycleHarvest(association(plan, observedOn, second.id), selected, current), { status: 'saved' });
+  assert.equal(await deleteHarvestRecord(second.id), 'linked');
+  assert.ok(getSandboxProduction().some(entry => entry.id === second.id));
+  exitSampleMode();
+  assert.equal(state.reads, 0);
+  assert.equal(state.writes, 0);
 });
 
 test('an unreadable sample flag holds the operation even with a signed-in Firebase owner', async () => {

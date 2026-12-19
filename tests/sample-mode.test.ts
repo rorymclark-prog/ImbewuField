@@ -483,3 +483,35 @@ test('the home invitation opens the tour chooser before entering the isolated wo
   const provider = readFileSync(new URL('../components/ProductTourProvider.tsx', import.meta.url), 'utf8');
   assert.ok(provider.includes("previousWorkspace !== 'ubhejane' && !enterSampleMode()"), 'the tour must still verify the right isolated workspace before preparing practice records');
 });
+
+test('Plan vs actual opens in the Green Horizon practice garden once the grower confirms South Africa', async () => {
+  // O-23 (grower course review, 18 December 2026): the example's older printable sketch reused the
+  // Studio bed IDs, so its own A2 planting looked like it belonged to two designs and the finance
+  // forecast stayed "Plan comparison unavailable" even after the country step the lesson teaches.
+  reset();
+  const { loadFinancePlanSource } = await import('../lib/finance-plan-source.ts');
+  const { createSiteCountryContext } = await import('../lib/international/site-context.ts');
+  const { updateSiteCountryContext } = await import('../lib/saved-places.ts');
+  assert.equal(sample.enterSampleMode('green-horizon'), true);
+  const studioIds = new Set(sample.getSandboxCropPlan().plantings.map(planting => planting.bedId));
+  const sketch = sample.getSandboxFacilitatorState();
+  assert.ok(sketch && sketch.items.length === 3, 'the printable sketch of the garden is kept');
+  assert.ok(sketch.items.every(item => !studioIds.has(item.id)), 'the sketch must not share a bed ID with the planted Studio beds');
+
+  const before = loadFinancePlanSource();
+  assert.equal(before.plantings.length, 1);
+  assert.equal(before.forecastAvailable, false, 'nothing is forecast before the grower confirms the country');
+  assert.doesNotMatch(before.forecastReason ?? '', /more than one design/);
+  const context = createSiteCountryContext({ siteId: before.siteId!, countryCode: 'ZA', confirmed: true });
+  assert.equal(updateSiteCountryContext(before.siteId!, context).status, 'local-saved');
+  const after = loadFinancePlanSource();
+  assert.equal(after.forecastAvailable, true);
+  assert.equal(after.forecastPlantings?.length, 1);
+
+  // The guard itself is unchanged: a sketch that reuses a planted Studio bed ID is still refused.
+  sample.setSandboxFacilitatorState({ ...sketch, items: sketch.items.map(item => ({ ...item, id: item.id.replace('sketch-bed', 'bed') })) });
+  const reused = loadFinancePlanSource();
+  assert.equal(reused.forecastAvailable, false);
+  assert.match(reused.forecastReason ?? '', /more than one design/);
+  sample.exitSampleMode();
+});
