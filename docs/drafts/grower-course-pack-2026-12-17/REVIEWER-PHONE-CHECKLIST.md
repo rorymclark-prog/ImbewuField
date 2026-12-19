@@ -1,6 +1,6 @@
 # Reviewer phone checklist (steps not observed on 18 December)
 
-**Status: draft for review.** The Day 1 walk could not reach these steps without signing in, or without a real phone. Each item can be repeated by any reviewer. Use the **Market garden example** or a test account with **fictional** data only. Never enter a real grower's or buyer's details.
+**Status: draft for review. Run by: Rory, with a test account holding fictional data on an Android phone (decision D-11, 19 December).** About 45 minutes. The Day 1 walk could not reach these steps without signing in, or without a real phone. Each item can be repeated by any reviewer. Use the **Market garden example** or a test account with **fictional** data only. Never enter a real grower's or buyer's details.
 
 **Before you start**
 - Use a phone, or a browser window 360 px wide.

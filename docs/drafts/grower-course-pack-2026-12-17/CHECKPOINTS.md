@@ -48,3 +48,13 @@ Naming chips and **Edit shape**; the Design Studio sector card; **Covered on pap
 - **Review edition files:** reading copy rebuilt; print-friendly field cards (5 A4 pages, checked in Chromium); reconciled editor's map (§7 materials map, §8 product findings); expert review log; ten-minute checklist; handback with commits, observed checks, known gaps and decisions D-1 to D-12.
 
 **Not done:** no expert sign-off, no native-speaker check, no signed-in or real-phone run (R-1 to R-10), no translations, nothing published.
+
+## Decisions record (19 December 2026)
+
+Rory answered all twelve publishing decisions (D-1 to D-12); they are recorded in `HANDBACK.md`. Applied to the drafts:
+- **D-4:** reading times recalculated at 100 words a minute: lesson 1 about 20 minutes, lessons 2–4 about 25–30 minutes; proposed `durationMins` 45 / 60 / 75 (`EDITOR-MAP.md` §1).
+- **D-8:** thousands separators removed (1000, 1350, 10000); the decimal comma kept only where it quotes the screen.
+- **D-12:** Cascade companion outline removed; it stays in git history.
+- **D-2, D-3, D-5, D-6, D-7, D-9, D-10, D-11:** recorded in the editor's map, field-materials index, expert review log and phone checklist.
+
+Not done in this pack, by design: the four app fixes (D-10), the "new lesson" notice (D-2), translations (D-3), and the D-5 split. All are outside the draft folder or need the publishing step.

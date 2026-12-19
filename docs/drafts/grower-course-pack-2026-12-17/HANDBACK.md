@@ -33,7 +33,7 @@ Earlier versions of every file stay in git history; nothing was deleted. The 17 
 | `DAY-1-JOURNEY-AUDIT.md`, `JOURNEY-MATRIX.md`, `evidence/` | What was observed on the public app, step by step, with saved screen text |
 | `REVIEWER-PHONE-CHECKLIST.md` | R-1 to R-10: what still needs a signed-in or real-phone check |
 | `CHECKPOINTS.md` | The written checkpoint after each day |
-| `COMPANION-OUTLINES.md` | Unchanged from 17 December |
+| `COMPANION-OUTLINES.md` | Pattern Intelligence outline; Cascade outline dropped for now (D-12) |
 
 ## Observed checks (18 December 2026)
 
@@ -55,22 +55,26 @@ Earlier versions of every file stay in git history; nothing was deleted. The 17 
 - **No translations** of the new lessons; the translation tests need them (D-3).
 - **D8 and D6** fixes are still not on `main`; the lessons teach around both.
 
-## Decisions Rory needs to make before publishing
+## Decisions (made by Rory, 18–19 December 2026)
 
-| # | Decision | Options | Where |
+All twelve publishing decisions are made. They are editorial decisions on drafts; nothing is published.
+
+| # | Decision | Rory's answer | What it means next |
 | --- | --- | --- | --- |
-| D-1 | Confirm the four lesson IDs | `reading-landscape-l5`, `vegetables-staples-l5`, `market-community-l4`, `market-community-l5` (placement already decided: spread across modules) | `EDITOR-MAP.md` §1 |
-| D-2 | Learners who already finished a module | Accept that they won't be sent back · show a "new lesson" notice · re-open the module | §1 (progress is per module) |
-| D-3 | Translations of the appended lessons | Write the Sesotho, Xitsonga, Tshivenḓa (and isiZulu source) entries in the same change · agree a placeholder rule and adjust the tests · hold the lessons until translated | §1, §2 |
-| D-4 | Module durations | Reading only, 40 / 50 / 60 minutes, fieldwork shown separately (draft) · something else; confirm 150 words a minute | §1 |
-| D-5 | Lesson length | Lessons are 2,000–2,700 words; `body` holds 300–600. Split the phone steps into an app guide or linked page · keep long | §2 |
-| D-6 | Quiz length | Keep 3 questions · cut to the course's 2 | §2 |
-| D-7 | Where the field materials live | Course page · printable download · mentor-only area; and whether marking copies are hidden from learners | §7 |
-| D-8 | Practice prices and number style | Keep the practice rand amounts (labelled) or remove them; one house style for 1 000 / 6,0 kg | `EXPERT-REVIEW-LOG.md` FM-1, FM-4 |
-| D-9 | Expert sign-off | Who reviews food safety, growing, isiZulu and accessibility, and whether FS-3 and FS-4 should be stricter | `EXPERT-REVIEW-LOG.md` |
-| D-10 | Product fixes first, or teach around them | Eight findings; most urgent for learners: no way to remove a duplicate harvest; **Plan vs actual** unavailable in the official sample; D8; the relay card numbers | `DAY-1-JOURNEY-AUDIT.md` §7; `EDITOR-MAP.md` §8 |
-| D-11 | Who runs R-1 to R-10 | A signed-in test account with fictional data, on a real Android phone | `REVIEWER-PHONE-CHECKLIST.md` |
-| D-12 | "Cascade" companion | Confirm what the ebook is before that outline goes further | `COMPANION-OUTLINES.md` |
+| D-1 | Lesson IDs | **Confirmed:** `reading-landscape-l5`, `vegetables-staples-l5`, `market-community-l4`, `market-community-l5` | Use these IDs when the lessons enter `COURSE_MODULES` |
+| D-2 | Learners who already finished a module | **Keep the module done, and show a "New lesson added" notice** | Needs a small app change (a notice on the module card); no progress data changes |
+| D-3 | Translations | **Hold until translated** | Publish nothing until draft translations of all four lessons exist for every language that already covers those modules (Sesotho, Xitsonga, Tshivenḓa; isiZulu source drafts). The equal-length tests stay as they are |
+| D-4 | Module durations | **Reading only, at 100 words a minute** | 25 → 45, 30 → 60, 20 → 75 minutes for the lessons as drafted; recount after the D-5 split. Fieldwork stays a separate estimate (`EDITOR-MAP.md` §1) |
+| D-5 | Lesson length | **Split the phone steps out** | Lesson body keeps the plain opening, field steps and checks (about 600–900 words); phone steps go to linked app guides; facilitator notes go to the mentor's guide. The full drafts stay as the editable source |
+| D-6 | Quiz length | **Keep 3 questions** | No change to the drafts |
+| D-7 | Where field materials live | **Split by audience** | Learner downloads from each lesson; mentor-only area for the guide, worked examples, marking and recovery (`field-materials/README.md`) |
+| D-8 | Prices and number style | **Keep the labelled practice prices; no thousands separator** | Applied: 1000, 1350, 10000; the decimal comma kept only where it quotes the screen (6,0 kg) |
+| D-9 | Expert sign-off | **Rory names the reviewers later** | Every row in `EXPERT-REVIEW-LOG.md` waits for a named reviewer; FS-3 and FS-4 stay as drafted until then |
+| D-10 | App problems | **Fix four, then publish; teach around the rest** | Fix: no way to remove a duplicate harvest; **Plan vs actual** unavailable in the official sample; D8 offline page showing Home; relay planner card numbers. Separate app work, outside this pack |
+| D-11 | Signed-in phone checks | **Rory runs them** | About 45 minutes with a test account holding fictional data on an Android phone (`REVIEWER-PHONE-CHECKLIST.md`) |
+| D-12 | "Cascade" companion | **Dropped for now** | Outline removed from `COMPANION-OUTLINES.md`; kept in git history (`183b35b4`) |
+
+**Before publishing, still open:** the four app fixes (D-10), the phone checks (D-11), named expert reviewers and their sign-off (D-9), translations (D-3), the "new lesson" notice (D-2), and the D-5 split with a word recount for D-4.
 
 ## Product follow-ups (not for learners)
 

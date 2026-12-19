@@ -10,9 +10,9 @@ The existing course teaches **why and how in the field** (modules) and **which b
 
 **How progress is saved (corrected 18 December 2026).** An earlier draft of this map said progress is stored per lesson in `lib/task-board.ts`. That was wrong: that file keeps task ticks. Course progress is stored **per module**: `app/student/page.tsx` toggles the module ID in the learner's `course_progress` record, and `lib/course-gating.ts` (`isModuleComplete`) unlocks the next module from it. So:
 - adding a lesson cannot corrupt anyone's saved progress;
-- a learner who has already ticked *Reading the Landscape*, *Vegetables and Staple Crops* or *Market Gardening & Community* as done will **not** be sent back to the new lesson. Rory decides whether that is acceptable or whether returning learners get a notice (`HANDBACK.md`, decision D-2).
+- a learner who has already ticked *Reading the Landscape*, *Vegetables and Staple Crops* or *Market Gardening & Community* as done will **not** be sent back to the new lesson. **Decided (D-2):** keep the module done and show a "New lesson added" notice; this needs a small app change.
 
-**Translations must keep pace (found 18 December 2026).** About 14 test assertions require a translated module to have the same number of lessons as the English module, for example `tests/course-content.test.ts:39` and `tests/course-translation-drafts-st-reading-landscape.test.ts:50` (*all four source lessons must be represented*). Draft translations exist for all three affected modules (Sesotho, Xitsonga, Tshivenḓa; isiZulu sources in `lib/course-translation-draft-sources-zu.ts`). Appending a lesson in English alone would fail those tests. The change that adds a lesson needs matching translation entries, or an agreed placeholder rule, in the same change (`HANDBACK.md`, decision D-3).
+**Translations must keep pace (found 18 December 2026).** About 14 test assertions require a translated module to have the same number of lessons as the English module, for example `tests/course-content.test.ts:39` and `tests/course-translation-drafts-st-reading-landscape.test.ts:50` (*all four source lessons must be represented*). Draft translations exist for all three affected modules (Sesotho, Xitsonga, Tshivenḓa; isiZulu sources in `lib/course-translation-draft-sources-zu.ts`). Appending a lesson in English alone would fail those tests. **Decided (D-3): hold until translated.** The lessons are not published until draft translations exist for every language that already covers those modules, so the tests stay as they are.
 
 **IDs checked (18 December 2026).** None of the four proposed IDs appears anywhere in `app/`, `components/`, `lib/` or `tests/`, and each is the next free number in its module's `<module>-l<n>` pattern.
 
@@ -28,15 +28,15 @@ The existing course teaches **why and how in the field** (modules) and **which b
 - The `relatedLessonIds` above link each lesson back to the previous one, so the chain stays one tap away.
 - The practice garden itself does not depend on order: the **Market garden example** page always starts from the same 6 kg / 4 kg / 3 kg records.
 
-**Module durations (draft editorial decision, 18 December 2026, for review).** `durationMins` counts **reading time only**. Fieldwork is shown in each lesson as a **separate estimate** and is not added to the module total. Reading time is estimated from the learner-facing words (lesson text without the status line, facilitator notes or reviewer notes) at 150 words a minute, rounded up to the next 5 minutes. Slower or second-language readers will take longer; the lessons say so.
+**Module durations (decided by Rory, D-4).** `durationMins` counts **reading time only**. Fieldwork is shown in each lesson as a **separate estimate** and is not added to the module total. Reading time is estimated from the learner-facing words (lesson text without the status line, facilitator notes or reviewer notes) at **100 words a minute**, to allow for growers reading in a second language. Each module total is rounded up to the next 5 minutes.
 
-| Module | Current `durationMins` (`lib/course-modules.ts`) | New lesson(s) | Reading estimate | Proposed `durationMins` | Fieldwork, separate estimate (not in the total) |
+| Module | Current `durationMins` (`lib/course-modules.ts`) | New lesson(s) | Reading estimate (min) | Proposed `durationMins` | Fieldwork, separate estimate (not in the total) |
 | --- | --- | --- | --- | --- | --- |
-| Reading the Landscape | 25 (line 178) | `reading-landscape-l5` (≈1 990 words) | 15 | **40** | 45–60 min at the site + 20–30 min on the phone |
-| Vegetables and Staple Crops | 30 (line 611) | `vegetables-staples-l5` (≈2 710 words) | 20 | **50** | 30–45 min at the beds + 30–40 min on the phone |
-| Market Gardening & Community | 20 (line 1250) | `market-community-l4` (≈2 550 words), `market-community-l5` (≈2 540 words) | 20 + 20 | **60** | 30–60 min picking + 20–30 min phone; 30–45 min at a table |
+| Reading the Landscape | 25 (line 178) | `reading-landscape-l5` (≈1990 words) | ≈20 | **45** | 45–60 min at the site + 20–30 min on the phone |
+| Vegetables and Staple Crops | 30 (line 611) | `vegetables-staples-l5` (≈2710 words) | ≈27 | **60** | 30–45 min at the beds + 30–40 min on the phone |
+| Market Gardening & Community | 20 (line 1250) | `market-community-l4` (≈2550 words), `market-community-l5` (≈2540 words) | ≈26 + ≈25 | **75** | 30–60 min picking + 20–30 min phone; 30–45 min at a table |
 
-The word counts and the 150-words-a-minute rate are assumptions; Rory confirms or changes them (`HANDBACK.md`, decision D-4). The field cards give the same fieldwork estimates.
+These totals are for the lessons **as drafted**. Under D-5 the phone steps move out of the lesson body into linked app guides, so the reading time in the course page will fall; recount the words once the split is made and recompute with the same rule. The field cards give the same fieldwork estimates.
 
 **Order inside *Market Gardening & Community*.** L3 and L4 now come after *Building Community Food Networks*, not between Record-Keeping and Selling Surplus. That keeps existing IDs stable. *Record-Keeping* (`-l1`) still introduces the habit; L3 is its phone and handover version.
 
@@ -45,9 +45,9 @@ The word counts and the 150-words-a-minute rate are assumptions; Rory confirms o
 | `Lesson` field | Existing lessons | New lessons (draft) | Conversion note |
 | --- | --- | --- | --- |
 | `title` | Title, then a colon and subtitle | Same style | Use as written |
-| `body` | Plain paragraphs, about 300–600 words | about 2,000–2,700 learner-facing words each (counted 18 December), with tables, steps and boxes | **Too long for `body`.** Use sections 1 and 3 (plain opening + field actions) as `body`. Move the phone steps to an app guide or a linked page. Move facilitator notes out of the learner view. |
+| `body` | Plain paragraphs, about 300–600 words | about 2000–2700 learner-facing words each (counted 18 December), with tables, steps and boxes | **Too long for `body`. Decided (D-5): split.** Use sections 1 and 3 (plain opening + field actions) and the checks as `body` (about 600–900 words). Move the phone steps to linked app guides. Move facilitator notes to the mentor's guide. |
 | `keyPoints` | 4 | none in the draft | Proposed below (§3) |
-| `quiz` | **2** questions, 4 options, `correct` index, `rationale` | **3** questions, 4 options, answer marked *(correct answer)* in text, and explanation | Same shape. Either keep 3, or keep Q1 and Q3 of each. `correct` is the 0-based index (B = 1, C = 2). |
+| `quiz` | **2** questions, 4 options, `correct` index, `rationale` | **3** questions, 4 options, answer marked *(correct answer)* in text, and explanation | Same shape. **Decided (D-6): keep 3.** `correct` is the 0-based index (B = 1, C = 2). |
 | `infographicUrl/Alt` | Most lessons | none | Not produced. Antigravity's prototypes may supply visuals. |
 | `videoUrl` | Some | none | — |
 | `relatedLessonIds` | Some | — | Proposed in §1 |

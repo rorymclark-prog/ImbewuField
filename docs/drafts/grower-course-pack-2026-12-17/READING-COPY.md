@@ -6,7 +6,7 @@ This file joins the four lesson files in `lessons/` for reading straight through
 
 The practice garden, Green Horizon Market Garden, is fictional. Its numbers are exercise inputs, not crop advice. The examples are set in KwaZulu-Natal, South Africa, but the steps are meant for any area: check sowing months, water and spraying rules with your seed packet and your local extension office.
 
-Each lesson gives a **reading time** (at 150 words a minute) and a separate **fieldwork** estimate. Field cards, a mentor's guide, practice variations and a capstone are in `field-materials/`.
+Each lesson gives a **reading time** (at 100 words a minute) and a separate **fieldwork** estimate. Field cards, a mentor's guide, practice variations and a capstone are in `field-materials/`.
 
 ## Contents
 
@@ -22,7 +22,7 @@ Each lesson gives a **reading time** (at 150 words a minute) and a separate **fi
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden is fictional. Claim IDs in square brackets, like [F-18], refer to `FACT-AND-LINK-LEDGER.md`.
 
-**Reading time:** about 15 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+**Reading time:** about 20 minutes (estimate at 100 words a minute, allowing for second-language readers).
 
 **Fieldwork (separate estimate):** about 45–60 minutes at the site, plus 20–30 minutes on the phone.
 
@@ -59,7 +59,7 @@ We use one fictional garden for all four lessons, so the same record carries thr
 
 Notice that the beds cover about 6% of the boundary area (57.6 of 900 m²). The rest is paths, a tap, a compost corner, shade and the packing area. **Reading the site** means noticing all of that, not only the beds.
 
-> **Hectares on screen.** The map shows area in **hectares (ha)** only. 1 ha = 10 000 m². So 0.09 ha = 900 m², roughly the size of 3 or 4 tennis courts. Small gardens show small decimals; that is normal.
+> **Hectares on screen.** The map shows area in **hectares (ha)** only. 1 ha = 10000 m². So 0.09 ha = 900 m², roughly the size of 3 or 4 tennis courts. Small gardens show small decimals; that is normal.
 
 ---
 
@@ -221,7 +221,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 - C. 90 square metres
 - D. 0.09 square metres
 
-*Answer: B.* 1 ha = 10 000 m², so 0.09 ha = 900 m². A garden of 30 m × 30 m is 900 m². Option A moves the decimal the wrong way; C and D are too small by 10 and by 10 000 times.
+*Answer: B.* 1 ha = 10000 m², so 0.09 ha = 900 m². A garden of 30 m × 30 m is 900 m². Option A moves the decimal the wrong way; C and D are too small by 10 and by 10000 times.
 
 **Q2. You traced your boundary from the satellite picture. What makes it a stronger record?**
 - A. Zooming in further and tracing again
@@ -255,7 +255,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden and its numbers are fictional and are **not crop advice**. Claim IDs in square brackets, like [F-14], refer to `FACT-AND-LINK-LEDGER.md`.
 
-**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+**Reading time:** about 25–30 minutes (estimate at 100 words a minute, allowing for second-language readers).
 
 **Fieldwork (separate estimate):** about 30–45 minutes at the beds, plus 30–40 minutes on the phone.
 
@@ -521,7 +521,7 @@ The page shows several "how much" figures that come from different sums. On the 
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden, its buyers and its records are fictional. Claim IDs in square brackets, like [F-05], refer to `FACT-AND-LINK-LEDGER.md`. The food-safety points need sign-off by a food-safety or agronomy reviewer before publication.
 
-**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+**Reading time:** about 25–30 minutes (estimate at 100 words a minute, allowing for second-language readers).
 
 **Fieldwork (separate estimate):** about 30–60 minutes on a picking morning, plus 20–30 minutes on the phone.
 
@@ -792,7 +792,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `DAY-1-JOURNEY-AUDIT.md`. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `FACT-AND-LINK-LEDGER.md`.
 
-**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+**Reading time:** about 25–30 minutes (estimate at 100 words a minute, allowing for second-language readers).
 
 **Fieldwork (separate estimate):** about 30–45 minutes at a table with your notes and a phone. Best done in pairs: one grower, one person acting as mentor.
 

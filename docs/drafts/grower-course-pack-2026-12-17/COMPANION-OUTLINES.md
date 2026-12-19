@@ -6,7 +6,7 @@
 
 ## 1. Pattern Intelligence: "Draw it to see it — how a diagram sharpens field observation"
 
-**Purpose.** A short reading, about 1,200–1,500 words, for growers and facilitators. It argues one point: drawing a simple diagram in the field makes you look harder and notice what you missed. It links to Lesson 1 (read a site, trace a boundary) without repeating it.
+**Purpose.** A short reading, about 1200–1500 words, for growers and facilitators. It argues one point: drawing a simple diagram in the field makes you look harder and notice what you missed. It links to Lesson 1 (read a site, trace a boundary) without repeating it.
 
 | Section | What it says | Field example (Green Horizon practice garden) | Notes and sources to check before writing |
 | --- | --- | --- | --- |
@@ -21,19 +21,10 @@
 
 ---
 
-## 2. Cascade ebook: "Hear the pulse before you analyse it"
+## 2. Cascade ebook (dropped for now)
 
-**Purpose.** A short reading, about 1,200–1,500 words. Its theme: before a grower or mentor runs numbers on a garden, they should first notice its rhythm, the regular beat of work, growth and harvest. Only then measure and compare. It links to Lessons 3 and 4.
+Removed on 19 December 2026 by Rory's decision D-12, until what the "Cascade" ebook is has been confirmed. The earlier outline ("Hear the pulse before you analyse it") is kept in git history, in commit `183b35b4`.
 
-**I need to confirm:** what "Cascade" means in that ebook. The outline below takes "pulse" as the regular rhythm of activity on a garden. If Cascade uses "pulse" in a technical sense, this outline needs rewriting.
+---
 
-| Section | What it says | Field example (Green Horizon practice garden) | Notes and sources to check before writing |
-| --- | --- | --- | --- |
-| 1. Every garden has a beat | Picking days, market days, watering days and delivery days repeat. That rhythm is the pulse. | The weekly veg-box day sets when lettuce must be picked and packed. | Keep it as a description. Avoid claims about productivity. |
-| 2. Listen first | Before looking at a chart, ask the people involved what a normal week looks like and where it goes wrong. | The packer says bunches arrive late on hot days. No chart shows that. | Ties to the mentor role in Lesson 4. |
-| 3. Mark the beat on a simple strip | Draw one line per week. Tick picking, handover and sale days. Gaps and bunching show up before any arithmetic. | Week of 9 November: chard picked and handed over. Week of 16 November: no chard order, so no picking. | Uses the example's real dated targets, including the zero week. |
-| 4. Then measure | Once the rhythm is known, a number means something: 6 kg picked against an 8 kg weekly target, on a known day, for a known buyer. | Lesson 3's record. | Same values and labels as the lessons. |
-| 5. Don't flatten the pulse | Averages hide the beat. A monthly total can look fine while one week failed the buyer. | One missed delivery inside an otherwise "covered on paper" month. | Links to the planner's status lines (**Covered on paper**). |
-| 6. Practice | List the regular events of one week in your garden, then compare them with one week of records. | — | — |
-
-**Before either reading is written in full:** confirm the series editor, the audience (grower, facilitator or donor), whether diagrams are needed, and whether the readings may use the Green Horizon practice garden by name.
+**Before the Pattern Intelligence reading is written in full:** confirm the series editor, the audience (grower, facilitator or donor), whether diagrams are needed, and whether the readings may use the Green Horizon practice garden by name.

@@ -4,7 +4,7 @@
 
 ## 1. Boundary
 
-a) 40 m × 25 m = **1 000 m²**. 1 000 ÷ 10 000 = **0.10 ha**.
+a) 40 m × 25 m = **1000 m²**. 1000 ÷ 10000 = **0.10 ha**.
 
 b) 0.12 ha is 20% more than the paced area. The likely cause is the corner placed with **GPS** from the gate: that corner is several metres outside the real corner, which stretches the shape. Open **Parcels** → **Edit shape** and move that corner, or redraw the boundary standing on each corner. Write in the notes: "traced, not surveyed; one corner corrected on [date]."
 

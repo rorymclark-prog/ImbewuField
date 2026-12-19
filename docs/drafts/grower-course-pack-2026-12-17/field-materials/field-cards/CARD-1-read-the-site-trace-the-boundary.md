@@ -24,7 +24,7 @@
 
 ## Quick check
 
-- Paper: ____ m × ____ m = ____ m². Divide by 10 000 = ____ ha.
+- Paper: ____ m × ____ m = ____ m². Divide by 10000 = ____ ha.
 - Does the phone's ha match your paper, roughly? If the phone shows 10 times more or less, a corner is wrong.
 - The map area is **traced, not surveyed**. Did you write that down?
 

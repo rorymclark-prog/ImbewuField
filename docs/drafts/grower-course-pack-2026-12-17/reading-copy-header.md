@@ -6,7 +6,7 @@ This file joins the four lesson files in `lessons/` for reading straight through
 
 The practice garden, Green Horizon Market Garden, is fictional. Its numbers are exercise inputs, not crop advice. The examples are set in KwaZulu-Natal, South Africa, but the steps are meant for any area: check sowing months, water and spraying rules with your seed packet and your local extension office.
 
-Each lesson gives a **reading time** (at 150 words a minute) and a separate **fieldwork** estimate. Field cards, a mentor's guide, practice variations and a capstone are in `field-materials/`.
+Each lesson gives a **reading time** (at 100 words a minute) and a separate **fieldwork** estimate. Field cards, a mentor's guide, practice variations and a capstone are in `field-materials/`.
 
 ## Contents
 

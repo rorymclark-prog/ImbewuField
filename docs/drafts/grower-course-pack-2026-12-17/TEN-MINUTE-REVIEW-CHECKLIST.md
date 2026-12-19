@@ -13,6 +13,6 @@
 | 7 | Capstone and marking | `field-materials/capstone/CAPSTONE-MARKING.md` | 20 points, two must-pass items, each answer traceable to a lesson |
 | 8 | Safety and region | `EXPERT-REVIEW-LOG.md` §1–2 | You agree which reviewer gets which rows |
 | 9 | Claims and links | `FACT-AND-LINK-LEDGER.md` §H | Only ARC and DALRRD failed; nothing relies on them for a number |
-| 10 | Decisions | `HANDBACK.md`, "Decisions Rory needs to make" | You can answer D-1 to D-12, or know who will |
+| 10 | Decisions | `HANDBACK.md`, "Decisions" | All twelve are recorded (19 December); the "still open" line lists what must happen before publishing |
 
 **If any line fails,** note it in a PR comment on the pack, or tell the editor. Nothing is published until the decisions in `HANDBACK.md` are made and the expert rows are signed off.

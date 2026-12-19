@@ -4,7 +4,7 @@
 
 ## 1. Boundary
 
-50 m × 20 m = **1 000 m²** = **0.10 ha**. The **Parcels** row should show about 0.10 ha. If it shows about 1.0 or 0.01 ha, a corner is badly placed.
+50 m × 20 m = **1000 m²** = **0.10 ha**. The **Parcels** row should show about 0.10 ha. If it shows about 1.0 or 0.01 ha, a corner is badly placed.
 
 ## 2. The plan
 

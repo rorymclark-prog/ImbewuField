@@ -2,7 +2,7 @@
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden and its records are fictional. Claim IDs in square brackets, like [A-21], refer to `../FACT-AND-LINK-LEDGER.md`.
 
-**Reading time:** about 20 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+**Reading time:** about 25–30 minutes (estimate at 100 words a minute, allowing for second-language readers).
 
 **Fieldwork (separate estimate):** about 30–45 minutes at a table with your notes and a phone. Best done in pairs: one grower, one person acting as mentor.
 

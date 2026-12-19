@@ -1,6 +1,6 @@
 # Expert review log
 
-**Status: draft for review, 18 December 2026.** Terms, figures and safety points that need a qualified reviewer before anything is published. Nothing here has been approved by an agronomist, a food-safety specialist, a native speaker or an accessibility tester. Claim IDs refer to `FACT-AND-LINK-LEDGER.md`.
+**Status: draft for review, 18 December 2026. Reviewers: to be named by Rory (decision D-9, 19 December).** Until a reviewer decides, FS-3 and FS-4 stay as drafted. Terms, figures and safety points that need a qualified reviewer before anything is published. Nothing here has been approved by an agronomist, a food-safety specialist, a native speaker or an accessibility tester. Claim IDs refer to `FACT-AND-LINK-LEDGER.md`.
 
 ## 1. Food safety (food-safety or extension reviewer)
 
@@ -32,9 +32,9 @@
 | # | Point | Where | Note |
 | --- | --- | --- | --- |
 | FM-1 | Practice prices: R100 for 4 kg (app data), R10 a bunch, R40 a kg, R30 for 1.5 kg | L3, Variations A and B, capstone | All labelled practice prices, not price guidance. Keep or remove rand amounts? |
-| FM-2 | Reading at 150 words a minute | Lessons, editor's map | An assumption. Many growers will read slower. |
+| FM-2 | Reading at 100 words a minute (decided, D-4) | Lessons, editor's map | Still an assumption; check against a few real growers' reading times. |
 | FM-3 | UTC is two hours behind South African time | L3; Variation B task 8 | F-20 from secondary sources only |
-| FM-4 | Number format: 1 000, 1 350, 10 000 (space as thousands separator) and 6,0 kg (decimal comma, as the app shows) | Lessons, variations, capstone | Pick one house style and check how screen readers read it. |
+| FM-4 | Number format (decided, D-8): no thousands separator (1000, 1350, 10000); the decimal comma (6,0 kg) is kept only where it quotes the screen | Lessons, variations, capstone | Accessibility reviewer: confirm a screen reader reads 10000 and 6,0 kg as intended. |
 
 ## 4. Language (native isiZulu speaker)
 

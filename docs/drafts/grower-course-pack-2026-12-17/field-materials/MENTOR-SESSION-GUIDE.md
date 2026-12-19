@@ -26,7 +26,7 @@ Reading the lesson takes less time than the fieldwork. Count them separately whe
 
 The figures below are the ones growers see in the practice garden. Work through them once on a board or on paper.
 
-**Lesson 1 · Boundary.** Paced: 30 m × 30 m = 900 m². 900 ÷ 10 000 = **0.09 ha**. The practice map shows *PARCELS · 1 · 0.09 ha*. Say: "That is a traced outline, not a survey."
+**Lesson 1 · Boundary.** Paced: 30 m × 30 m = 900 m². 900 ÷ 10000 = **0.09 ha**. The practice map shows *PARCELS · 1 · 0.09 ha*. Say: "That is a traced outline, not a survey."
 
 **Lesson 2 · Plan.** Three beds, each 1.2 m × 16 m = **19.2 m²**. The lettuce estimate is a fictional practice input: 0.6 kg per m² per cycle → 19.2 × 0.6 = **11.52 kg** for the cycle. The buyer asks for 8 kg in the week. The practice target assumes 80% of the pick is good enough to sell: 8 ÷ 0.8 = **10 kg** to pick. 11.52 kg is more than 10 kg, so the plan is enough **on paper**. Ask: "Which of these numbers did anyone weigh?" Answer: none yet.
 

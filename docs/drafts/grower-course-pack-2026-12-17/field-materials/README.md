@@ -12,4 +12,8 @@ Written on Day 2 of the field-readiness review, 18 December 2026. All names and 
 | [`capstone/CAPSTONE-MARKING.md`](capstone/CAPSTONE-MARKING.md) | Mentor | Scoring guide (20 points, two must-pass items) and answer key |
 | [`capstone/CAPSTONE-RECOVERY.md`](capstone/CAPSTONE-RECOVERY.md) | Mentor, then grower | Five short recovery exercises matched to missed steps |
 
+**Where they will live (decided by Rory, D-7):** split by audience.
+- **Learners**, as printable downloads from each lesson: the four field cards, both variation learner copies and the capstone learner copy.
+- **Mentor-only area**: the mentor's guide, both worked examples, the capstone marking guide and the recovery exercises, so answer keys are not shown to learners.
+
 Keep the learner copies and the worked or marking copies apart when printing.

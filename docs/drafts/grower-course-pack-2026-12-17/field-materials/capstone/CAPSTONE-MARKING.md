@@ -24,15 +24,15 @@ Four parts, 5 points each, **20 points** in all.
 ### Part 1 · Trace the boundary
 
 1. *PARCELS · 1 · 0.09 ha* [O-02].
-2. 30 × 30 = **900 m²** → 900 ÷ 10 000 = **0.09 ha**. Matches.
-3. A trapezium: (30 + 60) ÷ 2 × 30 = 45 × 30 = **1 350 m²** = **0.135 ha**. ✓ The fix is **Edit shape** in **Parcels**, moving C back.
+2. 30 × 30 = **900 m²** → 900 ÷ 10000 = **0.09 ha**. Matches.
+3. A trapezium: (30 + 60) ÷ 2 × 30 = 45 × 30 = **1350 m²** = **0.135 ha**. ✓ The fix is **Edit shape** in **Parcels**, moving C back.
 4. Tap **Undo**: it removes the last corner only. Avoid **Cancel**: with fewer than 3 corners, one tap throws the whole drawing away [O-04].
 
 | Points | For |
 | --- | --- |
 | 1 | Reads 0.09 ha |
 | 1 | 900 m² and 0.09 ha |
-| 2 | 1 350 m² / 0.135 ha with working (1 point if the method is right but the arithmetic slips) |
+| 2 | 1350 m² / 0.135 ha with working (1 point if the method is right but the arithmetic slips) |
 | 1 | **Undo**, not **Cancel**, with the reason |
 
 ### Part 2 · Explain a plan assumption

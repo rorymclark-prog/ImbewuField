@@ -2,7 +2,7 @@
 
 **Status: draft for review. Not published.** Screen names checked against ImbewuField `main` at `f92b4e67` (17 December 2026), then walked on the public practice garden at `b81efdd4` on a 360 px phone screen (18 December 2026). Observed facts carry an O- number; see `../DAY-1-JOURNEY-AUDIT.md`. The practice garden is fictional. Claim IDs in square brackets, like [F-18], refer to `../FACT-AND-LINK-LEDGER.md`.
 
-**Reading time:** about 15 minutes (estimate at 150 words a minute; allow longer for slower or second-language readers).
+**Reading time:** about 20 minutes (estimate at 100 words a minute, allowing for second-language readers).
 
 **Fieldwork (separate estimate):** about 45–60 minutes at the site, plus 20–30 minutes on the phone.
 
@@ -39,7 +39,7 @@ We use one fictional garden for all four lessons, so the same record carries thr
 
 Notice that the beds cover about 6% of the boundary area (57.6 of 900 m²). The rest is paths, a tap, a compost corner, shade and the packing area. **Reading the site** means noticing all of that, not only the beds.
 
-> **Hectares on screen.** The map shows area in **hectares (ha)** only. 1 ha = 10 000 m². So 0.09 ha = 900 m², roughly the size of 3 or 4 tennis courts. Small gardens show small decimals; that is normal.
+> **Hectares on screen.** The map shows area in **hectares (ha)** only. 1 ha = 10000 m². So 0.09 ha = 900 m², roughly the size of 3 or 4 tennis courts. Small gardens show small decimals; that is normal.
 
 ---
 
@@ -201,7 +201,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 - C. 90 square metres
 - D. 0.09 square metres
 
-*Answer: B.* 1 ha = 10 000 m², so 0.09 ha = 900 m². A garden of 30 m × 30 m is 900 m². Option A moves the decimal the wrong way; C and D are too small by 10 and by 10 000 times.
+*Answer: B.* 1 ha = 10000 m², so 0.09 ha = 900 m². A garden of 30 m × 30 m is 900 m². Option A moves the decimal the wrong way; C and D are too small by 10 and by 10000 times.
 
 **Q2. You traced your boundary from the satellite picture. What makes it a stronger record?**
 - A. Zooming in further and tracing again
