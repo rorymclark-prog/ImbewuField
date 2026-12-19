@@ -76,3 +76,51 @@ Tick what you **saw** the grower do, not what they said. Use it to choose a reco
 | 12 | labelled each number in the report as assumption, forecast or actual | ☐ | ☐ |
 
 **Accessibility note for mentors.** Two buttons have a spoken name that differs from their visible words (the harvest-link tick and **Download report**). If a grower uses a screen reader, tell them the spoken names: *Confirm harvest belongs to this crop cycle* and *Download progress report for …*.
+
+## 6. Facilitator notes by lesson
+
+Moved here from the lessons when they were split (decision D-5, 19 December 2026). The full lesson drafts in `../lessons/` still hold the same notes. Section references below point to the full drafts.
+
+### Lesson 1 · Read the site, then trace the boundary (`reading-landscape-l5`)
+
+- **Sample garden resets.** On the **Market garden example** page, edits stay in that browser tab. *Reloading or changing examples resets the practice records* [A-06]. Warn learners before they reload.
+- **Privacy.** A boundary is a home or a livelihood location. Don't post screenshots in a group chat without the owner's say-so. For community land, agree first who may see the map.
+- **Phone data.** Map pictures use mobile data. Have learners open the map and tap **Prepare fieldwork on this device** on Wi-Fi before the session.
+- **One phone per group is fine.** One person taps, one reads the sketch aloud, one checks corners.
+- **Area sense.** Ask learners to pace out 10 m × 10 m (100 m² = 0.01 ha). It makes the small hectare numbers real.
+- **Disputed land.** If a boundary is contested, stop the exercise for that site. Trace only what all parties agree on, or use the practice garden.
+- **Guide mismatch.** The in-app Mapping guide says **Finish**; the screen says **Done**. Tell learners both mean the same button until the guide is updated.
+
+### Lesson 2 · From beds and a sowing window to a seasonal plan (`vegetables-staples-l5`)
+
+- **Country hold, every site.** The bed rows, **+ crop** and the year headings stay hidden until **Save country details**, including on the practice garden. The Green Horizon summary at the top shows either way, which can make learners think the page is finished. On the separate 15-minute tour sample, learners may meet the hold with no hint about the country; the tour sample is in South Africa.
+- **Long page on a phone.** On a 360 px screen the plan, weekly orders, buyer fulfilment, country panel and bed rows run to many screens. Show learners the order before they start.
+- **Practise the missed step.** Section 4e step 18 is meant to fail: it shows that the planner never assumes a bed is free. Let learners see *Search result: with gaps* before they fix it.
+- **Relay planner card.** The *Practice relay planner* card on the sample page uses four 16 kg beds. Tell learners it is a separate illustration [O-06].
+- **Don't press Make a new plan.** When many sowings are out of season, a list appears: *N planned sowings are outside this site's sowing months*, with **Make a new plan** and **Hide this list**. Ask learners not to press **Make a new plan** in class unless you have shown what it does on the practice garden.
+- **Harvest targets.** Before the country is saved the panel reads *Harvest targets · 3 Your buyer-demand records*; after, *Harvest targets · 3 Plan from weekly demand*. Green Horizon's fictional estimates are not given a coverage status [O-12].
+- **The practice numbers are not advice.** Say so aloud. The 0.6 kg/m² and 32 days are made up for the exercise.
+- **Sowing months are a local question.** If a learner asks "when should I sow lettuce?", send them to the packet, local extension and experienced neighbours. Don't answer from the practice garden.
+- **Resets.** Reloading the **Market garden example** page resets practice records [A-06].
+
+### Lesson 3 · Record the real harvest, then hand it over for packing (`market-community-l4`)
+
+- **Demonstrate hygiene, don't just tell.** Wash hands, clean a crate, set it on a sack or table, weigh it empty.
+- **Scale practice.** Bring one scale and three bunches. Weigh each. Learners see that bunches differ.
+- **Late entries.** Because the form has no date field, a harvest typed on 1 December counts in December even if picked on 30 November. Link it with the **Actual harvest date** so the crop cycle is right, and expect the monthly totals to show it in the month entered.
+- **Privacy.** Buyer names and prices are business information. Learners should use practice buyers in class, or ask before showing real ones.
+- **Resets.** Reloading the **Market garden example** resets the practice records to the 6/4/3 starting point [A-06]. That is useful for a second group.
+- **Food safety is not optional content.** If a learner's site has no safe water for washing hands or produce, say plainly that produce should not be washed with it, and take it up with the group or mentor.
+- **No greywater advice here.** If greywater comes up, point to the course lesson *Greywater: Check Before Reuse*.
+
+### Lesson 4 · Show what changed, in a report someone else can check (`market-community-l5`)
+
+- **Pairs work best.** One grower, one mentor. Swap roles.
+- **Privacy before sharing.** Reports can contain a location, names, prices and income. The app says *Review it before sharing.* Mean it. Agree with the group what can go to a funder.
+- **Mentor access.** In the app, a mentor sees the field teams assigned to them. A mentor checking a report outside that should get the file from the grower.
+- **Sign-in needed.** **Site reports** open only on a signed-in account. In a class using the practice garden, use **Farm reports**, **Plan vs actual** and the crop progress report instead.
+- **Charts is hidden by default.** Growers start on *Simple*. Show learners **Settings → How much to show → All tools** before section 4a.
+- **Sample-only buttons.** **Download evidence report** and **Mentor notes and follow-up** appear on the sample farm page, not on a learner's own site. Use them as a model.
+- **Generated reports.** Treat generated text like a draft from a helper: check every claim against records.
+- **The guide says "Saved sites & reports"**; the page title is **Site reports**, with **Saved sites** and **Saved reports** as choices.
+- **Resets.** Reloading the **Market garden example** resets the practice records [A-06].

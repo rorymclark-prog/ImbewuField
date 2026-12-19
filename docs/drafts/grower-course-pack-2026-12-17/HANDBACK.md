@@ -23,6 +23,7 @@ Earlier versions of every file stay in git history; nothing was deleted. The 17 
 | --- | --- |
 | `READING-COPY.md` | **Single reading copy:** all four lessons in one file |
 | `lessons/L1…L4-*.md` | **Editable sources** for the four lessons (rebuild the reading copy from these) |
+| `split-edition/` | **Split edition (D-5, 19 December):** per lesson a `body` (what goes on the course page, with the quiz), an app guide (phone steps) and a practice sheet (learner download). Generated from `lessons/`; index and word counts in `split-edition/README.md` |
 | `field-materials/` | **Editable sources** for the field cards, mentor's guide, variations and capstone (index in `field-materials/README.md`) |
 | `FIELD-CARDS-PRINT.html` | **Print-friendly field cards**: a cover and one card per A4 page (built by `field-materials/field-cards/build-print.sh`) |
 | `EDITOR-MAP.md` | **Reconciled editor's map**: placement, IDs, saved progress, translations, durations, format, guide vs screen, materials map, product findings |
@@ -64,8 +65,8 @@ All twelve publishing decisions are made. They are editorial decisions on drafts
 | D-1 | Lesson IDs | **Confirmed:** `reading-landscape-l5`, `vegetables-staples-l5`, `market-community-l4`, `market-community-l5` | Use these IDs when the lessons enter `COURSE_MODULES` |
 | D-2 | Learners who already finished a module | **Keep the module done, and show a "New lesson added" notice** | Needs a small app change (a notice on the module card); no progress data changes |
 | D-3 | Translations | **Hold until translated** | Publish nothing until draft translations of all four lessons exist for every language that already covers those modules (Sesotho, Xitsonga, Tshivenḓa; isiZulu source drafts). The equal-length tests stay as they are |
-| D-4 | Module durations | **Reading only, at 100 words a minute** | 25 → 45, 30 → 60, 20 → 75 minutes for the lessons as drafted; recount after the D-5 split. Fieldwork stays a separate estimate (`EDITOR-MAP.md` §1) |
-| D-5 | Lesson length | **Split the phone steps out** | Lesson body keeps the plain opening, field steps and checks (about 600–900 words); phone steps go to linked app guides; facilitator notes go to the mentor's guide. The full drafts stay as the editable source |
+| D-4 | Module durations | **Reading only, at 100 words a minute** | Recounted after the split (19 December): 25 → **35**, 30 → **40**, 20 → **40** minutes. The app guides are read during the phone steps, so they sit in the fieldwork estimate. Fieldwork stays a separate estimate (`EDITOR-MAP.md` §1) |
+| D-5 | Lesson length | **Split the phone steps out** | Lesson body keeps the plain opening, field steps and checks (about 600–900 words); phone steps go to linked app guides; facilitator notes go to the mentor's guide. The full drafts stay as the editable source. **Done 19 December** in `split-edition/`: 4 lesson bodies (584–697 words), 4 app guides, 4 practice sheets; mentor's guide §6 |
 | D-6 | Quiz length | **Keep 3 questions** | No change to the drafts |
 | D-7 | Where field materials live | **Split by audience** | Learner downloads from each lesson; mentor-only area for the guide, worked examples, marking and recovery (`field-materials/README.md`) |
 | D-8 | Prices and number style | **Keep the labelled practice prices; no thousands separator** | Applied: 1000, 1350, 10000; the decimal comma kept only where it quotes the screen (6,0 kg) |
@@ -74,7 +75,7 @@ All twelve publishing decisions are made. They are editorial decisions on drafts
 | D-11 | Signed-in phone checks | **Rory runs them** | About 45 minutes with a test account holding fictional data on an Android phone (`REVIEWER-PHONE-CHECKLIST.md`) |
 | D-12 | "Cascade" companion | **Dropped for now** | Outline removed from `COMPANION-OUTLINES.md`; kept in git history (`183b35b4`) |
 
-**Before publishing, still open:** the four app fixes (D-10), the phone checks (D-11), named expert reviewers and their sign-off (D-9), translations (D-3), the "new lesson" notice (D-2), and the D-5 split with a word recount for D-4.
+**Before publishing, still open:** the four app fixes (D-10), the phone checks (D-11), named expert reviewers and their sign-off (D-9), translations (D-3), and the "new lesson" notice (D-2). The D-5 split and the D-4 recount are done in `split-edition/` and need the same review as the full drafts.
 
 ## Product follow-ups (not for learners)
 

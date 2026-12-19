@@ -30,13 +30,13 @@ The existing course teaches **why and how in the field** (modules) and **which b
 
 **Module durations (decided by Rory, D-4).** `durationMins` counts **reading time only**. Fieldwork is shown in each lesson as a **separate estimate** and is not added to the module total. Reading time is estimated from the learner-facing words (lesson text without the status line, facilitator notes or reviewer notes) at **100 words a minute**, to allow for growers reading in a second language. Each module total is rounded up to the next 5 minutes.
 
-| Module | Current `durationMins` (`lib/course-modules.ts`) | New lesson(s) | Reading estimate (min) | Proposed `durationMins` | Fieldwork, separate estimate (not in the total) |
+| Module | Current `durationMins` (`lib/course-modules.ts`) | New lesson(s) | Reading estimate (min), split edition | Proposed `durationMins` | Fieldwork, separate estimate (not in the total) |
 | --- | --- | --- | --- | --- | --- |
-| Reading the Landscape | 25 (line 178) | `reading-landscape-l5` (≈1990 words) | ≈20 | **45** | 45–60 min at the site + 20–30 min on the phone |
-| Vegetables and Staple Crops | 30 (line 611) | `vegetables-staples-l5` (≈2710 words) | ≈27 | **60** | 30–45 min at the beds + 30–40 min on the phone |
-| Market Gardening & Community | 20 (line 1250) | `market-community-l4` (≈2550 words), `market-community-l5` (≈2540 words) | ≈26 + ≈25 | **75** | 30–60 min picking + 20–30 min phone; 30–45 min at a table |
+| Reading the Landscape | 25 (line 178) | `reading-landscape-l5` (847 words: body 610 + quiz 237) | ≈9 | **35** | 45–60 min at the site + 20–30 min on the phone |
+| Vegetables and Staple Crops | 30 (line 611) | `vegetables-staples-l5` (995 words: body 697 + quiz 298) | ≈10 | **40** | 30–45 min at the beds + 30–40 min on the phone |
+| Market Gardening & Community | 20 (line 1250) | `market-community-l4` (957 words: body 678 + quiz 279), `market-community-l5` (875 words: body 584 + quiz 291) | ≈10 + ≈9 | **40** | 30–60 min picking + 20–30 min phone; 30–45 min at a table |
 
-These totals are for the lessons **as drafted**. Under D-5 the phone steps move out of the lesson body into linked app guides, so the reading time in the course page will fall; recount the words once the split is made and recompute with the same rule. The field cards give the same fieldwork estimates.
+**Recounted after the D-5 split (19 December 2026).** The counts are for the lesson page as it would appear in the course: the `body` text in `split-edition/L*-body.md` (with the "story so far" box) plus the three quiz questions, without the status line or claim IDs. The app guides (about 600–1050 words each) are read while doing the phone steps, so their time sits inside the phone fieldwork estimate, not in `durationMins`. The full drafts would have given 45 / 60 / 75; those figures are superseded. The field cards give the same fieldwork estimates.
 
 **Order inside *Market Gardening & Community*.** L3 and L4 now come after *Building Community Food Networks*, not between Record-Keeping and Selling Surplus. That keeps existing IDs stable. *Record-Keeping* (`-l1`) still introduces the habit; L3 is its phone and handover version.
 
@@ -45,7 +45,7 @@ These totals are for the lessons **as drafted**. Under D-5 the phone steps move 
 | `Lesson` field | Existing lessons | New lessons (draft) | Conversion note |
 | --- | --- | --- | --- |
 | `title` | Title, then a colon and subtitle | Same style | Use as written |
-| `body` | Plain paragraphs, about 300–600 words | about 2000–2700 learner-facing words each (counted 18 December), with tables, steps and boxes | **Too long for `body`. Decided (D-5): split.** Use sections 1 and 3 (plain opening + field actions) and the checks as `body` (about 600–900 words). Move the phone steps to linked app guides. Move facilitator notes to the mentor's guide. |
+| `body` | Plain paragraphs, about 300–600 words | about 2000–2700 learner-facing words each (counted 18 December), with tables, steps and boxes | **Too long for `body`. Decided (D-5): split, done 19 December in `split-edition/`.** `body` = plain opening, field actions, *What kind of value is this?* and the common mistake (584–697 words). Phone steps and offline steps → `L*-app-guide.md`. Practice garden, cases and exercise → `L*-practice.md` (learner download). Facilitator notes → mentor's guide §6. |
 | `keyPoints` | 4 | none in the draft | Proposed below (§3) |
 | `quiz` | **2** questions, 4 options, `correct` index, `rationale` | **3** questions, 4 options, answer marked *(correct answer)* in text, and explanation | Same shape. **Decided (D-6): keep 3.** `correct` is the 0-based index (B = 1, C = 2). |
 | `infographicUrl/Alt` | Most lessons | none | Not produced. Antigravity's prototypes may supply visuals. |

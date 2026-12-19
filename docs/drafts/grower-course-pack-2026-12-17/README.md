@@ -20,6 +20,8 @@ Each lesson has a plain-language opening, the practice record, short field actio
 **Review edition (Day 3):** [`FIELD-CARDS-PRINT.html`](FIELD-CARDS-PRINT.html) (print-friendly field cards; rebuild with `sh field-materials/field-cards/build-print.sh`), [`EXPERT-REVIEW-LOG.md`](EXPERT-REVIEW-LOG.md), the reconciled [`EDITOR-MAP.md`](EDITOR-MAP.md), the sourced [`FACT-AND-LINK-LEDGER.md`](FACT-AND-LINK-LEDGER.md) and the extended [`GLOSSARY-FOR-ISIZULU.md`](GLOSSARY-FOR-ISIZULU.md).
 
 **Three-day field-readiness review (18 December 2026):** progress is recorded in [`CHECKPOINTS.md`](CHECKPOINTS.md). Day 1 added [`DAY-1-JOURNEY-AUDIT.md`](DAY-1-JOURNEY-AUDIT.md) (what was observed on the public app), [`JOURNEY-MATRIX.md`](JOURNEY-MATRIX.md) (step by step) and [`REVIEWER-PHONE-CHECKLIST.md`](REVIEWER-PHONE-CHECKLIST.md) (what still needs a signed-in or real-phone check). Saved screen text is in `evidence/phone-walk-2026-12-18/`. Day 2 added the [field materials](field-materials/README.md): four field cards, a mentor's session guide, two practice variations and a capstone.
+**Split edition (decision D-5, 19 December 2026):** [`split-edition/`](split-edition/README.md) holds, for each lesson, the short course-page `body`, a linked app guide and a practice sheet, generated from the full drafts.
+
 Also here: [`READING-COPY.md`](READING-COPY.md) (all four lessons in one file), [`EDITOR-MAP.md`](EDITOR-MAP.md), [`FACT-AND-LINK-LEDGER.md`](FACT-AND-LINK-LEDGER.md), [`GLOSSARY-FOR-ISIZULU.md`](GLOSSARY-FOR-ISIZULU.md), [`COMPANION-OUTLINES.md`](COMPANION-OUTLINES.md).
 
 `READING-COPY.md` is generated from the lesson files. Edit the lessons, then rebuild it:

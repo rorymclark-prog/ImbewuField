@@ -57,4 +57,14 @@ Rory answered all twelve publishing decisions (D-1 to D-12); they are recorded i
 - **D-12:** Cascade companion outline removed; it stays in git history.
 - **D-2, D-3, D-5, D-6, D-7, D-9, D-10, D-11:** recorded in the editor's map, field-materials index, expert review log and phone checklist.
 
-Not done in this pack, by design: the four app fixes (D-10), the "new lesson" notice (D-2), translations (D-3), and the D-5 split. All are outside the draft folder or need the publishing step.
+Not done in this pack, by design: the four app fixes (D-10), the "new lesson" notice (D-2) and translations (D-3). All are outside the draft folder or need the publishing step.
+
+## Split edition (19 December 2026)
+
+Decision D-5 applied in a new folder, `split-edition/`. The full drafts in `lessons/` are unchanged and stay the editable source.
+- **Lesson bodies** (`L*-body.md`): plain opening, "story so far" box (lessons 2–4), field steps, *What kind of value is this?*, the common mistake, and the three quiz questions. Body text 610 / 697 / 678 / 584 words; with the quiz 847 / 995 / 957 / 875.
+- **App guides** (`L*-app-guide.md`): the phone steps and the offline steps, moved without rewording. Part letters (A, B, …) replace 4a, 4b, ….
+- **Practice sheets** (`L*-practice.md`): the practice garden, the practice cases and the exercise (lesson 4 also has the partner checklist). Learner downloads, as decided in D-7.
+- **Facilitator notes**: moved to the mentor's guide §6.
+- **D-4 recount**: reading time for the lesson page is 9–10 minutes. Proposed `durationMins` changes to **35 / 40 / 40** (it was 45 / 60 / 75 before the split).
+- Cross-references that pointed at old section numbers were rewritten to name the app guide part or the sheet section.
