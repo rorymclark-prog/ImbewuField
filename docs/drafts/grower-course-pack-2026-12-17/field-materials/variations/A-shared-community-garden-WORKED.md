@@ -26,9 +26,9 @@ a) 9 + 7 + 5 = **21 bunches**, from the paper sheet.
 
 b) The phone shows 9 + 7 + 7 + 5 = **28 bunches**. The 7 bunches were typed twice: once offline at the garden, once again at the clinic gate.
 
-c) **Do:** treat the paper sheet as the source: 21 bunches. Mark the duplicate on the sheet ("7 bunches typed twice on 16 Nov; true total 21"), add a journal note saying the same, and use **21** in every report. Tell the mentor, who can ask for the extra entry to be removed. **Don't:** change the paper sheet to say 28, quietly leave both entries, or "balance" the duplicate with a fake negative entry.
+c) **Do:** treat the paper sheet as the source: 21 bunches. Mark the duplicate on the sheet ("7 bunches typed twice on 16 Nov; true total 21"). When there is signal, delete **one** of the two 7-bunch entries in **Recent harvests** (tap the bin, then **Sure?**), and check that the phone now adds up to **21**. Use 21 in every report. **Don't:** change the paper sheet to say 28, leave both entries, delete both, or "balance" the duplicate with a fake negative entry.
 
-*Why not simply delete it?* On current `main` the **Recent harvests** list has no edit or delete button. A delete function exists in the code (`deleteProduction` in `lib/db/queries.ts`) but no screen calls it, while sales and expenses do have a two-tap delete (`app/records/page.tsx`). This is from the source only; reviewer checklist R-9 confirms it on a phone. If a correction control is added later, use it and keep the paper note.
+*Why keep the note if the entry is gone?* The committee may already have seen 28. The note on the sheet explains why the total changed. If the app says the harvest is linked to a crop cycle, use **Remove harvest link** in the Task Planner first, then delete it.
 
 ## 4. Where the bunches went
 
@@ -59,7 +59,7 @@ Records take the day they are **entered** (16 November), not the day they were p
 | --- | --- | --- |
 | 1 | 1 | 0.10 ha and a correct fix for the GPS corner |
 | 2 | 1 | Two real dependencies; "forecast" |
-| 3 | 3 | 21 picked; duplicate found; paper sheet treated as the source; duplicate flagged, not hidden |
+| 3 | 3 | 21 picked; duplicate found; paper sheet treated as the source; duplicate noted on the sheet and one entry deleted, not hidden |
 | 4 | 2 | Totals match; only the stall sale in **Sold** |
 | 5 | 1 | Entry date vs picking date explained |
 | 6 | 1 | Two rules that would prevent the duplicate |

@@ -2,7 +2,7 @@
 
 **Status: draft for review. Not published.** App guide from the split edition (decision D-5, 19 December 2026) of [`../lessons/L3-record-a-harvest-and-hand-over-for-packing.md`](../lessons/L3-record-a-harvest-and-hand-over-for-packing.md), which stays the editable source and holds the reviewer notes. Proposed lesson ID `market-community-l4`. Claim IDs in square brackets refer to `../FACT-AND-LINK-LEDGER.md`.
 
-*For the lesson **Record the real harvest, then hand it over for packing** (`market-community-l4`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
+*For the lesson **Record the real harvest, then hand it over for packing** (`market-community-l4`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026, and on 24 December for the four app fixes; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
 
 ---
 
@@ -66,10 +66,11 @@ The crop progress report then lists the harvest under **Actual harvest**, with i
 
 ## 2. Without signal (offline)
 
-- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest, and on the current app a grower can't delete a saved harvest (source only; reviewer checklist R-9). If it happens, note the true total on paper and in a journal note.
+- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **Saved it twice by mistake?** Check your paper note first, so you delete the right one. When you have signal, open **My Records** → **Picked**. In **Recent harvests**, tap the bin beside the extra entry. It changes to **Sure?**; tap it again within about 3 seconds [O-30]. Delete one entry only. If that harvest is linked to a crop cycle, the app refuses: use **Remove harvest link** in the Task Planner first [S-01].
 - **In the practice garden** the header shows **Offline** and the harvest appears straight away, without that message, because practice records never leave the browser tab. After reconnecting, the list had no duplicates [O-15]. The signed-in message still needs a check on a real account (reviewer checklist R-4).
 - **My Records keeps its own queue.** The offline page may say *Nothing waiting to send. My Records saves separately.* That is normal.
 - **Buyer entries** are saved in the crop plan on this phone.
 - **Clearing site data removes downloads and unsent fieldwork.** Don't clear the browser until you are back in signal and the records have sent.
-- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
+- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 - **Keep the paper note** until you see the record in **Recent harvests** on a second device or in a report.

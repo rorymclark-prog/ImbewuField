@@ -36,7 +36,7 @@ A paper note says: "Picked 10 bunches of spinach. 6 to the market stall, 2 to th
 2. How many bunches were really picked? What is wrong on the phone?
 3. One bunch is not accounted for. Write the line for your report.
 
-**Done when:** 6 + 2 + 1 = 9, one short of 10; 10 picked, so one phone entry is a duplicate: flag it on paper and in a journal note, and use 10 in reports (the harvest list has no delete button on current `main`); report line says "1 bunch not accounted for; not known yet", not a guess such as "probably wilted".
+**Done when:** 6 + 2 + 1 = 9, one short of 10; 10 picked, so one phone entry is a duplicate: note it on paper, delete one of the two in **Recent harvests** (bin, then **Sure?**), and use 10 in reports; report line says "1 bunch not accounted for; not known yet", not a guess such as "probably wilted".
 
 ## R4 · Forecast or record?
 

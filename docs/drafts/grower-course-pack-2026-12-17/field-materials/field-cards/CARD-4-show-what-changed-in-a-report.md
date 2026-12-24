@@ -15,7 +15,7 @@
 ## On the phone
 
 6. No **Charts**? Home → **Settings** → **How much to show** → **All tools**.
-7. **Charts** → **Plan vs actual**. If it says **Plan comparison unavailable**, write down the reason.
+7. **Charts** → **Plan vs actual**. If it says **Plan comparison unavailable**, read the reason. Country not confirmed? Confirm it in the crop plan. Still unavailable? Write the reason in the report.
 8. **Production & finance reports** → choose the period. Entries count in the month they were **entered**.
 9. Task Planner → **Crop progress reports** → **Download report**. Check the harvest date, quantity and record name against your paper.
 10. Signed in with your own site? **Site reports** → **Generate report** → check every sentence → **Export PDF**.

@@ -2,7 +2,7 @@
 
 **Status: draft for review. Not published.** App guide from the split edition (decision D-5, 19 December 2026) of [`../lessons/L2-beds-and-sowing-window-to-seasonal-plan.md`](../lessons/L2-beds-and-sowing-window-to-seasonal-plan.md), which stays the editable source and holds the reviewer notes. Proposed lesson ID `vegetables-staples-l5`. Claim IDs in square brackets refer to `../FACT-AND-LINK-LEDGER.md`.
 
-*For the lesson **From beds and a sowing window to a seasonal plan** (`vegetables-staples-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
+*For the lesson **From beds and a sowing window to a seasonal plan** (`vegetables-staples-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026, and on 24 December for the four app fixes; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
 
 ---
 
@@ -16,7 +16,7 @@
 
 > **Stay inside the app.** In the practice garden, use the app's buttons and the tab bar to move around. Reloading the page or typing an address resets the practice records.
 
-> **A different practice card.** Lower on the **Market garden example** page, a *Practice relay planner* card talks about **four** lettuce beds (A1–A4) of 16 kg each. Green Horizon has **three** beds, and only A1 is lettuce. Treat that card as a separate picture of staggered sowing, not as Green Horizon's numbers [O-06].
+> **A different practice card.** Lower on the **Market garden example** page is a *Practice relay planner* card with **four practice lettuce beds**. The card says they are *separate from the three beds in the Green Horizon plan*. It shows why sowing everything on one day gives too much at once: 32 kg in each of weeks 7 and 8, then empty crates. Don't mix its numbers with Green Horizon's [O-28].
 
 ### B. Confirm the country (one time per site)
 
@@ -76,4 +76,4 @@
 - Open the crop plan once with signal, then tap **Prepare fieldwork on this device** on **Saved on this device** [A-12].
 - Changes you make offline stay on this phone. They don't appear on another phone until it syncs.
 - If you see *Not saving. This phone has no space left…*, free space before you add more. The plan is not being kept.
-- **Known issue:** a page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
+- A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].

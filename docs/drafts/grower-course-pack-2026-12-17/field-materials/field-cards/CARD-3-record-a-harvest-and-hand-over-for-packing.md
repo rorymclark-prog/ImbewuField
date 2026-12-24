@@ -19,7 +19,7 @@
 8. Recording late? Task Planner → **Link recorded harvest** → set the real **Actual harvest date**. This needs a saved crop cycle.
 9. Sold? **Sold** → **Quantity sold**, **Amount (R)** → **Save sale & invoice**.
 10. Handed over? **Buyer fulfilment** → **Save buyer entry**. A second drop in the same week: **Edit buyer entry**, not a new entry.
-11. No signal? Save **once** anyway. A saved harvest can't be deleted, so don't type it again "to be sure". If it does happen, note it on paper.
+11. No signal? Save **once** anyway; don't type it again "to be sure". In the list twice? When you have signal, check your paper note, tap the bin beside the extra one, then **Sure?**.
 
 ## Quick check
 

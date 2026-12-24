@@ -1,0 +1,179 @@
+Tour
+Back
+My records
+Invoice
+Country details are available from this device. Live account updates are unavailable.
+Production & finance reports
+Read, print or download a report from this book.
+R0,00
+
+Sold this month
+
+R 0
+
+Spent this month
+
+No quantity recorded
+
+Picked this month
+
+Picked
+Sold
+Spent
+Charts
+
+Cash flow
+
+6m
+12m
+24m
+
+Money in against money out, month by month, from what you have recorded.
+
+R100
+In, 12 months
+R0
+Out
+R100
+Cash surplus
+
+Money received minus recorded spending for these months. Unrecorded costs are not included.
+
+R100
+R0
+R100
+Jan
+2026
+Feb
+Mar
+Apr
+May
+Jun
+Jul
+Aug
+Sep
+Oct
+Nov
+Dec
+Nov 2026
+R100
+in
+R0
+out
+R100
+running total
+
+The lower band is the running total across these months only, starting from zero — not a bank balance.
+
+Entries land in the month you recorded them. There is no date field on the logging forms yet, so a month you caught up on later will sit in the month you typed it.
+
+Harvest graphs
+
+Picked & sold
+Plan vs actual
+
+Plan comparison unavailable
+
+This mapped site has no confirmed supported planning basis. Local crop guidance and inherited forecasts are unavailable.
+
+Picked & sold still shows your recorded quantities. No forecast is counted as a recorded harvest.
+
+Review planning basis
+
+COMING UP
+
+Crop-plan harvest forecast
+
+Harvest forecast unavailable
+
+This mapped site has no confirmed supported planning basis. Local crop guidance and inherited forecasts are unavailable.
+Review planning basis
+HARVEST RECONCILIATION
+
+Crop-plan benchmark unavailable
+
+This mapped site has no confirmed supported planning basis. Local crop guidance and inherited forecasts are unavailable.
+
+Recorded harvest and sales stay in their original books. Missing planning evidence is not a zero yield.
+
+What your growing space returns
+This month · 2026
+
+Recorded sales minus assigned costs, per mapped m². Compare the same period and area over time.
+
+Vegetable beds
+
+— /m²
+
+57.6 m² mapped · 0 assigned entries
+
+Assign sales and costs to see a result.
+
+Staple plots
+
+— /m²
+
+0 m² mapped · 0 assigned entries
+
+Assign sales and costs to see a result.
+
+Combined
+
+— /m²
+
+57.6 m² mapped · 0 assigned entries
+
+Assign sales and costs to see a result.
+
+Only explicitly assigned entries are included.
+
+Shared costs (R 0) reduce Combined only. Orchard and other activities stay separate. These figures exclude unassigned costs and may omit overheads or labour; they are not full net profit. The denominator is today’s mapped area, not a historical measurement or harvested area.
+
+Crop performance
+
+Yield leads: it compares growing work even when prices change.
+
+Carrots
+
+19.2 m² planned
+
+YIELD
+
+No harvest logged
+
+TURNOVER
+
+No sales logged
+
+PRICE
+
+No sales logged
+
+No crop cost logged
+
+GARDEN GROSS MARGIN
+
+No sales or costs logged for this month.
+
+Sales logged minus expenses logged. Shared costs are never guessed into crop profit.
+
+Export this month (CSV)
+RECENT ACTIVITY
+
+Lettuce
+
+via Weekly veg boxes (practice) · 4,0 kg
+
+Create invoice
+
++R100,00
+
+02 Nov
+
+Lima, your planting helper
+Ask for help
+Photo
+Home
+Map
+Records
+Account

@@ -68,3 +68,13 @@ Decision D-5 applied in a new folder, `split-edition/`. The full drafts in `less
 - **Facilitator notes**: moved to the mentor's guide §6.
 - **D-4 recount**: reading time for the lesson page is 9–10 minutes. Proposed `durationMins` changes to **35 / 40 / 40** (it was 45 / 60 / 75 before the split).
 - Cross-references that pointed at old section numbers were rewritten to name the app guide part or the sheet section.
+
+## Lesson lines updated for the app fixes (24 December 2026)
+
+The four D-10 fixes and the D-2 notice are built in PR #1447, not merged yet. The fixes were walked on its preview build at 360 px (ledger O-28 to O-31, `evidence/phone-walk-2026-12-24/`), and the lines listed in `EDITOR-MAP.md` §8 now describe the fixed app:
+- **Every lesson, offline section:** an unopened page is named on **Saved on this device**, not replaced by **Home**.
+- **Lesson 2:** the relay planner card says its four beds are separate.
+- **Lesson 3**, field card 3, mentor's guide, Variation A, recovery R3: how to delete a duplicate harvest, and keep the paper note.
+- **Lesson 4**, field card 4: **Plan vs actual** opens after the country is confirmed. It compares carrots only; the lettuce harvest is listed as not in the plan.
+
+**Order matters:** merge PR #1447 before publishing the lessons. **Not seen on screen:** the refusal for a linked harvest, a signed-in delete (both R-9), and the "New lesson added" notice (its list is empty).

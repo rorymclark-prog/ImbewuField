@@ -61,7 +61,7 @@ The practice garden numbers, two practice cases and the exercise are in **Practi
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
 | Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
-The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and *16 kg* beds on a separate practice card [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
+The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and, on the separate relay planner card, *16 kg* for each practice bed [O-05], [O-10], [O-28]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
 ## 5. Common mistake
 

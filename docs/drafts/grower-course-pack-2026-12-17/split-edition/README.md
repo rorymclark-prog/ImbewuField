@@ -27,10 +27,10 @@ Counted without the status line, headings markup or claim IDs, at 100 words a mi
 
 | Lesson | Proposed ID | Body | Quiz | Lesson page | Reading time | App guide |
 | --- | --- | ---: | ---: | ---: | --- | ---: |
-| 1 · Read the site, then trace the boundary | `reading-landscape-l5` | 610 | 237 | 847 | about 9 min | 599 |
-| 2 · From beds and a sowing window to a seasonal plan | `vegetables-staples-l5` | 697 | 298 | 995 | about 10 min | 1046 |
-| 3 · Record the real harvest, then hand it over for packing | `market-community-l4` | 678 | 279 | 957 | about 10 min | 958 |
-| 4 · Show what changed, in a report someone else can check | `market-community-l5` | 584 | 291 | 875 | about 9 min | 706 |
+| 1 · Read the site, then trace the boundary | `reading-landscape-l5` | 610 | 237 | 847 | about 9 min | 583 |
+| 2 · From beds and a sowing window to a seasonal plan | `vegetables-staples-l5` | 701 | 298 | 999 | about 10 min | 1077 |
+| 3 · Record the real harvest, then hand it over for packing | `market-community-l4` | 687 | 279 | 966 | about 10 min | 1012 |
+| 4 · Show what changed, in a report someone else can check | `market-community-l5` | 584 | 291 | 875 | about 9 min | 776 |
 
 Proposed module `durationMins` (reading only, rounded up to 5): **35 / 40 / 40** (was 25 / 30 / 20 in the app; 45 / 60 / 75 for the unsplit drafts). The app guides are read while doing the phone steps, so they count in the fieldwork estimate. See `../EDITOR-MAP.md` §1.
 

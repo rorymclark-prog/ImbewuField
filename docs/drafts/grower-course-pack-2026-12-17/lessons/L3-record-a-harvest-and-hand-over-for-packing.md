@@ -161,12 +161,13 @@ The crop progress report then lists the harvest under **Actual harvest**, with i
 
 ## 6. Without signal (offline)
 
-- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest, and on the current app a grower can't delete a saved harvest (source only; reviewer checklist R-9). If it happens, note the true total on paper and in a journal note.
+- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **Saved it twice by mistake?** Check your paper note first, so you delete the right one. When you have signal, open **My Records** → **Picked**. In **Recent harvests**, tap the bin beside the extra entry. It changes to **Sure?**; tap it again within about 3 seconds [O-30]. Delete one entry only. If that harvest is linked to a crop cycle, the app refuses: use **Remove harvest link** in the Task Planner first [S-01].
 - **In the practice garden** the header shows **Offline** and the harvest appears straight away, without that message, because practice records never leave the browser tab. After reconnecting, the list had no duplicates [O-15]. The signed-in message still needs a check on a real account (reviewer checklist R-4).
 - **My Records keeps its own queue.** The offline page may say *Nothing waiting to send. My Records saves separately.* That is normal.
 - **Buyer entries** are saved in the crop plan on this phone.
 - **Clearing site data removes downloads and unsent fieldwork.** Don't clear the browser until you are back in signal and the records have sent.
-- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
+- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 - **Keep the paper note** until you see the record in **Recent harvests** on a second device or in a report.
 
 ---
@@ -214,7 +215,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 *Fix:* type what the scale showed. If you are short, the record should show it; that is what helps you plan the next sowing.
 
-**Second most common:** entering a harvest again after the offline message, so it counts twice. Check **Recent harvests** first.
+**Second most common:** entering a harvest again after the offline message, so it counts twice. Check **Recent harvests** first. If it is there twice, delete the extra one.
 
 ---
 
@@ -260,7 +261,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 ## Reviewer notes
 
-- **Claims used:** F-01 to F-11, F-17, F-20, A-03, A-05, A-06, A-10, A-12, A-16 to A-19, O-14 to O-19.
+- **Claims used:** F-01 to F-11, F-17, F-20, A-03, A-05, A-06, A-10, A-12, A-16 to A-19, O-14 to O-19, O-30, O-31, S-01.
 - **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** sections 4a, 4b and 4d were followed on the practice garden, including the missed quantity, a 5 kg short harvest, an offline save and reconnect, linking the 6 kg harvest and a refused second handover. The **Sold** form (4c), the printable downloads and the signed-in offline message were not exercised (reviewer checklist R-4, R-5).
 - **Food-safety and agronomist review required:** all of section 3, Case B's "not weighed" practice, and the sprayed-crop box [F-11, not verified].
 - **Native-language review:** "picked / harvested", "pack / packing sheet", "handover", "allocation", "share" (glossary section D).

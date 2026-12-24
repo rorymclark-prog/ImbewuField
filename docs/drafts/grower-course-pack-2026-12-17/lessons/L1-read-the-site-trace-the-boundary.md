@@ -134,7 +134,7 @@ Every number in this lesson is one of three kinds. Say which before you rely on 
 - **Before you leave signal:** open the map and the pages you will use once. Then go to **Saved on this device** (the offline page) and tap **Prepare fieldwork on this device**. The page asks you to stay signed in. When it finishes it says: *Pages and available fieldwork records are saved on this device. Test reopening without signal before travelling.* Do that test [A-12], [O-20].
 - **Map pictures may not load without signal.** You may see a blank or blurry background. Your traced corners are still your corners.
 - **No signal at all?** Walk with paper. Trace on the phone later, back in signal, using your measured sides.
-- **Known issue:** some pages have never been opened on this phone. If you open one offline, the app shows **Home**. The address bar still shows the page you asked for. This was seen on the public app on 18 December 2026. That is not your data disappearing. Go back to signal and open the page once [A-10], [O-21].
+- A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 
 ---
 
@@ -223,7 +223,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 ## Reviewer notes
 
-- **Claims used:** F-18, F-19, A-01, A-02, A-06, A-10, A-12, A-13, A-14, O-01 to O-04, O-20, O-21.
+- **Claims used:** F-18, F-19, A-01, A-02, A-06, A-10, A-12, A-13, A-14, O-01 to O-04, O-20, O-31.
 - **For native-language review:** "boundary", "parcel", "planning outline" and "to check" (glossary section A).
 - **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** observed O-01 to O-04, O-20, O-21. The Design Studio sector card, naming chips and **Edit shape** were not reached on the phone; they rest on source only. See `../REVIEWER-PHONE-CHECKLIST.md` items R-1 and R-2.
 - **Fictional names:** "Nomsa" and "Ubumbano community garden" are invented for this lesson.

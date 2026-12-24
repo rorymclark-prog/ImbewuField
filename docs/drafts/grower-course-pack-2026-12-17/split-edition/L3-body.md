@@ -84,7 +84,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 *Fix:* type what the scale showed. If you are short, the record should show it; that is what helps you plan the next sowing.
 
-**Second most common:** entering a harvest again after the offline message, so it counts twice. Check **Recent harvests** first.
+**Second most common:** entering a harvest again after the offline message, so it counts twice. Check **Recent harvests** first. If it is there twice, delete the extra one.
 
 ---
 

@@ -83,7 +83,7 @@ Compare with the buyer: 8 kg a week. The practice target also assumes only 80% o
 
 > **Stay inside the app.** In the practice garden, use the app's buttons and the tab bar to move around. Reloading the page or typing an address resets the practice records.
 
-> **A different practice card.** Lower on the **Market garden example** page, a *Practice relay planner* card talks about **four** lettuce beds (A1–A4) of 16 kg each. Green Horizon has **three** beds, and only A1 is lettuce. Treat that card as a separate picture of staggered sowing, not as Green Horizon's numbers [O-06].
+> **A different practice card.** Lower on the **Market garden example** page is a *Practice relay planner* card with **four practice lettuce beds**. The card says they are *separate from the three beds in the Green Horizon plan*. It shows why sowing everything on one day gives too much at once: 32 kg in each of weeks 7 and 8, then empty crates. Don't mix its numbers with Green Horizon's [O-28].
 
 ### 4b. Confirm the country (one time per site)
 
@@ -153,7 +153,7 @@ Compare with the buyer: 8 kg a week. The practice target also assumes only 80% o
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
 | Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
-The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and *16 kg* beds on a separate practice card [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
+The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and, on the separate relay planner card, *16 kg* for each practice bed [O-05], [O-10], [O-28]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
 ---
 
@@ -163,7 +163,7 @@ The page shows several "how much" figures that come from different sums. On the 
 - Open the crop plan once with signal, then tap **Prepare fieldwork on this device** on **Saved on this device** [A-12].
 - Changes you make offline stay on this phone. They don't appear on another phone until it syncs.
 - If you see *Not saving. This phone has no space left…*, free space before you add more. The plan is not being kept.
-- **Known issue:** a page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
+- A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 
 ---
 
@@ -216,7 +216,7 @@ The page shows several "how much" figures that come from different sums. On the 
 - **Country hold, every site.** The bed rows, **+ crop** and the year headings stay hidden until **Save country details**, including on the practice garden. The Green Horizon summary at the top shows either way, which can make learners think the page is finished. On the separate 15-minute tour sample, learners may meet the hold with no hint about the country; the tour sample is in South Africa.
 - **Long page on a phone.** On a 360 px screen the plan, weekly orders, buyer fulfilment, country panel and bed rows run to many screens. Show learners the order before they start.
 - **Practise the missed step.** Section 4e step 18 is meant to fail: it shows that the planner never assumes a bed is free. Let learners see *Search result: with gaps* before they fix it.
-- **Relay planner card.** The *Practice relay planner* card on the sample page uses four 16 kg beds. Tell learners it is a separate illustration [O-06].
+- **Relay planner card.** The *Practice relay planner* card on the sample page uses four practice beds of 16 kg each and says they are separate from the Green Horizon plan. If a learner quotes 32 kg, that is the card's week 7 or week 8 total, not Green Horizon's [O-28].
 - **Don't press Make a new plan.** When many sowings are out of season, a list appears: *N planned sowings are outside this site's sowing months*, with **Make a new plan** and **Hide this list**. Ask learners not to press **Make a new plan** in class unless you have shown what it does on the practice garden.
 - **Harvest targets.** Before the country is saved the panel reads *Harvest targets · 3 Your buyer-demand records*; after, *Harvest targets · 3 Plan from weekly demand*. Green Horizon's fictional estimates are not given a coverage status [O-12].
 - **The practice numbers are not advice.** Say so aloud. The 0.6 kg/m² and 32 days are made up for the exercise.
@@ -255,7 +255,7 @@ The page shows several "how much" figures that come from different sums. On the 
 
 ## Reviewer notes
 
-- **Claims used:** F-12, F-13, F-14, F-15, F-16, A-02, A-03, A-04, A-06, A-08, A-09, A-10, A-11, A-12, A-15, O-01, O-05 to O-13.
+- **Claims used:** F-12, F-13, F-14, F-15, F-16, A-02, A-03, A-04, A-06, A-08, A-09, A-10, A-11, A-12, A-15, O-01, O-05, O-07 to O-13, O-28, O-31.
 - **Phone walk (18 December 2026, public app at `b81efdd4`, 360 px):** sections 4a–4g were followed on the practice garden. **Covered on paper** and the calendar names were not seen there (source only; reviewer checklist R-3). The out-of-season warning and **Make a new plan** were not triggered.
 - **Agronomist review:** the field checks in section 3; the "pick outer leaves more lightly" fix in Case A; the "staggered by a few weeks" advice in Case B. No sowing month is given as advice.
 - **Native-language review:** "estimate", "on paper", "sowing window", "season", "bed" (glossary sections B and C).

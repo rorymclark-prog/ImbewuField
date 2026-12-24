@@ -110,7 +110,7 @@ for key, (fn, lid) in LESSONS.items():
     guide = "\n\n".join([
         f"# {guide_name}",
         status.replace("Split edition", "App guide from the split edition"),
-        f"*For the lesson **{lesson_title}** (`{lid}`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*",
+        f"*For the lesson **{lesson_title}** (`{lid}`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026, and on 24 December for the four app fixes; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*",
         "---",
         f"## 1. {strip_num(s_phone[0])}\n\n{phone}",
         f"## 2. {strip_num(s_offline[0])}\n\n{offline}",

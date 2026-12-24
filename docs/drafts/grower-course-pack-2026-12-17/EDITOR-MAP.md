@@ -33,8 +33,8 @@ The existing course teaches **why and how in the field** (modules) and **which b
 | Module | Current `durationMins` (`lib/course-modules.ts`) | New lesson(s) | Reading estimate (min), split edition | Proposed `durationMins` | Fieldwork, separate estimate (not in the total) |
 | --- | --- | --- | --- | --- | --- |
 | Reading the Landscape | 25 (line 178) | `reading-landscape-l5` (847 words: body 610 + quiz 237) | ≈9 | **35** | 45–60 min at the site + 20–30 min on the phone |
-| Vegetables and Staple Crops | 30 (line 611) | `vegetables-staples-l5` (995 words: body 697 + quiz 298) | ≈10 | **40** | 30–45 min at the beds + 30–40 min on the phone |
-| Market Gardening & Community | 20 (line 1250) | `market-community-l4` (957 words: body 678 + quiz 279), `market-community-l5` (875 words: body 584 + quiz 291) | ≈10 + ≈9 | **40** | 30–60 min picking + 20–30 min phone; 30–45 min at a table |
+| Vegetables and Staple Crops | 30 (line 611) | `vegetables-staples-l5` (999 words: body 701 + quiz 298) | ≈10 | **40** | 30–45 min at the beds + 30–40 min on the phone |
+| Market Gardening & Community | 20 (line 1250) | `market-community-l4` (966 words: body 687 + quiz 279), `market-community-l5` (875 words: body 584 + quiz 291) | ≈10 + ≈9 | **40** | 30–60 min picking + 20–30 min phone; 30–45 min at a table |
 
 **Recounted after the D-5 split (19 December 2026).** The counts are for the lesson page as it would appear in the course: the `body` text in `split-edition/L*-body.md` (with the "story so far" box) plus the three quiz questions, without the status line or claim IDs. The app guides (about 600–1050 words each) are read while doing the phone steps, so their time sits inside the phone fieldwork estimate, not in `durationMins`. The full drafts would have given 45 / 60 / 75; those figures are superseded. The field cards give the same fieldwork estimates.
 
@@ -45,7 +45,7 @@ The existing course teaches **why and how in the field** (modules) and **which b
 | `Lesson` field | Existing lessons | New lessons (draft) | Conversion note |
 | --- | --- | --- | --- |
 | `title` | Title, then a colon and subtitle | Same style | Use as written |
-| `body` | Plain paragraphs, about 300–600 words | about 2000–2700 learner-facing words each (counted 18 December), with tables, steps and boxes | **Too long for `body`. Decided (D-5): split, done 19 December in `split-edition/`.** `body` = plain opening, field actions, *What kind of value is this?* and the common mistake (584–697 words). Phone steps and offline steps → `L*-app-guide.md`. Practice garden, cases and exercise → `L*-practice.md` (learner download). Facilitator notes → mentor's guide §6. |
+| `body` | Plain paragraphs, about 300–600 words | about 2000–2700 learner-facing words each (counted 18 December), with tables, steps and boxes | **Too long for `body`. Decided (D-5): split, done 19 December in `split-edition/`.** `body` = plain opening, field actions, *What kind of value is this?* and the common mistake (584–701 words). Phone steps and offline steps → `L*-app-guide.md`. Practice garden, cases and exercise → `L*-practice.md` (learner download). Facilitator notes → mentor's guide §6. |
 | `keyPoints` | 4 | none in the draft | Proposed below (§3) |
 | `quiz` | **2** questions, 4 options, `correct` index, `rationale` | **3** questions, 4 options, answer marked *(correct answer)* in text, and explanation | Same shape. **Decided (D-6): keep 3.** `correct` is the 0-based index (B = 1, C = 2). |
 | `infographicUrl/Alt` | Most lessons | none | Not produced. Antigravity's prototypes may supply visuals. |
@@ -116,7 +116,7 @@ The lessons use the **screen** wording. These guide texts would teach a learner 
 | CP-072 ("Unknown" shown many times) | Reads "Unknown" as zero | L4 §5 rule: no record = not an actual |
 | CP-073–083, CP-097 (calendars by region) | Trusts the app's month | L2 §3 box, Q2 |
 | CP-079 (coverage statuses) | Reads "Covered on paper" as a promise | L2 §4f step 23, common mistake, Q1 (the practice garden does not show the status: O-12) |
-| D8 (offline page shows Home; fix not on `main`) | Thinks data is lost | Every lesson's offline section |
+| D8 (offline page showed Home; fixed in PR #1447) | Thinks data is lost | Every lesson's offline section |
 | Day 1 walk (O-11) | Trusts an automatic plan that found 0 kg | L2 §4e step 18 (deliberate missed step) |
 | Day 1 walk (O-16) | Can't find **Link recorded harvest** | L3 §4b box |
 | Day 1 walk (O-22) | No **Charts** tab | L4 §4a box |
@@ -136,13 +136,15 @@ All field materials are in `field-materials/`. They are drafts like the lessons 
 
 These are recorded in `DAY-1-JOURNEY-AUDIT.md` §7, outside this writing lane. If the app changes, update the lesson lines listed.
 
+**Updated 24 December 2026:** the four rows marked *fixed* describe the app with PR #1447. The lesson lines are already changed to match, checked on its preview build (O-28 to O-31). **Don't publish these lessons before PR #1447 is live**; the public app still shows the old behaviour until then.
+
 | Finding | Lesson lines that depend on it |
 | --- | --- |
-| Relay planner card numbers (O-06) | L2 §4a box, §5 paragraph |
-| Plan vs actual unavailable in the official sample (O-23) | L4 §4a step 5 |
+| Relay planner card numbers (O-06): *fixed, O-28* | L2 §4a box, §5 paragraph |
+| Plan vs actual unavailable in the official sample (O-23): *fixed, O-29* | L4 §4a step 5 |
 | Finish / Done wording (O-03) | L1 §4 intro, mentor guide |
 | Screen-reader names differ from visible text (O-16, O-19) | Mentor guide accessibility note |
-| D8 offline fallback (O-21) | Every lesson's offline section |
+| D8 offline fallback (O-21): *fixed, O-31* | Every lesson's offline section |
 | Seeded journal note not matched (O-19) | L4 §4c step 17 |
 | Charts hidden for growers by default (O-22) | L4 §4a box, card 4 step 6, recovery R5 |
-| No way to remove a duplicate harvest (source) | L3 §6, card 3 step 11, Variation A, recovery R3 |
+| No way to remove a duplicate harvest (source): *fixed, O-30* | L3 §6, card 3 step 11, Variation A, recovery R3 |

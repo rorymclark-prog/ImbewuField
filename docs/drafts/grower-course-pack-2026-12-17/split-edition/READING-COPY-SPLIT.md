@@ -124,7 +124,7 @@ Satellite pictures can be old, shifted or shaded. Hedges and fences are not alwa
 
 **Status: draft for review. Not published.** App guide from the split edition (decision D-5, 19 December 2026) of [`../lessons/L1-read-the-site-trace-the-boundary.md`](../lessons/L1-read-the-site-trace-the-boundary.md), which stays the editable source and holds the reviewer notes. Proposed lesson ID `reading-landscape-l5`. Claim IDs in square brackets refer to `../FACT-AND-LINK-LEDGER.md`.
 
-*For the lesson **Read the site, then trace the boundary** (`reading-landscape-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
+*For the lesson **Read the site, then trace the boundary** (`reading-landscape-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026, and on 24 December for the four app fixes; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
 
 ---
 
@@ -169,7 +169,7 @@ These are the screen names on the current app. Some hints on screen and in the M
 - **Before you leave signal:** open the map and the pages you will use once. Then go to **Saved on this device** (the offline page) and tap **Prepare fieldwork on this device**. The page asks you to stay signed in. When it finishes it says: *Pages and available fieldwork records are saved on this device. Test reopening without signal before travelling.* Do that test [A-12], [O-20].
 - **Map pictures may not load without signal.** You may see a blank or blurry background. Your traced corners are still your corners.
 - **No signal at all?** Walk with paper. Trace on the phone later, back in signal, using your measured sides.
-- **Known issue:** some pages have never been opened on this phone. If you open one offline, the app shows **Home**. The address bar still shows the page you asked for. This was seen on the public app on 18 December 2026. That is not your data disappearing. Go back to signal and open the page once [A-10], [O-21].
+- A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 
 
 ---
@@ -292,7 +292,7 @@ The practice garden numbers, two practice cases and the exercise are in **Practi
 | Weekly buyer request (8 kg) | **The buyer's request** | What the buyer confirms in writing |
 | Picked kg | **Actual record**: none yet | The harvest lesson, *Record the real harvest, then hand it over for packing* |
 
-The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and *16 kg* beds on a separate practice card [O-05], [O-06], [O-10]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
+The page shows several "how much" figures that come from different sums. On the practice garden on 18 December 2026 we saw three: *11.52 kg for the cycle* (A1); *38.4 kg* a year in the ten-year projection; and, on the separate relay planner card, *16 kg* for each practice bed [O-05], [O-10], [O-28]. If two figures differ, write both down with where each appears, and ask which inputs each uses. Don't pick the bigger one.
 
 ## 5. Common mistake
 
@@ -337,7 +337,7 @@ The page shows several "how much" figures that come from different sums. On the 
 
 **Status: draft for review. Not published.** App guide from the split edition (decision D-5, 19 December 2026) of [`../lessons/L2-beds-and-sowing-window-to-seasonal-plan.md`](../lessons/L2-beds-and-sowing-window-to-seasonal-plan.md), which stays the editable source and holds the reviewer notes. Proposed lesson ID `vegetables-staples-l5`. Claim IDs in square brackets refer to `../FACT-AND-LINK-LEDGER.md`.
 
-*For the lesson **From beds and a sowing window to a seasonal plan** (`vegetables-staples-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
+*For the lesson **From beds and a sowing window to a seasonal plan** (`vegetables-staples-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026, and on 24 December for the four app fixes; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
 
 ---
 
@@ -351,7 +351,7 @@ The page shows several "how much" figures that come from different sums. On the 
 
 > **Stay inside the app.** In the practice garden, use the app's buttons and the tab bar to move around. Reloading the page or typing an address resets the practice records.
 
-> **A different practice card.** Lower on the **Market garden example** page, a *Practice relay planner* card talks about **four** lettuce beds (A1–A4) of 16 kg each. Green Horizon has **three** beds, and only A1 is lettuce. Treat that card as a separate picture of staggered sowing, not as Green Horizon's numbers [O-06].
+> **A different practice card.** Lower on the **Market garden example** page is a *Practice relay planner* card with **four practice lettuce beds**. The card says they are *separate from the three beds in the Green Horizon plan*. It shows why sowing everything on one day gives too much at once: 32 kg in each of weeks 7 and 8, then empty crates. Don't mix its numbers with Green Horizon's [O-28].
 
 ### B. Confirm the country (one time per site)
 
@@ -411,7 +411,7 @@ The page shows several "how much" figures that come from different sums. On the 
 - Open the crop plan once with signal, then tap **Prepare fieldwork on this device** on **Saved on this device** [A-12].
 - Changes you make offline stay on this phone. They don't appear on another phone until it syncs.
 - If you see *Not saving. This phone has no space left…*, free space before you add more. The plan is not being kept.
-- **Known issue:** a page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
+- A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 
 
 ---
@@ -569,7 +569,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 *Fix:* type what the scale showed. If you are short, the record should show it; that is what helps you plan the next sowing.
 
-**Second most common:** entering a harvest again after the offline message, so it counts twice. Check **Recent harvests** first.
+**Second most common:** entering a harvest again after the offline message, so it counts twice. Check **Recent harvests** first. If it is there twice, delete the extra one.
 
 ---
 
@@ -606,7 +606,7 @@ The buyer wanted 8 kg, so the grower types 8. But only 6 kg was picked. Now the 
 
 **Status: draft for review. Not published.** App guide from the split edition (decision D-5, 19 December 2026) of [`../lessons/L3-record-a-harvest-and-hand-over-for-packing.md`](../lessons/L3-record-a-harvest-and-hand-over-for-packing.md), which stays the editable source and holds the reviewer notes. Proposed lesson ID `market-community-l4`. Claim IDs in square brackets refer to `../FACT-AND-LINK-LEDGER.md`.
 
-*For the lesson **Record the real harvest, then hand it over for packing** (`market-community-l4`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
+*For the lesson **Record the real harvest, then hand it over for packing** (`market-community-l4`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026, and on 24 December for the four app fixes; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
 
 ---
 
@@ -670,12 +670,13 @@ The crop progress report then lists the harvest under **Actual harvest**, with i
 
 ## 2. Without signal (offline)
 
-- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest, and on the current app a grower can't delete a saved harvest (source only; reviewer checklist R-9). If it happens, note the true total on paper and in a journal note.
+- **Harvests save on the phone.** On a signed-in account, offline, **Save harvest** shows: *You're offline. This is saved on your phone and will reach the cloud the moment you have signal again.* **Don't enter it again.** That makes a double harvest.
+- **Saved it twice by mistake?** Check your paper note first, so you delete the right one. When you have signal, open **My Records** → **Picked**. In **Recent harvests**, tap the bin beside the extra entry. It changes to **Sure?**; tap it again within about 3 seconds [O-30]. Delete one entry only. If that harvest is linked to a crop cycle, the app refuses: use **Remove harvest link** in the Task Planner first [S-01].
 - **In the practice garden** the header shows **Offline** and the harvest appears straight away, without that message, because practice records never leave the browser tab. After reconnecting, the list had no duplicates [O-15]. The signed-in message still needs a check on a real account (reviewer checklist R-4).
 - **My Records keeps its own queue.** The offline page may say *Nothing waiting to send. My Records saves separately.* That is normal.
 - **Buyer entries** are saved in the crop plan on this phone.
 - **Clearing site data removes downloads and unsent fieldwork.** Don't clear the browser until you are back in signal and the records have sent.
-- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
+- Open these pages once with signal, then tap **Prepare fieldwork on this device** [A-12]. A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 - **Keep the paper note** until you see the record in **Recent harvests** on a second device or in a report.
 
 
@@ -850,7 +851,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 
 **Status: draft for review. Not published.** App guide from the split edition (decision D-5, 19 December 2026) of [`../lessons/L4-show-what-changed-in-a-report.md`](../lessons/L4-show-what-changed-in-a-report.md), which stays the editable source and holds the reviewer notes. Proposed lesson ID `market-community-l5`. Claim IDs in square brackets refer to `../FACT-AND-LINK-LEDGER.md`.
 
-*For the lesson **Show what changed, in a report someone else can check** (`market-community-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
+*For the lesson **Show what changed, in a report someone else can check** (`market-community-l5`). Read the lesson's field steps first. Screen names are as walked on 18 December 2026, and on 24 December for the four app fixes; check them again before publishing (`../REVIEWER-PHONE-CHECKLIST.md`).*
 
 ---
 
@@ -864,7 +865,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 2. Under **Harvest graphs**, choose **Picked & sold**. This shows recorded amounts only.
 3. Choose **Plan vs actual**. It sets the plan against what you picked.
 4. The note says: *No forecast is counted as a recorded harvest.* [A-21]
-5. You may see **Plan comparison unavailable**, with a reason. In the practice garden on 18 December 2026 the reason was *A saved planting has a bed identifier used by more than one design. Its planning source must be resolved before a finance forecast can be shown.* [O-23] Your picked and sold records still show; say in the report that there was no comparison, and why.
+5. Do you see **Plan comparison unavailable**? Read the reason. In the practice garden it shows until the country is confirmed: in the crop plan, go to **Site country and region**, choose **South Africa**, tick the box and tap **Save country details**. Then come back to **Charts** with the app's buttons. The graph now opens and shows **Carrots**, *0.0 kg of 38.4 kg*. Under it you read *Harvested but not in the plan, so not compared: Lettuce* [O-29]. So the 6 kg of lettuce is a real record, but this graph can't say if it met the plan. On your own garden, if the comparison stays unavailable, say so in the report, and why. Your picked and sold records still show.
 6. A **dashed outline** means more was sold that month than was recorded as picked. Usually a harvest was not written down. Find it before you report.
 7. **Export this month (CSV)** gives a spreadsheet of the month's records.
 
@@ -903,7 +904,7 @@ For example: "This season we produced 40 kg of lettuce", where 6 kg was picked a
 - **Farm reports offline** show: *Offline: this report uses the records currently available on this device. Newer shared records may be missing.* If you see that, say so in the report, or wait for signal.
 - The offline page lists AI reports among things that still need a connection.
 - Downloaded files (PDF, CSV, progress report) stay on the phone. They do not update when records change. Note the download date on anything you share.
-- A page never opened on this phone shows **Home** offline, under the address you asked for (seen on the public app on 18 December 2026) [A-10], [O-21].
+- A page never opened on this phone can't open offline. The app shows **Saved on this device** instead and says the page *is not saved on this device*. Nothing is lost. When you have signal again, open the page once [A-10], [O-31].
 
 
 ---

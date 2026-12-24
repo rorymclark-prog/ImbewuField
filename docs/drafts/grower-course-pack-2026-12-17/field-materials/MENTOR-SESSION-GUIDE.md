@@ -46,13 +46,13 @@ Step in at these moments. Each one is a place where growers got stuck or the scr
 | Crop plan | No **+ crop** buttons | The country is not confirmed yet. Scroll to **Site country and region**. |
 | Automatic plan | *Search result: with gaps*, 0 kg | The bed's availability was not confirmed. Tick **I confirm availability for A1 …** and review again. |
 | Practice garden | Records vanish | The page was reloaded or an address was typed. Start again from **Open market garden workspace** and move with the app's buttons. |
-| Relay planner card | Grower quotes "four beds" or "32 kg" | That card is a separate drill, not Green Horizon's numbers. |
+| Relay planner card | Grower quotes "four beds" or "32 kg" | The card says so itself: those four beds are separate from the Green Horizon plan. |
 | Recording a harvest | Grower types the harvest days later | The record takes the day it was **entered**. Link it with the real **Actual harvest date**. |
 | Linking a harvest | *No saved dated cycles can supply work here.* | Save the crop cycle first (Lesson 2, **Save all 1 planned crop cycles**). |
 | Second handover | *This record already has an entry in the selected week.* | Use **Edit buyer entry** on the existing line. |
-| Offline save | Grower saves twice "to be sure" | Save once. A harvest cannot be deleted by the grower on current `main` (source only, R-9), so a duplicate stays. If one happens, mark it on the paper sheet and in a journal note, and report the paper total. |
+| Offline save | Grower saves twice "to be sure" | Save once. If it is in **Recent harvests** twice, check the paper note, then delete the extra one: tap the bin, then **Sure?**. It needs signal. If the app says it is linked to a crop cycle, use **Remove harvest link** in the Task Planner first. Keep the paper note. |
 | Charts | No **Charts** tab | Home → **Settings** → **How much to show** → **All tools**. |
-| Plan vs actual | **Plan comparison unavailable** | Write the reason in the report. Picked and sold still count. |
+| Plan vs actual | **Plan comparison unavailable** | In the practice garden, confirm the country in the crop plan and go back with the app's buttons. On a real garden, write the reason in the report. Picked and sold still count. |
 | Site reports | Sign-in page | Site reports need the grower's own account. Use the progress report in practice. |
 | Food safety, any time | Produce on bare soil, river water for rinsing, a sick picker | Stop the activity and go back to field card 3, steps 1–3. |
 
@@ -96,7 +96,7 @@ Moved here from the lessons when they were split (decision D-5, 19 December 2026
 - **Country hold, every site.** The bed rows, **+ crop** and the year headings stay hidden until **Save country details**, including on the practice garden. The Green Horizon summary at the top shows either way, which can make learners think the page is finished. On the separate 15-minute tour sample, learners may meet the hold with no hint about the country; the tour sample is in South Africa.
 - **Long page on a phone.** On a 360 px screen the plan, weekly orders, buyer fulfilment, country panel and bed rows run to many screens. Show learners the order before they start.
 - **Practise the missed step.** Section 4e step 18 is meant to fail: it shows that the planner never assumes a bed is free. Let learners see *Search result: with gaps* before they fix it.
-- **Relay planner card.** The *Practice relay planner* card on the sample page uses four 16 kg beds. Tell learners it is a separate illustration [O-06].
+- **Relay planner card.** The *Practice relay planner* card on the sample page uses four practice beds of 16 kg each and says they are separate from the Green Horizon plan. If a learner quotes 32 kg, that is the card's week 7 or week 8 total, not Green Horizon's [O-28].
 - **Don't press Make a new plan.** When many sowings are out of season, a list appears: *N planned sowings are outside this site's sowing months*, with **Make a new plan** and **Hide this list**. Ask learners not to press **Make a new plan** in class unless you have shown what it does on the practice garden.
 - **Harvest targets.** Before the country is saved the panel reads *Harvest targets · 3 Your buyer-demand records*; after, *Harvest targets · 3 Plan from weekly demand*. Green Horizon's fictional estimates are not given a coverage status [O-12].
 - **The practice numbers are not advice.** Say so aloud. The 0.6 kg/m² and 32 days are made up for the exercise.
