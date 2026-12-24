@@ -1,0 +1,49 @@
+Back
+Market garden example
+Green Horizon Market Garden
+
+Explore a fictional market garden in Pietermaritzburg, KwaZulu-Natal. Use the schematic beds and practice records to try crop planning, field work and sales.
+
+Edits stay in this tab. Reloading or changing examples resets the practice records.
+
+Open market garden workspace
+PRACTICE RELAY PLANNER · 4 PRACTICE BEDS
+Why staggered sowing hits the 8 kg/wk buyer box
+
+Four practice lettuce beds, separate from the three beds in the Green Horizon plan. Each bed gives 16 kg over two weeks, 8 kg a week. Sown all on Day 1, they put 32 kg into each of weeks 7 and 8, then leave empty crates. Stagger sowing to deliver steady weekly boxes.
+
+All 4 beds Day 1 (glut)
+7-day stagger
+14-day steady relay
+21-day gap
+Target: 8 kg/wk
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+Weeks meeting target
+8 / 11
+Peak single-week load
+8 kg
+Harvest-window dry gaps
+0 wks
+
+14-day relay fills weeks 7–14 continuously at 8 kg/wk with zero buyer shortfalls or spoilage gluts.
+
+Choose a different example
+Home
+Map
+Records
+Account

@@ -54,7 +54,7 @@ Earlier versions of every file stay in git history; nothing was deleted. The 17 
 - **No expert sign-off** of any kind (`EXPERT-REVIEW-LOG.md`).
 - **No isiZulu checked by a speaker.** Glossary wording is quoted from the app and unreviewed.
 - **No translations** of the new lessons; the translation tests need them (D-3).
-- **App fixes are built but not merged** (PR #1447): D8, the duplicate-harvest delete, **Plan vs actual** in the sample and the relay card. The lessons now describe the fixed app, so merge PR #1447 before publishing them. The **D6** hint is still not on `main`; the lessons teach around it.
+- **App fixes are live** (PR #1447, merged as `6678549e` on 24 December): D8, the duplicate-harvest delete, **Plan vs actual** in the sample and the relay card. All four were seen on the public app in the practice garden. The **D6** hint is still not on `main`; the lessons teach around it.
 
 ## Decisions (made by Rory, 18–19 December 2026)
 
@@ -63,7 +63,7 @@ All twelve publishing decisions are made. They are editorial decisions on drafts
 | # | Decision | Rory's answer | What it means next |
 | --- | --- | --- | --- |
 | D-1 | Lesson IDs | **Confirmed:** `reading-landscape-l5`, `vegetables-staples-l5`, `market-community-l4`, `market-community-l5` | Use these IDs when the lessons enter `COURSE_MODULES` |
-| D-2 | Learners who already finished a module | **Keep the module done, and show a "New lesson added" notice** | **Built 19 December in PR #1447, waiting to be merged.** The list of added lessons is empty, so add each lesson to `lib/course-lesson-additions.ts` when it is published; no progress data changes |
+| D-2 | Learners who already finished a module | **Keep the module done, and show a "New lesson added" notice** | **Live since 24 December (PR #1447).** The list of added lessons is empty, so add each lesson to `lib/course-lesson-additions.ts` when it is published; no progress data changes |
 | D-3 | Translations | **Hold until translated** | Publish nothing until draft translations of all four lessons exist for every language that already covers those modules (Sesotho, Xitsonga, Tshivenḓa; isiZulu source drafts). The equal-length tests stay as they are |
 | D-4 | Module durations | **Reading only, at 100 words a minute** | Recounted after the split (19 December): 25 → **35**, 30 → **40**, 20 → **40** minutes. The app guides are read during the phone steps, so they sit in the fieldwork estimate. Fieldwork stays a separate estimate (`EDITOR-MAP.md` §1) |
 | D-5 | Lesson length | **Split the phone steps out** | Lesson body keeps the plain opening, field steps and checks (about 600–900 words); phone steps go to linked app guides; facilitator notes go to the mentor's guide. The full drafts stay as the editable source. **Done 19 December** in `split-edition/`: 4 lesson bodies (584–701 words), 4 app guides, 4 practice sheets; mentor's guide §6 |
@@ -71,11 +71,11 @@ All twelve publishing decisions are made. They are editorial decisions on drafts
 | D-7 | Where field materials live | **Split by audience** | Learner downloads from each lesson; mentor-only area for the guide, worked examples, marking and recovery (`field-materials/README.md`) |
 | D-8 | Prices and number style | **Keep the labelled practice prices; no thousands separator** | Applied: 1000, 1350, 10000; the decimal comma kept only where it quotes the screen (6,0 kg) |
 | D-9 | Expert sign-off | **Rory names the reviewers later** | Every row in `EXPERT-REVIEW-LOG.md` waits for a named reviewer; FS-3 and FS-4 stay as drafted until then |
-| D-10 | App problems | **Fix four, then publish; teach around the rest** | Fix: no way to remove a duplicate harvest; **Plan vs actual** unavailable in the official sample; D8 offline page showing Home; relay planner card numbers. **Built 19 December in PR #1447, waiting to be merged**; lesson lines updated 24 December |
+| D-10 | App problems | **Fix four, then publish; teach around the rest** | Fix: no way to remove a duplicate harvest; **Plan vs actual** unavailable in the official sample; D8 offline page showing Home; relay planner card numbers. **Live since 24 December (PR #1447)**; lesson lines updated 24 December |
 | D-11 | Signed-in phone checks | **Rory runs them** | About 45 minutes with a test account holding fictional data on an Android phone (`REVIEWER-PHONE-CHECKLIST.md`) |
 | D-12 | "Cascade" companion | **Dropped for now** | Outline removed from `COMPANION-OUTLINES.md`; kept in git history (`183b35b4`) |
 
-**Before publishing, still open:** merging PR #1447 (the four D-10 fixes and the D-2 notice), the phone checks (D-11), named expert reviewers and their sign-off (D-9), and translations (D-3). The D-5 split and the D-4 recount are done in `split-edition/` and need the same review as the full drafts.
+**Before publishing, still open:** the phone checks (D-11), named expert reviewers and their sign-off (D-9), and translations (D-3). The D-5 split and the D-4 recount are done in `split-edition/` and need the same review as the full drafts.
 
 ## Product follow-ups (not for learners)
 

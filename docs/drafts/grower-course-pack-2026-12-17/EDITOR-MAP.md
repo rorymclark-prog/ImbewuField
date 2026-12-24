@@ -136,7 +136,7 @@ All field materials are in `field-materials/`. They are drafts like the lessons 
 
 These are recorded in `DAY-1-JOURNEY-AUDIT.md` §7, outside this writing lane. If the app changes, update the lesson lines listed.
 
-**Updated 24 December 2026:** the four rows marked *fixed* describe the app with PR #1447. The lesson lines are already changed to match, checked on its preview build (O-28 to O-31). **Don't publish these lessons before PR #1447 is live**; the public app still shows the old behaviour until then.
+**Updated 24 December 2026:** the four rows marked *fixed* describe the app with PR #1447. The lesson lines are already changed to match, checked on its preview build and then on the public app (O-28 to O-31). PR #1447 has been live since 24 December.
 
 | Finding | Lesson lines that depend on it |
 | --- | --- |

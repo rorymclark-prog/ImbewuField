@@ -71,10 +71,10 @@ Decision D-5 applied in a new folder, `split-edition/`. The full drafts in `less
 
 ## Lesson lines updated for the app fixes (24 December 2026)
 
-The four D-10 fixes and the D-2 notice are built in PR #1447, not merged yet. The fixes were walked on its preview build at 360 px (ledger O-28 to O-31, `evidence/phone-walk-2026-12-24/`), and the lines listed in `EDITOR-MAP.md` §8 now describe the fixed app:
+The four D-10 fixes and the D-2 notice are in PR #1447. The fixes were walked on its preview build at 360 px (ledger O-28 to O-31, `evidence/phone-walk-2026-12-24/`), and the lines listed in `EDITOR-MAP.md` §8 now describe the fixed app:
 - **Every lesson, offline section:** an unopened page is named on **Saved on this device**, not replaced by **Home**.
 - **Lesson 2:** the relay planner card says its four beds are separate.
 - **Lesson 3**, field card 3, mentor's guide, Variation A, recovery R3: how to delete a duplicate harvest, and keep the paper note.
 - **Lesson 4**, field card 4: **Plan vs actual** opens after the country is confirmed. It compares carrots only; the lettuce harvest is listed as not in the plan.
 
-**Order matters:** merge PR #1447 before publishing the lessons. **Not seen on screen:** the refusal for a linked harvest, a signed-in delete (both R-9), and the "New lesson added" notice (its list is empty).
+**Live:** Rory approved the merge on 24 December (`6678549e`). The first deploy failed while fetching a Google font; one re-run succeeded. The relay card, **Plan vs actual** after confirming the country, the duplicate delete and the offline page were then walked on the public app and match (`evidence/phone-walk-2026-12-24/live/`). **Not seen on screen:** the refusal for a linked harvest, a signed-in delete (both R-9), and the "New lesson added" notice (its list is empty).
