@@ -2466,6 +2466,20 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+// D8 (field-readiness review, 18 December 2026): offline, a page never opened on this phone used to
+// open Home under the address the grower asked for, so it looked as if their page had vanished.
+// When the saved offline page is available, go there instead and name the page that needs a
+// connection. Without it, the older Home fallback below still applies.
+function offlineNotice(url) {
+  const saved = caches.open(SHELL_CACHE).then(function (cache) { return cache.match('/offline'); })
+    .then(function (hit) { return hit || caches.open(RUNTIME_CACHE).then(function (cache) { return cache.match('/offline'); }); });
+  if (url.pathname === '/offline') return saved;
+  return saved.then(function (hit) {
+    if (!hit) return undefined;
+    return Response.redirect(self.location.origin + '/offline?unavailable=' + encodeURIComponent(url.pathname + url.search), 302);
+  });
+}
+
 self.addEventListener('fetch', function (event) {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -2547,6 +2561,7 @@ self.addEventListener('fetch', function (event) {
           // template literal and a stray backtick silently ends it.)
           return caches.open(RUNTIME_CACHE).then(function (cache) { return cache.match(request); })
             .then(function (hit) { return hit || caches.open(SHELL_CACHE).then(function (cache) { return cache.match(request); }); })
+            .then(function (hit) { return hit || offlineNotice(url); })
             .then(function (hit) { return hit || caches.open(SHELL_CACHE).then(function (cache) { return cache.match('/home'); }); })
             .then(function (hit) { return hit || caches.match('/home'); })
             .then(function (hit) { return hit || caches.match('/'); });

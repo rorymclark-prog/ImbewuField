@@ -18,6 +18,8 @@ import {
   type ModuleAssignment,
 } from '../lib/course-gating.ts';
 import st from '../lib/locales/st.ts';
+import { LESSON_ADDITIONS, lessonsAddedSince, moduleHasAdditions, progressTimeMs, type LessonAddition } from '../lib/course-lesson-additions.ts';
+import { readFileSync } from 'node:fs';
 import ts from '../lib/locales/ts.ts';
 import ve from '../lib/locales/ve.ts';
 import zu from '../lib/locales/zu.ts';
@@ -362,4 +364,33 @@ test('farmers cannot skip ahead because a module has finished media; unresolved 
     assert.equal(isModuleUnlocked('seeds-sovereignty', context), false);
     assert.equal(isModuleUnlocked('plant-guilds', context), false);
   }
+});
+
+// D-2 (grower course review, December 2026): a lesson added to a finished module keeps the module
+// done and leaves saved progress alone; only a notice on the card says a lesson was added.
+test('a lesson added after a module was finished shows the notice without touching progress', () => {
+  const table: LessonAddition[] = [{ moduleId: 'soil-health', lessonId: 'soil-health-l9', addedOn: '2027-02-01' }];
+  const before = { seconds: 0, toMillis: () => Date.parse('2027-01-31T21:59:00Z') }; // 23:59 in South Africa
+  const sameDay = { toMillis: () => Date.parse('2027-01-31T22:00:00Z') };           // 00:00 on 1 February
+  assert.deepEqual(lessonsAddedSince('soil-health', before, table).map(r => r.lessonId), ['soil-health-l9']);
+  assert.deepEqual(lessonsAddedSince('soil-health', sameDay, table), []);
+  assert.deepEqual(lessonsAddedSince('soil-health', '2026-12-01T08:00:00Z', table).length, 1);
+  assert.deepEqual(lessonsAddedSince('water-harvesting', before, table), [], 'another module is not flagged');
+  // An unreadable progress time must never claim a lesson is new.
+  for (const unknown of [undefined, null, 'not a date', { toMillis: () => { throw Error('x'); } }, {}]) {
+    assert.deepEqual(lessonsAddedSince('soil-health', unknown, table), []);
+  }
+  assert.deepEqual(lessonsAddedSince('soil-health', before, [{ moduleId: 'soil-health', lessonId: 'x', addedOn: '1 Feb 2027' }]), []);
+  assert.equal(progressTimeMs(new Date('2027-01-01T00:00:00Z')), Date.parse('2027-01-01T00:00:00Z'));
+  assert.equal(moduleHasAdditions('soil-health', table), true);
+  assert.equal(moduleHasAdditions('soil-health', []), false);
+});
+
+test('no lesson is listed as added while the grower course lessons are held (D-3)', () => {
+  // Every row must name a real module and lesson the day it ships; until then the table is empty.
+  assert.deepEqual(LESSON_ADDITIONS, []);
+  const notice = readFileSync(new URL('../components/studies/NewLessonNotice.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(notice, /setCourseProgress|setDoc|updateDoc/, 'the notice never writes progress');
+  const page = readFileSync(new URL('../app/student/page.tsx', import.meta.url), 'utf8');
+  assert.match(page, /\{done && <NewLessonNotice moduleId=\{mod\.id\} \/>\}/, 'shown only on a finished module card');
 });
