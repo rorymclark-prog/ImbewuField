@@ -561,7 +561,7 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
       for (const it of items) {
         if (it.o.type !== 'line' || sortOf(it.o) !== 'drip' || !(it.o.existing || it.p >= 1)) continue;
         for (const q of walk(it.o.pts, 0.75)) {
-          const k = p.length / 3, N = 14, r = 0.42;
+          const k = p.length / 3, N = 14, r = 0.6;
           p.push(q.x, H(q.x, q.z) + 0.08, q.z); u.push(0);
           for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; p.push(x, H(x, z) + 0.08, z); u.push(1); }
           for (let i = 0; i < N; i++) idx.push(k, k + 1 + (i + 1) % N, k + 1 + i);
@@ -644,13 +644,14 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
       if (reduced) return false;
       let moving = false;
       if (dots) { clock += dt; moveDots(); moving = true; }
-      if (wetting && grow.value < 1.2) { grow.value = Math.min(1.2, grow.value + dt / 5); moving = true; }
+      if (wetting && grow.value < 1.2) { grow.value = Math.min(1.2, grow.value + dt / 4); moving = true; }
       return moving;
     },
     fit(maps) {
       if (!maps.includes('sector')) return [];
       const { list, arcs } = sectorPlan();
-      const pts = [...arcs.flatMap((a) => a.pts), ...list.map((w) => out(w.from, w.r1 + 0.5))];
+      // the whole wedge and a little over, so that neither it nor its name is cut by the edge
+      const pts = [...arcs.flatMap((a) => a.pts), ...list.flatMap((w) => [-17, 0, 17].map((d) => out(w.from + d, w.r1 + 1.5)))];
       return pts.map(([x, z]) => new Vector3(x, H(x, z), z));
     },
     dispose() {

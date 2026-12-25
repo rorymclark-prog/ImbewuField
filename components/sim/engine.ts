@@ -241,9 +241,9 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     if (changed || pk !== layoutKey) {
       layoutKey = pk;
       const lists = new Map<string, Inst[]>([...pools.keys()].map((k) => [k, []]));
-      // banana and pawpaw stems share the post shape with the boundary markers
+      // banana, pawpaw and palm stems share the post shape with the boundary markers
       for (const id of cache.keys()) {
-        const c = cache.get(id)!, stem = !plants && /banana|pawpaw/.test(classify(sim.objects.find((o) => o.id === id)!));
+        const c = cache.get(id)!, stem = !plants && /banana|pawpaw|tree/.test(classify(sim.objects.find((o) => o.id === id)!));
         for (const i of c.built.inst) if (!stem || i.pool !== 'post') lists.get(i.pool)?.push(i);
       }
       for (const [k, pool] of pools) pool.fill(lists.get(k)!);
@@ -295,7 +295,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
       for (const p of pts) { q.copy(p).project(probe); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
       right.setFromMatrixColumn(probe.matrixWorld, 0); up.setFromMatrixColumn(probe.matrixWorld, 1);
       target.addScaledVector(right, (x0 + x1) / 2 * r * tv * camera.aspect).addScaledVector(up, ((y0 + y1) / 2 - shift) * r * tv);
-      r = clamp(r * lerp(1, Math.max((x1 - x0) / 2 / fillX, (y1 - y0) / 2 / fillY), 0.8), ids ? 9 : 12, E * 5);
+      r = clamp(r * lerp(1, Math.max((x1 - x0) / 2 / fillX, (y1 - y0) / 2 / fillY), 0.8), ids ? 9 : 12, E * (camMaps.includes('sector') ? 10 : 5));
     }
     return { target, r, polar, bear };
   }
@@ -312,6 +312,9 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     if (key === camKey) return;
     camKey = key; camView = c;
     const to = pose(c);
+    // a narrow screen has to stand further back to take in the sector wedges: let it, and keep the haze off
+    controls.maxDistance = Math.max(E * 4.5, to.r * 1.2);
+    const haze = scene.fog as Fog; haze.near = Math.max(E * 4, to.r * 1.15); haze.far = Math.max(E * 11, to.r * 2.6);
     if (instant || reduced) { tween = null; place(to); } else { const from = current(); const turn = ((to.bear - from.bear) % 360 + 540) % 360 - 180; tween = { a: from, b: { ...to, bear: from.bear + turn }, t: 0 }; }
   }
   controls.addEventListener('start', () => { tween = null; });
