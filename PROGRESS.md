@@ -5,6 +5,8 @@
 - New page `/design/simulate` runs the simulator on the person's saved design, using the site's own rain, slope, biome, wind and traced shapes. What is not recorded is listed on the page; an unknown slope is shown as an example.
 - "Simulate this design" sits beside the saved maps in the design studio; "Simulate this map" sits on an opened saved sheet and on each map in the report checklist.
 - Coordinates are not in the address: the chosen site travels in this tab's session storage.
+- All nine generated maps (base, sector, zones, water, earthworks, planting, structures, whole, phasing) draw over the 3D view with a key, facts and a side profile. A map of new work moves the time on when nothing would show yet.
+- Tests: `tests/site-simulation-maps.test.ts`, `-engine-maps.test.ts`, `-own.test.ts`.
 - Needs a check by a fluent isiZulu speaker: "Lingisa lo mklamo", "Lingisa le mephu". Other languages see the English words.
 
 ## 25 December 2026 — Simulate button on the Ubhejane sample (local, not shipped)
@@ -13,8 +15,8 @@
 a 3D view built from the saved design, a today-to-year-30 slider, sun, wind, rain and
 fire, work stages with labour, money in and out, a nine-stop tour in the browser's own
 voice, an A3 review PDF and an offline copy. Every tour sentence keeps its source.
-Labour, pay and the 10 percent slope are example figures. Not done: opening it from any
-saved design, isiZulu, a recorded voice, and trying it on a real phone.
+Labour, pay and the 10 percent slope are example figures. Not done: isiZulu, a recorded
+voice, and trying it on a real phone.
 Code: `lib/sim`, `components/sim`. Tests: `tests/site-simulation.test.ts`,
 `tests/site-simulation-offline.py` (run by hand).
 

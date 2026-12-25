@@ -17546,9 +17546,9 @@ export default function DesignGlossy({
             </div>
           )}
           {!galleryOpen && compareButton}
-          {canSimulate && galleryViewItem && gallerySiteId === state.siteId && reportMapType({ label: galleryViewItem.label }) && (
+          {canSimulate && galleryViewItem && gallerySiteId === state.siteId && reportMapType(galleryViewItem) && (
             <button type="button" className={styles.quietButton} style={{ minHeight: 44, alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              onClick={() => onSimulate?.(reportMapType({ label: galleryViewItem.label }))}>
+              onClick={() => onSimulate?.(reportMapType(galleryViewItem))}>
               <Play size={15} aria-hidden /> {simulateText('Simulate this map', 'Lingisa le mephu')}
             </button>
           )}
@@ -18232,10 +18232,10 @@ export default function DesignGlossy({
                     >
                       <Download size={15} /> {t('designDownload')}
                     </a>
-                    {canSimulate && gallerySiteId === state.siteId && reportMapType({ label: galleryViewItem.label }) && (
+                    {canSimulate && gallerySiteId === state.siteId && reportMapType(galleryViewItem) && (
                       <button
                         type="button"
-                        onClick={() => onSimulate?.(reportMapType({ label: galleryViewItem.label }))}
+                        onClick={() => onSimulate?.(reportMapType(galleryViewItem))}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '8px 14px', borderRadius: 12, background: 'transparent', border: `2px solid ${GREEN}`, color: GREEN, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
                       >
                         <Play size={15} aria-hidden /> {simulateText('Simulate this map', 'Lingisa le mephu')}
@@ -18595,10 +18595,10 @@ export default function DesignGlossy({
             <span style={{ overflowWrap: 'anywhere', color: '#FBF6EC', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
               {fullScreenTitle}
             </span>
-            {canSimulate && galleryViewItem && gallerySiteId === state.siteId && reportMapType({ label: galleryViewItem.label }) && (
+            {canSimulate && galleryViewItem && gallerySiteId === state.siteId && reportMapType(galleryViewItem) && (
               <button type="button" onClick={event => {
                 event.stopPropagation();
-                onSimulate?.(reportMapType({ label: galleryViewItem.label }));
+                onSimulate?.(reportMapType(galleryViewItem));
               }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '6px 12px', borderRadius: 10, border: `1px solid ${GREEN}`, background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}>
                 <Play size={15} aria-hidden /> {simulateText('Simulate this map', 'Lingisa le mephu')}
               </button>
