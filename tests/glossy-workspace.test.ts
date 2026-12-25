@@ -1,3 +1,4 @@
+import { reportMapType } from '../lib/report-map-selection';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { STYLE_LINES } from '../lib/producer-prompt.ts';
@@ -353,6 +354,7 @@ test('enlarging a finished map keeps its original image and lets a reader pan wi
   const render = new Function('scope', `with (scope) { ${js} }`);
   const source = 'saved-map.png';
   const dragOrigin = { current: null };
+  const simulated: unknown[] = [];
   function Viewer() {
     const [inspectDetail, setInspectDetail] = React.useState(false);
     return render({ React, inspectDetail, setInspectDetail, dragOrigin, document: { body: {} },
@@ -360,10 +362,17 @@ test('enlarging a finished map keeps its original image and lets a reader pan wi
       createPortal: (node: React.ReactNode) => node, formatDesignTranslation: () => 'Sector',
       t: (key: string) => key, DARK: '#111', styles: {}, X: 'span', ZoomIn: 'span', ZoomOut: 'span',
       setGalleryZoomOpen: () => assert.fail('inspection must keep the map open'),
+      canSimulate: true, galleryViewItem: { label: 'Sector' }, gallerySiteId: 'site-a', state: { siteId: 'site-a' },
+      reportMapType, onSimulate: (map: unknown) => simulated.push(map), simulateText: (en: string) => en,
+      GREEN: '#234', PAPER: '#fff', Play: 'span',
     });
   }
   const view = create(React.createElement(Viewer));
   try {
+    let simulateStopped = false;
+    view.root.findAllByType('button').at(-1)!.props.onClick({ stopPropagation() { simulateStopped = true; } });
+    assert.deepEqual(simulated, ['sector'], 'the full-screen map opens its own simulation');
+    assert.ok(simulateStopped, 'starting the simulation must not reach the close-on-click backdrop');
     const toggle = () => view.root.findAllByType('button')[1].props.onClick({ stopPropagation() {} });
     act(toggle);
     const pane = view.root.findByProps({ role: 'region' });

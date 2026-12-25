@@ -21,15 +21,25 @@ const WITH_PROFILE: SimMapId[] = ['base', 'water', 'earthworks'];
 const dot = (map: SimMapId) => <span className={styles.dotKey} style={{ background: MAP_COLORS[map] }} aria-hidden="true" />;
 
 export function MapToggles({ on, onToggle, onClear }: { on: SimMapId[]; onToggle(id: SimMapId): void; onClear(): void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const latest = on[on.length - 1];
+  // On a phone the row slides sideways: bring the map just switched on into sight.
+  useEffect(() => {
+    const el = row.current;
+    const chip = latest && el?.querySelector<HTMLElement>(`[data-map="${latest}"]`);
+    if (!el || !chip) return;
+    const a = el.getBoundingClientRect(), b = chip.getBoundingClientRect();
+    if (b.left < a.left || b.right > a.right) el.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
+  }, [latest]);
   return <div className={styles.maps} role="group" aria-label={MAP_STRINGS.group}>
     <div className={styles.mapsHead}>
       <h2 className={styles.h2}>{MAP_STRINGS.group}</h2>
       <button type="button" className={styles.button} disabled={!on.length} onClick={onClear}>{MAP_STRINGS.allOff}</button>
     </div>
-    <div className={styles.mapRow} data-testid="map-row">
+    <div ref={row} className={styles.mapRow} data-testid="map-row">
       {REPORT_MAP_TYPES.map(({ key }) => {
         const Icon = ICONS[key];
-        return <button key={key} type="button" className={styles.chip} aria-pressed={on.includes(key)} onClick={() => onToggle(key)}>
+        return <button key={key} type="button" data-map={key} className={styles.chip} aria-pressed={on.includes(key)} onClick={() => onToggle(key)}>
           {dot(key)}<Icon size={18} aria-hidden="true" />{MAP_STRINGS.labels[key]}
         </button>;
       })}
