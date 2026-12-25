@@ -18591,9 +18591,19 @@ export default function DesignGlossy({
           >
             {t(inspectDetail ? 'courseDeckPanHint' : 'designGlossyClickMapToMinimise')}
           </span>
-          <span style={{ maxWidth: '100%', flexShrink: 0, overflowWrap: 'anywhere', color: '#FBF6EC', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
-            {fullScreenTitle}
-          </span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '6px 12px', maxWidth: '100%', flexShrink: 0 }}>
+            <span style={{ overflowWrap: 'anywhere', color: '#FBF6EC', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
+              {fullScreenTitle}
+            </span>
+            {canSimulate && galleryViewItem && gallerySiteId === state.siteId && reportMapType({ label: galleryViewItem.label }) && (
+              <button type="button" onClick={event => {
+                event.stopPropagation();
+                onSimulate?.(reportMapType({ label: galleryViewItem.label }));
+              }} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '6px 12px', borderRadius: 10, border: `1px solid ${GREEN}`, background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}>
+                <Play size={15} aria-hidden /> {simulateText('Simulate this map', 'Lingisa le mephu')}
+              </button>
+            )}
+          </div>
         </div>
       ), document.body)}
     </div>
