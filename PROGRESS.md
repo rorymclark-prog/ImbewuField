@@ -1,5 +1,16 @@
 # ImbewuField — Build Progress
 
+## 25 December 2026 — Simulate button on the Ubhejane sample (local, not shipped)
+
+"Simulate this design" on `/samples` and `/samples/farm` opens `/samples/farm/simulate`:
+a 3D view built from the saved design, a today-to-year-30 slider, sun, wind, rain and
+fire, work stages with labour, money in and out, a nine-stop tour in the browser's own
+voice, an A3 review PDF and an offline copy. Every tour sentence keeps its source.
+Labour, pay and the 10 percent slope are example figures. Not done: opening it from any
+saved design, isiZulu, a recorded voice, and trying it on a real phone.
+Code: `lib/sim`, `components/sim`. Tests: `tests/site-simulation.test.ts`,
+`tests/site-simulation-offline.py` (run by hand).
+
 ## 26 October 2026 — readable legend space and base-map buildings
 
 Continues #1131's shared panel. Empty right leader paper becomes legend space;
