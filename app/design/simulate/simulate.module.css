@@ -1,0 +1,5 @@
+.state { margin:auto; padding:24px; max-width:460px; text-align:center; }
+.button { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:10px 20px; border-radius:12px; background:#9A6018; color:#fff; font-weight:700; }
+.missing { flex:none; max-height:35dvh; overflow-y:auto; padding:0 16px; border-bottom:1px solid var(--border); font-size:14px; }
+.missing summary { min-height:44px; display:list-item; padding:11px 0; font-weight:700; cursor:pointer; }
+.missing ul { margin:0 0 12px; padding-left:20px; list-style:disc; }
