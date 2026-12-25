@@ -26,7 +26,7 @@ export const MAP_STRINGS = {
   plants: 'Plants',
   irrigate: 'Run the irrigation',
   legend: 'Key',
-  movedTime: (when: string) => `Time moved to ${when} so the new planting shows.`,
+  movedTime: (when: string) => `Time moved to ${when} so the new work shows.`,
   profile: {
     title: 'Side view: a cut from A to B',
     a: 'A (top)', b: 'B (bottom)',
@@ -62,6 +62,20 @@ const onMap = (scene: SimScene, map: SimMapId) => scene.objects.filter(o => o.ma
 const plainName = (o: SimObject) => (o.type === 'point' ? ELEMENTS_BY_ID[o.defId]?.name ?? o.name : o.name);
 const footprint = (o: SimPoint) => (ELEMENTS_BY_ID[o.defId]?.shape === 'circle' ? Math.PI / 4 : 1) * o.wM * o.dM;
 const length = (objects: SimObject[], kinds: string[]) => objects.reduce((sum, o) => sum + (o.type === 'line' && kinds.includes(o.kind) ? lineLength(o.pts) : 0), 0);
+
+/** The maps that show new work, so that they have nothing to draw while the time still stands at "Today". */
+const NEW_WORK_MAPS: SimMapId[] = ['water', 'earthworks', 'planting', 'structures', 'whole', 'phasing'];
+
+/**
+ * The month a map should open at. Undefined when the time can stay where it is: something on the
+ * map has already been started, or the map only shows the site as it stands.
+ */
+export function monthForMap(map: SimMapId, scene: SimScene, starts: Record<string, { start: number }>, month: number, buildEnd: number): number | undefined {
+  if (!NEW_WORK_MAPS.includes(map)) return undefined;
+  const fresh = scene.objects.filter(o => !o.existing && o.maps.includes(map));
+  if (!fresh.length || fresh.some(o => !starts[o.id] || month > starts[o.id].start)) return undefined;
+  return map === 'planting' || map === 'whole' ? Math.max(buildEnd, 60) : buildEnd;
+}
 
 export const monthOfDay = (dayOfYear: number) => new Date(Date.UTC(2001, 0, dayOfYear)).getUTCMonth() + 1;
 

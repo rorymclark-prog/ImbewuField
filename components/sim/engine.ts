@@ -384,6 +384,12 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     camera.updateMatrixWorld();
     const k = h / (2 * Math.tan(camera.fov * Math.PI / 360));
     const placed: Array<[number, number, number, number]> = [];
+    // the page's own card over the picture keeps its place, so that no name hides behind it
+    const frame = host.closest('[data-view-frame]'), at = frame && host.getBoundingClientRect();
+    if (frame && at) for (const el of frame.querySelectorAll('[data-over-view]')) {
+      const b = el.getBoundingClientRect();
+      if (b.width) placed.push([b.left - at.left, b.top - at.top, b.right - at.left, b.bottom - at.top]);
+    }
     const all: Sprite[] = [];
     scene.traverse((c) => { if (c instanceof Sprite && c.userData.aspect && shownUp(c)) all.push(c); });
     all.sort((a, b) => (b.userData.priority ?? 200) - (a.userData.priority ?? 200));

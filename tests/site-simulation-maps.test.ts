@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDemoSimulation } from '../lib/sim/demo.ts';
-import { mapFacts, middaySun, MAP_STRINGS, pointInRing } from '../lib/sim/map-facts.ts';
+import { mapFacts, middaySun, MAP_STRINGS, monthForMap, pointInRing } from '../lib/sim/map-facts.ts';
 import { buildProfile, heightAt } from '../lib/sim/profile.ts';
 import { sectionLine } from '../lib/sim/section.ts';
 import { REPORT_MAP_TYPES } from '../lib/report-map-selection.ts';
@@ -100,4 +100,17 @@ test('contour lines, when held, give the ground line', () => {
   assert.ok(p.fromContours);
   close(p.fallM, 2);
   assert.deepEqual(p.contours.map(c => c.elevM), [102, 101]);
+});
+
+test('a map that shows new work never opens on bare ground', () => {
+  const starts = Object.fromEntries(plan.stages.filter(s => s.id !== 'today').flatMap(s => s.objectIds.map(id => [id, { start: s.startMonth - 1 }])));
+  const last = plan.stages[plan.stages.length - 1], end = last.startMonth - 1 + last.months;
+  for (const key of ['water', 'earthworks', 'planting', 'structures', 'whole', 'phasing'] as const) {
+    const month = monthForMap(key, scene, starts, 0, end);
+    assert.ok(month !== undefined && month >= end, key);
+    assert.ok(scene.objects.some(o => !o.existing && o.maps.includes(key) && month > starts[o.id].start), key);
+    assert.equal(monthForMap(key, scene, starts, month, end), undefined, `${key} leaves the time alone once its work shows`);
+    assert.equal(monthForMap(key, bare, {}, 0, end), undefined, key);
+  }
+  for (const key of ['base', 'sector', 'zones'] as const) assert.equal(monthForMap(key, scene, starts, 0, end), undefined, key);
 });
