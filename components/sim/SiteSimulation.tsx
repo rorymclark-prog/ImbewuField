@@ -8,7 +8,7 @@ import { CloudRain, Download, Flame, Layers, Pause, Play, Sun, Wind, ChevronUp, 
 import { buildSimPlan, DEFAULT_PLAN_OPTIONS, type PlanOptions } from '@/lib/sim/plan';
 import { buildSimTour, compass } from '@/lib/sim/tour';
 import { useTourVoice } from '@/lib/sim/use-tour-voice';
-import type { Basis, SimMode, SimPlan, SimScene, SimStage, SimTour, SimView } from '@/lib/sim/types';
+import { SIM_VIEW_DEFAULTS, type Basis, type SimMode, type SimPlan, type SimScene, type SimStage, type SimTour, type SimView } from '@/lib/sim/types';
 import SimView3D, { type Schedule } from './SimView3D';
 import SimWork, { type CrewFigures } from './SimWork';
 import SimMoney from './SimMoney';
@@ -63,7 +63,7 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
   const schedule = useMemo<Schedule>(() => Object.fromEntries(plan.stages.filter(s => s.id !== 'today')
     .flatMap(s => s.objectIds.map(id => [id, { start: s.startMonth - 1, end: s.startMonth - 1 + s.months }]))), [plan]);
 
-  const [view, setView] = useState<SimView>({ mode: 'stages', month: 0, dayOfYear: 355, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview' });
+  const [view, setView] = useState<SimView>({ ...SIM_VIEW_DEFAULTS, mode: 'stages', month: 0, dayOfYear: 355, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview' });
   const change = useCallback((next: Partial<SimView>) => setView(v => ({ ...v, ...next })), []);
   const [tab, setTab] = useState<Tab>('work');
   const [sheet, setSheet] = useState(false);
@@ -172,7 +172,7 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
     setActiveStage(null);
     setPicked(null);
     // A stop that names no month shows the plan once it is built.
-    setView(v => ({ mode: 'stages', month: buildEnd, dayOfYear: v.dayOfYear, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview', ...s.view }));
+    setView(v => ({ ...SIM_VIEW_DEFAULTS, mode: 'stages', month: buildEnd, dayOfYear: v.dayOfYear, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview', ...s.view }));
   }, [tour, buildEnd, scene.winds]);
 
   const go = useCallback((i: number, play: boolean) => {
