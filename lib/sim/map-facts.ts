@@ -196,12 +196,16 @@ const BUILDERS: Record<SimMapId, Builder> = {
   planting: (scene, _plan, view) => {
     const items = onMap(scene, 'planting');
     const facts: Fact[] = [];
-    const counts = new Map<string, number>();
-    for (const o of items) if (o.type === 'point') counts.set(plainName(o), (counts.get(plainName(o)) ?? 0) + 1);
-    if (counts.size) facts.push(fact(`Plants and beds: ${[...counts].map(([name, c]) => `${name} ${c}`).join(', ')}.`, 'design', DESIGN));
+    const points = items.filter(isPoint);
+    if (points.length) facts.push(fact(`Plants and beds: ${tally(points)}.`, 'design', DESIGN));
+    const areas = new Map<string, number[]>();
     for (const o of items) {
-      if (o.type === 'area') facts.push(fact(`${o.name}: ${n(o.areaM2)} m².`, 'design', DESIGN));
+      if (o.type === 'area') areas.set(o.name, [...(areas.get(o.name) ?? []), o.areaM2]);
       if (o.type === 'line') facts.push(fact(`${o.name}: ${n(lineLength(o.pts), 1)} m.`, 'computed', 'Measured along the drawn line'));
+    }
+    for (const [name, sizes] of areas) {
+      const total = n(sizes.reduce((x, y) => x + y, 0));
+      facts.push(fact(sizes.length > 1 ? `${name}: ${sizes.length} areas, ${total} m² in all.` : `${name}: ${total} m².`, 'design', DESIGN));
     }
     const trees = items.filter(isPoint).filter(o => o.tree);
     const bare = trees.filter(o => o.tree!.deciduous);
@@ -246,7 +250,7 @@ const BUILDERS: Record<SimMapId, Builder> = {
     const trees = items.filter(o => o.type === 'point' && o.tree).length;
     if (trees) facts.push(fact(`${many(trees, 'tree and banana plant', 'trees and banana plants')}.`, 'design', DESIGN));
     const days = plan.stages.reduce((a, s) => a + s.labourDays, 0);
-    if (days) facts.push(fact(`About ${n(days)} days of work for one person to build the new parts.`, 'example-assumption', 'Work rates in the plan'));
+    if (days) facts.push(fact(`About ${many(Number(n(days)), 'day')} of work for one person to build the new parts.`, 'example-assumption', 'Work rates in the plan'));
     return {
       title: 'Whole design', text: 'Everything together: what is there now and what the plan adds.', facts,
       ...(!items.length ? { empty: 'Nothing is drawn on this design yet. Start in the design studio.' } : {}),
@@ -255,7 +259,7 @@ const BUILDERS: Record<SimMapId, Builder> = {
 
   phasing: (_scene, plan) => {
     const facts = plan.stages.filter(s => s.id !== 'today').map((s, i) => fact(
-      `${i + 1}. ${s.title}: starts in month ${s.startMonth}, takes ${many(s.months, 'month')}, ${n(s.labourDays, 1)} days of work.`, 'example-assumption', 'Order from the design; times from example work rates'));
+      `${i + 1}. ${s.title}: starts in month ${s.startMonth}, takes ${many(s.months, 'month')}, ${many(Number(n(s.labourDays, 1)), 'day')} of work.`, 'example-assumption', 'Order from the design; times from example work rates'));
     return {
       title: 'Build order', text: 'The order to build in. Water and earth shaping come first, so that plants have water when they go in.', facts,
       ...(!facts.length ? { empty: 'Nothing new is planned: everything on this design is marked as already there.' } : {}),
