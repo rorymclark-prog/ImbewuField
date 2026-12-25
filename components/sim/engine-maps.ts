@@ -210,7 +210,7 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
       const mx = m.reduce((s, q) => s + q.s.c[0], 0) / m.length, mz = m.reduce((s, q) => s + q.s.c[1], 0) / m.length;
       const at = m.reduce((a, q) => (Math.hypot(q.s.c[0] - mx, q.s.c[1] - mz) < Math.hypot(a.s.c[0] - mx, a.s.c[1] - mz) ? q : a));
       const color = bg(at.it);
-      names.push({ text: m.length > 1 ? `${groupName(at.it.o.name)} x ${m.length}` : groupName(at.it.o.name), x: at.s.c[0], z: at.s.c[1], up: at.s.top + 0.3, bg: color, fg: inkOn(color), priority, order });
+      names.push({ text: m.length > 1 ? `${groupName(at.it.o.name)} x ${m.length}` : groupName(at.it.o.name), x: at.s.c[0], z: at.s.c[1] - (sortOf(at.it.o) === 'tap' ? 1.8 : 0), up: at.s.top + 0.3, bg: color, fg: inkOn(color), priority, order });
       for (const q of m) { named.add(q.it.o.id); hideBoxName(q.it); }
     });
   }
