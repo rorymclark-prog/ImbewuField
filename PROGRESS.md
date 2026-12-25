@@ -1,5 +1,12 @@
 # ImbewuField — Build Progress
 
+## 25 December 2026 - Simulate your own design
+
+- New page `/design/simulate` runs the simulator on the person's saved design, using the site's own rain, slope, biome, wind and traced shapes. What is not recorded is listed on the page; an unknown slope is shown as an example.
+- "Simulate this design" sits beside the saved maps in the design studio; "Simulate this map" sits on an opened saved sheet and on each map in the report checklist.
+- Coordinates are not in the address: the chosen site travels in this tab's session storage.
+- Needs a check by a fluent isiZulu speaker: "Lingisa lo mklamo", "Lingisa le mephu". Other languages see the English words.
+
 ## 25 December 2026 — Simulate button on the Ubhejane sample (local, not shipped)
 
 "Simulate this design" on `/samples` and `/samples/farm` opens `/samples/farm/simulate`:

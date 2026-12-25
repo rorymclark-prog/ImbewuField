@@ -12,7 +12,7 @@ import { useDialogFocus } from '@/lib/use-dialog-focus';
 import { useEscapeClose } from '@/lib/use-escape-close';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, RefreshCw, Gem, FlaskConical, Images, MapPin, Maximize2, ZoomIn, ZoomOut, X, Trash2, Share2, Check, Upload, AlertTriangle, Sparkles, Image as ImageIcon } from 'lucide-react';
+import { Download, RefreshCw, Gem, FlaskConical, Images, MapPin, Maximize2, ZoomIn, ZoomOut, X, Trash2, Share2, Check, Upload, AlertTriangle, Sparkles, Image as ImageIcon, Play } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import {
   SHEET_EXPORT_PROFILES,
@@ -200,6 +200,9 @@ import { designSiteIdFromLocation } from '@/lib/design-studio';
 import { loadPlaces, type SavedPlace } from '@/lib/saved-places';
 import type { LocationData } from '@/lib/types';
 import { useLanguage } from '@/lib/i18n';
+import { contentCountOf } from '@/lib/design-canvas';
+import { reportMapType } from '@/lib/report-map-selection';
+import type { SimMapId } from '@/lib/sim/types';
 import { useAppLevel } from '@/lib/app-level';
 import styles from './DesignGlossy.module.css';
 import SettingsButton from '@/components/SettingsButton';
@@ -686,6 +689,8 @@ export interface DesignGlossyProps {
   // Opens the base-photo importer. The Underlay control offers the farmer's own aerial on every
   // site; where none has been imported yet, that pill calls this instead of selecting.
   onImportPhoto?: () => void;
+  // Saves the design and opens it in the simulator, optionally with one map switched on.
+  onSimulate?: (map?: SimMapId) => void;
 }
 
 /**
@@ -12839,9 +12844,13 @@ export default function DesignGlossy({
   onGeometryLockChange,
   initialFilter,
   onImportPhoto,
+  onSimulate,
 }: DesignGlossyProps) {
   const { t } = useLanguage();
   const simple = useAppLevel() === 'simple';
+  const { lang } = useLanguage();
+  const simulateText = (en: string, zu: string) => (lang === 'zu' ? zu : en);
+  const canSimulate = !!onSimulate && contentCountOf(state) > 0;
   const { user: renderUser } = useAuth();
   const [approvedRenderUid, setApprovedRenderUid] = useState<string | null>(null);
   useEffect(() => {
@@ -16927,6 +16936,11 @@ export default function DesignGlossy({
           </div>
           )}
           <div className={styles.headerActions}>
+            {canSimulate && (
+              <button type="button" className={styles.primaryButton} style={{ minHeight: 44 }} onClick={() => onSimulate?.()}>
+                <Play size={16} aria-hidden /> {simulateText('Simulate this design', 'Lingisa lo mklamo')}
+              </button>
+            )}
             {!simple && (
             <button
               type="button"
@@ -17532,6 +17546,12 @@ export default function DesignGlossy({
             </div>
           )}
           {!galleryOpen && compareButton}
+          {canSimulate && galleryViewItem && gallerySiteId === state.siteId && reportMapType({ label: galleryViewItem.label }) && (
+            <button type="button" className={styles.quietButton} style={{ minHeight: 44, alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              onClick={() => onSimulate?.(reportMapType({ label: galleryViewItem.label }))}>
+              <Play size={15} aria-hidden /> {simulateText('Simulate this map', 'Lingisa le mephu')}
+            </button>
+          )}
           {/* Flip the SAME sheet between its AI and exact renders. From an exact result this is a
               true one-tap polish: switch modes and immediately start the geometry-locked queue.
               It spends ONE render, matching both the offered finish and the label on this button —
@@ -18212,6 +18232,15 @@ export default function DesignGlossy({
                     >
                       <Download size={15} /> {t('designDownload')}
                     </a>
+                    {canSimulate && gallerySiteId === state.siteId && reportMapType({ label: galleryViewItem.label }) && (
+                      <button
+                        type="button"
+                        onClick={() => onSimulate?.(reportMapType({ label: galleryViewItem.label }))}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '8px 14px', borderRadius: 12, background: 'transparent', border: `2px solid ${GREEN}`, color: GREEN, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+                      >
+                        <Play size={15} aria-hidden /> {simulateText('Simulate this map', 'Lingisa le mephu')}
+                      </button>
+                    )}
                     {/* Native share (WhatsApp-first — how SA farmers actually pass maps around).
                         Rendered only where the Web Share API exists (i.e. phones); data-URL →
                         blob → File. A cancelled share (AbortError) is not an error. */}
