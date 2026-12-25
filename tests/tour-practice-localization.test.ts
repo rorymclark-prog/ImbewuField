@@ -54,7 +54,8 @@ for(const lang of allDrafts)test(`${lang}: the actual chooser pairs role drafts 
   for(const[i,row]of packet.workspace.sourceRoleCards.entries()){const card=h.renderer.root.findByProps({id:'sample-'+row[0]});for(let field=1;field<4;field++){const native=local(lang,row[field],packet.workspace.existingZuluRoleCards[i][field]);assert.ok(practiceNodeText(card).includes(native));assert.ok(card.findAllByProps({lang:'en'}).some(n=>practiceNodeText(n).includes(row[field])));}assert.equal(card.findByType('button').props.disabled,false);await h.choose(row[0]);}
   assert.deepEqual(h.calls.routes,packet.workspace.sourceRoleCards.map((r:string[])=>'/'+r[0]));assert.deepEqual(h.calls.previews,packet.workspace.sourceRoleCards.map((r:string[])=>r[0]));assert.equal(h.calls.reads.length,0);assert.equal(h.calls.signOut,0);
   const links = h.renderer.root.findAllByType('a').map(node => node.props.href);
-  assert.deepEqual(links, ['/samples/gardens', '/tour', '/samples/farm', '/samples/market-garden', '/samples/rivier-uitsig', '/samples/production']);
+  assert.deepEqual(links, ['/samples/gardens', '/tour', '/samples/farm', '/samples/farm/simulate', '/samples/market-garden', '/samples/rivier-uitsig', '/samples/production']);
+  assert.equal(h.renderer.root.findByProps({href:'/samples/farm/simulate', lang:'en'}).props.lang, 'en');
   const marketGarden = headings.find(node => practiceNodeText(node) === 'Green Horizon Market Garden');
   assert.equal(marketGarden?.parent?.props.lang, 'en', 'Green Horizon sample copy must be identified as English');
   const rivier = headings.find(node => practiceNodeText(node) === 'Rivier Uitsig');

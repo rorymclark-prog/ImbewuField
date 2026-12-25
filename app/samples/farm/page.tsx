@@ -51,6 +51,7 @@ export default function SampleFarmPage() {
       title={ui('Farm evidence','Ubufakazi bepulazi')}
     /><div className={styles.content} style={{ flex: 1, overflowY: 'auto', paddingBottom: 'calc(max(180px, var(--lima-fab-clearance, 180px)) + var(--bottom-nav-height, 0px) + env(safe-area-inset-bottom, 0px))' }}><div className={styles.wrap}>
     <h1>{ui('One farm, from plan to evidence','Ipulazi elilodwa, kusukela ohlelweni kuye ebufakazini')}</h1><p>{ui('Explore the design, visit records and evidence. Your edits stay available until you reload or reset this workspace.','Hlola umklamo, amarekhodi okuvakasha nobufakazi. Izinguquko zakho zizohlala zikhona uze ulayishe kabusha noma usethe kabusha le ndawo yokuzilolonga.')}</p>
+    <div className={styles.actions} lang="en"><Link className={styles.button} href="/samples/farm/simulate">Simulate this design</Link></div>
     {!sample?<button className={styles.primary} onClick={()=>{
       if(!enterSampleMode())setMessage(ui('Please allow session storage to open this tour.','Vumela ukugcinwa kolwazi lweseshini ukuze uvule lolu hambo.'));
       else if(workspace)window.location.reload();
