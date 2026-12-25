@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOwnSimulation, initialMapsFromParam, isEmptyDesign, ownContours, tracedShapesFromMap } from '../lib/sim/own.ts';
 import { simulateHref } from '../lib/sim/own-link.ts';
+import { mapKeys } from '../lib/sim/map-colors.ts';
 import type { DesignCanvasState } from '../lib/design-canvas.ts';
 import type { TracedShape } from '../lib/sim/scene.ts';
 import type { LocationData } from '../lib/types.ts';
@@ -31,6 +32,10 @@ const traced: TracedShape[] = [
 const words = (r: ReturnType<typeof buildOwnSimulation>) => JSON.stringify([r.scene, r.plan, r.tour, r.missing]);
 
 describe('the simulation of a saved design', () => {
+  it('does not describe a shade tree as a fruit crop', () => {
+    const r = buildOwnSimulation({ state: design() });
+    assert.deepEqual(mapKeys('planting', r.scene).map(key => key.label), ['Shade and other trees']);
+  });
   it('uses the site\'s own rain, slope, biome and traced shapes', () => {
     const r = buildOwnSimulation({ state: design(), location, tracedShapes: traced });
     assert.deepEqual(r.scene.monthlyRainMm, location.rainfall.monthly);

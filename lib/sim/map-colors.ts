@@ -43,7 +43,7 @@ export type MapSort = 'storage' | 'pipe' | 'greywater' | 'drip' | 'swale' | 'tap
   | 'fruit' | 'indigenous' | 'otherTree' | 'banana' | 'windbreak' | 'bed' | 'field' | 'orchard' | 'building' | 'access' | 'animals' | 'boundary' | 'other';
 
 const INDIGENOUS = /marula|num_?num|kei|amatungulu|wild_plum|waterberry|monkey_orange|tree_fig_sycamore/;
-const SHADE_TREE = /moringa|sweet_thorn|fever|acacia|pigeon|shade|indigenous_tree|nitrogen/;
+const SHADE_TREE = /^tree_indigenous$|moringa|sweet_thorn|fever|acacia|pigeon|shade|indigenous_tree|nitrogen/;
 
 export function sortOf(o: SimObject): MapSort {
   const k = o.kind.toLowerCase(), def = o.type === 'point' ? o.defId.toLowerCase() : '', s = `${k} ${def}`;
