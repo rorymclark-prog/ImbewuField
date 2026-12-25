@@ -293,6 +293,12 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
       : { text: 'No fire direction is recorded for this site.', basis: [] },
   };
 
+  // With a map on, the time slider and the map's key come first and the tour follows them.
+  const startBar = <div className={styles.startBar}>
+    <button type="button" className={`${styles.primary} ${styles.start}`} onClick={() => go(0, true)} disabled={!tour.stops.length}><Play size={20} aria-hidden="true" />Start the tour</button>
+    <button type="button" className={styles.button} onClick={() => setScript(true)}>Read the words first</button>
+  </div>;
+
   return <div className={styles.body}>
     <div ref={main} className={styles.main} data-touring={index !== null && playing} data-maps={view.maps.length > 0}>
       <div className={styles.viewWrap} data-view-frame="">
@@ -303,12 +309,12 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
         </button>}
       </div>
 
-      {index === null
-        ? <div className={styles.startBar}>
-          <button type="button" className={`${styles.primary} ${styles.start}`} onClick={() => go(0, true)} disabled={!tour.stops.length}><Play size={20} aria-hidden="true" />Start the tour</button>
-          <button type="button" className={styles.button} onClick={() => setScript(true)}>Read the words first</button>
-        </div>
-        : <TourCaption tour={tour} index={index} sentences={sentences} sentence={sentence} playing={playing} finished={finished} voiceOn={voiceOn} voice={voice}
+      <div className={styles.mapsTop}>
+        <MapToggles on={view.maps} onToggle={toggleMap} onClear={clearMaps} />
+        <p className="sr-only" role="status">{mapSaid}</p>
+      </div>
+
+      {index === null ? !view.maps.length && startBar : <TourCaption tour={tour} index={index} sentences={sentences} sentence={sentence} playing={playing} finished={finished} voiceOn={voiceOn} voice={voice}
           onPlay={() => { if (finished) go(0, true); else { stopView(index); setPlaying(true); } }}
           onPause={() => setPlaying(false)}
           onBack={() => go(index - 1, playing)}
@@ -362,11 +368,11 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
 
         <p className={styles.explain} data-testid="explain">{explain[view.mode].text} {[...new Set(explain[view.mode].basis)].map(b => <BasisTag key={b} basis={b} />)}</p>
 
-        <MapToggles on={view.maps} onToggle={toggleMap} onClear={clearMaps} />
-        <p className="sr-only" role="status">{mapSaid}</p>
         {current && <MapPanel scene={scene} plan={plan} schedule={schedule} view={view} shown={current} note={mapNote?.map === current ? mapNote.text : ''}
           onShow={setShownMap} onView={next => { setPlaying(false); change(next); }} />}
       </div>
+
+      {index === null && view.maps.length > 0 && startBar}
 
       {index === null && <div className={`${styles.startBar} ${styles.extras}`}>
           <button type="button" className={styles.button} disabled={exporting} onClick={downloadReview}><Download size={18} aria-hidden="true" />{exporting ? 'Preparing A3 review…' : 'Download A3 review PDF'}</button>
