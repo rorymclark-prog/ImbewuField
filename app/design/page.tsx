@@ -17,7 +17,9 @@ import { readFieldBlockAllocations, fieldBlockAllocatedIds, assertFieldBlockAllo
   assertFieldBlockLayoutReadable, fieldBlockSourceKey } from '@/lib/field-block-allocations';
 import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { setSimulationSite, simulateHref } from '@/lib/sim/own-link';
+import type { SimMapId } from '@/lib/sim/types';
 import type { Position } from 'geojson';
 import { ArrowLeft, ArrowRight, MapPin, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Image as ImageIcon, Sprout, X, Printer, Lock, AlertTriangle, Droplets } from 'lucide-react';
 import { CRASH_LOOP_SETTLE_MS, designSafeMode, exitSafeMode, lastCrashPhase, markPageSettled, noteCrashPhase } from '@/lib/crash-loop';
@@ -1303,6 +1305,21 @@ function DesignStudioInner() {
 
   // Full sector context (slope + climate) for the deterministic Sector sheet (plan-set 02). A
   // superset of {biome, rainfallMm}, so it also feeds buildPhasePlan/buildDesignBrief unchanged.
+  // Every edit is saved as it happens; this only writes when that failed or nothing is stored yet.
+  const router = useRouter();
+  const openSimulation = useCallback((map?: SimMapId) => {
+    if (!canvasState) return;
+    if (!saved || !loadCanvasState(siteId)) {
+      const stamped = persistCanvasState(canvasState);
+      setSaved(!!stamped);
+      setSaveError(stamped ? null : t('designStorageFull'));
+      if (!stamped) return;
+      setCanvasState(stamped);
+    }
+    setSimulationSite(siteId);
+    router.push(simulateHref(map));
+  }, [canvasState, saved, siteId, router, t]);
+
   const glossySite: SectorSite | null = useMemo(() => {
     if (!locationData) return null;
     return {
@@ -3672,6 +3689,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           // beat, not a crash; DesignGlossy then mounts once, not mid-bake.
           <DesignGlossyLazy
             state={canvasState}
+            onSimulate={openSimulation}
             frame={frame}
             refLayers={refLayers}
             site={glossySite}
@@ -4490,6 +4508,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
             <DesignGlossyLazy
               state={canvasState}
+              onSimulate={openSimulation}
               frame={frame}
               refLayers={refLayers}
               site={glossySite}
@@ -4848,6 +4867,7 @@ function DesignGlossyLazy(props: {
   onGeometryLockChange?: Dispatch<SetStateAction<boolean>>;
   initialFilter?: GlossyLayerFilter;
   onImportPhoto?: () => void;
+  onSimulate?: (map?: SimMapId) => void;
 }) {
   const [Comp, setComp] = useState<React.ComponentType<typeof props> | null>(null);
   useEffect(() => {

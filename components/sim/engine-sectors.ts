@@ -60,12 +60,31 @@ function strip(pts: Pt[], width: (i: number) => number, y: (x: number, z: number
   const g = geo(p, ['uv', uv, 2], idx); g.computeVertexNormals(); return g;
 }
 
+/** A soft band draped on the ground between two distances from a middle, toward a compass bearing. */
+export function wedgeMesh(ground: Ground, cx: number, cz: number, fromDeg: number, color: string, r0: number, r1: number, spread: number, strength = 0.55): Mesh {
+  const p: number[] = [], a: number[] = [], idx: number[] = [], NA = 24, NR = 12;
+  for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
+    const d = bearing(fromDeg + (i / NA - 0.5) * spread * 2), r = lerp(r0, r1, j / NR), x = cx + d[0] * r, z = cz + d[1] * r;
+    p.push(x, ground.height(x, z) + 0.12, z); a.push(Math.sin(Math.PI * clamp(0.04 + 0.92 * i / NA)) * smooth(0, 0.6, j / NR));
+    if (i < NA && j < NR) { const k = j * (NA + 1) + i; idx.push(k, k + NA + 1, k + 1, k + 1, k + NA + 1, k + NA + 2); }
+  }
+  const m = new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, uniforms: { c: { value: new Color(color) }, s: { value: strength } }, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    vertexShader: 'attribute float al;varying float a;void main(){a=al;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform vec3 c;uniform float s;varying float a;void main(){gl_FragColor=vec4(c,a*s);\n#include <colorspace_fragment>\n}' });
+  const mesh = new Mesh(geo(p, ['al', a, 1], idx), m); mesh.renderOrder = 4;
+  // its own material, freed with whatever group holds it
+  mesh.userData.ownMaterial = true;
+  return mesh;
+}
+
 export interface Sectors {
   group: Group;
   /** speed factor of the wind over the ground, for swaying leaves */
   shelter: DataTexture;
   setSite(built: Built[], signature: string): void;
   setView(v: SimView): void;
+  /** With the sector map on, it draws the sun arcs, wedges and compass itself: leave ours out. */
+  setOverlaid(on: boolean): void;
   step(dt: number): boolean;
   dispose(): void;
 }
@@ -82,7 +101,7 @@ export function makeSectors(scene: SimScene, ground: Ground, reduced: boolean): 
   const zones = new Group(), sunG = new Group(), windG = new Group(), rainG = new Group(), waterG = new Group(), fireG = new Group();
   group.add(zones, sunG, windG, rainG, waterG, fireG);
   const H = (x: number, z: number) => ground.height(x, z);
-  let built: Built[] = [], sig = '', view: SimView | null = null, clock = 0, t = 0, mode = '', key = '';
+  let overlaid = false, built: Built[] = [], sig = '', view: SimView | null = null, clock = 0, t = 0, mode = '', key = '';
   const time = { value: 0 };
 
   const SN = 96;
@@ -93,19 +112,10 @@ export function makeSectors(scene: SimScene, ground: Ground, reduced: boolean): 
 
   /* ---------- a soft band on the ground showing where something comes from ---------- */
   function wedge(fromDeg: number, color: string, text: string, spread = 28) {
-    const p: number[] = [], a: number[] = [], idx: number[] = [], NA = 24, NR = 12, r0 = Rc * 0.8, r1 = Rc * 1.45;
-    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
-      const d = bearing(fromDeg + (i / NA - 0.5) * spread * 2), r = lerp(r0, r1, j / NR), x = cx + d[0] * r, z = cz + d[1] * r;
-      p.push(x, H(x, z) + 0.12, z); a.push(Math.sin(Math.PI * clamp(0.04 + 0.92 * i / NA)) * smooth(0, 0.6, j / NR));
-      if (i < NA && j < NR) { const k = j * (NA + 1) + i; idx.push(k, k + NA + 1, k + 1, k + 1, k + NA + 1, k + NA + 2); }
-    }
-    const m = new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, uniforms: { c: { value: new Color(color) } }, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-      vertexShader: 'attribute float al;varying float a;void main(){a=al;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'uniform vec3 c;varying float a;void main(){gl_FragColor=vec4(c,a*.55);\n#include <colorspace_fragment>\n}' });
-    const mesh = new Mesh(geo(p, ['al', a, 1], idx), m); mesh.renderOrder = 4;
+    const r0 = Rc * 0.8, r1 = Rc * 1.45;
     const d = bearing(fromDeg), l = label(text);
     l.position.set(cx + d[0] * r1 * 0.86, H(cx + d[0] * r1 * 0.86, cz + d[1] * r1 * 0.86) + 1.2, cz + d[1] * r1 * 0.86);
-    zones.add(mesh, l);
+    zones.add(wedgeMesh(ground, cx, cz, fromDeg, color, r0, r1, spread), l);
   }
   function compass() {
     const l = label('N', '#1f2a1c', '#fbf7ec'), d = bearing(0), r = Rc * 1.05;
@@ -459,6 +469,9 @@ export function makeSectors(scene: SimScene, ground: Ground, reduced: boolean): 
     apply();
   }
   function apply() {
+    zones.visible = !overlaid;
+    for (const c of sunG.children) { c.visible = c === ball ? c.visible : !overlaid; c.userData.off = overlaid; }
+    for (const c of zones.children) c.userData.off = overlaid;
     const raining = mode === 'rain';
     const fill = raining ? (reduced ? 0.85 : smooth(2.5, 15, t)) : 0;
     head.value = reduced ? 1e3 : t * 3.2;
@@ -478,6 +491,7 @@ export function makeSectors(scene: SimScene, ground: Ground, reduced: boolean): 
   return {
     group, shelter,
     setSite(b, s) { built = b; sig = s; refresh(); },
+    setOverlaid(v) { if (v !== overlaid) { overlaid = v; if (view) apply(); } },
     setView(v) {
       view = v; refresh(); apply();
       if (ball) { const s = sunPosition(scene.latDeg, v.dayOfYear, v.hour); ball.position.copy(s.dir).multiplyScalar(R); ball.visible = s.el > -0.02; }
