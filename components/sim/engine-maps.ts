@@ -179,9 +179,25 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
   /* ---------- what an object covers ---------- */
   const circle = (x: number, z: number, r: number, n = 36): Pt[] => Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * Math.PI * 2) * r, z + Math.sin(i / n * Math.PI * 2) * r] as Pt);
   const canopy = (o: SimObject) => (o.type === 'point' ? (o.tree?.matureWidthM ?? Math.max(o.wM, o.dM)) / 2 : 1);
+  /** The middle of an area, or its widest open ground when the middle lies outside it or under a house. */
+  function nameSpot(o: SimObject & { type: 'area' }): Pt {
+    const mid = ringCentre(o.ring);
+    const roofs = o.kind === 'house' || o.kind === 'boundary' ? [] : houses;
+    const open = (x: number, z: number) => inRing(o.ring, x, z) && !roofs.some((r) => inRing(r, x, z));
+    if (open(mid[0], mid[1])) return mid;
+    const xs = o.ring.map((p) => p[0]), zs = o.ring.map((p) => p[1]);
+    let best = mid, room = 0;
+    for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) {
+      const x = lerp(Math.min(...xs), Math.max(...xs), i / 24), z = lerp(Math.min(...zs), Math.max(...zs), j / 24);
+      if (!open(x, z)) continue;
+      const d = Math.min(...[o.ring, ...roofs].flatMap((r) => r.map((p, k) => segDist(x, z, p, r[(k + 1) % r.length]))));
+      if (d > room) { room = d; best = [x, z]; }
+    }
+    return best;
+  }
   function shapeOf(it: MapItem): Shape {
     const o = it.o, top = clamp(it.built?.height ?? 0.4, 0.3, 3);
-    if (o.type === 'area') return { ring: o.ring, c: ringCentre(o.ring), area: o.areaM2, top };
+    if (o.type === 'area') return { ring: o.ring, c: nameSpot(o), area: o.areaM2, top };
     if (o.type === 'line') { const m = walk(o.pts, lineLength(o.pts) / 2)[1]; return { line: o.pts, c: m ? [m.x, m.z] : o.pts[0], area: lineLength(o.pts) * o.widthM, top }; }
     const s = sortOf(o);
     const round = s === 'fruit' || s === 'indigenous' || s === 'otherTree' || s === 'banana' || s === 'storage' || s === 'basin' || s === 'pond' || s === 'tap';
