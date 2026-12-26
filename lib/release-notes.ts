@@ -41,6 +41,12 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '26 December 2026', sha: '3c24d3831', changes: [
+    'Open a garden comparison link to see up to three layouts beside your original plan.',
+    'Look closer in 3D, then apply one option in Design Studio or leave your plan as it is.',
+    'Vetiver banks now follow the row you drew and show as grass in 3D.',
+    'Try the 3D walk through the Ubhejane sample garden.',
+  ] },
   { when: '19 December 2026', sha: 'b81efdd4f', changes: [
     'Delete a duplicate harvest in My records; a harvest linked to a crop cycle stays safe.',
     'Plan vs actual opens in the Green Horizon practice garden once South Africa is confirmed.',

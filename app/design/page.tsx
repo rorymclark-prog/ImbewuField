@@ -7,6 +7,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react';
 import Link from 'next/link';
+import { REVIEW_PREFIX } from '@/lib/garden-options';
 import AppHeader from '@/components/layout/AppHeader';
 import FieldBlocksPanel from '@/components/design/FieldBlocksPanel';
 import FieldLayoutImportPanel from '@/components/design/FieldLayoutImportPanel';
@@ -616,7 +617,26 @@ function EmptyState() {
   );
 }
 
+const GardenOptions = React.lazy(() => import('@/components/design/GardenOptions'));
+
 function DesignStudioInner() {
+  const [reviewToken, setReviewToken] = useState<string | null>(null);
+  const [reviewReady, setReviewReady] = useState<{uid: string; siteId: string} | null>(null);
+  useEffect(() => {
+    function readLink() {
+      const hash = window.location.hash;
+      setReviewToken(hash.startsWith(REVIEW_PREFIX) ? hash.slice(REVIEW_PREFIX.length) : null);
+    }
+    readLink();
+    window.addEventListener('hashchange', readLink);
+    return () => window.removeEventListener('hashchange', readLink);
+  }, []);
+  function closeReview() {
+    setReviewToken(null);
+    if (window.location.hash === REVIEW_PREFIX + reviewToken)
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  }
+
   const { lang, t } = useLanguage();
   const rivierPractice = useSampleWorkspace() === 'rivier-uitsig';
   const isZulu = lang === 'zu';
@@ -1761,6 +1781,7 @@ function DesignStudioInner() {
     cloudSettled.current = false;
     let cancelled = false;
 
+    setReviewReady(null);
     reconcileDesignCanvas(siteId)
       .then((winner) => {
         if (cancelled || !winner || winner.siteId !== siteId) return;
@@ -1794,7 +1815,10 @@ function DesignStudioInner() {
       // Settled either way: a reconcile that FAILED must not hold the gate shut forever, or an
       // offline farmer would lose their migrations to a promise that never resolves.
       .finally(() => {
-        if (!cancelled) cloudSettled.current = true;
+        if (!cancelled) {
+          cloudSettled.current = true;
+          setReviewReady({uid, siteId});
+        }
       });
 
     const unsubscribe = subscribeDesignCanvasLive(siteId);
@@ -3168,6 +3192,12 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         color: DARK,
       }}
     >
+      {reviewToken !== null && <Suspense fallback={null}>
+        <GardenOptions key={reviewToken} token={reviewToken} close={closeReview} siteName={siteName}
+          owner={fieldEditActor.owner} locked={geometryLock || fieldEditSample} refs={refLayers}
+          state={canvasState?.siteId === siteId ? canvasState : null} frame={frame} change={handleChange}
+          loading={authLoading || (!!fieldEditActor.owner && (reviewReady?.uid !== fieldEditActor.owner || reviewReady?.siteId !== siteId))} />
+      </Suspense>}
       {/* Header */}
       <header
         style={{

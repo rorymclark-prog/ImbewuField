@@ -1,6 +1,6 @@
 ---
 name: field-work
-description: Use when the user wants to work with ImbewuField saved sites, maps, surveys, original photo or PDF evidence, historical photo registration, map job progress, permitted organisation production observations, or authorised operator diagnostics.
+description: Use when the user wants to co-design a garden, compare layouts or work with ImbewuField saved sites, maps, surveys, original photo or PDF evidence, historical photo registration, map job progress, permitted organisation production observations, or authorised operator diagnostics.
 ---
 
 # ImbewuField
@@ -25,6 +25,28 @@ change is clear, apply it with the current revision/timestamp and a stable rando
 retry key. On a conflict, re-read and reconsider; do not overwrite a newer edit.
 Reuse the same key and identical arguments after an uncertain response. A key
 conflict means a different change needs a different key.
+
+## Co-design a garden
+
+Find out what the farmer wants to improve and what must stay fixed. Read
+`get_site` and the relevant pages of `get_design` for items, zones and lines.
+Use the same revision throughout. If a necessary measurement is missing, ask
+for it. Never reclassify an existing feature to make it movable.
+
+Use `compare_garden_layouts` with that siteId and expectedRevision. Offer up to
+three distinct options. Each has a moves list with itemId, x and y. Propose
+new centres for up to eight standalone items explicitly marked proposed.
+Coordinates run from 0 to 1 from the top left. Leave field blocks, recorded
+features, species, boundaries, lines and dimensions alone. When comparing
+distances choose a fixed item as anchorId. Explain the trade-offs and what
+still needs checking on the ground. Percentages describe straight-line changes
+on the map, never walking times, water savings or yields.
+
+Give the farmer the complete private reviewUrl, including its fragment. It
+contains site coordinates and proposed positions. The farmer compares the
+original, options and 3D views, then keeps the original or applies one option
+in Studio. No option is saved by this tool. After an edit, re-read get_design
+before continuing, including after Undo. Never report a draft as applied.
 
 ## Import original evidence
 
