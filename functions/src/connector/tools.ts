@@ -1,3 +1,4 @@
+import { registerCopilot } from './copilot';
 import { compareLayouts, readComparison, reviewContent, MAX_REVIEW_LENGTH, REVIEW_PREFIX } from '../../../lib/garden-options';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -168,6 +169,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     const rows = snapshot.docs.map(d => d.data() as ProductionSite);
     return { organizationId, summary: productionAreaSummary(rows, policy.publishedOnly), ...(policy.publishedOnly ? {} : { sites: rows, canManage: policy.manage }) };
   });
+  registerCopilot(tool, store, media, appOrigin);
   if (context.operator) {
     tool('get_platform_health', 'Platform owner only: read bounded AI configuration and connector health metadata. Returns no provider keys, credentials, prompts, farmer records or shell access.', 'field:operator', {}, false, async (_, c) => {
       if (!c.operator) fail('Platform owner permission is required.', 403);

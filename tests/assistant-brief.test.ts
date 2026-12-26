@@ -1,0 +1,53 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {budgetSummary, personalSpending, siteReport} from '../lib/assistant-brief.ts';
+import {consentScopes, CUSTOMER_SCOPES, OPTIONAL_SCOPES} from '../functions/src/connector/policy.ts';
+import {readFileSync} from 'node:fs';
+
+test('a host requesting every permission still needs the owner to select new account-wide access',()=>{
+  const base=consentScopes(CUSTOMER_SCOPES);
+  assert(base.includes('field:read'));
+  for(const scope of OPTIONAL_SCOPES) {
+    assert(!base.includes(scope));
+    assert.deepEqual(consentScopes(['field:read',scope],[scope]),['field:read',scope]);
+    assert.throws(()=>consentScopes(['field:read'],[scope]));
+  }
+  assert.throws(()=>consentScopes(CUSTOMER_SCOPES,['field:operator']));
+  assert.throws(()=>consentScopes(CUSTOMER_SCOPES,'field:create'));
+});
+test('draft budgets use exact cents and cannot silently turn incomplete cost records into a total',()=>{
+  const sample=[{item:'Box',quantity:3,unitCents:29}];
+  const budget=budgetSummary(sample,70);
+  assert.equal(budget.totalCents,87);
+  assert.equal(budget.remainingCents,-17);
+  assert.equal(budgetSummary(sample).remainingCents,null);
+  for(const unitCents of [-1,0.5,NaN,Number.MAX_SAFE_INTEGER]) assert.throws(()=>budgetSummary([{...sample[0],unitCents}]));
+  const from='2025-01-01T00:00:00Z',to='2025-02-01T00:00:00Z';
+  const row={amount:0.29,profile_id:'me',spent_at:'2025-01-01T02:00:00+02:00',category:'other'};
+  const total=personalSpending([row,{...row,amount:0.01}],'me',from,to);
+  assert.equal(total.totalCents,30);
+  for(const patch of [{amount:0.001},{currency:'USD'},{amount:null},{spent_at:'bad'},{profile_id:'another'}])
+    assert.throws(()=>personalSpending([{...row,...patch}],'me',from,to));
+});
+test('site reports separate missing evidence, existing features and proposals',()=>{
+  const early=siteReport('Demo',undefined,undefined,undefined);
+  assert.equal(early.design,null);
+  assert.equal(early.surveyPresent,false);
+  assert.equal(early.checks.length,3);
+  const design={items:[{status:'proposed'},{status:'existing'},{}]};
+  const report=siteReport('Demo','Keep the gate',{goals:['food'],waterSource:['river']},design);
+  assert.deepEqual(report.design,{recorded:1,proposed:1,unspecified:1});
+  assert.equal(report.status,'draft');
+});
+test('a new tool without an audit entry and a skill instruction cannot silently disappear from the workflow',()=>{
+  const read=(name:string)=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+  const code=read('functions/src/connector/tools.ts')+read('functions/src/connector/copilot.ts');
+  const names=[...code.matchAll(/(?:\btool|registerTool)\('([a-z_]+)'/g)].map(m=>m[1]);
+  assert(names.includes('create_site') && names.includes('get_profile'));
+  const audit=read('docs/ASSISTANT-TOOL-AUDIT.md');
+  const skill=read('plugins/imbewu-field/skills/field-work/SKILL.md');
+  for(const name of names) {
+    assert(audit.includes('`'+name+'`'),name+' needs an audit entry');
+    assert(skill.includes('`'+name+'`'),name+' needs usage instructions');
+  }
+});

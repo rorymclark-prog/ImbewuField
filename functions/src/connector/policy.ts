@@ -3,10 +3,23 @@ import { createHash, randomBytes } from 'crypto';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence and render progress',
   'field:write': 'Edit site notes and existing feature labels/status, and attach original files',
+  'field:create': 'Create private saved places. Reconnect and select a new place to share it.',
+  'field:records': 'Read summaries of your own synced expenses, sales records and harvests across ALL your sites',
+  'field:costs': 'Add confirmed costs to your personal records. This does not make payments.',
+  'field:learning': 'Read your own learning progress and assignments',
   'field:org': 'Read permitted organisation production observations and summaries',
   'field:operator': 'Read platform health and manage the AI map kill switch (platform owner only)',
 } as const;
 export type Scope = keyof typeof SCOPES;
+// Hosts can request every advertised permission. In particular, selecting a
+// garden does not by itself give a client access to the owner's whole ledger.
+export const OPTIONAL_SCOPES = ['field:create', 'field:costs', 'field:records', 'field:learning'];
+export function consentScopes(requested: string[], selected: unknown = []): string[] {
+  if (!Array.isArray(selected) || selected.some(s => !OPTIONAL_SCOPES.includes(s) || !requested.includes(s))) {
+    fail('Select only the optional permissions requested by this assistant.', 403);
+  }
+  return requested.filter(s => !OPTIONAL_SCOPES.includes(s) || selected.includes(s));
+}
 // Some hosts request every advertised scope. Owner controls need a separate,
 // explicit request so ordinary accounts can complete their connection.
 export const CUSTOMER_SCOPES = Object.keys(SCOPES).filter(scope => scope !== 'field:operator');

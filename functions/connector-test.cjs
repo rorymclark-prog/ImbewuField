@@ -12,6 +12,7 @@ const db = getFirestore(), auth = getAuth();
 const base = 'http://127.0.0.1:5101', resource = 'http://127.0.0.1:4246/api/assistant/mcp';
 const digest = b => createHash('sha256').update(b).digest('hex');
 let checks = 0;
+const exercised = new Map(), advertised = new Set();
 function ok(condition, message) { assert.ok(condition, message); checks++; }
 async function request(path, body, token, method) {
   const res = await fetch(base + path, { method: method ?? (body ? 'POST' : 'GET'), headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'manual' });
@@ -34,7 +35,7 @@ async function seed(id, role, org, operator = false) {
   await db.doc(`user_map_data/${id}/data/design_canvas`).set({ designCanvasJson: JSON.stringify({ [fixture.siteA]: state }) });
   return { id, email, password, idToken: await login(email, password) };
 }
-async function oauth(user, scope = 'field:read field:write field:org', selected = [fixture.siteA]) {
+async function oauth(user, scope = 'field:read field:write field:org', selected = [fixture.siteA], optionalScopes = []) {
   const reg = await request('/register', { client_name: 'ImbewuField integration test', redirect_uris: ['http://127.0.0.1:7777/callback'], token_endpoint_auth_method: 'none', grant_types: ['authorization_code','refresh_token'], response_types: ['code'] });
   assert.equal(reg.res.status, 201, JSON.stringify(reg.value));
   const verifier = randomBytes(32).toString('base64url');
@@ -44,7 +45,7 @@ async function oauth(user, scope = 'field:read field:write field:org', selected 
   assert.equal(authz.res.status, 302, JSON.stringify(authz.value));
   const consentUrl = authz.res.headers.get('location'), requestId = new URL(consentUrl).searchParams.get('request');
   const info = await request(`/consent?request=${requestId}`, null, user.idToken); assert.equal(info.res.status, 200);
-  const decision = await request('/consent', { request: requestId, approved: true, siteIds: selected }, user.idToken);
+  const decision = await request('/consent', { request: requestId, approved: true, siteIds: selected, optionalScopes }, user.idToken);
   if (decision.res.status !== 200) return { decision, consentUrl };
   const code = new URL(decision.value.redirect).searchParams.get('code');
   assert.equal(new URL(decision.value.redirect).searchParams.get('state'), query.get('state'));
@@ -57,11 +58,24 @@ async function oauth(user, scope = 'field:read field:write field:org', selected 
 async function connect(tokens) {
   const client = new Client({ name: 'imbewu-connector-probe', version: '1.0.0' });
   await client.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'), { requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } } }));
+  for (const t of (await client.listTools()).tools) advertised.add(t.name);
   return client;
 }
 async function tool(client, name, args = {}, expectError = false) {
   const result = await client.callTool({ name, arguments: args });
   assert.equal(Boolean(result.isError), expectError, `${name}: ${JSON.stringify(result)}`); checks++;
+  if (!expectError) {
+    assert(result.structuredContent && Object.keys(result.structuredContent).length, name+' returned no structured result');
+    if (!exercised.has(name)) {
+      // Reuse a known-valid call so a broken sign-in guard cannot hide behind
+      // generic schema errors. This runs only against the isolated emulators.
+      const anonymous=await request('/mcp',{jsonrpc:'2.0',id:10,method:'tools/call',params:{name,arguments:args}});
+      ok(anonymous.value.result?.isError && anonymous.value.result?._meta?.['mcp/www_authenticate']?.length,name+' requires sign-in');
+      const unexpected=await client.callTool({name,arguments:{...args,unrecognisedInput:true}});
+      ok(unexpected.isError && /invalid|unrecognized/i.test(unexpected.content[0].text),name+' rejects unknown arguments');
+    }
+    exercised.set(name,(exercised.get(name)??0)+1);
+  }
   if (result.structuredContent) return result.structuredContent;
   try { return JSON.parse(result.content[0].text); } catch { return { message: result.content[0].text }; }
 }
@@ -96,6 +110,15 @@ async function tool(client, name, args = {}, expectError = false) {
     const site = await tool(client, 'get_site', { siteId: fixture.siteA });
     ok(site.site.name === 'Synthetic demonstration site', 'actual saved place returned');
     const summary = await tool(client, 'get_design', { siteId: fixture.siteA });
+    const permissions = await tool(client,'get_connection');
+    ok(!permissions.scopes.includes('field:create') && !permissions.scopes.includes('field:records'),'requesting all scopes cannot opt into account-wide access');
+    await tool(client,'get_ai_map_access');
+    for (const name of ['prepare_site_report','get_design_inventory','get_site_water_evidence']) {
+      await tool(client,name,{siteId:fixture.siteA});
+      await tool(client,name,{siteId:fixture.siteB},true);
+    }
+    const proposed = {siteId:fixture.siteA,expectedRevision:summary.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]};
+    await tool(client,'compare_garden_layouts',proposed,true);
     const old = JSON.parse((await db.doc('user_map_data/connector-a/data/design_canvas').get()).data().designCanvasJson);
     const args = { siteId: fixture.siteA, section: 'zones', featureId: 'roof-a', label: 'Existing classroom', expectedRevision: summary.revision, retryKey: 'roof-label', apply: false };
     await tool(client, 'update_feature', args);
@@ -123,6 +146,8 @@ async function tool(client, name, args = {}, expectError = false) {
     fs.unlinkSync(preparationPath);
     const finished = await tool(client, 'finish_upload', { uploadId: upload.uploadId }); ok(finished.status === 'complete', 'original imported only after verification');
     await tool(client, 'finish_upload', { uploadId: upload.uploadId });
+    const inspection = await tool(client,'inspect_site_photo',{assetId:finished.assetId});
+    ok(inspection.source==='verified attachment' && !inspection.saved,'read original metadata without saving a location');
     const attachment = await tool(client, 'get_attachment', { assetId: finished.assetId });
     const downloaded = Buffer.from(await (await fetch(attachment.downloadUrl)).arrayBuffer()); ok(digest(downloaded) === sha && downloaded.equals(bytes), 'download equals original byte for byte');
     const currentDesign = await tool(client, 'get_design', { siteId: fixture.siteA });
@@ -131,6 +156,7 @@ async function tool(client, name, args = {}, expectError = false) {
     const registrations = await tool(client, 'list_photo_registrations', { siteId: fixture.siteA }); ok(registrations.registrations.length === 1, 'historical draft is discoverable after save');
     ok((await tool(client, 'get_design', { siteId: fixture.siteA })).revision === currentDesign.revision, 'registration never moves the saved design');
     await db.doc('render_jobs/connector-progress-fixture').set({ uid: 'connector-a', siteId: fixture.siteA, status: 'running', engine: 'gemini', sheets: [{key:'base',label:'Existing Site',status:'running'}] });
+    await tool(client,'list_render_jobs',{siteId:fixture.siteA});
     const running = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(running.status === 'running' && !running.finalMapVerified, 'async job accurately reports running');
     await db.doc('render_jobs/connector-progress-fixture').update({ status: 'complete', sheets: [{key:'base',label:'Existing Site',status:'done',outputPath:'renders/connector-a/connector-progress-fixture/output-base.png'}] });
     const completed = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(completed.status === 'complete' && !completed.finalMapVerified, 'worker completion never claims final visual approval');
@@ -149,12 +175,40 @@ async function tool(client, name, args = {}, expectError = false) {
   for (const who of ['connector-ngo', 'connector-funder']) {
     const tokens = await oauth(users[who]); const c = await connect(tokens);
     try {
+      if (who === 'connector-funder') {
+        const portfolio=await tool(c,'get_funder_report');
+        ok(portfolio.programmes.length===1 && portfolio.programmes[0].summary.sites===1 && !JSON.stringify(portfolio).includes('synthetic garden'),'portfolio limits exposure to enabled aggregates');
+      }
       const result = await tool(c, 'get_organization_production', { organizationId: 'org-a' });
       if (who === 'connector-funder') ok(!('sites' in result) && result.summary.sites === 1 && !JSON.stringify(result).includes('Private'), 'funder receives published aggregate only');
       else ok(result.sites.length === 2, 'authorised NGO sees own production observations');
       await tool(c, 'get_organization_production', { organizationId: 'org-b' }, true);
     } finally { await c.close(); }
   }
+  const extras = ['field:create','field:records','field:costs','field:learning'];
+  const copilot = await connect(await oauth(users['connector-a'],['field:read',...extras].join(' '),[],extras));
+  try {
+    const brief = {name:'Synthetic market garden',goals:'Improve access',pin:{lat:-31,lon:30}};
+    const draft = await tool(copilot,'prepare_new_site',brief);
+    const apply = {...brief,previewId:draft.previewId,apply:true,retryKey:'approved-site-one'};
+    const place = await tool(copilot,'create_site',apply);
+    ok(place.siteId===(await tool(copilot,'create_site',apply)).siteId,'create replays a stable receipt');
+    ok((await tool(copilot,'list_sites')).sites.length===0,'new private garden does not grant itself access');
+    const reconnected = await connect(await oauth(users['connector-a'],'field:read',[place.siteId]));
+    try {ok((await tool(reconnected,'get_site',{siteId:place.siteId})).place.name===brief.name,'new grant reads the selected new site');} finally {await reconnected.close();}
+    const period={from:'2025-01-01T00:00:00Z',through:'2025-01-31T23:59:59Z'};
+    const expense={item:'Box',amountCents:1250,category:'other',spentAt:'2025-01-10T12:00:00Z'};
+    const quote=await tool(copilot,'plan_budget',{lines:[{item:'Box',quantity:1,unitCents:1250}]});
+    const preview=await tool(copilot,'prepare_expense',expense);
+    ok((await tool(copilot,'get_spending_summary',period)).entries===0,'budgets and previews never enter the ledger');
+    const entry={...expense,previewId:preview.previewId,apply:true,retryKey:'cost-one'};
+    await tool(copilot,'record_expense',entry);
+    await tool(copilot,'record_expense',entry);
+    ok((await tool(copilot,'get_spending_summary',period)).totalCents===quote.totalCents,'one approved entry matches the receipt');
+    await tool(copilot,'get_sales_summary',period);
+    await tool(copilot,'get_harvest_summary',period);
+    await tool(copilot,'get_my_learning');
+  } finally { await copilot.close(); }
   const deniedOperator = await oauth(users['connector-a'], 'field:read field:operator'); ok(deniedOperator.decision.res.status === 403, 'profile cannot grant operator scope');
   const owner = await oauth(users['connector-owner'], 'field:read field:operator'); const operator = await connect(owner);
   try {
@@ -188,6 +242,19 @@ async function tool(client, name, args = {}, expectError = false) {
   const account = await request('/account', null, users['connector-a'].idToken);
   const connection = account.value.connections.find(c => !c.revoked);
   const nativeDisconnect = await request('/disconnect', { id: connection.id }, users['connector-a'].idToken); ok(nativeDisconnect.res.status === 200, 'native account can disconnect own grant');
+  const standalone = await seed('connector-studio', 'farmer', 'org-a');
+  const studioRef=db.doc('user_map_data/connector-studio/data/design_canvas');
+  const studioDesign=JSON.parse((await studioRef.get()).data().designCanvasJson);
+  studioDesign[fixture.siteA].items[0].status='proposed';
+  await studioRef.set({designCanvasJson:JSON.stringify(studioDesign)});
+  const studioClient=await connect(await oauth(standalone, 'field:read'));
+  try {
+    const plan=await tool(studioClient,'get_design',{siteId:fixture.siteA});
+    const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
+    ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
+  } finally {await studioClient.close();}
+  assert.deepEqual([...advertised].filter(name=>!exercised.has(name)),[],'every advertised MCP tool needs at least one successful call');
+  for (const [name,n] of [...exercised.entries()].sort()) console.log(['TOOL',name,n,'sign-in required','unknown argument rejected'].join(' | '));
   fs.writeFileSync('/tmp/imbewu-connector-test-browser.json', JSON.stringify({ user: users['connector-a'], consentUrl: (await oauth(users['connector-a'])).consentUrl, resource, fixture }), { mode: 0o600 });
-  console.log(JSON.stringify({ checks, outcome: 'passed', fixture: 'isolated Firebase auth/firestore/storage emulators', original: 'bounded authorised JPG, exact bytes verified', productionWrites: 0 }));
+  console.log(JSON.stringify({ checks, tools:exercised.size, outcome: 'passed', fixture: 'isolated Firebase auth/firestore/storage emulators', original: 'bounded authorised JPG, exact bytes verified', productionWrites: 0 }));
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => db.terminate());

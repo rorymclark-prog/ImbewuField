@@ -10,7 +10,7 @@ import { ConnectorStorage, type Context } from './storage';
 import { ConnectorMedia } from './media';
 import { ConnectorRegistrations } from './registrations';
 import { connectorTools } from './tools';
-import { SCOPES, CUSTOMER_SCOPES, fail, identifier, hash } from './policy';
+import { SCOPES, CUSTOMER_SCOPES, OPTIONAL_SCOPES, fail, identifier, hash } from './policy';
 
 const asyncRoute = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => { void fn(req, res).catch(next); };
 export function createConnectorApp(options: { issuer: string; appOrigin: string; transferOrigin: string; store?: ConnectorStorage }) {
@@ -31,7 +31,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   });
   app.use(express.json({ limit: '512kb' }));
   app.use(express.urlencoded({ extended: false, limit: '32kb' }));
-  app.get('/health', (_req, res) => { res.json({ service: 'ImbewuField connector', version: '1.0.0', transport: 'streamable-http', resource: provider.resource }); });
+  app.get('/health', (_req, res) => { res.json({ service: 'ImbewuField connector', version: '1.1.0', transport: 'streamable-http', resource: provider.resource }); });
   app.get('/authorization-metadata', (_req, res) => { res.json(provider.metadata()); });
   app.get('/resource-metadata', (_req, res) => { res.json({ resource: provider.resource, authorization_servers: [provider.issuer], scopes_supported: CUSTOMER_SCOPES, resource_name: 'ImbewuField', resource_documentation: `${options.appOrigin}/connect/imbewu` }); });
   app.use('/register', clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0 }));
@@ -55,12 +55,12 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     await signedIn(req);
     const r = await store.get('requests', identifier(req.query.request));
     if (!r || r.used || r.expiresAt <= Date.now()) fail('This request expired. Start connecting again.', 410);
-    res.json({ clientName: r.clientName, callbackHost: new URL(r.redirectUri).host, scopes: r.scopes.map((id: keyof typeof SCOPES) => ({ id, description: SCOPES[id] })), expiresAt: r.expiresAt });
+    res.json({ clientName: r.clientName, callbackHost: new URL(r.redirectUri).host, scopes: r.scopes.map((id: keyof typeof SCOPES) => ({ id, description: SCOPES[id], optional: OPTIONAL_SCOPES.includes(id) })), expiresAt: r.expiresAt });
   }));
   app.post('/consent', asyncRoute(async (req, res) => {
     const user = await signedIn(req);
     if (typeof req.body?.approved !== 'boolean' || !Array.isArray(req.body?.siteIds) || !req.body.siteIds.every((v: unknown) => typeof v === 'string')) fail('Choose sites and a connection decision.');
-    res.json({ redirect: await provider.consent(identifier(req.body.request), user.uid, req.body.siteIds, req.body.approved) });
+    res.json({ redirect: await provider.consent(identifier(req.body.request), user.uid, req.body.siteIds, req.body.approved, req.body.optionalScopes) });
   }));
   app.get('/site-assets', asyncRoute(async (req, res) => {
     const user = await signedIn(req), site = identifier(req.query.site);
