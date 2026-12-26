@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 type Site = { id: string; name: string; lat: number; lon: number; hasDesign: boolean };
 type Connection = { id: string; clientName: string; scopes: string[]; siteIds: string[]; expiresAt: number; revoked: boolean };
 type Account = { profile: { id: string; name: string; role: string; organizationId: string | null }; sites: Site[]; connections: Connection[] };
-type Consent = { clientName: string; callbackHost: string; scopes: { id: string; description: string }[] };
+type Consent = { clientName: string; callbackHost: string; scopes: { id: string; description: string; optional?: boolean }[] };
 type Attachment = { id: string; name: string; mime: string; size: number; sha256: string; importedAt: string; source: { reference: string; authorisation: string } };
 const button = 'min-h-12 rounded-xl border px-5 py-3 text-left disabled:opacity-50';
 
@@ -19,6 +19,7 @@ export default function ImbewuConnection() {
   const [account, setAccount] = useState<Account | null>(null);
   const [consent, setConsent] = useState<Consent | null>(null);
   const [requestId, setRequestId] = useState('');
+  const [optionalScopes, setOptionalScopes] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,7 +42,7 @@ export default function ImbewuConnection() {
     if (request) setConsent(await api(`consent?request=${encodeURIComponent(request)}`));
     const wanted = params.get('site'); setSite(old => old || (a.sites.some(s => s.id === wanted) ? wanted! : a.sites[0]?.id ?? ''));
   }, [api]);
-  useEffect(() => { setAccount(null); setConsent(null); setSelected([]); setAttachments([]); if (user) void refresh().catch(e => setError(e.message)); }, [user, refresh]);
+  useEffect(() => { setAccount(null); setConsent(null); setSelected([]); setOptionalScopes([]); setAttachments([]); if (user) void refresh().catch(e => setError(e.message)); }, [user, refresh]);
   useEffect(() => { setAttachments([]); setRegistrations([]); setPreview(null); setActiveRegistration(null); if (user && site && !requestId) void Promise.all([api(`site-assets?site=${encodeURIComponent(site)}`),api(`site-registrations?site=${encodeURIComponent(site)}`)]).then(([a,r]) => {setAttachments(a.assets);setRegistrations(r.registrations);setRegistrationDesign(r.design);}).catch(e => setError(e.message)); }, [user, site, requestId, api]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
   async function openOriginal(a: Attachment) {
@@ -61,7 +62,7 @@ export default function ImbewuConnection() {
   }
   async function decision(approved: boolean) {
     setBusy(true); setError('');
-    try { const r = await api('consent', { request: requestId, siteIds: selected, approved }); window.location.assign(r.redirect); }
+    try { const r = await api('consent', { request: requestId, siteIds: selected, approved, optionalScopes }); window.location.assign(r.redirect); }
     catch (e) { setError((e as Error).message); setBusy(false); }
   }
   async function disconnect(c: Connection) {
@@ -87,7 +88,16 @@ export default function ImbewuConnection() {
       <section className="rounded-2xl border p-5"><h2 className="text-xl font-semibold">{account.profile.name || 'Your account'}</h2><p>{account.profile.role} · {account.profile.organizationId || 'Personal account'}</p></section>
       {consent ? <section className="space-y-5 rounded-2xl border p-5">
         <h2 className="text-2xl font-semibold">Connect {consent.clientName}</h2><p>After you approve, return to <strong>{consent.callbackHost}</strong>. Only continue if you started this connection and recognise that destination.</p>
-        <ul className="list-disc space-y-2 pl-5">{consent.scopes.map(s => <li key={s.id}>{s.description}</li>)}</ul>
+        <ul className="list-disc space-y-2 pl-5">{consent.scopes.filter(s => !s.optional).map(s => <li key={s.id}>{s.description}</li>)}</ul>
+        {consent.scopes.some(s => s.optional) && <fieldset className="space-y-3">
+          <legend className="mb-2 text-lg font-semibold">Optional account permissions</legend>
+          <p>These apply to your account, beyond the sites you select below. Leave them off to keep this access private.</p>
+          {consent.scopes.filter(s => s.optional).map(s => <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-lg border p-3">
+            <input type="checkbox" checked={optionalScopes.includes(s.id)}
+              onChange={e => setOptionalScopes(v => e.target.checked ? [...v, s.id] : v.filter(id => id !== s.id))} />
+            <span>{s.description}</span>
+          </label>)}
+        </fieldset>}
         <fieldset className="space-y-3"><legend className="mb-3 text-lg font-semibold">Choose sites to share with this assistant</legend>{account.sites.map(s => <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-lg border p-3"><input type="checkbox" checked={selected.includes(s.id)} onChange={e => setSelected(v => e.target.checked ? [...v, s.id] : v.filter(id => id !== s.id))} /><span>{s.name}<small className="block">{s.lat.toFixed(5)}, {s.lon.toFixed(5)}{s.hasDesign ? ' · Saved design' : ''}</small></span></label>)}</fieldset>
         {!account.sites.length && <p>No saved sites are synced to this account yet. You may connect with no sites, then save a site in the app and reconnect to select it.</p>}
         <p className="text-sm">This does not grant access to your Gmail, Drive or computer. New sites need a new connection decision. Connections expire after 90 days; access tokens last one hour.</p>

@@ -4,7 +4,7 @@ import type { OAuthClientInformationFull, OAuthTokenRevocationRequest } from '@m
 import { InvalidClientMetadataError, InvalidGrantError, InvalidScopeError, InvalidTargetError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { ConnectorStorage, type Grant } from './storage';
 import { getAuth } from 'firebase-admin/auth';
-import { SCOPES, CUSTOMER_SCOPES, scopes, safeRedirect, secret, hash, fail } from './policy';
+import { SCOPES, CUSTOMER_SCOPES, scopes, consentScopes, safeRedirect, secret, hash, fail } from './policy';
 
 export class ConnectorAuth implements OAuthServerProvider {
   readonly resource: string;
@@ -87,7 +87,7 @@ export class ConnectorAuth implements OAuthServerProvider {
       if (row?.clientId === client.client_id) await this.store.ref('grants', row.grantId).update({ revoked: true });
     }
   }
-  async consent(requestId: string, uid: string, selectedSites: string[], approved: boolean) {
+  async consent(requestId: string, uid: string, selectedSites: string[], approved: boolean, selectedScopes?: unknown) {
     const request = await this.store.get('requests', requestId);
     if (!request || request.used || request.expiresAt <= Date.now()) fail('This connection request expired. Start connecting again.', 410);
     const profile = (await this.store.db.doc(`profiles/${uid}`).get()).data();
@@ -97,7 +97,7 @@ export class ConnectorAuth implements OAuthServerProvider {
     if (selectedSites.length > 250 || selectedSites.some(s => !actual.some(a => a.id === s))) fail('Select sites in this account.', 403);
     const grantId = secret(), code = secret();
     const now = Date.now();
-    const grant: Grant = { uid, clientId: request.clientId, scopes: request.scopes, siteIds: [...new Set(selectedSites)], orgId: profile.org_id ?? null, createdAt: now, expiresAt: now + 90 * 86400000, revoked: false };
+    const grant: Grant = { uid, clientId: request.clientId, scopes: consentScopes(request.scopes, selectedScopes), siteIds: [...new Set(selectedSites)], orgId: profile.org_id ?? null, createdAt: now, expiresAt: now + 90 * 86400000, revoked: false };
     await this.store.db.runTransaction(async tx => {
       const ref = this.store.ref('requests', requestId);
       const current = (await tx.get(ref)).data();
@@ -105,7 +105,7 @@ export class ConnectorAuth implements OAuthServerProvider {
       tx.update(ref, { used: true });
       if (approved) {
         tx.set(this.store.ref('grants', grantId), { ...grant, id: hash(grantId), clientName: request.clientName });
-        tx.set(this.store.ref('codes', code), { grantId, clientId: request.clientId, scopes: request.scopes, challenge: request.challenge, redirectUri: request.redirectUri, expiresAt: now + 60_000, used: false });
+        tx.set(this.store.ref('codes', code), { grantId, clientId: request.clientId, scopes: grant.scopes, challenge: request.challenge, redirectUri: request.redirectUri, expiresAt: now + 60_000, used: false });
       }
     });
     const callback = new URL(request.redirectUri);
