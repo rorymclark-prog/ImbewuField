@@ -42,7 +42,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '26 December 2026', sha: '3c24d3831', changes: [
-    'Choose whether your assistant can add places and costs or read personal records and learning progress.',
+    'Choose whether your assistant can add places and costs or read your records.',
     'Open a garden comparison link to see up to three layouts beside your original plan.',
     'Look closer in 3D, then apply one option in Design Studio or leave your plan as it is.',
     'Vetiver banks now follow the row you drew and show as grass in 3D.',
