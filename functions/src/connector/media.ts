@@ -10,6 +10,7 @@ export class ConnectorMedia {
     const cap = secret();
     const assetId = hash(`${c.grant.uid}:${input.siteId}:${input.sha256}`);
     return this.store.once(c, input.retryKey, 'prepare_upload', { ...input, source }, async tx => {
+      await this.store.checkSiteWrite(c,tx,input.siteId);
       const existing = await tx.get(this.store.ref('assets', assetId));
       if (existing.exists) return { status: 'complete', assetId, deduplicated: true, sha256: input.sha256 };
       const expiresAt = Date.now() + 30 * 60_000;
@@ -41,6 +42,7 @@ export class ConnectorMedia {
     const [bytes] = await this.store.bucket().file(u.path).download();
     if (bytes.length !== u.size || hash(bytes) !== u.sha256) fail('Stored original failed verification.', 422);
     const result = await this.store.once(c, uploadId, 'finish_upload', { assetId: u.assetId }, async tx => {
+      await this.store.checkSiteWrite(c,tx,u.siteId);
       const asset = await tx.get(this.store.ref('assets', u.assetId));
       if (!asset.exists) tx.set(this.store.ref('assets', u.assetId), { id: u.assetId, uid: u.uid, siteId: u.siteId, name: u.name, mime: u.mime, size: u.size, sha256: u.sha256, path: u.path, source: u.source, importedAt: new Date().toISOString() });
       tx.update(this.store.ref('uploads', uploadId), { status: 'complete' });

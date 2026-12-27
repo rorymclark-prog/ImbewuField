@@ -1,3 +1,5 @@
+import { checkGarden } from './garden-access';
+import type { Grant } from './storage';
 import type { Transaction } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { fail, hash, siteId, type Scope } from './policy';
@@ -72,10 +74,10 @@ export function edit(
           grant.revoked ||
           grant.expiresAt <= Date.now() ||
           !grant.scopes.includes(scope) ||
-          !c.grant.scopes.includes(scope) ||
-          (input.siteId && !grant.siteIds.includes(input.siteId))
+          !c.grant.scopes.includes(scope)
         )
           fail('Reconnect and select this operation and site.', 403);
+        if (input.siteId) await checkGarden(store,grant as Grant,input.siteId,tx);
         const result = await run(args, c, tx);
         return apply
           ? { ...result, status: 'saved', saved: true }

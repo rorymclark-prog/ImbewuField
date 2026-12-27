@@ -1,9 +1,10 @@
+import { checkGarden, type GardenAccess } from './garden-access';
 import { getFirestore, type Firestore, type Transaction, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
-import { fail, hash, secret, siteId, parseStore, assertSite, identifier } from './policy';
+import { fail, hash, secret, siteId, parseStore, identifier } from './policy';
 
-export type Grant = { uid: string; clientId: string; scopes: string[]; siteIds: string[]; orgId: string | null; createdAt: number; expiresAt: number; revoked: boolean };
+export type Grant = GardenAccess & { uid: string; clientId: string; scopes: string[]; orgId: string | null; createdAt: number; expiresAt: number; revoked: boolean };
 export type Context = { grant: Grant; grantId: string; profile: Record<string, any>; operator: boolean };
 export class ConnectorStorage {
   constructor(readonly db: Firestore = getFirestore()) {}
@@ -22,8 +23,9 @@ export class ConnectorStorage {
     if ((profile.org_id ?? null) !== grant.orgId) fail('Organisation membership changed. Reconnect ImbewuField.', 401);
     return { grant, grantId, profile, operator: user.customClaims?.aiMapMaster === true };
   }
-  async sites(uid: string) {
-    const [places, canvas] = await Promise.all([this.map(uid, 'places').get(), this.map(uid, 'design_canvas').get()]);
+  async sites(uid: string, tx?: Transaction) {
+    const read = (name:string) => tx ? tx.get(this.map(uid,name)) : this.map(uid,name).get();
+    const [places, canvas] = await Promise.all([read('places'), read('design_canvas')]);
     const rows: Record<string, { id: string; name: string; lat: number; lon: number; placeId: string | null; hasDesign: boolean }> = {};
     const store = parseStore(canvas.data()?.designCanvasJson);
     for (const p of places.data()?.places ?? []) {
@@ -39,10 +41,17 @@ export class ConnectorStorage {
     return Object.values(rows);
   }
   async requireSite(c: Context, id: string) {
-    assertSite(c.grant, id);
+    await checkGarden(this,c.grant,id);
     const site = (await this.sites(c.grant.uid)).find(s => s.id === id);
     if (!site) fail('Site no longer exists in this account.', 404);
     return site;
+  }
+  async checkSiteWrite(c: Context, tx: Transaction, siteId: string) {
+    const grant=(await tx.get(this.ref('grants',c.grantId))).data() as Grant|undefined;
+    if(!grant||grant.revoked||grant.expiresAt<=Date.now()||grant.uid!==c.grant.uid
+        ||grant.orgId!==c.grant.orgId||!grant.scopes.includes('field:write')||!c.grant.scopes.includes('field:write'))
+      fail('Review the connection before editing.',403);
+    await checkGarden(this,grant,siteId,tx);
   }
   async once(c: Context, key: string, operation: string, input: object, run: (tx: Transaction) => Promise<object>) {
     identifier(key);

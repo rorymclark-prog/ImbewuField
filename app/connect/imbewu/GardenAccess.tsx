@@ -1,0 +1,327 @@
+'use client';
+
+import { useId, useState } from 'react';
+
+export type Site = { id: string; name: string; lat: number; lon: number; hasDesign: boolean };
+type Project = { id: string; name: string; siteIds: string[]; revision: number };
+export type Choice = { mode: 'all' | 'selected' | 'project'; siteIds: string[]; projectId?: string };
+export type Connection = {
+  id: string;
+  clientName: string;
+  scopes: string[];
+  siteIds: string[];
+  accessMode?: Choice['mode'];
+  projectId?: string | null;
+  accessRevision?: number;
+  expiresAt: number;
+  revoked: boolean;
+};
+export type Permissions = {
+  projects?: Project[];
+  sites: Site[];
+  gardenScopes?: string[];
+  connections: Connection[];
+};
+type Save = (path: string, body: object) => Promise<void>;
+export const card = 'rounded-2xl border border-[#bcae91] bg-white/40 p-4 sm:p-5';
+export const button = 'min-h-12 rounded-xl border border-[#766d59] px-4 py-3 text-left disabled:opacity-50';
+export const primary = 'min-h-12 rounded-xl bg-[#1f4d2b] text-white px-5 py-3 font-semibold disabled:opacity-50';
+export const empty: Choice = { mode: 'selected', siteIds: [] };
+
+export function accessData(pick: Choice, account: Permissions) {
+  if (pick.mode === 'project') {
+    const project = account.projects?.find((p) => p.id === pick.projectId);
+    if (!project) return null;
+    return { access: { mode: pick.mode, projectId: project.id, projectRevision: project.revision }, siteIds: [] };
+  }
+  return { access: { mode: pick.mode }, siteIds: pick.mode === 'all' ? [] : pick.siteIds };
+}
+function GardenList({ sites, ids, change }: { sites: Site[]; ids: string[]; change: (ids: string[]) => void }) {
+  return (
+    <div className="space-y-2">
+      {sites.length === 0 ? (
+        <p>There are no synced gardens yet.</p>
+      ) : (
+        <p className="text-sm">
+          {ids.length} of {sites.length} selected
+        </p>
+      )}
+      {sites.map((s) => (
+        <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-xl border border-[#bcae91] p-3">
+          <input
+            className="h-5 w-5 shrink-0 accent-[#1f4d2b]"
+            type="checkbox"
+            checked={ids.includes(s.id)}
+            onChange={(e) => change(e.target.checked ? [...ids, s.id] : ids.filter((id) => id !== s.id))}
+          />
+          <span>
+            {s.name}
+            <small className="block">
+              {s.lat.toFixed(5)}, {s.lon.toFixed(5)}
+              {s.hasDesign ? ' · Saved design' : ''}
+            </small>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+function ProjectForm({
+  account,
+  project,
+  busy,
+  save,
+}: {
+  account: Permissions;
+  project?: Project;
+  busy: boolean;
+  save: Save;
+}) {
+  const [name, setName] = useState(project?.name ?? '');
+  const [ids, setIds] = useState(() =>
+    account.sites.filter((s) => project?.siteIds.includes(s.id)).map((s) => s.id)
+  );
+  const connections = project
+    ? account.connections.filter((c) => c.projectId === project.id && !c.revoked && c.expiresAt > Date.now())
+    : [];
+  return (
+    <details className="rounded-xl border border-[#bcae91] p-3">
+      <summary className="cursor-pointer py-2 font-semibold">
+        {project ? 'Edit ' + project.name : 'Create a garden project'}
+      </summary>
+      <div className="mt-2 space-y-3">
+        <label className="block">
+          Project name
+          <input
+            className="block min-h-12 w-full rounded-lg border border-[#bcae91] bg-white/60 px-3"
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <GardenList sites={account.sites} ids={ids} change={setIds} />
+        {connections.length > 0 && (
+          <p>
+            Changes apply immediately to every connection using this project (
+            {connections.map((c) => c.clientName).join(', ')}).
+          </p>
+        )}
+        <button
+          className={primary}
+          disabled={busy || !name.trim()}
+          onClick={() =>
+            void save('garden-project', {
+              projectId: project?.id,
+              name,
+              siteIds: ids,
+              expectedRevision: project?.revision ?? 0,
+            })
+          }
+        >
+          {project ? 'Save project changes' : 'Save new project'}
+        </button>
+      </div>
+    </details>
+  );
+}
+export function GardenChoice({
+  account,
+  pick,
+  setPick,
+  busy,
+  save,
+}: {
+  account: Permissions;
+  pick: Choice;
+  setPick: (p: Choice) => void;
+  busy: boolean;
+  save: Save;
+}) {
+  const group = useId();
+  const projects = account.projects ?? [];
+  const project = projects.find((p) => p.id === pick.projectId);
+  const modes = [
+    ['all', 'All my gardens', 'Include every garden on my account now and in future.'],
+    ['project', 'One project', 'Follow the gardens I add to or remove from this group.'],
+    ['selected', 'Selected gardens', 'I choose each garden myself.'],
+  ] as const;
+  return (
+    <fieldset className="space-y-3" disabled={busy}>
+      <legend className="font-semibold">Garden access</legend>
+      {modes.map(([mode, title, detail]) => (
+        <label
+          key={mode}
+          className={
+            'flex min-h-12 items-start gap-3 rounded-xl border p-3 ' +
+            (pick.mode === mode ? 'border-[#1f4d2b] bg-[#edf4e9]' : 'border-[#bcae91]')
+          }
+        >
+          <input
+            name={group}
+            type="radio"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-[#1f4d2b]"
+            checked={pick.mode === mode}
+            onChange={() => setPick({ ...pick, mode })}
+          />
+          <span>
+            <strong className="block">{title}</strong>
+            <span className="text-sm">{detail}</span>
+          </span>
+        </label>
+      ))}
+      {pick.mode === 'selected' && (
+        <GardenList sites={account.sites} ids={pick.siteIds} change={(siteIds) => setPick({ ...pick, siteIds })} />
+      )}
+      {pick.mode === 'project' && (
+        <>
+          {projects.length > 0 && (
+            <label className="block">
+              Choose a project
+              <select
+                className="block min-h-12 w-full max-w-full rounded-xl border border-[#bcae91] bg-white/60 px-2"
+                value={pick.projectId ?? ''}
+                onChange={(e) => setPick({ ...pick, projectId: e.target.value })}
+              >
+                <option value="">Select a project</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.siteIds.length})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {project && (
+            <p>
+              Gardens included now —{' '}
+              {account.sites
+                .filter((s) => project.siteIds.includes(s.id))
+                .map((s) => s.name)
+                .join(', ') || 'None'}
+            </p>
+          )}
+          <ProjectForm key={projects.length} account={account} busy={busy} save={save} />
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+export function ConnectionPanel({
+  account,
+  busy,
+  disconnect,
+  save,
+}: {
+  account: Permissions;
+  busy: boolean;
+  disconnect: (c: Connection) => void;
+  save: Save;
+}) {
+  const [editing, setEditing] = useState('');
+  const [pick, setPick] = useState<Choice>(empty);
+  const connections = account.connections.filter((c) => !c.revoked && c.expiresAt > Date.now());
+  return (
+    <>
+      <section className={card + ' space-y-4'}>
+        <h2 className="text-xl font-semibold">Connected assistants</h2>
+        {!connections.length && (
+          <p>No active connections. Open the ImbewuField plugin in your assistant to connect.</p>
+        )}
+        {connections.map((c) => {
+          const project = account.projects?.find((p) => p.id === c.projectId);
+          const gardens =
+            c.accessMode === 'all'
+              ? 'All current and future gardens'
+              : c.accessMode === 'project'
+                ? 'Project · ' + (project?.name ?? 'Unavailable')
+                : c.siteIds.length === 1 ? '1 selected garden' : c.siteIds.length + ' selected gardens';
+          const data = accessData(pick, account);
+          const full =
+            !!account.gardenScopes?.length && account.gardenScopes.every((scope) => c.scopes.includes(scope));
+          const gardenWrite = c.scopes.some((s) =>
+            ['field:design', 'field:survey', 'field:write', 'field:create'].includes(s)
+          );
+          return (
+            <div key={c.id} className="space-y-2 border-b border-[#bcae91] pb-4">
+              <h3 className="font-semibold">
+                {c.clientName} · {c.id.slice(0, 8)}
+              </h3>
+              <p>
+                {gardens} · expires {new Date(c.expiresAt).toLocaleDateString('en-ZA')}
+              </p>
+              <p className="font-semibold">
+                {full
+                  ? 'Full garden permissions'
+                  : gardenWrite
+                    ? 'Limited garden editing'
+                    : 'Read-only garden access'}
+              </p>
+              {!full && (
+                <p className="text-sm">
+                  For full garden editing, reconnect once from your assistant and choose “Allow full garden
+                  access”. Changing the gardens here keeps the same permissions.
+                </p>
+              )}
+              <details className="text-sm">
+                <summary className="cursor-pointer py-2">Permission details</summary>
+                {c.scopes.join(', ')}
+              </details>
+              {editing === c.id ? (
+                <div className="space-y-3">
+                  <GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={save} />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={primary}
+                      disabled={!data || busy}
+                      onClick={() =>
+                        void save('connection-sites', {
+                          id: c.id,
+                          expectedRevision: c.accessRevision ?? 0,
+                          ...data,
+                        })
+                      }
+                    >
+                      Save garden access
+                    </button>
+                    <button className={button} disabled={busy} onClick={() => setEditing('')}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className={button}
+                    disabled={busy}
+                    onClick={() => {
+                      setPick({
+                        mode: c.accessMode ?? 'selected',
+                        siteIds: account.sites.filter((s) => c.siteIds.includes(s.id)).map((s) => s.id),
+                        projectId: c.projectId ?? undefined,
+                      });
+                      setEditing(c.id);
+                    }}
+                  >
+                    Change gardens
+                  </button>
+                  <button className={button} disabled={busy} onClick={() => disconnect(c)}>
+                    Disconnect {c.clientName}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </section>
+      <section className={card + ' space-y-3'}>
+        <h2 className="text-xl font-semibold">Garden projects</h2>
+        <p>Group gardens for your assistants. This does not share them with an organisation or another grower.</p>
+        {(account.projects ?? []).map((p) => (
+          <ProjectForm key={p.id + '-' + p.revision} account={account} project={p} busy={busy} save={save} />
+        ))}
+        <ProjectForm key={'new-' + account.projects?.length} account={account} busy={busy} save={save} />
+      </section>
+    </>
+  );
+}

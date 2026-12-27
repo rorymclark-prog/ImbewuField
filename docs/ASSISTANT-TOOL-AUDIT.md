@@ -1,13 +1,13 @@
 # ImbewuField assistant coverage
 
-Version 1.2 has 53 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.3 has 53 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## What the connector can do
 
 | Work | MCP tools | What the user can expect |
 |---|---|---|
 | Account and access | `get_profile`, `get_connection`, `list_sites`, `get_tool_coverage` | Check available actions and grants. Identify this account, its current role and selected sites. No email or Drive access. |
-| New sites | `prepare_new_site`, `create_site` | Prepare a brief without a pin. Save a private place only with the confirmed pin, exact preview and separate create permission. Select it on reconnect. No automatic design or sharing. |
+| New sites | `prepare_new_site`, `create_site` | Prepare a brief without a pin. Save a private place only with the confirmed pin, exact preview and separate create permission. Check the live list again. Owners can update their selection or project in the app. No automatic design or sharing. |
 | Photo evidence | `inspect_site_photo`, `compare_site_photos`, `prepare_upload`, `get_upload_status`, `upload_original_bytes`, `finish_upload`, `list_attachments`, `get_attachment` | Check available camera coordinates and timestamps. Import authorised original bytes to an existing selected site. The camera point is not a boundary or proof of what is visible. |
 | Historical photos | `prepare_photo_registration`, `list_photo_registrations` | Fit and retrieve a draft alignment for visual review. Leave the base map intact. |
 | Surveys and water | `get_site`, `get_site_water_evidence`, `update_site_notes` | Read site and survey evidence. Preview or save notes on a named place. No fabricated water supply or climate observations. |
@@ -27,7 +27,11 @@ Version 1.2 has 53 customer tools and 2 restricted operator tools. An installed 
 
 ## Applying changes
 
-The design, survey and harvest permissions are separate opt-ins. Existing write permission alone grants none of them. Designs and surveys are limited to selected sites. Personal harvests are account-wide. Show the exact preview to the user. On approval, repeat the same arguments and retry key with the preview ID and `apply=true`. Read the result back. A changed map or survey needs a fresh review.
+**Allow full garden access** offers read, create, write, design and survey permissions together on the owner's existing and future gardens. **Choose sites or limit permissions** lets the owner approve a narrower set, including read-only. Requests explicitly limited to reading stay that way. Existing grants keep their permissions. A new OAuth approval is required for additional permissions.
+
+In Assistant connections, **Change gardens** changes which sites the connection can access. It preserves permissions and expiry. A project is a private group of gardens maintained by the owner. It does not expose a colleague’s sites or grant organisation access. Check `get_connection` and `list_sites` after changes. The first eight characters of the connection reference identify the row in the app.
+
+Designs and surveys are limited to authorised sites. Personal harvests are account-wide. Show the exact preview to the user. On approval, repeat the same arguments and retry key with the preview ID and `apply=true`. Read the result back. A changed map or survey needs a fresh review.
 
 ## Work still handled in the app
 

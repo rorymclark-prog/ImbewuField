@@ -1,4 +1,5 @@
-import { CONNECTOR_VERSION } from './policy';
+import { visibleGardens } from './garden-access';
+import { CONNECTOR_VERSION,GARDEN_SCOPES } from './policy';
 import { registerDesign } from './design';
 import { registerSurvey } from './survey';
 import { registerFieldReview } from './field-review';
@@ -38,7 +39,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
       try {
         const c = await store.context(context.grantId);
         c.grant = { ...c.grant, scopes: c.grant.scopes.filter(s => context.grant.scopes.includes(s)) };
-        if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action.` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${scope}"`] } };
+        if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action.` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(GARDEN_SCOPES.includes(scope)?GARDEN_SCOPES:[scope])])].join(' ')}"`] } };
         return out(await run(args, c));
       } catch (e) {
         const status = (e as { status?: number }).status ?? 503;
@@ -51,8 +52,8 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     const c = await store.context(context.grantId);
     return out({ id: c.grant.uid, ...(c.profile.full_name ? { name: c.profile.full_name } : {}), nickname: `${c.profile.role ?? 'member'}${c.grant.orgId ? ` · ${c.grant.orgId}` : ' · personal account'}` });
   });
-  tool('get_connection', 'Read the granted permissions, selected sites, current role and expiry. Does not grant access to Drive, Gmail or local files.', 'field:read', {}, false, async (_, c) => ({ scopes: c.grant.scopes, siteIds: c.grant.siteIds, organizationId: c.grant.orgId, role: c.profile.role, expiresAt: c.grant.expiresAt, operator: c.operator, manageUrl: `${new URL(issuer).origin}/connect/imbewu` }));
-  tool('list_sites', 'List only this connection’s authorised saved sites and designs. Site IDs are account-specific access targets; organisation membership alone does not expose another person’s map.', 'field:read', {}, false, async (_, c) => ({ sites: (await store.sites(c.grant.uid)).filter(s => c.grant.siteIds.includes(s.id)) }));
+  tool('get_connection', 'Read the granted permissions, selected sites, current role and expiry. Does not grant access to Drive, Gmail or local files.', 'field:read', {}, false, async (_, c) => ({ connectionRef:hash(c.grantId).slice(0,8), scopes: c.grant.scopes, siteIds:(await visibleGardens(store,c.grant)).map(s=>s.id), accessMode:c.grant.accessMode??'selected', organizationId: c.grant.orgId, role: c.profile.role, expiresAt: c.grant.expiresAt, operator: c.operator, manageUrl: `${new URL(issuer).origin}/connect/imbewu` }));
+  tool('list_sites', 'List only this connection’s authorised saved sites and designs. Site IDs are account-specific access targets; organisation membership alone does not expose another person’s map.', 'field:read', {}, false, async (_, c) => ({ sites: await visibleGardens(store,c.grant) }));
   tool('get_site', 'Read the selected site’s saved place, survey and design availability. Missing evidence stays missing; no climate or measurement is inferred.', 'field:read', { siteId: sid }, false, async ({ siteId }, c) => {
     const site = await store.requireSite(c, siteId);
     const [places, surveys] = await Promise.all([store.map(c.grant.uid, 'places').get(), store.map(c.grant.uid, 'surveys').get()]);
@@ -98,11 +99,12 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     if (!site.placeId) fail('Save this site as a named place in the app before editing its notes.', 409);
     if (!a.apply) return { status: 'preview', siteId: a.siteId, notes: a.notes, next: 'Call with apply=true after the user requests this change.' };
     return store.once(c, a.retryKey, 'site_notes', a, async tx => {
+      await store.checkSiteWrite(c,tx,a.siteId);
       const ref = store.map(c.grant.uid, 'places');
       const doc = (await tx.get(ref)).data();
       const places = doc?.places ?? [];
       const p = places.find((p: any) => p.id === site.placeId);
-      if (!p || (p.updatedAt ?? (Date.parse(p.savedAt) || 0)) !== a.expectedUpdatedAt) fail('Site changed. Read it again before saving.', 409);
+      if (!p || p.lat!==site.lat || p.lon!==site.lon || (p.updatedAt ?? (Date.parse(p.savedAt) || 0)) !== a.expectedUpdatedAt) fail('Site changed. Read it again before saving.', 409);
       const updatedAt = Math.max(Date.now(), a.expectedUpdatedAt + 1);
       tx.set(ref, { ...doc, places: places.map((p: any) => p.id === site.placeId ? { ...p, notes: a.notes, updatedAt } : p), updatedAt: FieldValue.serverTimestamp() });
       return { status: 'saved', siteId: a.siteId, updatedAt };
@@ -113,6 +115,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     if (a.status === undefined && a.label === undefined) fail('Choose a status or label change.');
     if (a.section === 'items' && a.label !== undefined) fail('Item labels can carry species names. Rename them in the app after checking the catalogue.');
     return store.db.runTransaction(async tx => {
+      await store.checkSiteWrite(c,tx,a.siteId);
       const ref = store.map(c.grant.uid, 'design_canvas');
       const receipt = store.ref('receipts', `${c.grant.uid}:feature:${a.retryKey}`);
       const [snap, oldReceipt, currentGrant] = await Promise.all([tx.get(ref), tx.get(receipt), tx.get(store.ref('grants', c.grantId))]);
@@ -180,7 +183,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   });
   tool('get_tool_coverage', 'Audit the tools advertised for this connection, their permissions and write access. Site and role checks still apply.', 'field:read', {}, false, async (_,c)=>({
     actions:catalogue.filter(t=>c.operator || t.scope!=='field:operator').map(t=>({...t,scopeGranted:c.grant.scopes.includes(t.scope)})),
-    selectedSites:c.grant.siteIds.length,
+    selectedSites:(await visibleGardens(store,c.grant)).length,accessMode:c.grant.accessMode??'selected',
     limits:'A scope does not bypass site, role, publication, revision or consent checks. Use the app for payment, publishing, invoice posting and paid map generation.',
   }));
   registerCopilot(tool, store, media, appOrigin);

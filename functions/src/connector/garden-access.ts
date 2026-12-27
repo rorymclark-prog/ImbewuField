@@ -1,0 +1,162 @@
+import type { Transaction } from 'firebase-admin/firestore';
+import { z } from 'zod';
+import { fail, identifier, secret } from './policy';
+import type { ConnectorStorage, Grant } from './storage';
+
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
+const revision = z
+  .number()
+  .int()
+  .min(0)
+  .max(Number.MAX_SAFE_INTEGER - 1);
+const membership = z.array(z.string().min(1).max(160)).max(250);
+const choice = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('selected') }).strict(),
+  z.object({ mode: z.literal('all') }).strict(),
+  z.object({ mode: z.literal('project'), projectId: id, projectRevision: revision }).strict(),
+]);
+const projectForm = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    siteIds: membership,
+    projectId: id.optional(),
+    expectedRevision: revision,
+  })
+  .strict();
+const accessForm = z
+  .object({
+    id: z.string().regex(/^[a-f0-9]{64}$/),
+    expectedRevision: revision,
+    siteIds: membership,
+    access: choice,
+  })
+  .strict();
+export type GardenAccess = {
+  accessMode?: 'selected' | 'all' | 'project';
+  projectId?: string | null;
+  accessRevision?: number;
+  siteIds: string[];
+};
+type Owner = { uid: string; orgId: string | null };
+type Reader = Owner & GardenAccess;
+type Project = Owner & { id: string; name: string; revision: number; siteIds: string[] };
+
+const projectView = (p: Project) => ({ id: p.id, name: p.name, revision: p.revision, siteIds: p.siteIds });
+async function project(store: ConnectorStorage, owner: Owner, key: string, tx?: Transaction) {
+  const ref = store.ref('projects', identifier(key));
+  const p = (await (tx ? tx.get(ref) : ref.get())).data() as Project | undefined;
+  if (!p || p.uid !== owner.uid || p.orgId !== owner.orgId || p.id !== key || !Array.isArray(p.siteIds))
+    fail('Choose a garden project from this account.', 403);
+  return p;
+}
+
+// A site list is resolved against the owner's current saved places and designs on every call.
+// A missing mode is the original explicit allow-list. A damaged mode can never imply all.
+export async function allowedIds(
+  store: ConnectorStorage,
+  g: Reader,
+  tx?: Transaction
+): Promise<Set<string> | 'all'> {
+  if (g.accessMode === 'all') return 'all';
+  if (g.accessMode === 'project' && g.projectId)
+    return new Set((await project(store, g, g.projectId, tx)).siteIds);
+  if (g.accessMode === undefined || g.accessMode === 'selected') return new Set(g.siteIds);
+  fail('Review this connection’s garden access.', 403);
+}
+export async function visibleGardens(store: ConnectorStorage, g: Reader) {
+  const [sites, ids] = await Promise.all([store.sites(g.uid), allowedIds(store, g)]);
+  return ids === 'all' ? sites : sites.filter((s) => ids.has(s.id));
+}
+export async function checkGarden(store: ConnectorStorage, g: Reader, site: string, tx?: Transaction) {
+  identifier(site);
+  const ids = await allowedIds(store, g, tx);
+  if (ids !== 'all' && !ids.has(site)) fail('This site was not authorised for this connection.', 403);
+}
+async function validateMembers(store: ConnectorStorage, uid: string, ids: string[], tx: Transaction) {
+  if (!membership.safeParse(ids).success || new Set(ids).size !== ids.length) fail('Check the selected gardens.');
+  if (!ids.length) return;
+  const actual = new Set((await store.sites(uid, tx)).map((s) => s.id));
+  if (ids.some((id) => !actual.has(id))) fail('Select gardens in your account.', 403);
+}
+export async function chooseGardens(
+  store: ConnectorStorage,
+  tx: Transaction,
+  owner: Owner,
+  siteIds: string[],
+  input: unknown
+) {
+  const result = choice.safeParse(input === undefined ? { mode: 'selected' } : input);
+  if (!result.success) fail('Choose which gardens to share.');
+  const pick = result.data;
+  if (pick.mode !== 'selected' && siteIds.length) fail('Use only one garden selection.');
+  if (pick.mode === 'project') {
+    const p = await project(store, owner, pick.projectId, tx);
+    if (p.revision !== pick.projectRevision) fail('The project changed. Review it again.', 409);
+  }
+  await validateMembers(store, owner.uid, siteIds, tx);
+  return { accessMode: pick.mode, projectId: pick.mode === 'project' ? pick.projectId : null, siteIds };
+}
+async function ownerIn(store: ConnectorStorage, uid: string, tx: Transaction): Promise<Owner> {
+  const profile = (await tx.get(store.db.doc('profiles/' + uid))).data();
+  if (!profile) fail('Complete your account profile first.', 403);
+  return { uid, orgId: profile.org_id ?? null };
+}
+
+// Project membership is managed on the signed-in account page. An assistant
+// with create permission cannot add an unrelated garden to its own project.
+export async function listProjects(store: ConnectorStorage, owner: Owner) {
+  const rows = await store.db.collection('assistant_projects').where('uid', '==', owner.uid).limit(251).get();
+  if (rows.size > 250) fail('Too many garden projects to list safely.', 422);
+  return rows.docs
+    .map((d) => d.data() as Project)
+    .filter((p) => p.orgId === owner.orgId && p.uid === owner.uid)
+    .map(projectView)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+export async function saveProject(store: ConnectorStorage, uid: string, body: unknown) {
+  const result = projectForm.safeParse(body);
+  if (!result.success) fail('Enter a project name and check the selected gardens.');
+  const { name, siteIds, projectId, expectedRevision } = result.data;
+  const key = projectId ?? secret();
+  return store.db.runTransaction(async (tx) => {
+    const owner = await ownerIn(store, uid, tx);
+    const previous = projectId ? await project(store, owner, key, tx) : null;
+    if (!previous) {
+      const owned = await tx.get(store.db.collection('assistant_projects').where('uid', '==', uid).limit(250));
+      if (owned.size >= 250) fail('You have reached the limit of 250 garden projects. Use an existing project.', 422);
+    }
+    if ((previous?.revision ?? 0) !== expectedRevision)
+      fail('Project membership changed. Reload and review it.', 409);
+    await validateMembers(store, uid, siteIds, tx);
+    const next = { ...owner, id: key, name, siteIds, revision: expectedRevision + 1 };
+    const ref = store.ref('projects', key);
+    if (previous) tx.set(ref, next);
+    else tx.create(ref, next);
+    return projectView(next);
+  });
+}
+export async function changeGardens(store: ConnectorStorage, uid: string, body: unknown) {
+  const result = accessForm.safeParse(body);
+  if (!result.success) fail('Check the connection and gardens.');
+  const input = result.data;
+  return store.db.runTransaction(async (tx) => {
+    const owner = await ownerIn(store, uid, tx);
+    const ref = store.db.collection('assistant_grants').doc(input.id);
+    const grant = (await tx.get(ref)).data() as Grant | undefined;
+    if (
+      !grant ||
+      grant.uid !== uid ||
+      grant.orgId !== owner.orgId ||
+      grant.revoked ||
+      grant.expiresAt <= Date.now()
+    )
+      fail('This connection is unavailable.', 403);
+    if ((grant.accessRevision ?? 0) !== input.expectedRevision)
+      fail('Garden access changed. Reload before saving.', 409);
+    const gardens = await chooseGardens(store, tx, owner, input.siteIds, input.access);
+    // Changing the list never changes the OAuth scopes or extends the connection.
+    const update = { ...gardens, accessRevision: input.expectedRevision + 1 };
+    tx.update(ref, update);
+    return update;
+  });
+}

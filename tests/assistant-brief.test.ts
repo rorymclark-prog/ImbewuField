@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {budgetSummary, personalSpending, siteReport} from '../lib/assistant-brief.ts';
-import {consentScopes, CUSTOMER_SCOPES, OPTIONAL_SCOPES} from '../functions/src/connector/policy.ts';
+import {scopes, consentScopes, CUSTOMER_SCOPES, OPTIONAL_SCOPES} from '../functions/src/connector/policy.ts';
 import {readFileSync} from 'node:fs';
 
 test('a host requesting every permission still needs the owner to select new account-wide access',()=>{
@@ -14,6 +14,16 @@ test('a host requesting every permission still needs the owner to select new acc
   }
   assert.throws(()=>consentScopes(CUSTOMER_SCOPES,['field:operator']));
   assert.throws(()=>consentScopes(CUSTOMER_SCOPES,'field:create'));
+});
+test('a standard connection offers full garden work while narrow clients and unselected permissions stay narrow',()=>{
+  const garden=['field:read','field:create','field:write','field:design','field:survey'];
+  assert.deepEqual(scopes(),garden);
+  assert.deepEqual(scopes([]),garden);
+  assert.deepEqual(scopes(['field:read']),['field:read']);
+  assert.deepEqual(consentScopes(CUSTOMER_SCOPES),['field:read']);
+  assert.deepEqual(consentScopes(scopes(),garden.slice(1)),garden);
+  assert.throws(()=>consentScopes(scopes(),['field:costs']));
+  assert.throws(()=>consentScopes(scopes(['field:read']),['field:survey']));
 });
 test('draft budgets use exact cents and cannot silently turn incomplete cost records into a total',()=>{
   const sample=[{item:'Box',quantity:3,unitCents:29}];

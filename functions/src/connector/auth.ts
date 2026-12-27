@@ -1,3 +1,4 @@
+import { chooseGardens } from './garden-access';
 import type { Response } from 'express';
 import type { OAuthServerProvider, AuthorizationParams } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { OAuthClientInformationFull, OAuthTokenRevocationRequest } from '@modelcontextprotocol/sdk/shared/auth.js';
@@ -87,14 +88,12 @@ export class ConnectorAuth implements OAuthServerProvider {
       if (row?.clientId === client.client_id) await this.store.ref('grants', row.grantId).update({ revoked: true });
     }
   }
-  async consent(requestId: string, uid: string, selectedSites: string[], approved: boolean, selectedScopes?: unknown) {
+  async consent(requestId: string, uid: string, selectedSites: string[], approved: boolean, selectedScopes?: unknown, access?:unknown) {
     const request = await this.store.get('requests', requestId);
     if (!request || request.used || request.expiresAt <= Date.now()) fail('This connection request expired. Start connecting again.', 410);
     const profile = (await this.store.db.doc(`profiles/${uid}`).get()).data();
     if (!profile) fail('Complete your ImbewuField account first.', 403);
     if (request.scopes.includes('field:operator') && (await getAuth().getUser(uid)).customClaims?.aiMapMaster !== true) fail('Platform owner permission is required for operator access.', 403);
-    const actual = await this.store.sites(uid);
-    if (selectedSites.length > 250 || selectedSites.some(s => !actual.some(a => a.id === s))) fail('Select sites in this account.', 403);
     const grantId = secret(), code = secret();
     const now = Date.now();
     const grant: Grant = { uid, clientId: request.clientId, scopes: consentScopes(request.scopes, selectedScopes), siteIds: [...new Set(selectedSites)], orgId: profile.org_id ?? null, createdAt: now, expiresAt: now + 90 * 86400000, revoked: false };
@@ -102,11 +101,15 @@ export class ConnectorAuth implements OAuthServerProvider {
       const ref = this.store.ref('requests', requestId);
       const current = (await tx.get(ref)).data();
       if (!current || current.used || current.expiresAt <= Date.now()) fail('Connection request expired or already answered.', 410);
-      tx.update(ref, { used: true });
       if (approved) {
+        const owner=(await tx.get(this.store.db.doc('profiles/'+uid))).data();
+        if (!owner || (owner.org_id??null)!==grant.orgId) fail('Account changed. Reconnect.',409);
+        const gardens=await chooseGardens(this.store,tx,grant,selectedSites,access);
+        Object.assign(grant, gardens, {accessRevision:0});
         tx.set(this.store.ref('grants', grantId), { ...grant, id: hash(grantId), clientName: request.clientName });
         tx.set(this.store.ref('codes', code), { grantId, clientId: request.clientId, scopes: grant.scopes, challenge: request.challenge, redirectUri: request.redirectUri, expiresAt: now + 60_000, used: false });
       }
+      tx.update(ref, { used: true });
     });
     const callback = new URL(request.redirectUri);
     callback.searchParams.set(approved ? 'code' : 'error', approved ? code : 'access_denied');

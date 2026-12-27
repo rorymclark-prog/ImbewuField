@@ -393,12 +393,15 @@ or main. Local Downloads packs remain dated reading snapshots.
 
 ## Assistant connector: start here
 
+[Garden access — 27 December 2026](2026-12-27/assistant-garden-access-codex.md) covers consent, project membership and future gardens.
+
 [Assistant tool coverage and garden authoring — 27 December 2026](2026-12-27/assistant-tools-codex.md) covers the 55 actions, permission checks and local phone evidence.
 
 [ImbewuField connector implementation and verification — 3 November 2026](2026-11-03/assistant-connector-codex.md). Native linking and production deployment are separate gates from the verified emulator and browser journey.
 
 ## Date index
 
+- [Assistant garden access — 27 December 2026](2026-12-27/assistant-garden-access-codex.md).
 - [Assistant tool coverage and garden authoring — 27 December 2026](2026-12-27/assistant-tools-codex.md).
 
 - [Market garden crop plan and assistant connections — 16 December 2026](2026-12-16/market-garden-crop-plan.md).
