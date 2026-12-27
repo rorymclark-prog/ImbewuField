@@ -189,6 +189,27 @@ accuracy. This draft preserves the original and never moves design geometry or
 replaces today's base map. The app's historical baseline/map-generation
 implementation remains the authority for actual Existing Site/Sector sheets.
 Do not describe a registration draft as an applied or generated map.
+For a registered satellite view, open the registration from Assistant connections
+and use Compare in Design Studio if available. In Studio, Photo history lists
+matching drafts. Select a dated original, fade it against the map, then close
+it to return to the base. A ground-level photo belongs in the site originals.
+
+If a grower wants a rough first drawing before an overhead photo is ready,
+start its create_design source with “Illustrative sketch” only when that is
+true. Keep sourced measurements and boundaries in their own confirmed work.
+Never omit measurements or change the provenance of an existing plan to make
+it eligible. Where discovery offers `align_illustrative_design`, a returning
+grower can review an untouched unmeasured first drawing against one verified
+registration. The tool finds the creation receipt itself. No previous chat,
+operator role or retry key from creation is necessary. For each of two
+existing symbols use its current itemId and observed [x,y] pixel centre in the
+original file, not a thumbnail. Choose well separated fixed landmarks. Never
+infer these points from camera GPS. The fit rotates, shifts and uniformly
+rescales the sketch. Inspect a third independent landmark and explain any
+mismatch. Show all the before and after positions, affected existing symbols
+and scale change. Only save after explicit approval of that exact preview.
+If there is no eligible receipt or reliable match, keep the photo draft
+separate. A fit never establishes a measured boundary or surveyed position.
 
 `list_render_jobs`/`get_render_job` report actual asynchronous worker progress.
 A worker's complete state can still need app finishing and visual review.

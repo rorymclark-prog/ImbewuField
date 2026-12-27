@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '27 December 2026', sha: 'da30af766', changes: [
+    'Ask your assistant to line up a first sketch with a drone photo.',
+    'Check the proposed positions and change of scale before you save.',
+  ] },
   { when: '27 December 2026', sha: '580e2d6ac', changes: [
     'In Design Studio, open Photo history to compare a drone photo with your plan.',
     'Fade the photo to see the map. Your saved shapes stay in place.',

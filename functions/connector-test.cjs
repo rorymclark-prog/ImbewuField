@@ -94,6 +94,20 @@ async function tool(client, name, args = {}, expectError = false) {
     await db.doc(`production_sites/${org}/sites/published`).set({ ...common, code: 'published', name: 'Named synthetic garden', published: true });
     await db.doc(`production_sites/${org}/sites/private`).set({ ...common, code: 'private', name: 'Private synthetic garden', published: false });
   }
+  // The full OAuth suite consumes the SDK's sign-in window. Run this extra
+  // role in a separate disposable emulator, keeping every normal sign-in check.
+  if (process.argv.includes('--mentor')) {
+    // Field staff should be able to repeat the private garden flow without the
+    // account owner's operator permissions, or access to anyone else's records.
+    const mentor = await seed('connector-mentor', 'mentor', 'org-a');
+    const mentorReader = await oauth(mentor, 'field:read', [fixture.siteA]);
+    await require('./connector-access-test.cjs')({
+      users: {...users, 'connector-mentor':mentor}, actor:'connector-mentor', fixture,
+      request, oauth, connect, tool, ok, readonly:mentorReader, db,
+    });
+    console.log(JSON.stringify({checks, role:'mentor', tools:exercised.size, fixture:'isolated', outcome:'passed'}));
+    return;
+  }
   const unauth = await request('/mcp'); ok(unauth.res.status === 401 && unauth.res.headers.get('www-authenticate').includes('resource_metadata'), 'auth discovery challenge');
   const metadata = await request('/authorization-metadata'); ok(metadata.value.code_challenge_methods_supported.includes('S256'), 'S256 discovery');
   ok(!metadata.value.scopes_supported.includes('field:operator'), 'automatic host discovery leaves owner controls for an explicit request');

@@ -1,3 +1,4 @@
+import { alignSketch } from './sketch-alignment';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { rawJsonIsLossless } from '../../../lib/lossless-json';
@@ -424,6 +425,9 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         changed.push({ id: row.id, before: { x: row.x, y: row.y }, after: { x, y }, sourceNote: a.source });
         Object.assign(row, { x, y, sourceNote: a.source });
       }
+      if (a.anchors && (!old || !satellite(state) || state.rev !== 1))
+        fail('Only the first unscaled satellite sketch can be aligned.', 409);
+      const alignment = a.anchors ? await alignSketch(store, tx, uid, state, a, changed) : undefined;
       if (!changed.length && old) fail('Supply at least one feature.');
       const studioUrl = origin + '/design?lat=' + place.lat + '&lon=' + place.lon;
       const preview = {
@@ -432,7 +436,8 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         baseRevision: a.expectedRevision,
         changes: changed,
         created: !old,
-        existingGeometryMoved: false,
+        existingGeometryMoved: !!alignment,
+        ...(alignment ? { alignment } : {}),
         studioBoundaryOnly: true,
       };
       const previous = Date.parse(state.updatedAt);
@@ -466,6 +471,19 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     'add_design_features',
     'Add infrastructure, ground areas, zones and routes together to an editable design. Use get_design_catalogue. Mark existing and proposed separately.',
     { ...invariant, ...batch }
+  );
+  change(
+    'align_illustrative_design',
+    'Review a whole unmeasured first sketch against a registered original. Only for create_design sources starting "Illustrative sketch" or "Diagram for review, not a survey". Use two observed existing symbol centres. This changes their locations and the scale of the sketch. Inspect an independent landmark and get explicit approval before applying.',
+    {
+      ...invariant,
+      registrationId: revision.describe('ID returned by list_photo_registrations for this site and frame.'),
+      anchors: z.array(z.object({
+        itemId: z.string().min(1).max(160),
+        pixel: z.tuple([z.number().finite().nonnegative(),z.number().finite().nonnegative()])
+          .describe('Observed [x, y] centre on the full original image, in pixels from its top left.'),
+      }).strict()).length(2),
+    }
   );
   change(
     'move_proposed_items',

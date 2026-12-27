@@ -1,5 +1,7 @@
 # ImbewuField audit archive
 
+- [27 December 2026 — First sketch alignment](2026-12-27/first-sketch-alignment.md) checks private photo alignment, independent site ownership and resuming in a fresh session.
+
 - [27 December 2026 — Studio photo history](2026-12-27/studio-photo-history.md) records private photo verification, map alignment and phone checks.
 
 - [27 November 2026 — Correction pins and design changes](2026-11-27/saved-illustration-review.md)
