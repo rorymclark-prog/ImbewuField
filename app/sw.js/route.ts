@@ -194,6 +194,15 @@ async function assetReady(cache, url, seen) {
 }
 self.addEventListener('message', function (event) {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data?.type === 'SAVE_EXAMPLE_PAGE') {
+    // Only the public example, never a URL supplied by the caller. Reuse an
+    // existing document and check its startup assets before publishing it.
+    event.waitUntil((async function () {
+      const cache = await caches.open(RUNTIME_CACHE);
+      await cachePage(cache, '/example', await cache.match('/example'), false);
+    })().catch(function () {}));
+    return;
+  }
   if (!event.ports[0] || !event.data || !['PREPARE_FIELD_PAGES','FIELD_PAGE_STATUS'].includes(event.data.type)) return;
   const port = event.ports[0];
   event.waitUntil((async function () {
