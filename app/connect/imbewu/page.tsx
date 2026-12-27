@@ -84,7 +84,12 @@ export default function ImbewuConnection() {
     try{
       const result=await api(path,body);
       await refresh();
-      if(path==='connection-sites'){
+      if(path==='garden-access'){
+        setPanel(n=>n+1);
+        setMessage(result.status==='enabled'?'Full garden access is on.':
+          result.status==='paused'?'Garden editing is off.':
+          result.status==='cancelled'?'Approval request cancelled.':'');
+      }else if(path==='connection-sites'){
         setPanel(n=>n+1);
         setMessage('Garden access saved. Your assistant can check the list again now.');
       }else{

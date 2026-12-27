@@ -1,6 +1,6 @@
 # ImbewuField assistant coverage
 
-Version 1.3 has 53 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.3.1 has 53 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## What the connector can do
 
@@ -28,6 +28,10 @@ Version 1.3 has 53 customer tools and 2 restricted operator tools. An installed 
 ## Applying changes
 
 **Allow full garden access** offers read, create, write, design and survey permissions together on the owner's existing and future gardens. **Choose sites or limit permissions** lets the owner approve a narrower set, including read-only. Requests explicitly limited to reading stay that way. Existing grants keep their permissions. A new OAuth approval is required for additional permissions.
+
+The **Full garden access** switch applies to one connection. On includes all current and future gardens with the approved garden permissions. Off pauses garden edits, keeps viewing available and restores any previous selection or project. The switch leaves separately authorised records and other account permissions alone.
+
+For a limited connection, turning the switch on asks the assistant for a fresh approval. The next tool call receives one OAuth challenge within ten minutes. The old token keeps its limits. If no prompt opens, reconnect from the assistant and choose **Allow full garden access**. Refresh the list to find the newest connection first. Check the connection reference and permissions before editing. Cancelling removes a pending challenge. An approval page that has already opened can be declined there.
 
 In Assistant connections, **Change gardens** changes which sites the connection can access. It preserves permissions and expiry. A project is a private group of gardens maintained by the owner. It does not expose a colleague’s sites or grant organisation access. Check `get_connection` and `list_sites` after changes. The first eight characters of the connection reference identify the row in the app.
 

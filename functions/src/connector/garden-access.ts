@@ -1,6 +1,6 @@
 import type { Transaction } from 'firebase-admin/firestore';
 import { z } from 'zod';
-import { fail, identifier, secret } from './policy';
+import { fail, GARDEN_SCOPES, identifier, secret } from './policy';
 import type { ConnectorStorage, Grant } from './storage';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
@@ -31,7 +31,18 @@ const accessForm = z
     access: choice,
   })
   .strict();
+const switchForm = accessForm
+  .pick({ id: true, expectedRevision: true })
+  .extend({
+    action: z.enum(['enable', 'pause', 'cancel']),
+  })
+  .strict();
+type Selection = { accessMode: 'selected' | 'project'; projectId: string | null; siteIds: string[] };
 export type GardenAccess = {
+  gardenEditingPaused?: boolean;
+  previousSelection?: Selection | null;
+  upgradeUntil?: number;
+  challengeRequested?: boolean;
   accessMode?: 'selected' | 'all' | 'project';
   projectId?: string | null;
   accessRevision?: number;
@@ -73,7 +84,8 @@ export async function checkGarden(store: ConnectorStorage, g: Reader, site: stri
   if (ids !== 'all' && !ids.has(site)) fail('This site was not authorised for this connection.', 403);
 }
 async function validateMembers(store: ConnectorStorage, uid: string, ids: string[], tx: Transaction) {
-  if (!membership.safeParse(ids).success || new Set(ids).size !== ids.length) fail('Check the selected gardens.');
+  if (!membership.safeParse(ids).success || new Set(ids).size !== ids.length)
+    fail('Check the selected gardens.');
   if (!ids.length) return;
   const actual = new Set((await store.sites(uid, tx)).map((s) => s.id));
   if (ids.some((id) => !actual.has(id))) fail('Select gardens in your account.', 403);
@@ -122,8 +134,11 @@ export async function saveProject(store: ConnectorStorage, uid: string, body: un
     const owner = await ownerIn(store, uid, tx);
     const previous = projectId ? await project(store, owner, key, tx) : null;
     if (!previous) {
-      const owned = await tx.get(store.db.collection('assistant_projects').where('uid', '==', uid).limit(250));
-      if (owned.size >= 250) fail('You have reached the limit of 250 garden projects. Use an existing project.', 422);
+      const owned = await tx.get(
+        store.db.collection('assistant_projects').where('uid', '==', uid).limit(250)
+      );
+      if (owned.size >= 250)
+        fail('You have reached the limit of 250 garden projects. Use an existing project.', 422);
     }
     if ((previous?.revision ?? 0) !== expectedRevision)
       fail('Project membership changed. Reload and review it.', 409);
@@ -140,23 +155,118 @@ export async function changeGardens(store: ConnectorStorage, uid: string, body: 
   if (!result.success) fail('Check the connection and gardens.');
   const input = result.data;
   return store.db.runTransaction(async (tx) => {
-    const owner = await ownerIn(store, uid, tx);
-    const ref = store.db.collection('assistant_grants').doc(input.id);
-    const grant = (await tx.get(ref)).data() as Grant | undefined;
-    if (
-      !grant ||
-      grant.uid !== uid ||
-      grant.orgId !== owner.orgId ||
-      grant.revoked ||
-      grant.expiresAt <= Date.now()
-    )
-      fail('This connection is unavailable.', 403);
-    if ((grant.accessRevision ?? 0) !== input.expectedRevision)
-      fail('Garden access changed. Reload before saving.', 409);
+    const { owner, ref } = await currentConnection(store, tx, uid, input);
     const gardens = await chooseGardens(store, tx, owner, input.siteIds, input.access);
     // Changing the list never changes the OAuth scopes or extends the connection.
-    const update = { ...gardens, accessRevision: input.expectedRevision + 1 };
+    const update = {
+      ...gardens,
+      accessRevision: input.expectedRevision + 1,
+      previousSelection: null,
+      upgradeUntil: 0,
+      challengeRequested: false,
+    };
     tx.update(ref, update);
     return update;
+  });
+}
+
+// A local pause can restrict existing credentials. Only the OAuth client can
+// obtain credentials for permissions the grower has never consented to.
+export function activeScopes(grant: Pick<Grant, 'scopes' | 'gardenEditingPaused'>) {
+  return grant.gardenEditingPaused
+    ? grant.scopes.filter((s) => s === 'field:read' || !GARDEN_SCOPES.includes(s))
+    : grant.scopes;
+}
+
+async function currentConnection(
+  store: ConnectorStorage,
+  tx: Transaction,
+  uid: string,
+  input: { id: string; expectedRevision: number }
+) {
+  const owner = await ownerIn(store, uid, tx);
+  const ref = store.db.collection('assistant_grants').doc(input.id);
+  const grant = (await tx.get(ref)).data() as Grant | undefined;
+  if (
+    !grant ||
+    grant.uid !== uid ||
+    grant.orgId !== owner.orgId ||
+    grant.revoked ||
+    grant.expiresAt <= Date.now()
+  )
+    fail('This connection is unavailable.', 403);
+  if ((grant.accessRevision ?? 0) !== input.expectedRevision)
+    fail('Garden access changed. Reload before saving.', 409);
+  return { owner, ref, grant };
+}
+
+export async function switchGardenAccess(store: ConnectorStorage, uid: string, body: unknown) {
+  const result = switchForm.safeParse(body);
+  if (!result.success) fail('Check this garden access request.');
+  const input = result.data;
+  return store.db.runTransaction(async (tx) => {
+    const { grant, ref } = await currentConnection(store, tx, uid, input);
+    const change = { accessRevision: input.expectedRevision + 1, upgradeUntil: 0, challengeRequested: false };
+    const approved = GARDEN_SCOPES.every((s) => grant.scopes.includes(s));
+    if (input.action === 'cancel') {
+      tx.update(ref, change);
+      return { status: 'cancelled' };
+    }
+    if (input.action === 'enable' && !approved) {
+      // One challenge on the next assistant request, never a repeated login loop.
+      tx.update(ref, { ...change, upgradeUntil: Date.now() + 10 * 60_000, challengeRequested: true });
+      return { status: 'approval' };
+    }
+    if (input.action === 'pause') {
+      if (!approved || grant.accessMode !== 'all' || grant.gardenEditingPaused)
+        fail('Reload to check the current garden permissions.', 409);
+      tx.update(ref, {
+        ...change,
+        ...grant.previousSelection,
+        previousSelection: null,
+        gardenEditingPaused: true,
+      });
+      return { status: 'paused' };
+    }
+    const previousSelection =
+      grant.accessMode === 'all'
+        ? (grant.previousSelection ?? null)
+        : {
+            accessMode: grant.accessMode ?? 'selected',
+            siteIds: grant.siteIds,
+            projectId: grant.projectId ?? null,
+          };
+    tx.update(ref, {
+      ...change,
+      previousSelection,
+      gardenEditingPaused: false,
+      accessMode: 'all',
+      siteIds: [],
+      projectId: null,
+    });
+    return { status: 'enabled' };
+  });
+}
+
+// Read the flag again in a transaction in case another tab cancelled, or
+// another request already asked this host to renew the connection.
+export async function takeGardenChallenge(store: ConnectorStorage, grantId: string, grant: Grant) {
+  if (!grant.challengeRequested || !(Number(grant.upgradeUntil) > Date.now())) return false;
+  return store.db.runTransaction(async (tx) => {
+    const ref = store.ref('grants', grantId);
+    const current = (await tx.get(ref)).data() as Grant | undefined;
+    if (
+      !current?.challengeRequested ||
+      current.revoked ||
+      current.expiresAt <= Date.now() ||
+      current.uid !== grant.uid ||
+      current.clientId !== grant.clientId ||
+      current.orgId !== grant.orgId ||
+      current.accessRevision !== grant.accessRevision ||
+      !(Number(current.upgradeUntil) > Date.now())
+    )
+      return false;
+    tx.update(ref, { challengeRequested: false });
+    return true;
   });
 }

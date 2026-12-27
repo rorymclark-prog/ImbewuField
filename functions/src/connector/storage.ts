@@ -1,4 +1,4 @@
-import { checkGarden, type GardenAccess } from './garden-access';
+import { activeScopes, checkGarden, type GardenAccess } from './garden-access';
 import { getFirestore, type Firestore, type Transaction, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
@@ -21,7 +21,7 @@ export class ConnectorStorage {
     if (!profile) fail('Complete your ImbewuField account profile before connecting.', 403);
     // A connection cannot follow a person into a different tenant without fresh consent.
     if ((profile.org_id ?? null) !== grant.orgId) fail('Organisation membership changed. Reconnect ImbewuField.', 401);
-    return { grant, grantId, profile, operator: user.customClaims?.aiMapMaster === true };
+    return { grant: { ...grant, scopes: activeScopes(grant) }, grantId, profile, operator: user.customClaims?.aiMapMaster === true };
   }
   async sites(uid: string, tx?: Transaction) {
     const read = (name:string) => tx ? tx.get(this.map(uid,name)) : this.map(uid,name).get();
@@ -49,7 +49,7 @@ export class ConnectorStorage {
   async checkSiteWrite(c: Context, tx: Transaction, siteId: string) {
     const grant=(await tx.get(this.ref('grants',c.grantId))).data() as Grant|undefined;
     if(!grant||grant.revoked||grant.expiresAt<=Date.now()||grant.uid!==c.grant.uid
-        ||grant.orgId!==c.grant.orgId||!grant.scopes.includes('field:write')||!c.grant.scopes.includes('field:write'))
+        ||grant.orgId!==c.grant.orgId||!activeScopes(grant as Grant).includes('field:write')||!c.grant.scopes.includes('field:write'))
       fail('Review the connection before editing.',403);
     await checkGarden(this,grant,siteId,tx);
   }

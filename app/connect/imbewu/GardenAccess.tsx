@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 export type Site = { id: string; name: string; lat: number; lon: number; hasDesign: boolean };
 type Project = { id: string; name: string; siteIds: string[]; revision: number };
@@ -15,6 +15,10 @@ export type Connection = {
   accessRevision?: number;
   expiresAt: number;
   revoked: boolean;
+  createdAt?: number;
+  gardenEditingPaused?: boolean;
+  restoresSelection?: boolean;
+  upgradeUntil?: number;
 };
 export type Permissions = {
   projects?: Project[];
@@ -25,18 +29,30 @@ export type Permissions = {
 type Save = (path: string, body: object) => Promise<void>;
 export const card = 'rounded-2xl border border-[#bcae91] bg-white/40 p-4 sm:p-5';
 export const button = 'min-h-12 rounded-xl border border-[#766d59] px-4 py-3 text-left disabled:opacity-50';
-export const primary = 'min-h-12 rounded-xl bg-[#1f4d2b] text-white px-5 py-3 font-semibold disabled:opacity-50';
+export const primary =
+  'min-h-12 rounded-xl bg-[#1f4d2b] text-white px-5 py-3 font-semibold disabled:opacity-50';
 export const empty: Choice = { mode: 'selected', siteIds: [] };
 
 export function accessData(pick: Choice, account: Permissions) {
   if (pick.mode === 'project') {
     const project = account.projects?.find((p) => p.id === pick.projectId);
     if (!project) return null;
-    return { access: { mode: pick.mode, projectId: project.id, projectRevision: project.revision }, siteIds: [] };
+    return {
+      access: { mode: pick.mode, projectId: project.id, projectRevision: project.revision },
+      siteIds: [],
+    };
   }
   return { access: { mode: pick.mode }, siteIds: pick.mode === 'all' ? [] : pick.siteIds };
 }
-function GardenList({ sites, ids, change }: { sites: Site[]; ids: string[]; change: (ids: string[]) => void }) {
+function GardenList({
+  sites,
+  ids,
+  change,
+}: {
+  sites: Site[];
+  ids: string[];
+  change: (ids: string[]) => void;
+}) {
   return (
     <div className="space-y-2">
       {sites.length === 0 ? (
@@ -170,7 +186,11 @@ export function GardenChoice({
         </label>
       ))}
       {pick.mode === 'selected' && (
-        <GardenList sites={account.sites} ids={pick.siteIds} change={(siteIds) => setPick({ ...pick, siteIds })} />
+        <GardenList
+          sites={account.sites}
+          ids={pick.siteIds}
+          change={(siteIds) => setPick({ ...pick, siteIds })}
+        />
       )}
       {pick.mode === 'project' && (
         <>
@@ -207,6 +227,101 @@ export function GardenChoice({
   );
 }
 
+function FullGardenSwitch({
+  connection: c,
+  approved,
+  busy,
+  save,
+}: {
+  connection: Connection;
+  approved: boolean;
+  busy: boolean;
+  save: Save;
+}) {
+  const hint = useId();
+  const [now, setNow] = useState(Date.now);
+  const until = c.upgradeUntil ?? 0;
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, until - Date.now()) + 100);
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  const on = approved && c.accessMode === 'all' && !c.gardenEditingPaused;
+  const waiting = !approved && until > now;
+  const change = (action: 'enable' | 'pause' | 'cancel') =>
+    void save('garden-access', { id: c.id, expectedRevision: c.accessRevision ?? 0, action });
+  return (
+    <div
+      className={
+        'space-y-2 rounded-xl border p-3 ' +
+        (on ? 'border-[#73966c] bg-[#edf4e9]' : 'border-[#bcae91] bg-white/70')
+      }
+    >
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-describedby={hint}
+        disabled={busy || waiting}
+        className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg text-left font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f4d2b]"
+        onClick={() => change(on ? 'pause' : 'enable')}
+      >
+        Full garden access
+        <span aria-hidden="true" className="flex shrink-0 items-center gap-2 text-sm">
+          {waiting ? 'Pending' : on ? 'On' : 'Off'}
+          <span
+            className={
+              'flex h-7 w-12 items-center rounded-full p-1 ' +
+              (on ? 'justify-end bg-[#1f4d2b]' : 'justify-start bg-[#696960]')
+            }
+          >
+            <span className="h-5 w-5 rounded-full bg-white shadow-sm" />
+          </span>
+        </span>
+      </button>
+      <p id={hint} className="text-sm">
+        {waiting
+          ? 'Waiting for approval. Your current permissions are unchanged.'
+          : on
+            ? c.restoresSelection
+              ? 'Turn off to pause garden editing and return to your previous garden list.'
+              : 'Turn off to pause garden editing. The assistant can still view your gardens.'
+            : 'Let this assistant create gardens, edit plans and notes, attach files and save surveys for all your current and future gardens.'}{' '}
+        {!waiting && 'Other permissions stay the same.'}
+      </p>
+      {waiting ? (
+        <div className="space-y-2 border-t border-[#bcae91] pt-3">
+          <p role="status">
+            Ask your assistant “Check my ImbewuField connection”. Choose “Allow full garden access” when
+            prompted.
+          </p>
+          <p className="text-sm">
+            If no prompt appears, reconnect ImbewuField from your assistant. Refresh to see the new connection
+            at the top.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={primary}
+              disabled={busy}
+              onClick={() => window.location.reload()}
+            >
+              Refresh connections
+            </button>
+            <button type="button" className={button} disabled={busy} onClick={() => change('cancel')}>
+              Cancel request
+            </button>
+          </div>
+        </div>
+      ) : (
+        !approved && (
+          <p className="text-sm font-semibold">This connection needs one approval in your assistant.</p>
+        )
+      )}
+    </div>
+  );
+}
+
 export function ConnectionPanel({
   account,
   busy,
@@ -220,7 +335,9 @@ export function ConnectionPanel({
 }) {
   const [editing, setEditing] = useState('');
   const [pick, setPick] = useState<Choice>(empty);
-  const connections = account.connections.filter((c) => !c.revoked && c.expiresAt > Date.now());
+  const connections = account.connections
+    .filter((c) => !c.revoked && c.expiresAt > Date.now())
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   return (
     <>
       <section className={card + ' space-y-4'}>
@@ -235,7 +352,9 @@ export function ConnectionPanel({
               ? 'All current and future gardens'
               : c.accessMode === 'project'
                 ? 'Project · ' + (project?.name ?? 'Unavailable')
-                : c.siteIds.length === 1 ? '1 selected garden' : c.siteIds.length + ' selected gardens';
+                : c.siteIds.length === 1
+                  ? '1 selected garden'
+                  : c.siteIds.length + ' selected gardens';
           const data = accessData(pick, account);
           const full =
             !!account.gardenScopes?.length && account.gardenScopes.every((scope) => c.scopes.includes(scope));
@@ -250,22 +369,25 @@ export function ConnectionPanel({
               <p>
                 {gardens} · expires {new Date(c.expiresAt).toLocaleDateString('en-ZA')}
               </p>
-              <p className="font-semibold">
-                {full
-                  ? 'Full garden permissions'
-                  : gardenWrite
-                    ? 'Limited garden editing'
-                    : 'Read-only garden access'}
+              <FullGardenSwitch connection={c} approved={full} busy={busy} save={save} />
+              <p className="text-sm font-semibold">
+                {c.gardenEditingPaused
+                  ? 'Garden editing paused'
+                  : full
+                    ? c.accessMode === 'all'
+                      ? 'Editing all gardens'
+                      : 'Editing the gardens listed above'
+                    : gardenWrite
+                      ? 'Limited garden editing'
+                      : 'Read-only garden access'}
               </p>
-              {!full && (
-                <p className="text-sm">
-                  For full garden editing, reconnect once from your assistant and choose “Allow full garden
-                  access”. Changing the gardens here keeps the same permissions.
-                </p>
-              )}
               <details className="text-sm">
                 <summary className="cursor-pointer py-2">Permission details</summary>
-                {c.scopes.join(', ')}
+                {c.scopes
+                  .filter(
+                    (s) => !c.gardenEditingPaused || s === 'field:read' || !account.gardenScopes?.includes(s)
+                  )
+                  .join(', ')}
               </details>
               {editing === c.id ? (
                 <div className="space-y-3">
@@ -316,7 +438,9 @@ export function ConnectionPanel({
       </section>
       <section className={card + ' space-y-3'}>
         <h2 className="text-xl font-semibold">Garden projects</h2>
-        <p>Group gardens for your assistants. This does not share them with an organisation or another grower.</p>
+        <p>
+          Group gardens for your assistants. This does not share them with an organisation or another grower.
+        </p>
         {(account.projects ?? []).map((p) => (
           <ProjectForm key={p.id + '-' + p.revision} account={account} project={p} busy={busy} save={save} />
         ))}
