@@ -1,3 +1,4 @@
+import { CONNECTOR_VERSION } from './policy';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { getAuth } from 'firebase-admin/auth';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -31,7 +32,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   });
   app.use(express.json({ limit: '512kb' }));
   app.use(express.urlencoded({ extended: false, limit: '32kb' }));
-  app.get('/health', (_req, res) => { res.json({ service: 'ImbewuField connector', version: '1.1.0', transport: 'streamable-http', resource: provider.resource }); });
+  app.get('/health', (_req, res) => { res.json({ service: 'ImbewuField connector', version: CONNECTOR_VERSION, transport: 'streamable-http', resource: provider.resource }); });
   app.get('/authorization-metadata', (_req, res) => { res.json(provider.metadata()); });
   app.get('/resource-metadata', (_req, res) => { res.json({ resource: provider.resource, authorization_servers: [provider.issuer], scopes_supported: CUSTOMER_SCOPES, resource_name: 'ImbewuField', resource_documentation: `${options.appOrigin}/connect/imbewu` }); });
   app.use('/register', clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0 }));

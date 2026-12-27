@@ -37,8 +37,9 @@ async function start(t,scopes=scopeList,role='farmer') {
     const writes=[];
     const result=await run({get:async r=>{assert.equal(writes.length,0);return snapshot(r.key);},
       create:(r,value)=>{assert(!docs.has(r.key));writes.push([r.key,value]);},
+      delete:r=>writes.push([r.key,undefined]),
       set:(r,value,opts)=>writes.push([r.key,opts?.merge?{...docs.get(r.key),...value}:value])});
-    for (const [k,v] of writes) docs.set(k,v);
+    for (const [k,v] of writes) v===undefined ? docs.delete(k) : docs.set(k,v);
     return result;
   }});
   store.context=async()=>structuredClone(ctx);
@@ -57,9 +58,20 @@ async function start(t,scopes=scopeList,role='farmer') {
 test('discovery advertises the right scope, keeps operators hidden and cannot grant write by argument',async t=>{
   const {client,denied,call,docs}=await start(t,['field:read']);
   const list=(await client.listTools()).tools;
+  // The host must ask before every write, including a new tool added to an
+  // existing permission. The old list predated survey, harvest and geometry writes.
+  const writers = {
+    'field:write':['update_site_notes','update_feature','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes'],
+    'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
+    'field:design':['create_design','draw_boundary','add_design_features','move_proposed_items'],
+    'field:survey':['save_survey_draft','submit_site_survey','discard_survey_draft'],
+  };
+  assert.deepEqual(list.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name).sort(),Object.values(writers).flat().sort());
   for(const tool of list) {
     assert(!tool._meta.securitySchemes.some(x=>x.scopes.includes('field:operator')));
-    assert.equal(tool.annotations.readOnlyHint,!['update_site_notes','update_feature','prepare_upload','finish_upload','prepare_photo_registration','create_site','record_expense'].includes(tool.name),tool.name);
+    const expected=Object.entries(writers).find(([,names])=>names.includes(tool.name));
+    assert.equal(tool.annotations.readOnlyHint,!expected,tool.name);
+    if(expected) assert.deepEqual(tool._meta.securitySchemes[0].scopes,[expected[0]],tool.name);
   }
   const before=structuredClone(docs);
   const initial=await call('prepare_new_site',{name:'Garden',goals:'A market garden'});
@@ -197,4 +209,103 @@ test('the bundled photo helper passes only the JPEG metadata segment through the
   assert.equal(read.saved,false);
   await denied('inspect_site_photo',{jpegExifBase64:'Zm9v'});
   await denied('inspect_site_photo',{assetId:'other',jpegExifBase64});
+});
+
+const siteKey='user_map_data/owner/data/';
+const designInput={siteId:oldSite,expectedRevision:'new',source:'Synthetic test trace',retryKey:'new-test-design'};
+const corners=[{x:0.1,y:0.1},{x:0.9,y:0.1},{x:0.9,y:0.9},{x:0.1,y:0.9}];
+const ready={siteType:'community',goals:['food'],landPrepMethod:'hand',soilCondition:'unknown',
+  waterSource:['rainwater'],waterDelivery:['drip'],farmingPractice:'organic',challenges:['water'],hasGutters:true,isCommercial:false};
+async function approve(call,tool,args) {
+  const preview=await call(tool,args);
+  assert(!preview.saved && preview.status==='preview' && preview.previewId);
+  const input={...args,apply:true,previewId:preview.previewId};
+  const receipt=await call(tool,input);
+  assert.equal(receipt.saved,true);
+  assert.deepEqual(await call(tool,input),receipt);
+  return receipt;
+}
+
+test('existing edit access cannot widen to drawings, survey responses or harvests',async t=>{
+  const {docs,denied}=await start(t,['field:read','field:write']);
+  const before=structuredClone(docs);
+  await denied('create_design',designInput);
+  await denied('save_survey_draft',{siteId:oldSite,expectedRevision:'a'.repeat(64),answers:ready,retryKey:'old-edit-access'});
+  await denied('record_harvest',{crop:'Fixture',unit:'kg',quantity:1,loggedAt:day,retryKey:'old-harvest-access'});
+  assert.deepEqual(docs,before);
+});
+
+test('drawing rejects invalid boundaries, unselected pins and malformed neighbour data before any write',async t=>{
+  const {docs,call,denied}=await start(t);
+  const ref=siteKey+'design_canvas';
+  docs.set(ref,{designCanvasJson:'{"other":{"x":1,"x":2}}'});
+  await denied('create_design',designInput);
+  assert.equal(docs.get(ref).designCanvasJson,'{"other":{"x":1,"x":2}}');
+  const unrelated={neighbour:{unchanged:true}};
+  docs.set(ref,{designCanvasJson:JSON.stringify(unrelated)});
+  const before=structuredClone(docs);
+  await denied('create_design',{...designInput,siteId:'site:-29.00000,30.00000'});
+  await denied('create_design',{...designInput,apply:true});
+  for (const bad of [[corners[0],corners[2],corners[1],corners[3]],corners.slice(0,2),
+    [{x:0,y:0},{x:0,y:1},{x:0,y:0.4}],corners.map(p=>({x:p.x/3,y:p.y/3})),
+    [...corners,{lon:10,lat:10}],[...corners,{x:2,y:0.2}]]) await denied('create_design',{...designInput,corners:bad});
+  const preview=await call('create_design',{...designInput,corners});
+  await denied('create_design',{...designInput,previewId:preview.previewId,apply:true});
+  await denied('create_design',{...designInput,items:[{defId:'tree_other',at:corners[0],status:'proposed'}]});
+  assert.deepEqual(docs,before);
+  const first=await approve(call,'create_design',{...designInput,corners});
+  await denied('create_design',{...designInput,retryKey:'retry-another'});
+  const args={siteId:oldSite,expectedRevision:first.revision,source:'Fixture drawing',retryKey:'new-items-test'};
+  await denied('draw_boundary',{...args,corners});
+  const features={items:[{defId:'shed',status:'existing',at:{x:0.3,y:0.4}},{defId:'gate',status:'proposed',at:corners[0]}],
+    lines:[{kind:'path',status:'proposed',points:corners.slice(0,2)}]};
+  const second=await approve(call,'add_design_features',{...args,...features});
+  await denied('add_design_features',{...args,...features,retryKey:'stale-design'});
+  const move={...args,expectedRevision:second.revision,retryKey:'move-one',moves:[{itemId:second.changed[0],at:corners[1]}]};
+  await denied('move_proposed_items',move);
+  move.moves[0].itemId=second.changed[1];
+  await approve(call,'move_proposed_items',move);
+  const all=JSON.parse(docs.get(ref).designCanvasJson);
+  assert.deepEqual(all.neighbour,unrelated.neighbour);
+  const state=all[oldSite];
+  assert.equal(state.rev,3);
+  assert.deepEqual(state.items.map(i=>[i.x,i.y]),[[0.3,0.4],[0.9,0.1]]);
+  assert.deepEqual(state.zones[0].points,corners.map(({x,y})=>[x,y]));
+  assert.equal(state.lines.length,1);
+});
+
+test('survey drafts cannot overwrite a concurrent app edit, lose evidence or masquerade as submitted answers',async t=>{
+  const {docs,call,denied}=await start(t);
+  const live=docs.get(siteKey+'surveys').surveys[oldSite];
+  live.energyEvidence={kept:'synthetic'};
+  const get=()=>call('get_site_survey',{siteId:oldSite});
+  const args={siteId:oldSite,expectedRevision:(await get()).revision,answers:{goals:['education']},retryKey:'survey-answer'};
+  await denied('submit_site_survey',args);
+  await denied('save_survey_draft',{...args,answers:{waterSource:['river','none']}});
+  await approve(call,'save_survey_draft',args);
+  assert.deepEqual((await get()).survey.goals,['food']);
+  live.notes='New phone answer';
+  const after=await get();
+  assert(after.draftStale);
+  await denied('submit_site_survey',{...args,expectedRevision:after.revision,answers:ready});
+  await approve(call,'discard_survey_draft',{siteId:oldSite,expectedRevision:after.revision,retryKey:'clear-only-draft'});
+  await approve(call,'submit_site_survey',{...args,expectedRevision:(await get()).revision,answers:{...ready,roofMainM2:0}});
+  const confirmed=await get();
+  assert.equal(confirmed.survey.notes,live.notes);
+  assert.deepEqual(confirmed.survey.energyEvidence,live.energyEvidence);
+  assert.equal(confirmed.survey.roofAreaSource,'manual');
+  assert.equal(confirmed.survey.roofMainM2,0);
+  assert(!confirmed.draft && !confirmed.missing.length);
+});
+
+test('a damaged stored design cannot be silently replaced or exported as misleading coordinates',async t=>{
+  const {docs,denied}=await start(t);
+  const ref=siteKey+'design_canvas';
+  docs.set(ref,{designCanvasJson:JSON.stringify({[oldSite]:null})});
+  await denied('create_design',designInput);
+  assert.equal(JSON.parse(docs.get(ref).designCanvasJson)[oldSite],null);
+  const state={siteId:oldSite,items:[{id:'one',defId:'shed',x:0.5,y:null}],zones:[],lines:[],
+    frame:{centerLat:-30,centerLng:30,zoom:17,imgW:960,imgH:640,mPerPx:1}};
+  docs.set(ref,{designCanvasJson:JSON.stringify({[oldSite]:state})});
+  await denied('export_design_geojson',{siteId:oldSite,expectedRevision:hash(JSON.stringify(state))});
 });

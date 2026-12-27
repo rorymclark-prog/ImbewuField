@@ -1,32 +1,42 @@
 # ImbewuField assistant coverage
 
-This inventory describes the release candidate. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.2 has 53 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## What the connector can do
 
 | Work | MCP tools | What the user can expect |
 |---|---|---|
-| Account and access | `get_profile`, `get_connection`, `list_sites` | Identify this account, its current role and selected sites. No email or Drive access. |
+| Account and access | `get_profile`, `get_connection`, `list_sites`, `get_tool_coverage` | Check available actions and grants. Identify this account, its current role and selected sites. No email or Drive access. |
 | New sites | `prepare_new_site`, `create_site` | Prepare a brief without a pin. Save a private place only with the confirmed pin, exact preview and separate create permission. Select it on reconnect. No automatic design or sharing. |
-| Photo evidence | `inspect_site_photo`, `prepare_upload`, `finish_upload`, `list_attachments`, `get_attachment` | Check available camera coordinates and timestamps. Import authorised original bytes to an existing selected site. The camera point is not a boundary or proof of what is visible. |
+| Photo evidence | `inspect_site_photo`, `compare_site_photos`, `prepare_upload`, `get_upload_status`, `upload_original_bytes`, `finish_upload`, `list_attachments`, `get_attachment` | Check available camera coordinates and timestamps. Import authorised original bytes to an existing selected site. The camera point is not a boundary or proof of what is visible. |
 | Historical photos | `prepare_photo_registration`, `list_photo_registrations` | Fit and retrieve a draft alignment for visual review. Leave the base map intact. |
 | Surveys and water | `get_site`, `get_site_water_evidence`, `update_site_notes` | Read site and survey evidence. Preview or save notes on a named place. No fabricated water supply or climate observations. |
-| Studio and 3D | `get_design`, `get_design_inventory`, `compare_garden_layouts`, `update_feature` | Inventory map symbols and compare proposed positions. The user applies a layout in Studio. Direct edits are limited to permitted labels and status. |
+| Survey answers | `get_site_survey`, `save_survey_draft`, `submit_site_survey`, `discard_survey_draft` | Review gaps and save partial answers privately. Only submission updates the app survey. Check the revision and the full proposal. |
+| Field visit | `prepare_site_visit`, `get_site_conditions` | Prepare a checklist from missing evidence and read available observations. No forecasts or calendar entries. |
+| Studio and 3D | `get_design`, `get_design_inventory`, `compare_garden_layouts`, `update_feature` | Inventory map symbols and compare proposed positions. Compare in Studio or separately preview eligible proposed moves below. Label and status edits leave geometry alone. |
+| Map coordinates | `get_design_catalogue`, `project_site_points`, `export_design_geojson` | Check allowed features, translate coordinates on the satellite frame and export private geometry in pages. Symbols use centre points. |
+| Editable designs | `create_design`, `draw_boundary`, `add_design_features`, `move_proposed_items` | Save a first plan, add confirmed corners and mark existing or proposed infrastructure, areas and lines. Only standalone proposed infrastructure may move. No invented measurements, legal parcel changes or species edits. |
+| Tour planning | `prepare_tour_stops` | Order stops by saved feature ID and obtain framing coordinates. Recorded features and proposals stay distinct. No recording or video is generated. |
 | Reports and rendering | `prepare_site_report`, `get_ai_map_access`, `list_render_jobs`, `get_render_job` | Prepare a private factual brief and follow existing jobs. No paid job, exported document or verified finished map is implied. |
-| Budget and costs | `plan_budget`, `prepare_expense`, `record_expense` | Keep estimates separate from actual spending. Record an approved personal cost once. No money changes hands. |
+| Budget and costs | `plan_budget`, `compare_budget_to_spending`, `prepare_expense`, `record_expense` | Keep estimates separate from actual spending. Record an approved personal cost once. No money changes hands. |
 | Records | `get_spending_summary`, `get_sales_summary`, `get_harvest_summary` | Own synced account across all sites with separate consent. Retain measurement units. Sales exclude invoice-linked rows and cannot establish total income or profit. |
+| Harvest and sale | `record_harvest`, `prepare_sale` | Save a confirmed personal harvest once without assigning a garden or crop cycle. A sale stays a draft until entered in the invoice book. |
 | Learning | `get_my_learning` | Own module progress and due dates only. No grading or mentor notes. |
 | Programme and funder | `get_organization_production`, `get_funder_report` | The current grant, role and publication controls apply. Funder reports contain published production-area aggregates only. |
 | Restricted operations | `get_platform_health`, `set_ai_map_kill_switch` | Requires the platform owner claim and a separately requested permission. Excluded from ordinary discovery. |
+
+## Applying changes
+
+The design, survey and harvest permissions are separate opt-ins. Existing write permission alone grants none of them. Designs and surveys are limited to selected sites. Personal harvests are account-wide. Show the exact preview to the user. On approval, repeat the same arguments and retry key with the preview ID and `apply=true`. Read the result back. A changed map or survey needs a fresh review.
 
 ## Work still handled in the app
 
 | Area | Additional tools worth building | Conditions before allowing a change |
 |---|---|---|
-| New site and survey | Compare camera locations, review visible features, draw a first proposed plan, save answers | Ground images in originals, confirm location and measurements, retain revision and an undo path. |
+| New site and survey | Review image content, correct a recorded boundary and resolve conflicting phone drafts | Ground images in originals, confirm location and measurements, retain revision and an undo path. |
 | Climate, energy, soil, atlas and watershed | Retrieve dated source observations and run the existing calculations for a chosen point | Source, units, coverage and gaps must travel together. |
-| Calendar, journal, visits and crop plan | List tasks, prepare a visit, revise planting and harvest dates | Preserve the farmer's own calendar, local drafts and cycle links. |
-| Harvests, invoices and cash flow | Record produce, issue a sale, reconcile payments, forecast and export | Resolve invoice currency, duplicates, receipt evidence, local sync and reversals first. |
+| Calendar, journal, visits and crop plan | List tasks, schedule a visit and revise planting and harvest dates | Preserve the farmer's own calendar, local drafts and cycle links. |
+| Harvests, invoices and cash flow | Assign harvests to crop cycles, issue a sale, reconcile payments, forecast and export | Resolve invoice currency, duplicates, receipt evidence, local sync and reversals first. |
 | Reports, tours and maps | Review a report draft, export, narrate and share | Review the actual output, quote any charge and obtain separate approval for spending or publishing. |
 | Facilitator, surveys, assignments and assessments | Review assigned learners, record visits and assign work | Enforce learner consent, mentor assignment and tenant checks. Never expose quiz answers through a shortcut. |
 | NGO, network, grants and monitoring | View agreed targets, indicator trends and published programme budgets | Require the relevant grant, publication settings and explicit access to each dataset. Do not infer impact from area alone. |
@@ -36,6 +46,6 @@ This inventory describes the release candidate. An installed chat may expose few
 ## How to verify
 
 1. Build the Functions package and run `node --test functions/copilot-test.cjs functions/garden-options-test.cjs`. These use the real MCP client and isolated data.
-2. Run `functions/connector-dev.cjs` and `functions/connector-test.cjs` inside a disposable local Auth, Firestore and Storage emulator suite with an authorised test JPEG. The test clears its local assistant fixtures. It fails unless every advertised tool completes a successful MCP call. No production credentials are needed.
+2. Run `functions/connector-dev.cjs` and `functions/connector-test.cjs` inside a disposable local Auth, Firestore and Storage emulator suite with an authorised test JPEG. The test clears its local assistant fixtures. It checks each advertised tool through MCP, reads the saved plan with Studio and compares its geometry with the export. No production credentials are needed.
 3. Verify live discovery and the signed-in host separately. A published endpoint alone cannot show whether a particular chat has refreshed its tools or consent.
 4. For a real market garden, identify the authorised photo set, retain uncertain or missing fields, check the candidate pin with the grower and show the draft. Never create a live site or transaction just to test a connection.

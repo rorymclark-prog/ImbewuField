@@ -1,0 +1,481 @@
+import { FieldValue } from 'firebase-admin/firestore';
+import { z } from 'zod';
+import { rawJsonIsLossless } from '../../../lib/lossless-json';
+import {
+  makeMercatorUnprojector,
+  projectorForFrame,
+  studioFrame,
+  type StudioFrame,
+} from '../../../lib/studio-projection';
+import { edit, revision, savedPlace, selected, type Tool } from './authoring';
+import { fail, hash, record } from './policy';
+import type { ConnectorStorage, Context } from './storage';
+
+// Explicit allow-list. A new plant or deprecated entry in the app must never
+// become placeable by an assistant merely because the catalogue grew.
+const infrastructure = [
+  'jojo_1000',
+  'jojo_2500',
+  'jojo_5000',
+  'jojo_10000',
+  'rain_barrel',
+  'pond_small',
+  'dam',
+  'borehole',
+  'tap_point',
+  'water_trough',
+  'first_flush',
+  'pump_filter',
+  'other_water',
+  'raised_bed',
+  'keyhole_bed',
+  'tree_basin',
+  'greywater_basin',
+  'greywater_outlet',
+  'greywater_diverter',
+  'infiltration_basin',
+  'half_moon',
+  'berm',
+  'terrace',
+  'mulch_bank',
+  'shed',
+  'greenhouse_tunnel',
+  'shade_house',
+  'chicken_coop',
+  'chicken_tractor',
+  'kraal',
+  'compost_bay',
+  'worm_farm',
+  'nursery_table',
+  'playground',
+  'market_stall',
+  'veg_bed',
+  'other_structure',
+  'beehive',
+  'goat_pen',
+  'pig_pen',
+  'duck_pond',
+  'rabbit_hutch',
+  'biodigester',
+  'shade_sail',
+  'gate',
+  'bench',
+  'sign',
+  'solar_panel_ground',
+  'washline',
+] as const;
+const lines = ['swale', 'fence', 'path', 'bedpath', 'pipe', 'drip', 'windbreak', 'greywater'] as const;
+const areas = [
+  'house',
+  'patio',
+  'driveway',
+  'lawn',
+  'veg_garden',
+  'orchard',
+  'cleared',
+  'terrace_bank',
+  'staple_garden',
+] as const;
+const status = z.enum(['existing', 'proposed']);
+const provenance = z
+  .string()
+  .trim()
+  .min(3)
+  .max(400)
+  .describe('Source of the positions, or reason for a proposal. A pin or camera GPS alone is not a trace.');
+const fraction = z.number().min(0).max(1);
+const point = z.union([
+  z.object({ lon: z.number().min(-180).max(180), lat: z.number().min(-85).max(85) }).strict(),
+  z.object({ x: fraction, y: fraction }).strict(),
+]);
+const corners = z.array(point).min(3).max(200).describe('Ordered corners. Do not invent a boundary around a pin.');
+const item = z
+  .object({
+    defId: z.enum(infrastructure),
+    at: point,
+    status,
+    wM: z.number().positive().optional(),
+    hM: z.number().positive().optional(),
+    rot: z.number().int().min(0).max(359).optional(),
+  })
+  .strict();
+const line = z
+  .object({
+    kind: z.enum(lines),
+    status,
+    points: z.array(point).min(2).max(200),
+    widthM: z.number().positive().max(100).optional(),
+  })
+  .strict();
+const area = z
+  .object({ feature: z.enum(areas).optional(), zone: z.number().int().min(0).max(5), status, points: corners })
+  .strict();
+const batch = {
+  items: z.array(item).max(50).default([]),
+  lines: z.array(line).max(20).default([]),
+  zones: z.array(area).max(20).default([]),
+};
+const fresh = z.literal('new');
+const invariant = { ...selected, expectedRevision: revision, source: provenance };
+type Pair = [number, number];
+type Canvas = {
+  siteId: string;
+  frame: StudioFrame;
+  rev?: number;
+  baseMode?: string;
+  useCustomBase?: boolean;
+  updatedAt: string;
+  step: string;
+  items: Row[];
+  zones: Row[];
+  lines: Row[];
+  scaleFactor?: number;
+};
+type Row = Record<string, any>;
+type InputPoint = z.infer<typeof point>;
+
+function readAll(raw: unknown) {
+  // A damaged neighbour must not disappear when the shared canvas document is re-encoded.
+  if (!rawJsonIsLossless(raw)) fail('Cannot safely read the saved designs. Nothing changed.', 409);
+  return record(JSON.parse(raw)) as Record<string, Canvas>;
+}
+function frameFor(state: Canvas, id: string) {
+  if (!state || state.siteId !== id || ![state.items, state.lines, state.zones].every(Array.isArray))
+    fail('Read an existing Studio design for this site first.', 409);
+  const value = (n: unknown) => typeof n === 'number' && n >= 0 && n <= 1;
+  const validPath = (row: Row, min: number) =>
+    Array.isArray(row.points) &&
+    row.points.length >= min &&
+    row.points.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every(value));
+  const ids = rows(state).map((row) => row?.id);
+  if (
+    !ids.every((id) => typeof id === 'string' && id.length) ||
+    new Set(ids).size !== ids.length ||
+    !state.items.every((item) => value(item.x) && value(item.y)) ||
+    !state.zones.every((row) => validPath(row, 3)) ||
+    !state.lines.every((row) => validPath(row, 2))
+  )
+    fail('Check feature identifiers and coordinates in Studio before using this design.', 409);
+  const f = state.frame;
+  if (
+    !f ||
+    ![f.centerLng, f.centerLat, f.zoom, f.imgW, f.imgH, f.mPerPx].every(Number.isFinite) ||
+    f.imgW <= 0 ||
+    f.imgH <= 0 ||
+    f.mPerPx <= 0 ||
+    f.zoom < 1 ||
+    f.zoom > 22 ||
+    Math.abs(f.centerLat) > 85 ||
+    Math.abs(f.centerLng) > 180
+  )
+    fail('Review this map frame in Studio first.', 409);
+  return f;
+}
+function satellite(state: Canvas) {
+  return (
+    (state.baseMode ?? (state.useCustomBase ? 'photo' : 'satellite')) === 'satellite' &&
+    (state.scaleFactor ?? 1) === 1
+  );
+}
+function convert(state: Canvas, at: InputPoint): Pair {
+  if ('x' in at) return [at.x, at.y];
+  if (!satellite(state)) fail('Use normalised positions on a custom or rescaled base.');
+  const xy = projectorForFrame(state.frame)([at.lon, at.lat]);
+  if (!xy.every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
+    fail('A position falls outside this Studio frame. Check the site and trace. No point was clipped.');
+  return xy;
+}
+const cross = (a: Pair, b: Pair, c: Pair) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+function between(a: Pair, b: Pair, p: Pair) {
+  return (
+    Math.abs(cross(a, b, p)) < 1e-12 &&
+    [0, 1].every((k) => p[k] >= Math.min(a[k], b[k]) && p[k] <= Math.max(a[k], b[k]))
+  );
+}
+function meets(a: Pair, b: Pair, c: Pair, d: Pair) {
+  return (
+    between(a, b, c) ||
+    between(a, b, d) ||
+    between(c, d, a) ||
+    between(c, d, b) ||
+    (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0)
+  );
+}
+function trace(state: Canvas, points: InputPoint[], closed: boolean) {
+  const ring = points.map((p) => convert(state, p));
+  const same = (a: Pair, b: Pair) => a[0] === b[0] && a[1] === b[1];
+  if (closed && same(ring[0], ring[ring.length - 1])) ring.pop();
+  if (ring.some((v, i) => i > 0 && same(v, ring[i - 1]))) fail('Remove duplicate adjacent vertices.');
+  if (!closed) return ring;
+  const n = ring.length;
+  if (n < 3) fail('A polygon needs three distinct corners.');
+  let twiceArea = 0;
+  for (let i = 0; i < n; i++) {
+    const a = ring[i],
+      b = ring[(i + 1) % n],
+      after = ring[(i + 2) % n];
+    if (between(a, b, after) || between(b, after, a)) fail('Polygon edges double back.');
+    twiceArea += a[0] * b[1] - a[1] * b[0];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (meets(a, b, ring[j], ring[(j + 1) % n])) fail('Polygon edges cross or touch.');
+    }
+  }
+  if (Math.abs(twiceArea) < 1e-12) fail('The area collapses to a line.');
+  return ring;
+}
+function contains(ring: Pair[], p: Pair) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[j],
+      b = ring[i];
+    if (between(a, b, p)) return true;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0])
+      inside = !inside;
+  }
+  return inside;
+}
+function content(state: Canvas) {
+  return hash(JSON.stringify(state));
+}
+function rows(state: Canvas) {
+  return [...state.items, ...state.zones, ...state.lines];
+}
+function spatial(state: Canvas) {
+  const f = state.frame;
+  return makeMercatorUnprojector(f.centerLng, f.centerLat, f.zoom, f.imgW, f.imgH);
+}
+
+export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string) {
+  const load = async (c: Context, id: string) => {
+    const site = await store.requireSite(c, id);
+    const raw = (await store.map(c.grant.uid, 'design_canvas').get()).data()?.designCanvasJson;
+    const state = readAll(raw ?? '{}')[id];
+    if (state) frameFor(state, id);
+    return { site, state };
+  };
+  tool(
+    'get_design_catalogue',
+    'List allowed Studio infrastructure, ground features and routes. Use catalogue IDs, never species or assumed sizes.',
+    'field:read',
+    {},
+    false,
+    async () => ({
+      infrastructure,
+      lines,
+      areas,
+      coordinates:
+        'Use {lon,lat} on satellite or normalised {x,y}, origin top left. Include both width and height in metres only if known. Missing sizes use illustrative Studio symbols.',
+      boundary: 'Use draw_boundary for confirmed corners. A Studio boundary does not change legal parcels.',
+    })
+  );
+  tool(
+    'project_site_points',
+    'Convert positions in either direction for the current Studio frame. Without a design, shows the starting view around the pin, not a land survey.',
+    'field:read',
+    { ...selected, points: z.array(point).max(200).default([]) },
+    false,
+    async ({ siteId, points }, c) => {
+      const { state, site } = await load(c, siteId);
+      const canvas = state ?? { frame: studioFrame(null, site.lat, site.lon) };
+      const back = spatial(canvas);
+      const { centerLng, centerLat, zoom, imgW, imgH, mPerPx } = canvas.frame;
+      return {
+        siteId,
+        revision: state ? content(state) : 'new',
+        frame: { centerLng, centerLat, zoom, imgW, imgH, mPerPx },
+        georeferenced: satellite(canvas),
+        points: points.map((at: InputPoint) => {
+          const xy = convert(canvas, at);
+          return { x: xy[0], y: xy[1], lonLat: satellite(canvas) ? back(xy) : null };
+        }),
+      };
+    }
+  );
+  tool(
+    'export_design_geojson',
+    'Export a private page of editable satellite design geometry as GeoJSON. Point locations are symbol centres. No survey accuracy is implied.',
+    'field:read',
+    {
+      ...selected,
+      expectedRevision: revision,
+      offset: z.number().int().nonnegative().default(0),
+      limit: z.number().int().min(1).max(50).default(20),
+    },
+    false,
+    async (a, c) => {
+      const { state } = await load(c, a.siteId);
+      if (!state || content(state) !== a.expectedRevision || !satellite(state))
+        fail('Read the current unscaled satellite design first.', 409);
+      const back = spatial(state);
+      const all = rows(state);
+      const features = all.slice(a.offset, a.offset + a.limit).map((row) => {
+        const { id, defId, kind, feature, zone, status } = row;
+        const properties = { defId, kind, feature, zone, status: status ?? 'unspecified' };
+        if (state.items.includes(row))
+          return {
+            type: 'Feature',
+            id,
+            properties,
+            geometry: { type: 'Point', coordinates: back([row.x, row.y]) },
+          };
+        const path = row.points.map(back);
+        const polygon = state.zones.includes(row);
+        if (polygon && JSON.stringify(path[0]) !== JSON.stringify(path[path.length - 1])) path.push(path[0]);
+        return {
+          type: 'Feature',
+          id,
+          properties,
+          geometry: polygon ? { type: 'Polygon', coordinates: [path] } : { type: 'LineString', coordinates: path },
+        };
+      });
+      return {
+        type: 'FeatureCollection',
+        features,
+        revision: a.expectedRevision,
+        nextOffset: a.offset + a.limit < all.length ? a.offset + a.limit : null,
+      };
+    }
+  );
+
+  const change = (name: string, description: string, schema: z.ZodRawShape) => {
+    edit(tool, store, name, description, 'field:design', schema, async (a, c, tx) => {
+      const uid = c.grant.uid;
+      const place = await savedPlace(store, tx, uid, a.siteId);
+      const ref = store.map(uid, 'design_canvas');
+      const snap = await tx.get(ref);
+      const all = readAll(snap.exists ? snap.data()?.designCanvasJson : '{}');
+      const old = all[a.siteId];
+      if (!old && Object.prototype.hasOwnProperty.call(all, a.siteId))
+        fail('The existing design cannot be read safely. Review it in Studio.', 409);
+      if ((old ? content(old) : 'new') !== a.expectedRevision)
+        fail('Design changed. Read the current revision before editing.', 409);
+      const state: Canvas = old ?? {
+        siteId: a.siteId,
+        frame: studioFrame(null, place.lat, place.lon),
+        rev: 0,
+        items: [],
+        zones: [],
+        lines: [],
+        baseMode: 'satellite',
+        step: 'base',
+        updatedAt: '',
+      };
+      const frame = frameFor(state, a.siteId);
+      if (
+        !Number.isSafeInteger(state.rev ?? 0) ||
+        (state.rev ?? 0) < 0 ||
+        (state.rev ?? 0) >= Number.MAX_SAFE_INTEGER
+      )
+        fail('Invalid Studio revision.', 409);
+      const changed: Row[] = [];
+      const ids = new Set(rows(state).map((row) => row.id));
+      const add = (target: Row[], fields: Row) => {
+        const id = 'mcp_' + hash(JSON.stringify([uid, a.siteId, name, a.retryKey, changed.length])).slice(0, 24);
+        if (ids.has(id)) fail('Feature already present. Check the design.', 409);
+        ids.add(id);
+        const row = { ...fields, id, sourceNote: a.source };
+        target.push(row);
+        changed.push(row);
+      };
+      if (a.corners) {
+        if (state.zones.some((r) => r.feature === 'boundary'))
+          fail('This design already has a boundary. Review it in Studio.', 409);
+        const ring = trace(state, a.corners, true);
+        if (satellite(state) && !contains(ring, convert(state, place)))
+          fail('The boundary must surround this saved pin. Check the site and corners.');
+        add(state.zones, { zone: 0, feature: 'boundary', status: 'existing', points: ring });
+      }
+      for (const { at, ...fields } of a.items ?? []) {
+        const [x, y] = convert(state, at);
+        if ((fields.wM === undefined) !== (fields.hM === undefined))
+          fail('Supply both known dimensions, or neither.');
+        if (fields.wM > frame.imgW * frame.mPerPx || fields.hM > frame.imgH * frame.mPerPx)
+          fail('Check dimensions and units against the map frame.');
+        add(state.items, { ...fields, x, y });
+      }
+      for (const { points, ...fields } of a.lines ?? []) {
+        if (
+          fields.widthM !== undefined &&
+          fields.kind !== 'swale' &&
+          !(fields.kind === 'bedpath' && fields.widthM <= 50)
+        )
+          fail('Check the measured width. Only swales and paths between beds support it.');
+        add(state.lines, { ...fields, points: trace(state, points, false) });
+      }
+      for (const { points, ...fields } of a.zones ?? [])
+        add(state.zones, { ...fields, points: trace(state, points, true) });
+      const seen = new Set<string>();
+      for (const move of a.moves ?? []) {
+        const candidates = state.items.filter((row) => row.id === move.itemId);
+        const row = candidates[0];
+        if (
+          seen.has(move.itemId) ||
+          candidates.length !== 1 ||
+          row.status !== 'proposed' ||
+          row.fieldBlockId ||
+          row.speciesId ||
+          !infrastructure.some((id) => id === row.defId)
+        )
+          fail('Only standalone proposed infrastructure may move.');
+        seen.add(row.id);
+        const [x, y] = convert(state, move.at);
+        if (x === row.x && y === row.y) fail('The proposed position is unchanged.');
+        changed.push({ id: row.id, before: { x: row.x, y: row.y }, after: { x, y }, sourceNote: a.source });
+        Object.assign(row, { x, y, sourceNote: a.source });
+      }
+      if (!changed.length && old) fail('Supply at least one feature.');
+      const studioUrl = origin + '/design?lat=' + place.lat + '&lon=' + place.lon;
+      const preview = {
+        siteId: a.siteId,
+        studioUrl,
+        baseRevision: a.expectedRevision,
+        changes: changed,
+        created: !old,
+        existingGeometryMoved: false,
+        studioBoundaryOnly: true,
+      };
+      const previous = Date.parse(state.updatedAt);
+      state.updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
+      state.rev = (state.rev ?? 0) + 1;
+      all[a.siteId] = state;
+      const json = JSON.stringify(all);
+      if (Buffer.byteLength(json) > 900_000) fail('Design storage is full. Nothing was saved.', 413);
+      if (!a.apply) return preview;
+      tx.set(ref, { designCanvasJson: json, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      return {
+        siteId: a.siteId,
+        studioUrl,
+        revision: content(state),
+        rev: state.rev,
+        changed: changed.map((r) => r.id),
+      };
+    });
+  };
+  change(
+    'create_design',
+    'Create a new editable Studio canvas at a saved place. Optional confirmed corners and features. Never replaces a design. The starting view is not a measured parcel.',
+    { ...invariant, expectedRevision: fresh, corners: corners.optional(), ...batch }
+  );
+  change(
+    'draw_boundary',
+    'Add one confirmed boundary to Studio. Requires ordered corners and their source. Never replaces an existing boundary or changes the cadastral map.',
+    { ...invariant, corners }
+  );
+  change(
+    'add_design_features',
+    'Add infrastructure, ground areas, zones and routes together to an editable design. Use get_design_catalogue. Mark existing and proposed separately.',
+    { ...invariant, ...batch }
+  );
+  change(
+    'move_proposed_items',
+    'Apply reviewed positions to standalone proposed infrastructure. Existing features, species and field blocks stay fixed.',
+    {
+      ...invariant,
+      moves: z
+        .array(z.object({ itemId: z.string().min(1).max(160), at: point }).strict())
+        .min(1)
+        .max(50),
+    }
+  );
+}

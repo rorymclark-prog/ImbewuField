@@ -1,8 +1,12 @@
 import { createHash, randomBytes } from 'crypto';
 
+export const CONNECTOR_VERSION = '1.2.0';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence and render progress',
   'field:write': 'Edit site notes and existing feature labels/status, and attach original files',
+  'field:design': 'Create editable designs, draw boundaries and features, and move proposed infrastructure on selected sites',
+  'field:survey': 'Prepare, discard and submit surveys on selected sites',
+  'field:harvest': 'Add confirmed personal harvests to My records across your account',
   'field:create': 'Create private saved places. Reconnect and select a new place to share it.',
   'field:records': 'Read summaries of your own synced expenses, sales records and harvests across ALL your sites',
   'field:costs': 'Add confirmed costs to your personal records. This does not make payments.',
@@ -13,7 +17,7 @@ export const SCOPES = {
 export type Scope = keyof typeof SCOPES;
 // Hosts can request every advertised permission. In particular, selecting a
 // garden does not by itself give a client access to the owner's whole ledger.
-export const OPTIONAL_SCOPES = ['field:create', 'field:costs', 'field:records', 'field:learning'];
+export const OPTIONAL_SCOPES = ['field:design', 'field:survey', 'field:harvest', 'field:create', 'field:costs', 'field:records', 'field:learning'];
 export function consentScopes(requested: string[], selected: unknown = []): string[] {
   if (!Array.isArray(selected) || selected.some(s => !OPTIONAL_SCOPES.includes(s) || !requested.includes(s))) {
     fail('Select only the optional permissions requested by this assistant.', 403);

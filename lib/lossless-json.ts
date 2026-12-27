@@ -18,7 +18,7 @@ export function detachJsonData(value: unknown, options: JsonDetachOptions = {}, 
     for (const key of Reflect.ownKeys(value)) {
       if (array && key === 'length') continue;
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (typeof key !== 'string' || !descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) throw Error('Unsafe saved data');
+      if (typeof key !== 'string' || !descriptor?.enumerable || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) throw Error('Unsafe saved data');
       if (array && !/^(0|[1-9]\d*)$/.test(key)) throw Error('Unsafe saved data');
       if (!array && options.allowUndefinedObjectFields && descriptor.value === undefined) continue;
       Object.defineProperty(output, key, { value: detachJsonData(descriptor.value, options, ancestors), enumerable: true, configurable: true, writable: true });

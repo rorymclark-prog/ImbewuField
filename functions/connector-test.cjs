@@ -147,6 +147,9 @@ async function tool(client, name, args = {}, expectError = false) {
     const finished = await tool(client, 'finish_upload', { uploadId: upload.uploadId }); ok(finished.status === 'complete', 'original imported only after verification');
     await tool(client, 'finish_upload', { uploadId: upload.uploadId });
     const inspection = await tool(client,'inspect_site_photo',{assetId:finished.assetId});
+    const comparison=await tool(client,'compare_site_photos',{siteId:fixture.siteA,assetIds:[finished.assetId]});
+    assert.deepEqual(comparison.photos[0].camera,inspection.camera);
+    await tool(client,'compare_site_photos',{siteId:fixture.siteB,assetIds:[finished.assetId]},true);
     ok(inspection.source==='verified attachment' && !inspection.saved,'read original metadata without saving a location');
     const attachment = await tool(client, 'get_attachment', { assetId: finished.assetId });
     const downloaded = Buffer.from(await (await fetch(attachment.downloadUrl)).arrayBuffer()); ok(digest(downloaded) === sha && downloaded.equals(bytes), 'download equals original byte for byte');
@@ -209,6 +212,7 @@ async function tool(client, name, args = {}, expectError = false) {
     await tool(copilot,'get_harvest_summary',period);
     await tool(copilot,'get_my_learning');
   } finally { await copilot.close(); }
+  await require('./connector-authoring-test.cjs')({user:users['connector-a'],fixture,oauth,connect,tool,ok,db});
   const deniedOperator = await oauth(users['connector-a'], 'field:read field:operator'); ok(deniedOperator.decision.res.status === 403, 'profile cannot grant operator scope');
   const owner = await oauth(users['connector-owner'], 'field:read field:operator'); const operator = await connect(owner);
   try {
@@ -238,7 +242,11 @@ async function tool(client, name, args = {}, expectError = false) {
   await auth.updateUser('connector-b',{disabled:false});
   const wrongTenant = await oauth(users['connector-b']); await db.doc('profiles/connector-b').update({ org_id: 'org-c' });
   const changedOrg = await request('/mcp', { jsonrpc: '2.0', id: 3, method: 'tools/list' }, wrongTenant.access_token); ok(changedOrg.res.status === 401, 'tenant move forces reconnect');
+  // Reuse this final farmer sign-in for the browser fixture. A separate login
+  // would make the replay check hit the SDK's 50-request limit instead of
+  // checking rejection of an already used code.
   const fresh = await oauth(users['connector-a']);
+  assert.ok(fresh.access_token && fresh.consentUrl);
   const account = await request('/account', null, users['connector-a'].idToken);
   const connection = account.value.connections.find(c => !c.revoked);
   const nativeDisconnect = await request('/disconnect', { id: connection.id }, users['connector-a'].idToken); ok(nativeDisconnect.res.status === 200, 'native account can disconnect own grant');
@@ -253,8 +261,12 @@ async function tool(client, name, args = {}, expectError = false) {
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}
+  for (const name of ['docs/ASSISTANT-TOOL-AUDIT.md','plugins/imbewu-field/skills/field-work/SKILL.md']) {
+    const doc = fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+    for (const action of advertised) assert.ok(doc.includes('`'+action+'`'), name+' must cover '+action);
+  }
   assert.deepEqual([...advertised].filter(name=>!exercised.has(name)),[],'every advertised MCP tool needs at least one successful call');
   for (const [name,n] of [...exercised.entries()].sort()) console.log(['TOOL',name,n,'sign-in required','unknown argument rejected'].join(' | '));
-  fs.writeFileSync('/tmp/imbewu-connector-test-browser.json', JSON.stringify({ user: users['connector-a'], consentUrl: (await oauth(users['connector-a'])).consentUrl, resource, fixture }), { mode: 0o600 });
+  fs.writeFileSync('/tmp/imbewu-connector-test-browser.json', JSON.stringify({ user: users['connector-a'], consentUrl: fresh.consentUrl, resource, fixture }), { mode: 0o600 });
   console.log(JSON.stringify({ checks, tools:exercised.size, outcome: 'passed', fixture: 'isolated Firebase auth/firestore/storage emulators', original: 'bounded authorised JPG, exact bytes verified', productionWrites: 0 }));
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => db.terminate());

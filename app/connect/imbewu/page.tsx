@@ -91,7 +91,7 @@ export default function ImbewuConnection() {
         <ul className="list-disc space-y-2 pl-5">{consent.scopes.filter(s => !s.optional).map(s => <li key={s.id}>{s.description}</li>)}</ul>
         {consent.scopes.some(s => s.optional) && <fieldset className="space-y-3">
           <legend className="mb-2 text-lg font-semibold">Optional account permissions</legend>
-          <p>These apply to your account, beyond the sites you select below. Leave them off to keep this access private.</p>
+          <p>Survey and design permissions apply only to the sites you select below. Other optional permissions apply across your account. Choose only what you need.</p>
           {consent.scopes.filter(s => s.optional).map(s => <label key={s.id} className="flex min-h-12 items-center gap-3 rounded-lg border p-3">
             <input type="checkbox" checked={optionalScopes.includes(s.id)}
               onChange={e => setOptionalScopes(v => e.target.checked ? [...v, s.id] : v.filter(id => id !== s.id))} />
