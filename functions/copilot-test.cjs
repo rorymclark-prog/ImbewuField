@@ -14,6 +14,18 @@ const day='2025-01-02T08:30:00+02:00';
 const windowInput={from:'2025-01-01T00:00:00Z',through:'2025-01-31T23:59:59Z'};
 const draft={name:'Fixture',goals:'Improve access',keep:'Existing path',pin:{lat:-31,lon:30}};
 const expense={item:'Packaging',amountCents:1250,category:'other',spentAt:day};
+test('animated plans preserve point locations and exclude markup, private notes and very large paths',()=>{
+  const {animatePlan}=require('./lib/functions/src/connector/animated-plan');
+  const frame={imgW:960,imgH:640};
+  const point={x:0.2,y:0.5,status:'existing',defId:'bench',sourceNote:'private notes'};
+  const {svg}=animatePlan('<script>alert(1)</script>',[point],frame);
+  assert.doesNotMatch(svg,/<script|href=|onload=|private notes|NaN|Infinity|100%,100%/i);
+  assert.match(svg,/translate\(349\.00 323\.00\)/);
+  assert.match(svg,/prefers-reduced-motion/);
+  assert.throws(()=>animatePlan('Test',[{kind:'path',points:Array(501).fill([0,0])}],frame));
+  assert.throws(()=>animatePlan('Test',[point],{imgW:0,imgH:100}));
+});
+
 const scopeList = Object.keys(SCOPES).filter(s=>s!=='field:operator');
 async function start(t,scopes=scopeList,role='farmer') {
   const grant={uid:'owner',scopes,orgId:'group',siteIds:[oldSite],revoked:false,expiresAt:Date.now()+100000};

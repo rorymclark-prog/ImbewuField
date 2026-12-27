@@ -99,8 +99,24 @@ function mergeAnswers(base: Fields, patch: Fields) {
   return next;
 }
 
+function draftRef(store: ConnectorStorage, uid: string, id: string) {
+  return store.ref('survey_drafts', JSON.stringify([uid, id]));
+}
+
+// Drafts can guide a visit without becoming submitted facts or leaking to a read-only assistant.
+export async function surveyReview(store: ConnectorStorage, uid: string, id: string, survey: Fields | null) {
+  const draft = (await draftRef(store, uid, id).get()).data();
+  return draftState(survey, draft);
+}
+function draftState(survey: Fields | null, draft?: Fields | null) {
+  const stale = !!draft && draft.base !== digest(survey ?? null);
+  const missing = surveyGaps({ ...survey, ...(!stale ? draft?.answers : {}) });
+  const pending = surveyGaps(survey ?? {}).filter(k => !missing.includes(k));
+  return { status: stale ? 'stale' : draft ? 'draft' : 'none', missing, pending };
+}
+
 export function registerSurvey(tool: Tool, store: ConnectorStorage) {
-  const ref = (uid: string, id: string) => store.ref('survey_drafts', JSON.stringify([uid, id]));
+  const ref = (uid: string, id: string) => draftRef(store, uid, id);
   tool(
     'get_site_survey',
     'Read the current survey, revision and unanswered fields. Separate assistant drafts require survey consent. Never treat a draft as a submitted survey.',
@@ -117,16 +133,16 @@ export function registerSurvey(tool: Tool, store: ConnectorStorage) {
       ]);
       const survey = current(snap.data(), site.placeId, siteId);
       const draft = working?.data() ?? null;
-      const stale = !!draft && draft.base !== digest(survey);
+      const review = draftState(survey, draft);
       return {
         siteId,
         survey,
         draft: draft?.answers ?? null,
-        draftStale: stale,
+        draftStale: review.status === 'stale',
         canEdit,
         required,
         revision: canEdit ? digest([survey, draft]) : null,
-        missing: surveyGaps({ ...survey, ...(!stale ? draft?.answers : {}) }),
+        missing: review.missing,
       };
     }
   );

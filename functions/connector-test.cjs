@@ -165,7 +165,21 @@ async function tool(client, name, args = {}, expectError = false) {
     const registrations = await tool(client, 'list_photo_registrations', { siteId: fixture.siteA }); ok(registrations.registrations.length === 1, 'historical draft is discoverable after save');
     ok((await tool(client, 'get_design', { siteId: fixture.siteA })).revision === currentDesign.revision, 'registration never moves the saved design');
     await db.doc('render_jobs/connector-progress-fixture').set({ uid: 'connector-a', siteId: fixture.siteA, status: 'running', engine: 'gemini', sheets: [{key:'base',label:'Existing Site',status:'running'}] });
-    await tool(client,'list_render_jobs',{siteId:fixture.siteA});
+    // An unrelated garden must not fill a whole page or leak its cursor to a selected garden.
+    const unrelated = db.batch();
+    for(let i=0;i<55;i++){
+      const other = {uid:'connector-a',siteId:fixture.siteB};
+      unrelated.set(db.doc('render_jobs/000-other-'+i),other);
+      unrelated.set(db.doc('assistant_assets/000-other-'+i),other);
+    }
+    await unrelated.commit();
+    const jobs=await tool(client,'list_render_jobs',{siteId:fixture.siteA});
+    ok(jobs.jobs.length===1 && jobs.jobs[0].id==='connector-progress-fixture' && !jobs.nextCursor,'map history is paged within this garden');
+    const localPage=await tool(client,'list_attachments',{siteId:fixture.siteA});
+    ok(localPage.assets.length===1 && !localPage.nextCursor,'originals in another garden cannot hide this garden’s first photo');
+    const cleanup=db.batch();
+    for(let i=0;i<55;i++)for(const name of ['render_jobs','assistant_assets'])cleanup.delete(db.doc(name+'/000-other-'+i));
+    await cleanup.commit();
     const running = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(running.status === 'running' && !running.finalMapVerified, 'async job accurately reports running');
     await db.doc('render_jobs/connector-progress-fixture').update({ status: 'complete', sheets: [{key:'base',label:'Existing Site',status:'done',outputPath:'renders/connector-a/connector-progress-fixture/output-base.png'}] });
     const completed = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(completed.status === 'complete' && !completed.finalMapVerified, 'worker completion never claims final visual approval');
@@ -218,7 +232,9 @@ async function tool(client, name, args = {}, expectError = false) {
     await tool(copilot,'get_harvest_summary',period);
     await tool(copilot,'get_my_learning');
   } finally { await copilot.close(); }
-  await require('./connector-authoring-test.cjs')({user:users['connector-a'],fixture,oauth,connect,tool,ok,db});
+  // Share the existing viewer across both privacy tests to stay within the SDK token quota.
+  const readonly = await oauth(users['connector-a'], 'field:read',[fixture.siteA,fixture.siteB]);
+  await require('./connector-authoring-test.cjs')({user:users['connector-a'],fixture,oauth,connect,tool,ok,db,readonly});
   const deniedOperator = await oauth(users['connector-a'], 'field:read field:operator'); ok(deniedOperator.decision.res.status === 403, 'profile cannot grant operator scope');
   const owner = await oauth(users['connector-owner'], 'field:read field:operator'); const operator = await connect(owner);
   try {
@@ -237,7 +253,7 @@ async function tool(client, name, args = {}, expectError = false) {
   } finally { await operator.close(); }
   const ownerReadOnly = await oauth(users['connector-owner'], 'field:read'); const ownerReader = await connect(ownerReadOnly);
   try { await tool(ownerReader, 'get_platform_health', {}, true); } finally { await ownerReader.close(); }
-  const readonly = await oauth(users['connector-a'], 'field:read'); const reader = await connect(readonly);
+  const reader = await connect(readonly);
   try { await tool(reader, 'update_site_notes', { siteId: fixture.siteA, notes: 'Forbidden', expectedUpdatedAt: 1, apply: true, retryKey: 'readonly' }, true); } finally { await reader.close(); }
   const wide = await oauth(users['connector-a']);
   const narrow = await request('/token', {grant_type:'refresh_token',client_id:wide.clientId,refresh_token:wide.refresh_token,scope:'field:read',resource});

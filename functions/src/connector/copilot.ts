@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { surveyGaps } from './survey';
+import { animatePlan } from './animated-plan';
+import { surveyGaps, surveyReview } from './survey';
 import { revision, type Tool } from './authoring';
 import { budgetSummary, personalSpending, siteReport, type SiteBrief, type CostBrief } from '../../../lib/assistant-brief';
 import { quantityTotals, recordQuantity, recordUnit } from '../../../lib/farm-records';
@@ -40,6 +41,17 @@ async function siteData(store:ConnectorStorage, c:Context, id:string) {
   if ((survey?.siteId && survey.siteId !== id) || (design?.siteId && design.siteId !== id)) fail('Site evidence changed. Request the site again.',409);
   return {current, place, survey, design};
 }
+async function reviewedBrief(store: ConnectorStorage, c: Context, siteId: string) {
+  const { current, place, survey, design } = await siteData(store, c, siteId);
+  const review = c.grant.scopes.includes('field:survey')
+    ? await surveyReview(store, c.grant.uid, siteId, survey ?? null)
+    : null;
+  const brief = siteReport(current.name, place?.notes, survey, design, {
+    canDesign:c.grant.scopes.includes('field:design'), pending:review?.pending, stale:review?.status==='stale',
+  });
+  return {current, survey, design, review, brief};
+}
+
 export function registerCopilot(tool:Tool,store:ConnectorStorage,media:ConnectorMedia,origin:string) {
   tool('inspect_site_photo','Read EXIF camera GPS and capture time from a selected original assetId OR a JPEG metadata segment produced by photo-metadata.mjs. No URL, file search, upload to storage, feature recognition or site creation.', 'field:read', {
     assetId:z.string().min(1).max(160).optional(),
@@ -51,8 +63,8 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     {...siteInput,...confirmInput},true,async(a,c)=>({...await saveBrief(store,c,site(a),a),manageUrl:origin+'/connect/imbewu',
       studioUrl:origin+'/design?lat='+a.pin.lat+'&lon='+a.pin.lon}));
   tool('prepare_site_report','Prepare a private site brief from saved notes, survey answers and current design. Distinguish proposals from existing features. No paid generation or publishing.', 'field:read',sid,false,async({siteId},c)=>{
-    const {current,place,survey,design} = await siteData(store,c,siteId);
-    return {...siteReport(current.name,place?.notes,survey,design),siteId,reportsUrl:origin+'/reports'};
+    const {brief,review} = await reviewedBrief(store,c,siteId);
+    return {...brief,surveyReview:review,siteId,reportsUrl:origin+'/reports'};
   });
   tool('get_site_water_evidence','Check recorded water sources, storage, delivery and roof areas. No inferred yield, forecast or capacity.', 'field:read',sid,false,async({siteId},c)=>{
     const {survey} = await siteData(store,c,siteId);
@@ -63,7 +75,9 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
   });
   tool('get_design_inventory','Count saved map symbols by type and recorded status. These counts do not measure installed equipment, planting density or costs.', 'field:read',sid,false,async({siteId},c)=>{
     const {design} = await siteData(store,c,siteId);
-    if (!Array.isArray(design?.items)) fail('Open Studio to start the site plan.',404);
+    if (!design) return {siteId,hasDesign:false,symbols:[],zones:0,lines:0,
+      next:c.grant.scopes.includes('field:design')?'Preview create_design with expectedRevision=new or open Studio.':'Open Studio to start the site plan.'};
+    if (!Array.isArray(design.items)) fail('Check this design in Studio before using its inventory.',422);
     const rows = new Map<string,{definition:string;existing:number;proposed:number;unspecified:number}>();
     for (const item of design.items) {
       const definition = typeof item?.defId==='string' ? item.defId : 'unknown';
@@ -73,18 +87,17 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
       else row.unspecified++;
       rows.set(definition,row);
     }
-    return {siteId,symbols:[...rows.values()],zones:design.zones?.length??0,lines:design.lines?.length??0};
+    return {siteId,hasDesign:true,symbols:[...rows.values()],zones:design.zones?.length??0,lines:design.lines?.length??0};
   });
   tool('prepare_site_visit','Create a private field checklist from gaps in the selected survey, saved design and evidence. No visit or measurements are recorded.',
     'field:read',sid,false,async({siteId},c)=>{
-      const {current,place,survey,design}=await siteData(store,c,siteId);
-      const brief=siteReport(current.name,place?.notes,survey,design);
+      const {current,survey,design,brief,review}=await reviewedBrief(store,c,siteId);
       const checks=[...brief.checks];
       if (!design?.zones?.some((z:any)=>z.feature==='boundary')) checks.push('Check the map with the grower and walk the boundary. Record confirmed corners.');
       if (!survey?.waterStorage?.length) checks.push('Check storage and trace connections from source to point of use.');
       const page=await media.list(c,siteId);
       if (!page.assets.length && !page.nextCursor) checks.push('Ask permission to record the site and collect dated originals.');
-      return {siteId,status:'draft',name:current.name,checks,missingAnswers:surveyGaps(survey??{}),
+      return {siteId,status:'draft',name:current.name,checks,surveyReview:review,missingAnswers:review?.missing??surveyGaps(survey??{}),
         attachmentPage:{files:page.assets.length,nextCursor:page.nextCursor},visitRecorded:false};
     });
   tool('get_site_conditions','Read recorded growing conditions, soil, wind, energy, elevation and water reliability. Leaves missing readings unknown. No forecast.',
@@ -95,8 +108,8 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
           conditions:survey?.productionConditions??null,elevation:survey?.elevationEvidence??null,energy:survey?.energyEvidence??null},
         design:{localWind:design?.localWind??null,dailyWaterUseL:design?.dailyWaterUseL??null}};
     });
-  tool('prepare_tour_stops','Draft stops from specific saved feature IDs in the requested order. Each stop points at its geometry and distinguishes status. No audio, animation, paid generation or publishing.',
-    'field:read',{...sid,expectedRevision:revision,featureIds:z.array(z.string().min(1).max(160)).min(1).max(60)},false,async(a,c)=>{
+  tool('prepare_tour_stops','Draft stops from specific saved feature IDs in the requested order. Request animatedPlan for a private SVG highlighting up to 12 saved stops in order. No 3D rendering, audio, paid generation or publishing.',
+    'field:read',{...sid,expectedRevision:revision,featureIds:z.array(z.string().min(1).max(160)).min(1).max(60),animatedPlan:z.boolean().optional()},false,async(a,c)=>{
       const {current,design}=await siteData(store,c,a.siteId);
       if (!design || hash(JSON.stringify(design))!==a.expectedRevision) fail('Read the current design first.',409);
       const all=[...design.items,...design.zones,...design.lines];
@@ -113,7 +126,8 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
           bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
           prompt:recorded?'Show the recorded feature and ask what needs looking after.':proposed?'Show this as an option and ask what must be checked before work starts.':'Confirm whether this is present or proposed.'};
       });
-      return {status:'draft',name:current.name,siteId:a.siteId,revision:a.expectedRevision,coordinateSystem:'Studio fractions from top left',stops};
+      return {status:'draft',name:current.name,siteId:a.siteId,revision:a.expectedRevision,coordinateSystem:'Studio fractions from top left',stops,
+        ...(a.animatedPlan?{animation:animatePlan(current.name,stops.map((stop:{featureId:string})=>all.find(row=>row.id===stop.featureId)),design.frame)}:{})};
     });
   tool('compare_budget_to_spending','Compare a supplied whole-cent account budget with personal synced rand spending across all sites for this period. No invoices or forecasts.',
     'field:records',{...windowInput,budgetCents:z.number().int().nonnegative()},false,async({from,through,budgetCents},c)=>{

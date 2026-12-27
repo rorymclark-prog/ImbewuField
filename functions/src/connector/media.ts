@@ -52,9 +52,9 @@ export class ConnectorMedia {
   }
   async list(c: Context, site: string, cursor = '') {
     await this.store.requireSite(c, site);
-    let q = this.store.db.collection('assistant_assets').where('uid', '==', c.grant.uid).orderBy('__name__').limit(51);
+    let q = this.store.db.collection('assistant_assets').where('uid', '==', c.grant.uid).where('siteId', '==', site).orderBy('__name__').limit(51);
     if (cursor) q = q.startAfter(identifier(cursor));
-    // Filter only after the account boundary; never return other sites' metadata or cursors as assets.
+    // Paginate within the selected garden so another garden cannot fill a page or supply its cursor.
     const docs = (await q.get()).docs;
     return { assets: docs.slice(0, 50).map(d => d.data()).filter(a => a.siteId === site).map(({ path: _path, uid: _uid, ...a }) => a), nextCursor: docs.length > 50 ? docs[49].id : null };
   }

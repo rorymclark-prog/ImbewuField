@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '27 December 2026', sha: '0241cd0a7', changes: [
+    'Your assistant can check for missing tools after you sign in.',
+    'Ask your assistant for an animated plan of up to 12 stops.',
+    'Garden reports count areas and paths. Visits flag answers still in draft.',
+  ] },
   { when: '27 December 2026', sha: 'de94ae9fb', changes: [
     'Turn Full garden access on or off in Assistant connections.',
     'If your assistant needs permission, the switch shows you how to approve it.',
