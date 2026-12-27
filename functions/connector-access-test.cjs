@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 
 module.exports = async function accessTests({
   users,
+  actor = 'connector-a',
   fixture,
   request,
   oauth,
@@ -11,7 +12,7 @@ module.exports = async function accessTests({
   readonly,
   db,
 }) {
-  const user = users['connector-a'];
+  const user = users[actor];
   const post = async (path, body, expected = 200, as = user) => {
     const { res, value } = await request('/' + path, body, as.idToken);
     assert.equal(res.status, expected, path + ' ' + JSON.stringify(value?.error));
@@ -23,6 +24,9 @@ module.exports = async function accessTests({
   const c = await connect(full),
     viewer = await connect(readonly);
   try {
+    const me = await tool(c, 'get_profile');
+    assert.equal(me.id, user.id);
+    assert.ok(!(await c.listTools()).tools.some((t) => t.name === 'set_ai_map_kill_switch'));
     const coverage = await tool(c, 'get_connection');
     assert.deepEqual(coverage.scopes, ['field:read', ...gardens]);
     ok(
@@ -49,12 +53,136 @@ module.exports = async function accessTests({
     const creation = {
       siteId,
       expectedRevision: 'new',
-      source: 'Emulated account',
+      source: 'Illustrative sketch from a synthetic test drawing',
       retryKey: 'new-site-drawing',
+      items: [
+        { defId: 'shade_house', status: 'existing', at: { x: 0.5, y: 0.5 } },
+        { defId: 'other_water', status: 'existing', at: { x: 0.7, y: 0.5 } },
+      ],
+      zones: [
+        {
+          feature: 'veg_garden',
+          zone: 1,
+          status: 'proposed',
+          points: [
+            { x: 0.46, y: 0.45 },
+            { x: 0.54, y: 0.45 },
+            { x: 0.54, y: 0.55 },
+            { x: 0.46, y: 0.55 },
+          ],
+        },
+      ],
+      lines: [
+        {
+          kind: 'bedpath',
+          status: 'proposed',
+          points: [
+            { x: 0.46, y: 0.5 },
+            { x: 0.54, y: 0.5 },
+          ],
+        },
+      ],
     };
     const draft = await tool(c, 'create_design', creation);
     await tool(c, 'create_design', { ...creation, previewId: draft.previewId, apply: true });
     ok((await tool(c, 'get_design', { siteId })).rev === 1, 'new garden is editable immediately');
+    const beforeFit = await tool(c, 'get_design', { siteId });
+    const bytes = require('node:fs').readFileSync(process.env.CONNECTOR_TEST_ORIGINAL);
+    const transfer = await tool(c, 'prepare_upload', {
+      siteId,
+      retryKey: 'sketch-image',
+      name: 'reference.jpg',
+      mime: 'image/jpeg',
+      size: bytes.length,
+      sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
+      source: {
+        kind: 'local_file',
+        reference: 'Local emulator setup',
+        authorisation: 'Same authorised bounded original as the connector photograph test.',
+      },
+    });
+    assert.ok(
+      (
+        await fetch(transfer.uploadUrl, {
+          method: 'PUT',
+          body: bytes,
+          headers: { 'Content-Type': 'application/octet-stream' },
+        })
+      ).ok
+    );
+    const image = await tool(c, 'finish_upload', { uploadId: transfer.uploadId });
+    const reg = await tool(c, 'prepare_photo_registration', {
+      siteId,
+      assetId: image.assetId,
+      expectedRevision: beforeFit.revision,
+      retryKey: 'sketch-registration',
+      note: 'Synthetic controls on a test image.',
+      controls: [
+        { source: [0, 0], target: [0, 0] },
+        { source: [4000, 0], target: [960, 0] },
+        { source: [0, 3000], target: [0, 640] },
+      ],
+    });
+    const symbols = (await tool(c, 'get_design', { siteId, section: 'items' })).features;
+    const anchors = [
+      { itemId: symbols[0].id, pixel: [2000, 1500] },
+      { itemId: symbols[1].id, pixel: [2000, 2400] },
+    ];
+    const fit = {
+      siteId,
+      anchors,
+      registrationId: reg.id,
+      expectedRevision: beforeFit.revision,
+      source: 'Aligned to a synthetic pair of observed symbol centres',
+      retryKey: 'sketch-fit-one',
+    };
+    const align = 'align_illustrative_design';
+    await tool(viewer, align, fit, true);
+    await tool(c, align, { ...fit, siteId: fixture.siteA }, true);
+    await tool(c, align, { ...fit, registrationId: 'a'.repeat(64) }, true);
+    await tool(c, align, { ...fit, anchors: [anchors[0], anchors[0]] }, true);
+    await tool(c, align, { ...fit, anchors: [anchors[0], { ...anchors[1], pixel: [4000, 2900] }] }, true);
+    await tool(c, align, { ...fit, anchors: [{ ...anchors[0], pixel: [0, 0] }, anchors[1]] }, true);
+    const reopened = await connect(full);
+    let result;
+    try {
+      const currentSites = await tool(reopened, 'list_sites');
+      assert.ok(currentSites.sites.some((row) => row.id === siteId));
+      const photos = await tool(reopened, 'list_photo_registrations', { siteId });
+      assert.ok(photos.registrations.some((row) => row.id === reg.id));
+      result = await tool(reopened, align, fit);
+    } finally {
+      await reopened.close();
+    }
+    assert.ok(result.existingGeometryMoved && !result.saved && result.changes.length === 4);
+    assert.ok(
+      Math.abs(result.alignment.clockwiseDegrees - 90) < 1e-8 && Math.abs(result.alignment.scale - 1) < 1e-8
+    );
+    assert.ok(Math.abs(result.changes.find((ch) => ch.id === anchors[1].itemId).after.y - 0.8) < 1e-8);
+    assert.ok(
+      result.changes.every(
+        (ch) => ch.sourceNote.includes(creation.source) && ch.sourceNote.includes(fit.source)
+      )
+    );
+    const path = result.changes.find((ch) => ch.after.points?.length === 2).after.points;
+    assert.ok(path.every(([x]) => Math.abs(x - 0.5) < 1e-8) && Math.abs(path[1][1] - 0.56) < 1e-8);
+    const allow = { ...fit, previewId: result.previewId, apply: true };
+    await tool(c, align, { ...allow, anchors: [anchors[1], anchors[0]] }, true);
+    assert.equal((await tool(c, 'get_design', { siteId })).revision, beforeFit.revision);
+    const applied = await tool(c, align, allow);
+    const reread = await tool(c, 'get_design', { siteId, section: 'items' });
+    assert.ok(
+      reread.features.every(
+        (row) => row.sourceNote.includes(creation.source) && row.sourceNote.includes(fit.source)
+      )
+    );
+    assert.deepEqual(await tool(c, align, allow), applied);
+    assert.equal((await tool(c, 'get_design', { siteId })).revision, applied.revision);
+    await tool(c, align, { ...fit, retryKey: 'another-fit', expectedRevision: applied.revision }, true);
+    ok(
+      applied.rev === 2,
+      'first diagram aligns once with approved rotation, no clipping or change on preview'
+    );
     const doc = db.doc('user_map_data/' + user.id + '/data/places');
     const current = (await doc.get()).data();
     const direct = { ...current.places[0], id: 'app-only', lat: -29.001, lon: 30.0001, name: 'App fixture' };
@@ -167,6 +295,7 @@ module.exports = async function accessTests({
     for (const name of [
       'create_site',
       'create_design',
+      'align_illustrative_design',
       'prepare_upload',
       'save_survey_draft',
       'update_site_notes',

@@ -1,6 +1,6 @@
 # ImbewuField assistant coverage
 
-Version 1.3.1 has 53 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.3.3 has 54 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## What the connector can do
 
@@ -9,6 +9,7 @@ Version 1.3.1 has 53 customer tools and 2 restricted operator tools. An installe
 | Account and access | `get_profile`, `get_connection`, `list_sites`, `get_tool_coverage` | Compare `connectionRef` with the active login and optionally pass the bare action names in `hostTools` to see which granted tools the client lacks. Identify this account, its current role and selected sites. No email or Drive access. |
 | New sites | `prepare_new_site`, `create_site` | Prepare a brief without a pin. Save a private place only with the confirmed pin, exact preview and separate create permission. Check the live list again. Owners can update their selection or project in the app. No automatic design or sharing. |
 | Photo evidence | `inspect_site_photo`, `compare_site_photos`, `prepare_upload`, `get_upload_status`, `upload_original_bytes`, `finish_upload`, `list_attachments`, `get_attachment` | Check available camera coordinates and timestamps. Import authorised original bytes to an existing selected site. The camera point is not a boundary or proof of what is visible. |
+| First sketch | `align_illustrative_design` | Preview a whole untouched, unmeasured illustrative drawing against two symbol centres in a registered original. First creation receipt, owner, site, revision and frame must match. Review a third point and all proposed changes before approval. No boundary or measured plan is eligible. |
 | Historical photos | `prepare_photo_registration`, `list_photo_registrations` | Fit and retrieve a draft alignment for visual review. Leave the base map intact. |
 | Surveys and water | `get_site`, `get_site_water_evidence`, `update_site_notes` | Read site and survey evidence. Preview or save notes on a named place. No fabricated water supply or climate observations. |
 | Survey answers | `get_site_survey`, `save_survey_draft`, `submit_site_survey`, `discard_survey_draft` | Review gaps and save partial answers privately. Only submission updates the app survey. Check the revision and the full proposal. |

@@ -75,7 +75,8 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   const writers = {
     'field:write':['update_site_notes','update_feature','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes'],
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
-    'field:design':['create_design','draw_boundary','add_design_features','move_proposed_items'],
+    // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
+    'field:design':['create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     'field:survey':['save_survey_draft','submit_site_survey','discard_survey_draft'],
   };
   assert.deepEqual(list.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name).sort(),Object.values(writers).flat().sort());
