@@ -1,12 +1,16 @@
 import { ConnectorStorage, type Context } from './storage';
 import { fail, hash, identifier, originalType, provenance, secret } from './policy';
 
+function validateOriginal(input: {name:string;mime:string;size:number;sha256:string}) {
+    if (!input.name.trim() || input.name.length > 180 || /[/\\\x00-\x1f]/.test(input.name) || !['image/jpeg','image/png','image/webp','application/pdf'].includes(input.mime) || !Number.isSafeInteger(input.size) || input.size <= 0 || input.size > 25 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(input.sha256)) fail('Choose a JPEG, PNG, WebP or PDF up to 25 MiB, with its exact byte count and SHA-256.');
+}
+
 export class ConnectorMedia {
   constructor(readonly store: ConnectorStorage, readonly transferOrigin: string) {}
   async prepare(c: Context, input: { siteId: string; retryKey: string; name: string; mime: string; size: number; sha256: string; source: unknown }) {
     await this.store.requireSite(c, input.siteId);
     const source = provenance(input.source);
-    if (!input.name.trim() || input.name.length > 180 || /[/\\\x00-\x1f]/.test(input.name) || !['image/jpeg','image/png','image/webp','application/pdf'].includes(input.mime) || !Number.isSafeInteger(input.size) || input.size <= 0 || input.size > 25 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(input.sha256)) fail('Choose a JPEG, PNG, WebP or PDF up to 25 MiB, with its exact byte count and SHA-256.');
+    validateOriginal(input);
     const cap = secret();
     const assetId = hash(`${c.grant.uid}:${input.siteId}:${input.sha256}`);
     return this.store.once(c, input.retryKey, 'prepare_upload', { ...input, source }, async tx => {
@@ -18,6 +22,42 @@ export class ConnectorMedia {
       return { status: 'awaiting_bytes', assetId, uploadId: cap, uploadUrl: `${this.transferOrigin}/upload/${cap}`, method: 'PUT', contentType: 'application/octet-stream', expiresAt, maxBytes: 25 * 1024 * 1024, next: 'Send the original bytes, then call finish_upload. A source link alone has not imported a file.' };
     });
   }
+  private async storeBytes(uid: string, u: Record<string,any>, bytes: Buffer) {
+    if (bytes.length !== u.size || hash(bytes) !== u.sha256 || !originalType(bytes, u.mime)) fail('The file bytes, type, size or SHA-256 do not match. Nothing was attached.', 422);
+    const path = `assistant/originals/${uid}/${u.assetId}`;
+    // Content-addressed names and create-only writes make an interrupted upload safe to retry.
+    try { await this.store.bucket().file(path).save(bytes, { resumable: false, contentType: u.mime, preconditionOpts: { ifGenerationMatch: 0 }, metadata: { cacheControl: 'private, no-store', metadata: { sha256: u.sha256 } } }); }
+    catch (e) { if ((e as { code?: number }).code !== 412) throw e; }
+    return path;
+  }
+
+  // A grower selects files in their own signed-in browser. The browser never
+  // borrows an assistant's grant. An assistant still needs separate read access.
+  async fromDevice(uid: string, siteId: string, name: string, mime: string, sha256: string, bytes: Buffer) {
+    const size = bytes.length;
+    validateOriginal({name,mime,size,sha256});
+    const profile = this.store.db.doc('profiles/' + identifier(uid));
+    const owner = (await profile.get()).data();
+    if (!owner || !(await this.store.sites(uid)).some(s => s.id === siteId))
+      fail('This garden is not saved in this account.', 404);
+    const assetId = hash(`${uid}:${siteId}:${sha256}`);
+    const path = await this.storeBytes(uid, {assetId,mime,size,sha256}, bytes);
+    const [stored] = await this.store.bucket().file(path).download();
+    if (stored.length !== size || hash(stored) !== sha256) fail('Stored original failed verification.', 422);
+    const source = provenance({kind:'local_file',reference:name,authorisation:'Selected by the signed-in garden owner in ImbewuField.'});
+    return this.store.db.runTransaction(async tx => {
+      const current = (await tx.get(profile)).data();
+      if (!current || (current.org_id ?? null) !== (owner.org_id ?? null) ||
+        !(await this.store.sites(uid,tx)).some(s => s.id === siteId))
+        fail('The garden or account changed. Select your garden again.',409);
+      const ref = this.store.ref('assets',assetId);
+      const existing = (await tx.get(ref)).data();
+      if (existing && (existing.uid !== uid || existing.siteId !== siteId || existing.sha256 !== sha256 || existing.size !== size))
+        fail('The stored file could not be verified.',409);
+      if (!existing) tx.set(ref,{id:assetId,uid,siteId,name,mime,size,sha256,path,source,importedAt:new Date().toISOString()});
+      return {status:'complete',assetId,siteId,size,sha256,deduplicated:!!existing};
+    });
+  }
   async upload(cap: string, bytes: Buffer) {
     identifier(cap);
     const u = await this.store.get('uploads', cap);
@@ -25,11 +65,7 @@ export class ConnectorMedia {
     const c = await this.store.context(u.grantId);
     if (!c.grant.scopes.includes('field:write')) fail('File upload permission is missing.', 403);
     await this.store.requireSite(c, u.siteId);
-    if (bytes.length !== u.size || hash(bytes) !== u.sha256 || !originalType(bytes, u.mime)) fail('The file bytes, type, size or SHA-256 do not match. Nothing was attached.', 422);
-    const path = `assistant/originals/${c.grant.uid}/${u.assetId}`;
-    // Content-addressed names and create-only writes make an interrupted upload safe to retry.
-    try { await this.store.bucket().file(path).save(bytes, { resumable: false, contentType: u.mime, preconditionOpts: { ifGenerationMatch: 0 }, metadata: { cacheControl: 'private, no-store', metadata: { sha256: u.sha256 } } }); }
-    catch (e) { if ((e as { code?: number }).code !== 412) throw e; }
+    const path = await this.storeBytes(c.grant.uid, u, bytes);
     await this.store.ref('uploads', cap).update({ status: 'bytes_received', path });
     return { status: 'bytes_received', assetId: u.assetId, sha256: u.sha256, next: 'Call finish_upload to attach and verify the original.' };
   }

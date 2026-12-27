@@ -25,7 +25,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     const origin = req.get('origin');
     if (origin && ![options.appOrigin, 'https://chatgpt.com', 'https://claude.ai'].includes(origin)) { res.status(403).json({ error: 'This browser origin is not allowed.' }); return; }
     if (origin) { res.set('Access-Control-Allow-Origin', origin); res.set('Vary', 'Origin'); }
-    res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept, MCP-Protocol-Version, MCP-Session-Id');
+    res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept, MCP-Protocol-Version, MCP-Session-Id, X-Garden-Site, X-Original-Name, X-Original-Type, X-Original-Sha256');
     res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.set('Access-Control-Expose-Headers', 'WWW-Authenticate, MCP-Session-Id');
     if (req.method === 'OPTIONS') { res.status(204).end(); return; } next();
@@ -84,8 +84,8 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   app.get('/site-assets', asyncRoute(async (req, res) => {
     const user = await signedIn(req), site = identifier(req.query.site);
     if (!(await store.sites(user.uid)).some(s => s.id === site)) fail('Site not found in this account.', 404);
-    const rows = (await store.db.collection('assistant_assets').where('uid', '==', user.uid).limit(501).get()).docs;
-    if (rows.length > 500) fail('This account needs a filtered attachment view.', 422);
+    const rows = (await store.db.collection('assistant_assets').where('uid', '==', user.uid).where('siteId', '==', site).limit(501).get()).docs;
+    if (rows.length > 500) fail('This garden needs a filtered attachment view.', 422);
     res.json({ assets: rows.map(d => d.data()).filter(a => a.siteId === site).map(({ path: _path, uid: _uid, ...a }) => a) });
   }));
   app.get('/site-registrations', asyncRoute(async (req, res) => {
@@ -94,6 +94,18 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     const registrations = await new ConnectorRegistrations(store, media, options.appOrigin).forAccount(user.uid, site);
     const state = JSON.parse((await store.map(user.uid, 'design_canvas').get()).data()?.designCanvasJson ?? '{}')[site];
     res.json({ registrations, design: state ? { frame: state.frame, items: state.items, zones: state.zones, lines: state.lines } : null });
+  }));
+  app.post('/device-original', express.raw({type:'application/octet-stream',limit:'25mb'}), asyncRoute(async (req,res) => {
+    const owner = await signedIn(req);
+    if (!req.is('application/octet-stream')) fail('Choose an original photo or PDF.',415);
+    const body = Buffer.isBuffer(req.body) ? req.body : (req as Request & {rawBody?: Buffer}).rawBody;
+    if (!body) fail('The file did not arrive.',400);
+    let name = '';
+    try { name = decodeURIComponent(req.get('X-Original-Name') ?? ''); }
+    catch { fail('Choose a file with a valid name.',400); }
+    const result = await media.fromDevice(owner.uid, identifier(req.get('X-Garden-Site')), name,
+      req.get('X-Original-Type') ?? '', req.get('X-Original-Sha256') ?? '', body);
+    res.json(result);
   }));
   app.get('/account-attachment', asyncRoute(async (req, res) => {
     const user = await signedIn(req);

@@ -152,6 +152,15 @@ coordinates, say so and keep them separate from any local visualisation.
 
 ## Import original evidence
 
+If a grower wants to add files from a phone or computer, or this host cannot
+transfer the files, use `list_attachments` on their selected garden. Offer its
+`deviceUploadUrl` when available. They sign in to the same ImbewuField account,
+check the garden name under Site originals, choose JPEG, PNG, WebP or PDF
+files up to 25 MiB each, then tap Save. For HEIC, keep the original and export
+a JPEG copy. After they save, re-read `list_attachments` and `get_attachment`
+to confirm the garden, file and fingerprint before reporting an import.
+Do not request a password or assume the phone has a custom MCP client.
+
 A shared MCP connection has no implicit Gmail, Drive, archive or local-file
 permission. First use a source the user actually authorised and that the host
 can access. A filename or URL alone is provenance, not an attachment.
