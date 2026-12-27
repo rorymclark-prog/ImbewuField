@@ -1,0 +1,109 @@
+// List the steps people ask for together. Permissions and host visibility come
+// from discovery at call time, so this guide can never grant or invoke a tool.
+import { GARDEN_SCOPES } from './policy';
+
+type Workflow = { page: string; tools: string[]; limit: string };
+function task(page: string, tools: string, limit: string): Workflow {
+  return { page, tools: tools ? tools.split(' ') : [], limit };
+}
+const workflows = {
+  access: task('/connect/imbewu', 'get_profile get_connection list_sites get_tool_coverage',
+    'Only the owner can approve access. Check the connection reference for this chat.'),
+  sites: task('/farmer?guided=1', 'prepare_new_site create_site get_site update_site_notes',
+    'Confirm the location. A pin cannot establish a boundary.'),
+  survey: task('/farmer?openSurvey=1', 'get_site_survey save_survey_draft discard_survey_draft submit_site_survey',
+    'Choose the saved garden first. Draft answers stay separate until the grower approves submission.'),
+  visit: task('/farmer?openSurvey=1', 'prepare_site_visit get_site_conditions get_site_water_evidence',
+    'Choose the saved garden and review its evidence. A checklist does not book an appointment.'),
+  design: task('/design', 'get_design get_design_inventory create_design project_site_points draw_boundary add_design_features update_feature',
+    'Use a reviewed position in the saved drawing. A sidebar cannot see a pointer on the map.'),
+  'move-tree': task('/design', 'get_design export_design_drawing compare_garden_layouts move_proposed_items',
+    'Check saved positions. Compare a fraction towards a landmark or use the picker. Direct saves require an explicit instruction and an enabled connection.'),
+  windbreak: task('/design', 'get_site_conditions get_design_catalogue get_design add_design_features',
+    'Check the wind and local growing conditions. Preview a line and only add trees at confirmed centres.'),
+  'import-photo': task('/connect/imbewu#originals', 'list_attachments prepare_upload upload_original_bytes get_upload_status finish_upload get_attachment',
+    'Large files use the issued upload URL. A link alone cannot attach a file. Site originals also accepts device uploads.'),
+  'align-photo': task('/design', 'list_attachments inspect_site_photo compare_site_photos prepare_photo_registration list_photo_registrations align_illustrative_design',
+    'Use matched landmarks. Check the overlay in Studio. Only eligible illustrative first sketches can move as a group.'),
+  export: task('/design', 'get_design export_design_drawing export_design_geojson',
+    'Use a drawing for any valid base. GeoJSON requires an unscaled satellite frame.'),
+  maps: task('/design', 'get_ai_map_access list_render_jobs get_render_job',
+    'Review prices, start paid generation and inspect finished sheets in Studio.'),
+  report: task('/reports', 'prepare_site_report get_design_inventory',
+    'Review the returned private brief. It is not saved in Reports. Open the app separately for saved reports.'),
+  tour: task('/design', 'get_design prepare_tour_stops',
+    'Review the returned stops and optional animated SVG. They are not loaded into the app. Open Studio separately to inspect the saved plan.'),
+  budget: task('/records', 'plan_budget compare_budget_to_spending prepare_expense record_expense',
+    'Quotes stay outside the ledger. Account spending can include several sites.'),
+  records: task('/records', 'get_spending_summary get_sales_summary get_harvest_summary export_record_summary record_harvest',
+    'Only synced personal records are included. Keep harvest units separate. Sales exclude invoice rows pending currency and duplicate checks. They do not establish total income or profit.'),
+  sales: task('/invoice', 'prepare_sale get_sales_summary',
+    'Issue invoices and reconcile payments in the invoice book on the device.'),
+  learning: task('/student', 'get_my_learning', 'Complete lessons and quizzes in the app.'),
+  organisation: task('/ngo', 'get_organization_production',
+    'Organisation role, membership, grants and publication controls still apply.'),
+  funder: task('/funder', 'get_funder_report', 'Requires an eligible funder and active grants. Only published aggregate observations may appear.'),
+  operator: task('/account', 'get_platform_health set_ai_map_kill_switch', 'Requires the verified platform operator.'),
+  'crop-plan': task('/facilitator/crops', '', 'Plan sowings and change bed allocations on the device holding the crop plan. Choose the supported site and calendar basis first.'),
+  calendar: task('/calendar', '', 'Choose a supported reference context and sowing calendar. Read seasonal planting guidance in the app.'),
+  tasks: task('/cropplan', '', 'Check planned jobs and mark or reopen checklist items on the device holding the crop plan. A completed checklist is not an observed harvest.'),
+  'harvest-cycles': task('/cropplan', '', 'Link or unlink a recorded harvest to its crop cycle and review the evidence. Keep quantities and units as recorded.'),
+  nursery: task('/facilitator/crops', '', 'Review nursery batches, equipment and reference acknowledgements on the device holding the plan.'),
+  'seed-sourcing': task('/facilitator/crops', '', 'Review seed packs, supply choices and shortages against the current crop plan. Confirm the actual stock before using it.'),
+  'buyer-orders': task('/facilitator/crops', '', 'Review weekly buyer demand against accepted crop cycles and recorded harvests. Planned production is not an order fulfilment record.'),
+  'daily-handover': task('/facilitator/crops', '', 'Open the daily harvest and buyer handover. Recheck the day and records before downloading its printable sheet.'),
+  produce: task('/facilitator/crops', '', 'Review perennial and animal product seasons and enter expected or actual monthly production. Map symbols do not establish observed production.'),
+  'preserved-stock': task('/facilitator/crops', '', 'Record and review preserved or stored food on the device holding the plan. A stock observation is not a repeated harvest.'),
+  'production-projection': task('/facilitator/crops', '', 'Review production references and projections with their assumptions. Missing quantities remain unknown.'),
+  'crop-export': task('/facilitator/crops', '', 'Review the crop plan and export its documents or planned calendar. Confirm the current site and source records first.'),
+  'farm-reports': task('/records', '', 'Choose the report period and review the farmer report before downloading it. The device invoice book and recorded currencies must be checked.'),
+  'own-prices': task('/facilitator/crops', '', 'Enter your own crop prices on the device holding the plan. A reference price is not a confirmed buyer quote.'),
+  cashflow: task('/records', '', 'Review actual cash flow with the current invoice book. Use the crop planner separately for what if value assumptions rather than treating estimates as income.'),
+  weather: task('/farmer', '', 'Choose a saved garden and open its overview for the current weather and forecast. Saved site conditions are not a live forecast.'),
+  advice: task('/farmer?chat=1', '', 'Ask Lima in the app. Local advice needs the current supported site and country context and may use allowance.'),
+  'design-advice': task('/design', '', 'Choose the saved garden and request advice for its current Studio step. Review suggestions before changing the drawing.'),
+  journal: task('/journal', '', 'Read or write observations on the device holding the journal.'),
+  prices: task('/prices', '', 'Review crop price references and their dates. Edit your own prices in the crop planner.'),
+  atlas: task('/atlas', '', 'Explore location layers in the atlas.'),
+  watershed: task('/watershed', '', 'Explore the storm, frost and drought simulations. This is a learning model rather than a surveyed catchment.'),
+  mentor: task('/mentor', '', 'Use the authorised mentor view for assignments and learner records.'),
+  facilitator: task('/mentor', '', 'Use the authorised mentor workspace for enrolment, assignments, field teams and programme evidence.'),
+  assessments: task('/assessments', '', 'Use the authorised monitoring and evaluation view to record and review programme assessments.'),
+  network: task('/network', '', 'Review the authorised organisation and grower portfolio. Role, grants and each grower consent determine what is visible.'),
+  exchange: task('/exchange', '', 'Check listing details and publish in the app.'),
+  community: task('/community', '', 'Choose who will see a post and publish from the app.'),
+  account: task('/account', '', 'Manage sign-in, subscriptions and privacy in your own account.'),
+  feedback: task('/feedback', '', 'Review the exact text before submitting feedback in the app.'),
+  international: task('/international', '', 'Review provisional country evidence and its gaps. A country dossier does not establish local crop planning support.'),
+  projects: task('/international/projects', '', 'Review grower led project workflows and fictional evidence examples in the app.'),
+  'organisation-surveys': task('/surveys', '', 'Create or answer organisation questionnaires in the app with the required role. These are separate from the garden site survey.'),
+  'product-tour': task('/tour', '', 'Explore the app through its isolated demonstration workspace. This does not open a tour of your saved garden.'),
+};
+export const workflowKeys = Object.keys(workflows) as [keyof typeof workflows, ...(keyof typeof workflows)[]];
+type Action = { name: string; scope: string; scopeGranted: boolean };
+
+export function workflowGuide(
+  key: keyof typeof workflows | 'all' | undefined, actions: Action[], hostTools: string[] | undefined,
+  paused: boolean, origin: string, manageAccessUrl: string
+) {
+  const byName = new Map(actions.map(action => [action.name, action]));
+  const index = workflowKeys.filter(k => k !== 'operator' || byName.has('get_platform_health'));
+  if (!key) return { workflowNames: index };
+  const guides = index.filter(k => key === k || key === 'all').map(k => {
+    const { page, tools, limit } = workflows[k];
+    const steps = tools.map(name => {
+      const action = byName.get(name);
+      const hostVisible = hostTools === undefined ? null : hostTools.includes(name);
+      if (!action) return { name, hostVisible, state: 'unavailable' };
+      const {scope, scopeGranted} = action;
+      // A host can show a disabled tool or omit one the owner has granted.
+      const state = paused && scope !== 'field:read' && GARDEN_SCOPES.includes(scope) ? 'paused'
+        : !scopeGranted ? 'needs-permission' : hostVisible === false ? 'missing-from-host'
+        : hostVisible === null ? 'host-unchecked' : 'scope-and-host-present';
+      return { name, scope, hostVisible, state };
+    });
+    return { task: k, steps, appOnly: !steps.length, limit,
+      appUrl: k === 'access' ? manageAccessUrl : new URL(page, origin).href };
+  });
+  return { workflows: guides };
+}

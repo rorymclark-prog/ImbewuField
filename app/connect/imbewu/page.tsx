@@ -133,7 +133,9 @@ export default function ImbewuConnection() {
         setPanel(n=>n+1);
         setMessage(result.status==='enabled'?'Full garden access is on.':
           result.status==='paused'?'Garden editing is off.':
-          result.status==='cancelled'?'Approval request cancelled.':'');
+          result.status==='cancelled'?'Approval request cancelled.':
+          result.status==='direct-on'?'Saving requested design changes is on.':
+          result.status==='direct-off'?'Saving requested design changes is off.':'');
       }else if(path==='connection-sites'){
         setPanel(n=>n+1);
         setMessage('Garden access saved. Your assistant can check the list again now.');

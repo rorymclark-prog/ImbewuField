@@ -1,6 +1,7 @@
+import { workflowGuide, workflowKeys } from './workflows';
 import { visibleGardens } from './garden-access';
 import { CONNECTOR_VERSION,GARDEN_SCOPES } from './policy';
-import { registerDesign } from './design';
+import { designPositions, positionFor, registerDesign } from './design';
 import { registerSurvey } from './survey';
 import { registerFieldReview } from './field-review';
 import { registerCopilot } from './copilot';
@@ -34,6 +35,8 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
       connectionRef,
       manageAccessUrl: appOrigin + '/connect/imbewu?assistant=' + connectionRef,
       canEditDesign: enabled('field:design'),
+      directDesignRevision: enabled('field:design') && c.grant.directDesignEdits === true &&
+        Number.isSafeInteger(c.grant.accessRevision) ? c.grant.accessRevision : null,
       canAttachFiles: enabled('field:write'),
       fullGardenAccess: c.grant.accessMode === 'all' && GARDEN_SCOPES.every(enabled),
     };
@@ -67,7 +70,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     const c = await store.context(context.grantId);
     return out({ id: c.grant.uid, ...(c.profile.full_name ? { name: c.profile.full_name } : {}), nickname: `${c.profile.role ?? 'member'}${c.grant.orgId ? ` · ${c.grant.orgId}` : ' · personal account'}` });
   });
-  tool('get_connection', 'Check canEditDesign, canAttachFiles, fullGardenAccess and manageAccessUrl for this exact session, selected sites, role and expiry. Does not grant access to Drive, Gmail or local files.', 'field:read', {}, false, async (_, c) => ({ ...access(c), connectorVersion:CONNECTOR_VERSION, gardenEditingPaused:c.grant.gardenEditingPaused===true, scopes: c.grant.scopes, siteIds:(await visibleGardens(store,c.grant)).map(s=>s.id), accessMode:c.grant.accessMode??'selected', organizationId: c.grant.orgId, role: c.profile.role, expiresAt: c.grant.expiresAt, operator: c.operator, manageUrl: `${new URL(issuer).origin}/connect/imbewu` }));
+  tool('get_connection', 'Check canEditDesign, canAttachFiles, fullGardenAccess, directDesignRevision and manageAccessUrl for this exact session, selected sites, role and expiry. Does not grant access to Drive, Gmail or local files.', 'field:read', {}, false, async (_, c) => ({ ...access(c), connectorVersion:CONNECTOR_VERSION, gardenEditingPaused:c.grant.gardenEditingPaused===true, scopes: c.grant.scopes, siteIds:(await visibleGardens(store,c.grant)).map(s=>s.id), accessMode:c.grant.accessMode??'selected', organizationId: c.grant.orgId, role: c.profile.role, expiresAt: c.grant.expiresAt, operator: c.operator, manageUrl: `${new URL(issuer).origin}/connect/imbewu` }));
   tool('list_sites', 'List only this connection’s authorised saved sites and designs. Site IDs are account-specific access targets; organisation membership alone does not expose another person’s map.', 'field:read', {}, false, async (_, c) => ({ sites: await visibleGardens(store,c.grant) }));
   tool('get_site', 'Read the selected site’s saved place, survey and design availability. Missing evidence stays missing; no climate or measurement is inferred.', 'field:read', { siteId: sid }, false, async ({ siteId }, c) => {
     const site = await store.requireSite(c, siteId);
@@ -75,27 +78,47 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     const place = (places.data()?.places ?? []).find((p: any) => p.id === site.placeId) ?? null;
     return { site, place, survey: surveys.data()?.surveys?.[siteId] ?? (site.placeId ? surveys.data()?.surveys?.[site.placeId] : null) ?? null, designUrl: `${new URL(issuer).origin}/design?lat=${site.lat}&lon=${site.lon}`, evidenceUrl: `${new URL(issuer).origin}/connect/imbewu?site=${encodeURIComponent(siteId)}` };
   });
-  tool('get_design', 'Read a saved design summary or a bounded page of its features. Coordinates and scale are saved measurements, not editable through this action.', 'field:read', { siteId: sid, section: z.enum(['summary', 'items', 'zones', 'lines']).default('summary'), offset: z.number().int().min(0).max(10000).default(0), limit: z.number().int().min(1).max(100).default(50) }, false, async ({ siteId, section, offset, limit }, c) => {
+  tool('get_design', 'Read a saved design summary or a bounded page of its features. Use positions for named item centres and whether each can move. Positions are drawing coordinates from 0 to 1, with x right and y down.', 'field:read', { siteId: sid, section: z.enum(['summary', 'items', 'zones', 'lines', 'positions']).default('summary'), offset: z.number().int().min(0).max(10000).default(0), limit: z.number().int().min(1).max(100).default(50) }, false, async ({ siteId, section, offset, limit }, c) => {
     await store.requireSite(c, siteId);
-    const s = parseStore((await store.map(c.grant.uid, 'design_canvas').get()).data()?.designCanvasJson)[siteId];
+    const raw = (await store.map(c.grant.uid, 'design_canvas').get()).data()?.designCanvasJson;
+    if (section === 'positions')
+      return { section, canEditDesign: access(c).canEditDesign, ...designPositions(raw, siteId, offset, limit) };
+    const s = parseStore(raw)[siteId];
     if (!s) fail('This site has no saved canvas design.', 404);
     const revision = hash(JSON.stringify(s));
     if (section === 'summary') return { revision, rev: s.rev ?? 0, updatedAt: s.updatedAt, frame: s.frame, baseMode: s.baseMode ?? (s.useCustomBase ? 'photo' : 'satellite'), customBase: s.customBase ? { ...s.customBase, url: undefined } : null, items: s.items?.length ?? 0, zones: s.zones?.length ?? 0, lines: s.lines?.length ?? 0, localWind: s.localWind ?? null, dailyWaterUseL: s.dailyWaterUseL ?? null };
     const values = s[section] ?? [];
     return { revision, section, features: values.slice(offset, offset + limit), nextOffset: offset + limit < values.length ? offset + limit : null };
   });
-  tool('compare_garden_layouts', 'Compare up to three drafts from get_design. Move only standalone items with explicit proposed status. Use normalised centres (x right, y down). Optional anchorId is a fixed item for straight-line comparisons. Returns a private review link. Never saves a change.', 'field:read', {
+  tool('compare_garden_layouts', 'Compare up to three drafts from get_design. Move only standalone items with explicit proposed status. Use normalised centres (x right, y down). For a relative request like halfway towards the tank, send anchorId and toward {itemId,percentages:[50]} instead of options. Use saved IDs and only requested fractions. Returns a private review link. Never saves a change.', 'field:read', {
     siteId: sid, expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
     anchorId: z.string().min(1).max(160).optional(),
     options: z.array(z.object({ moves: z.array(z.object({
       itemId: z.string().min(1).max(160), x: z.number().min(0).max(1), y: z.number().min(0).max(1),
-    }).strict()).min(1).max(8) }).strict()).min(1).max(3),
-  }, false, async ({siteId, expectedRevision, ...input}, c) => {
+    }).strict()).min(1).max(8) }).strict()).min(1).max(3).optional(),
+    toward: z.object({ itemId: z.string().min(1).max(160),
+      percentages: z.array(z.number().finite().gt(0).lt(100)).min(1).max(3) }).strict().optional(),
+  }, false, async ({siteId, expectedRevision, toward, ...input}, c) => {
     const site = await store.requireSite(c, siteId);
     const state = parseStore((await store.map(c.grant.uid, 'design_canvas').get()).data()?.designCanvasJson)[siteId];
     if (!state || state.siteId !== siteId) fail('This site has no saved canvas design.', 404);
     if (hash(JSON.stringify(state)) !== expectedRevision) fail('Design changed. Read it again before comparing.', 409);
     try {
+      // A spoken fraction refers to the same saved centres for every option.
+      // No device pixels, map scale, assumed clearance or GPS are involved.
+      if (toward) {
+        if (!input.anchorId || input.options || !Array.isArray(state.items))
+          throw new Error('Choose a fixed reference and use either percentages or explicit positions.');
+        const item = state.items.find((row: any) => row?.id === toward.itemId);
+        const anchor = state.items.find((row: any) => row?.id === input.anchorId);
+        if (!item || !positionFor(item).eligibleForMove || !anchor || item === anchor ||
+            ![anchor.x, anchor.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1))
+          throw new Error('Choose an eligible planned item and a different reference in this drawing.');
+        input.options = toward.percentages.map((percentage: number) => ({
+          moves: [{ itemId: toward.itemId, x: item.x + (anchor.x - item.x) * (percentage / 100),
+            y: item.y + (anchor.y - item.y) * (percentage / 100) }],
+        }));
+      }
       const request = readComparison(input);
       const layouts = compareLayouts(state, request).map(({name, differences}) => ({ name, differences }));
       const stamp = hash(reviewContent(c.grant.uid, state, request));
@@ -199,13 +222,15 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     const rows = snapshot.docs.map(d => d.data() as ProductionSite);
     return { organizationId, summary: productionAreaSummary(rows, policy.publishedOnly), ...(policy.publishedOnly ? {} : { sites: rows, canManage: policy.manage }) };
   });
-  tool('get_tool_coverage', 'Compare this connection with the actions visible in the host. Pass bare tool names without the host prefix. This never grants permissions.', 'field:read', {
+  tool('get_tool_coverage', 'Check host tools and scopes. Choose a workflow to see its steps and where to finish in the app. Pass bare tool names. This never grants access.', 'field:read', {
+    workflow:z.enum(['all', ...workflowKeys]).optional(),
     hostTools:z.array(z.string().min(1).max(128)).max(256).optional(),
-  }, false, async ({hostTools},c)=>{
+  }, false, async ({hostTools,workflow},c)=>{
     const actions = catalogue.filter(t=>c.operator || t.scope!=='field:operator').map(t=>({...t,scopeGranted:c.grant.scopes.includes(t.scope)}));
     const missing = hostTools ? actions.filter(t=>t.scopeGranted && !hostTools.includes(t.name)).map(t=>t.name) : null;
     return {
       actions, connectorVersion:CONNECTOR_VERSION, connectionRef:hash(c.grantId).slice(0,8),
+      ...workflowGuide(workflow, actions, hostTools, !!c.grant.gardenEditingPaused, appOrigin, access(c).manageAccessUrl),
       missingGrantedTools:missing,
       guidance:c.grant.gardenEditingPaused
         ? 'Garden edits are paused. Check Assistant connections.'

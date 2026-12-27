@@ -1,5 +1,7 @@
+import { funderBrief } from './funder-export';
 import { z } from 'zod';
 import { animatePlan } from './animated-plan';
+import { recordSummaryCsv } from './record-summary-csv';
 import { surveyGaps, surveyReview } from './survey';
 import { revision, type Tool } from './authoring';
 import { budgetSummary, personalSpending, siteReport, type SiteBrief, type CostBrief } from '../../../lib/assistant-brief';
@@ -146,20 +148,20 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
   tool('record_expense','After explicit approval, add a confirmed cost to the owner’s personal My records. Never makes a payment. Use the same preview and retry key if the response was lost.', 'field:costs',
     {...costInput,...confirmInput},true,async(a,c)=>saveBrief(store,c,cost(a),a));
 
-  tool('get_spending_summary','Own synced account expenses by category across all sites. Use inclusive timestamps with offset. No names or receipts.', 'field:records',windowInput,false,async({from,through},c)=>{
+  const spendingSummary = async ({from,through}:{from:string;through:string},c:Context) => {
     period(from,through);
     const rows = await own(store,c,'expense_logs');
     try{return personalSpending(rows,c.grant.uid,from,through);}catch{fail('Some records could not be totalled. Check dates, currencies and amounts in My records.',422);}
-  });
-  tool('get_harvest_summary','Summarise the connected grower’s own synced harvests across all sites. Retain the recorded units without conversion.', 'field:records',windowInput,false,async({from,through},c)=>{
+  };
+  const harvestSummary = async ({from,through}:{from:string;through:string},c:Context) => {
     const within = period(from,through);
     const rows = (await own(store,c,'production_logs')).filter(r=>within(r.logged_at));
     if (rows.some(r=>recordQuantity(r)===null)) fail('Check missing units or invalid harvest amounts in My records.',422);
     const totals = quantityTotals(rows);
     if (totals.length !== new Set(rows.map(recordUnit)).size) fail('Some harvest totals are too large to report accurately.',422);
     return {from,through,coverage:'Own synced harvests across all sites',entries:rows.length,totals};
-  });
-  tool('get_sales_summary','Count personal synced sales records across all sites. Total standalone rand sales only. Invoice lines are excluded pending invoice book and currency reconciliation. Never use as profit.', 'field:records',windowInput,false,async({from,through},c)=>{
+  };
+  const salesSummary = async ({from,through}:{from:string;through:string},c:Context) => {
     const within = period(from,through);
     const rows = (await own(store,c,'sales_logs')).filter(r=>within(r.sold_at));
     const cash = rows.filter(r=>r.invoice_id == null && r.invoice_line == null && !r.invoice_source_sale);
@@ -168,13 +170,36 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
       return {from,through,currency:'ZAR',standaloneRows:cash.length,standaloneCents:totalCents,excludedInvoiceRows:rows.length-cash.length,
         coverage:'Personal synced sales rows only. Review invoices and duplicates in My records before calculating income.'};
     } catch {fail('Check currencies and amounts in My records.',422);}
+  };
+  tool('get_spending_summary','Own synced account expenses by category across all sites. Use inclusive timestamps with offset. No names or receipts.', 'field:records',windowInput,false,spendingSummary);
+  tool('get_harvest_summary','Summarise the connected grower’s own synced harvests across all sites. Retain the recorded units without conversion.', 'field:records',windowInput,false,harvestSummary);
+  tool('get_sales_summary','Count personal synced sales records across all sites. Total standalone rand sales only. Invoice lines are excluded pending invoice book and currency reconciliation. Never use as profit.', 'field:records',windowInput,false,salesSummary);
+  tool('export_record_summary','Export a private CSV of the same own synced harvest, standalone ZAR sales and spending summaries. Account-wide inclusive period, recorded harvest units, amounts in cents. Excludes invoice sales, customer details and unsynced device books. No profit calculation or publishing.', 'field:records',windowInput,false,async(a,c)=>{
+    // Export through the same readers as consultation so a CSV cannot silently
+    // claim a more complete ledger than the summaries the grower reviewed.
+    const harvest = await harvestSummary(a,c);
+    const sales = await salesSummary(a,c);
+    const spending = await spendingSummary(a,c);
+    const coverage = 'Own synced records across all sites only. Unsynced device books are excluded. Invoice sales are excluded pending invoice book, currency and duplicate reconciliation. Not total income or profit.';
+    const rows = [
+      {section:'harvest',metric:'entries',unit:'records',value:harvest.entries,currency:'',coverage:harvest.coverage},
+      ...harvest.totals.map(t=>({section:'harvest',metric:'quantity',unit:t.unit,value:t.quantity,currency:'',coverage:harvest.coverage})),
+      {section:'sales',metric:'standalone_entries',unit:'records',value:sales.standaloneRows,currency:'',coverage:sales.coverage},
+      {section:'sales',metric:'standalone_amount',unit:'cents',value:sales.standaloneCents,currency:sales.currency,coverage},
+      {section:'sales',metric:'excluded_invoice_entries',unit:'records',value:sales.excludedInvoiceRows,currency:'',coverage},
+      {section:'spending',metric:'entries',unit:'records',value:spending.entries,currency:'',coverage:spending.coverage},
+      {section:'spending',metric:'total_amount',unit:'cents',value:spending.totalCents,currency:spending.currency,coverage:spending.coverage},
+      ...Object.entries(spending.byCategoryCents).map(([category,value])=>({section:'spending',metric:category,unit:'cents',value,currency:spending.currency,coverage:spending.coverage})),
+    ];
+    return {filename:'imbewu-record-summary.csv',mimeType:'text/csv;charset=utf-8',from:a.from,through:a.through,coverage,
+      csv:recordSummaryCsv(rows,a.from,a.through)};
   });
   tool('get_my_learning','Read your own completed module identifiers and assigned modules with due dates. Excludes quiz answers, mentor notes and other learners.', 'field:learning',{},false,async(_,c)=>{
     const [progress,assignments] = await Promise.all([own(store,c,'course_progress'),own(store,c,'course_assignments')]);
     const completed = [...new Set(progress.filter(r=>r.done===true && typeof r.module==='string').map(r=>r.module))];
     return {completed,assigned:assignments.filter(r=>typeof r.module==='string').map(r=>({module:r.module,due:typeof r.due_at==='string'?r.due_at:null}))};
   });
-  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. No farmer identities, individual gardens, private costs or unpublished observations.', 'field:org',{},false,async(_,c)=>{
+  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{ format:z.enum(['summary','html']).default('summary') },false,async({format},c)=>{
     if (c.profile.role!=='funder' || !c.grant.orgId) fail('A connected funder organisation is required.',403);
     const grants = await store.db.collection('grants').where('funder_org_id','==',c.grant.orgId).limit(51).get();
     if (grants.size>50) fail('Use a single organisation for this large portfolio.',422);
@@ -196,6 +221,10 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
       if (!published.every(r=>validProductionSite(r,today))) fail('Check the published observation records.',422);
       programmes.push({organizationId:id,summary:productionAreaSummary(published,true)});
     }
-    return {status:'draft',programmes,coverage:'Published NGO production-area observations. No audited impact or financial claims.'};
+    const report = {status:'draft',programmes,coverage:'Published NGO production-area observations. No audited impact or financial claims.'};
+    if (format==='html') return {
+      status:'draft', mimeType:'text/html;charset=utf-8', filename:'production-area-brief.html', html:funderBrief(report),
+    };
+    return report;
   });
 }

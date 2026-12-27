@@ -37,6 +37,23 @@ module.exports = async function accessTests({
     const viewerAccess = await tool(viewer, 'get_connection');
     assert.ok(!viewerAccess.canEditDesign && !viewerAccess.canAttachFiles && !viewerAccess.fullGardenAccess);
     assert.notEqual(coverage.manageAccessUrl, viewerAccess.manageAccessUrl);
+    const visible = (await viewer.listTools()).tools.map(t => t.name);
+    const guide = await tool(viewer, 'get_tool_coverage', {
+      workflow: 'all', hostTools: visible.filter(n => n !== 'get_site_conditions')
+    });
+    const steps = guide.workflows.flatMap(g => g.steps);
+    const action = name => steps.find(s => s.name === name);
+    assert.deepEqual([...new Set(steps.map(a => a.name))].sort(), [...visible].sort());
+    assert.equal(action('get_site_conditions').state, 'missing-from-host');
+    assert.equal(action('move_proposed_items').state, 'needs-permission');
+    assert.equal(action('get_design').state, 'scope-and-host-present');
+    assert.equal(guide.workflows.find(g => g.task === 'access').appUrl, viewerAccess.manageAccessUrl);
+    assert.ok(guide.workflows.find(g => g.task === 'journal').appOnly);
+    assert.equal(guide.workflows.some(g => g.task === 'operator'), false);
+    const noHost = await tool(c, 'get_tool_coverage', {workflow:'move-tree'});
+    assert.deepEqual(noHost.workflows.map(g => g.task), ['move-tree']);
+    assert.ok(noHost.workflows[0].steps.every(s => s.hostVisible === null && s.state === 'host-unchecked'));
+    await tool(c, 'get_tool_coverage', {workflow:'made-up'}, true);
     assert.equal(new URL(viewerAccess.manageAccessUrl).searchParams.get('assistant'), viewerAccess.connectionRef);
     const connections = (await post('account')).connections;
     const grantId = (ref) => connections.find((t) => t.id.slice(0, 8) === ref).id;
@@ -246,6 +263,27 @@ module.exports = async function accessTests({
     assert.equal(layout.changes.length, 2);
     const planted = await tool(c, 'add_design_features', {...rowPlan, previewId:layout.previewId, apply:true});
     const treeId = layout.changes.find(ch => ch.defId).id;
+    const centres = await tool(c,'get_design',{siteId,section:'positions'});
+    const fixed = centres.features.find(row => row.defId === 'shade_house');
+    const plannedCentre = centres.features.find(row => row.itemId === treeId);
+    assert.ok(centres.canEditDesign && plannedCentre.eligibleForMove && !fixed.eligibleForMove);
+    const relative = { siteId, expectedRevision:planted.revision, anchorId:fixed.itemId,
+      toward:{itemId:treeId,percentages:[25,50]} };
+    const comparison = await tool(c,'compare_garden_layouts',relative);
+    assert.equal(comparison.saved,false);
+    assert.deepEqual(comparison.layouts.map(l=>l.differences[0].changeToReferencePercent),[-25,-50]);
+    const half = comparison.layouts[1].differences[0].to;
+    for (const axis of ['x','y']) assert.ok(Math.abs(half[axis] - (fixed[axis]+plannedCentre[axis])/2) < 1e-12);
+    const draftMove = await tool(c,'move_proposed_items',{siteId,expectedRevision:planted.revision,
+      moves:[{itemId:treeId,at:half}],source:'Halfway towards the shade house',retryKey:'spoken-halfway'});
+    assert.deepEqual(draftMove.changes[0].after,half);
+    assert.equal((await tool(c,'get_design',{siteId})).revision,planted.revision);
+    for(const override of [{anchorId:treeId},{anchorId:'unknown'},{anchorId:undefined},
+      {toward:{itemId:fixed.itemId,percentages:[50]},anchorId:treeId},
+      {toward:{itemId:treeId,percentages:[0]}},{toward:{itemId:treeId,percentages:[100]}},
+      {options:[{moves:[{itemId:treeId,x:0.1,y:0.1}]}]}])
+      await tool(c,'compare_garden_layouts',{...relative,...override},true);
+    ok(true,'a spoken fraction gives the exact reviewed centre and cannot move an existing item or write on preview');
     const target = { x: 0.36, y: 0.22 };
     const movement = {siteId, expectedRevision:planted.revision, retryKey:'tree-move-1',
       moves:[{itemId:treeId, at:target}], source:'Reviewed new position'};
@@ -257,6 +295,7 @@ module.exports = async function accessTests({
     await tool(c, 'move_proposed_items', {...approvedMove, moves:[{itemId:treeId, at:{...target,y:0.31}}]}, true);
     assert.equal((await tool(c,'get_design',{siteId})).revision, planted.revision);
     const moved = await tool(c, 'move_proposed_items', approvedMove);
+    await tool(c,'compare_garden_layouts',relative,true);
     assert.deepEqual(await tool(c,'move_proposed_items',approvedMove), moved);
     const freshChat = await connect(full);
     try {
@@ -368,6 +407,9 @@ module.exports = async function accessTests({
     const paused = await tool(c, 'get_connection');
     assert.ok(!paused.canEditDesign && !paused.canAttachFiles && !paused.fullGardenAccess);
     assert.deepEqual(paused.scopes, ['field:read']);
+    const pauseGuide = await tool(c, 'get_tool_coverage', { workflow:'windbreak', hostTools:visible });
+    assert.equal(pauseGuide.workflows[0].steps.find(s=>s.name==='add_design_features').state, 'paused');
+    assert.equal(pauseGuide.workflows[0].steps.find(s=>s.name==='get_design').state, 'scope-and-host-present');
     assert.deepEqual(paused.siteIds, before.siteIds);
     assert.equal(paused.expiresAt, before.expiresAt);
     const stopped = await tool(
@@ -439,6 +481,64 @@ module.exports = async function accessTests({
       (await tool(c, 'get_connection')).accessMode === 'all',
       'cancelling or timing out never changes another grant'
     );
+    // Opting in is a separate owner's decision. Full OAuth access alone
+    // must keep the original behaviour, even if a client guesses a revision.
+    const instruction = {...movement,expectedRevision:moved.revision,apply:true,
+      retryKey:'design-instruction',moves:[{itemId:treeId,at:half}]};
+    assert.equal((await tool(c,'get_connection')).directDesignRevision,null);
+    await tool(c,'move_proposed_items',{...instruction,directDesignRevision:8},true);
+    await post('garden-access', toggle(viewerId,5,'direct-on'),403);
+    await post('garden-access', toggle(id,8,'direct-on'),403,users['connector-ngo']);
+    await post('garden-access', toggle(id,7,'direct-on'),409);
+    await post('garden-access', {...toggle(id,8,'direct-on'),scopes:['field:org']},400);
+    assert.equal((await post('garden-access',toggle(id,8,'direct-on'))).status,'direct-on');
+    const fast = await tool(c,'get_connection');
+    assert.equal(fast.directDesignRevision,9);
+    assert.deepEqual(fast.scopes,coverage.scopes);
+    assert.equal((await tool(viewer,'get_connection')).directDesignRevision,null);
+    assert.equal((await post('account')).connections.find(g=>g.id===id).directDesignEdits,true);
+    const executeMove = {...instruction,directDesignRevision:fast.directDesignRevision};
+    for (const override of [{directDesignRevision:8},{previewId:reviewed.previewId},{apply:false},
+      {moves:[{itemId:fixed.itemId,at:target}]},{expectedRevision:planted.revision}])
+      await tool(c,'move_proposed_items',{...executeMove,...override},true);
+    await tool(viewer,'move_proposed_items',executeMove,true);
+    await tool(c,'create_design',{...creation,siteId:fromApp,directDesignRevision:9,apply:true},true);
+    await tool(c,'save_survey_draft',{...partial,directDesignRevision:9,apply:true},true);
+    assert.equal((await tool(c,'get_design',{siteId})).revision,moved.revision);
+    const quickMove = await tool(c,'move_proposed_items',executeMove);
+    assert.equal(quickMove.saved,true);
+    assert.deepEqual(await tool(c,'move_proposed_items',executeMove),quickMove);
+    const afterMove = (await tool(c,'get_design',{siteId,section:'positions'})).features.find(i=>i.itemId===treeId);
+    assert.deepEqual({x:afterMove.x,y:afterMove.y},half);
+    const addRow = {...rowPlan,retryKey:'direct-windbreak',expectedRevision:quickMove.revision,
+      trees:[{defId:plannedCentre.defId,at:{x:0.21,y:0.67}},{defId:plannedCentre.defId,at:{x:0.31,y:0.67}}],
+      lines:[{kind:'windbreak',status:'proposed',points:[{x:0.18,y:0.67},{x:0.4,y:0.67}]}],
+      apply:true,directDesignRevision:9};
+    await tool(c,'add_design_features',{...addRow,items:creation.items},true);
+    await tool(c,'add_design_features',{...addRow,lines:[{...addRow.lines[0],status:'existing'}]},true);
+    await tool(c,'add_design_features',{...addRow,zones:[{...creation.zones[0],status:'existing'}]},true);
+    const group = await tool(c,'add_design_features',addRow);
+    assert.equal(group.changed.length,3);
+    assert.deepEqual(await tool(c,'add_design_features',addRow),group);
+    const undoRequest = {...executeMove,expectedRevision:group.revision,retryKey:'move-back-to-reviewed',
+      moves:[{itemId:treeId,at:target}]};
+    await post('garden-access',toggle(id,9,'direct-off'));
+    await tool(c,'move_proposed_items',undoRequest,true);
+    await post('garden-access',toggle(id,10,'direct-on'));
+    await tool(c,'move_proposed_items',undoRequest,true);
+    await post('garden-access',toggle(id,11,'pause'));
+    await post('garden-access',toggle(id,12,'direct-on'),403);
+    await post('garden-access',toggle(id,12,'enable'));
+    assert.equal((await tool(c,'get_connection')).directDesignRevision,null);
+    await post('garden-access',toggle(id,13,'direct-on'));
+    await post('connection-sites',{id,access:{mode:'selected'},siteIds:[siteId],expectedRevision:14});
+    assert.equal((await tool(c,'get_connection')).directDesignRevision,null);
+    await post('garden-access',toggle(id,15,'direct-on'));
+    await tool(c,'move_proposed_items',{...undoRequest,siteId:fixture.siteA,directDesignRevision:16},true);
+    await post('garden-access',toggle(id,16,'enable'));
+    assert.equal((await tool(c,'get_design',{siteId})).revision,group.revision);
+    assert.equal((await tool(c,'get_connection')).directDesignRevision,null);
+    ok(true,'an owner can opt into requested design changes only, batch one windbreak and stop access without reauthorising the account');
   } finally {
     await c.close();
     await viewer.close();

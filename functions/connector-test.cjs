@@ -214,8 +214,14 @@ async function tool(client, name, args = {}, expectError = false) {
     try {
       if (who === 'connector-funder') {
         const portfolio=await tool(c,'get_funder_report');
+        const printed=await tool(c,'get_funder_report',{format:'html'});
+        ok(printed.status==='draft' && printed.html.includes('<!doctype html>') &&
+          printed.html.includes('Published sites counted</dt><dd>1</dd>') &&
+          !/org-a|synthetic garden|private notes|<script/i.test(printed.html) && !printed.programmes,
+          'printable brief includes only the approved published aggregates');
         ok(portfolio.programmes.length===1 && portfolio.programmes[0].summary.sites===1 && !JSON.stringify(portfolio).includes('synthetic garden'),'portfolio limits exposure to enabled aggregates');
       }
+      if (who !== 'connector-funder') await tool(c,'get_funder_report',{format:'html'},true);
       const result = await tool(c, 'get_organization_production', { organizationId: 'org-a' });
       if (who === 'connector-funder') ok(!('sites' in result) && result.summary.sites === 1 && !JSON.stringify(result).includes('Private'), 'funder receives published aggregate only');
       else ok(result.sites.length === 2, 'authorised NGO sees own production observations');
@@ -232,7 +238,12 @@ async function tool(client, name, args = {}, expectError = false) {
     ok(place.siteId===(await tool(copilot,'create_site',apply)).siteId,'create replays a stable receipt');
     ok((await tool(copilot,'list_sites')).sites.length===0,'new private garden does not grant itself access');
     const reconnected = await connect(await oauth(users['connector-a'],'field:read',[place.siteId]));
-    try {ok((await tool(reconnected,'get_site',{siteId:place.siteId})).place.name===brief.name,'new grant reads the selected new site');} finally {await reconnected.close();}
+    try {
+      ok((await tool(reconnected,'get_site',{siteId:place.siteId})).place.name===brief.name,'new grant reads the selected new site');
+      await require('./connector-record-export-test.cjs')({
+        user: users['connector-a'], otherUser: users['connector-b'], client:copilot, deniedClient:reconnected, tool, ok, db
+      });
+    } finally {await reconnected.close();}
     const period={from:'2025-01-01T00:00:00Z',through:'2025-01-31T23:59:59Z'};
     const expense={item:'Box',amountCents:1250,category:'other',spentAt:'2025-01-10T12:00:00Z'};
     const quote=await tool(copilot,'plan_budget',{lines:[{item:'Box',quantity:1,unitCents:1250}]});
@@ -294,6 +305,7 @@ async function tool(client, name, args = {}, expectError = false) {
   const studioClient=await connect(await oauth(standalone, 'field:read'));
   try {
     const plan=await tool(studioClient,'get_design',{siteId:fixture.siteA});
+    await require('./connector-drawing-test.cjs')({tool,ok,studioClient,fixture,studioRef,studioDesign,plan});
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}
