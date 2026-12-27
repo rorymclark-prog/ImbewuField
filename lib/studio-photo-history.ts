@@ -1,0 +1,70 @@
+import type { StudioFrame } from './studio-projection';
+import type { AffineRegistration } from './assistant-registration';
+
+export interface OriginalPhoto {
+  id: string;
+  siteId: string;
+  name: string;
+  size: number;
+  mime: string;
+  sha256: string;
+}
+
+export type PhotoDraft = AffineRegistration & {
+  id: string;
+  assetId: string;
+  siteId: string;
+  sourceWidth: number;
+  sourceHeight: number;
+  sourceSha256: string;
+  targetFrame: StudioFrame;
+  status: string;
+  purpose: string;
+  note: string;
+};
+
+export type HistoricalPhoto = { draft: PhotoDraft; original: OriginalPhoto };
+
+const frameKeys = ['centerLat', 'centerLng', 'zoom', 'imgW', 'imgH', 'mPerPx'] as const;
+export function frameKey(frame: StudioFrame) {
+  return frameKeys.map(key => frame[key]).join('/');
+}
+
+// The matrix belongs to one original and one saved projection. A similar-looking
+// site or a new scale is not interchangeable, even if the image dimensions match.
+export function studioPhotos(siteId: string, frame: StudioFrame, drafts: PhotoDraft[], originals: OriginalPhoto[]) {
+  const valid: HistoricalPhoto[] = [];
+  for (const draft of drafts) {
+    if (!draft || draft.siteId !== siteId || draft.status !== 'needs-visual-review'
+      || draft.purpose !== 'historical-site-evidence' || !draft.targetFrame
+      || !frameKeys.every(k => Number.isFinite(frame[k]) && frame[k] === draft.targetFrame[k])
+      || !Array.isArray(draft.controls) || draft.controls.length < 3
+      || !/^[a-f0-9]{64}$/.test(draft.id) || !Array.isArray(draft.matrix)
+      || draft.matrix.length !== 6 || !draft.matrix.every(Number.isFinite)
+      || ![draft.sourceWidth, draft.sourceHeight].every(n => Number.isInteger(n) && n > 0 && n <= 30000)) continue;
+    const [a,b,c,d] = draft.matrix;
+    if (Math.abs(a*d-b*c) < 1e-12) continue;
+    const original = originals.find(o => o.siteId === siteId && o.id === draft.assetId
+      && /^[a-f0-9]{64}$/.test(o.sha256) && o.sha256 === draft.sourceSha256
+      && ['image/jpeg', 'image/png', 'image/webp'].includes(o.mime));
+    if (original) valid.push({ draft, original });
+  }
+  return valid.sort((a,b) => a.original.name.localeCompare(b.original.name));
+}
+
+// Use the same signed-in download and byte verification for the account and
+// Studio viewers. The downloaded file is never a saved base or an export input.
+export async function verifiedOriginal(asset: Pick<OriginalPhoto,'id'|'size'|'sha256'>, token: string, signal?: AbortSignal) {
+  const base = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === '1'
+    ? (process.env.NEXT_PUBLIC_ASSISTANT_EMULATOR_ORIGIN ?? 'http://127.0.0.1:5001/fieldproof-sa/europe-west1/imbewuConnector')
+    : 'https://europe-west1-fieldproof-sa.cloudfunctions.net/imbewuConnector';
+  const r = await fetch(`${base}/account-attachment?asset=${encodeURIComponent(asset.id)}`, {
+    headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal,
+  });
+  if (!r.ok) throw Error('The original could not be opened. Try again after signing in.');
+  const blob = await r.blob();
+  const checksum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
+    .map(n => n.toString(16).padStart(2, '0')).join('');
+  if (checksum !== asset.sha256 || blob.size !== asset.size) throw Error('Original file verification failed.');
+  return blob;
+}

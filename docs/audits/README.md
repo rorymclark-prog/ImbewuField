@@ -1,5 +1,7 @@
 # ImbewuField audit archive
 
+- [27 December 2026 — Studio photo history](2026-12-27/studio-photo-history.md) records private photo verification, map alignment and phone checks.
+
 - [27 November 2026 — Correction pins and design changes](2026-11-27/saved-illustration-review.md)
 
 - [26 November 2026 — Classic illustration finishes](2026-11-26/classic-map-media.md) covers the style picker, paper defaults and monochrome print checks.
