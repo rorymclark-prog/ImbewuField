@@ -3,8 +3,10 @@ import {
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
 } from '../../../lib/design-elements';
 import { alignSketch } from './sketch-alignment';
+import { geographicPath, geographicPoint, longitudeOnFrame } from './geography';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
+import { isWithinSouthAfrica } from '../../../lib/biome';
 import { rawJsonIsLossless } from '../../../lib/lossless-json';
 import {
   makeMercatorUnprojector,
@@ -200,7 +202,7 @@ function satellite(state: Canvas) {
 function convert(state: Canvas, at: InputPoint): Pair {
   if ('x' in at) return [at.x, at.y];
   if (!satellite(state)) fail('Use normalised positions on a custom or rescaled base.');
-  const xy = projectorForFrame(state.frame)([at.lon, at.lat]);
+  const xy = projectorForFrame(state.frame)([longitudeOnFrame(at.lon, state.frame.centerLng), at.lat]);
   if (!xy.every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
     fail('A position falls outside this Studio frame. Check the site and trace. No point was clipped.');
   return xy;
@@ -282,16 +284,22 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     false,
     async ({ siteId }, c) => {
       let biome: string | null = null;
+      let localScreen = false;
       if (siteId) {
         const site = await store.requireSite(c, siteId);
+        // A saved name such as Savanna also occurs on other continents. The
+        // Studio biome table is a South African reference, not a global lookup.
+        localScreen = isWithinSouthAfrica(site.lat, site.lon);
         const places = (await store.map(c.grant.uid, 'places').get()).data()?.places;
         const value = site.placeId && places?.find((p: Row) => p.id === site.placeId)?.biome;
         if (typeof value === 'string') biome = value.trim() || null;
       }
-      const climates = biomeClimates(biome);
+      const climates = localScreen ? biomeClimates(biome) : null;
       return {
         biome, climates,
-        plantingNote: 'These are Studio options. Unknown climate means unfiltered. Check local frost, exposure, soil, water, space and the grower’s goals. No spacing or suitability is guaranteed.',
+        plantingNote: climates
+          ? 'Studio options screened by the saved South African biome. Check local frost, exposure, soil, water and space before planting.'
+          : 'Unknown climate means unfiltered. These are drawing options from a South African catalogue. Check local suitability and restrictions before suggesting plants.',
         trees: availableTrees.flatMap(defId => {
           const card = ELEMENTS_BY_ID[defId];
           if (!elementVisibleInPalette(card, climates)) return [];
@@ -316,6 +324,8 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     false,
     async ({ siteId, points }, c) => {
       const { state, site } = await load(c, siteId);
+      if (!state && Math.abs(site.lat) > 85)
+        fail('Satellite drawings support site centres from 85° south to 85° north.', 409);
       const canvas = state ?? { frame: studioFrame(null, site.lat, site.lon) };
       const back = spatial(canvas);
       const { centerLng, centerLat, zoom, imgW, imgH, mPerPx } = canvas.frame;
@@ -326,7 +336,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         georeferenced: satellite(canvas),
         points: points.map((at: InputPoint) => {
           const xy = convert(canvas, at);
-          return { x: xy[0], y: xy[1], lonLat: satellite(canvas) ? back(xy) : null };
+          return { x: xy[0], y: xy[1], lonLat: satellite(canvas) ? geographicPoint(back(xy)) : null };
         }),
       };
     }
@@ -356,16 +366,13 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
             type: 'Feature',
             id,
             properties,
-            geometry: { type: 'Point', coordinates: back([row.x, row.y]) },
+            geometry: { type: 'Point', coordinates: geographicPoint(back([row.x, row.y])) },
           };
-        const path = row.points.map(back);
-        const polygon = state.zones.includes(row);
-        if (polygon && JSON.stringify(path[0]) !== JSON.stringify(path[path.length - 1])) path.push(path[0]);
         return {
           type: 'Feature',
           id,
           properties,
-          geometry: polygon ? { type: 'Polygon', coordinates: [path] } : { type: 'LineString', coordinates: path },
+          geometry: geographicPath(row.points.map(back), state.zones.includes(row)),
         };
       });
       return {
