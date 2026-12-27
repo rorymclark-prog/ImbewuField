@@ -50,6 +50,8 @@ import { formatDesignTranslation } from '@/lib/design-studio-i18n';
 import { PLAIN_HARD_SURFACE_PAINT } from '@/lib/sheet-base-mute';
 import { authoritativeHouseFootprints, sameFootprint } from '@/lib/house-footprints';
 import { useLanguage } from '@/lib/i18n';
+import PhotoHistory, { type PhotoSession } from './PhotoHistory';
+import { frameKey } from '@/lib/studio-photo-history';
 import SectorOverlay from './SectorOverlay';
 
 type ToolKind = 'select' | 'place' | 'zone' | 'line';
@@ -181,6 +183,7 @@ export interface DesignCanvasProps {
   /** Satellite and paper are always available; a farmer photo becomes a third position after
    * upload. The rail never hides the paper-preview control from a no-photo farm. */
   rivierView?: { wide: boolean; image?: { data: string; credit: string } };
+  historySession?: PhotoSession;
   basePhoto?: { mode: DesignBaseMode; hasPhoto: boolean; onSelect: (mode: DesignBaseMode) => void } | null;
   // Slope + aspect (from lib/elevation) → the approximate on-contour guide lines.
   slopeDeg?: number;
@@ -588,6 +591,7 @@ export default function DesignCanvas({
   onPlaceBedBlock,
   onToggleSiteReferences,
   onToggleSector,
+  historySession,
   basePhoto,
   rivierView,
   slopeDeg,
@@ -620,6 +624,9 @@ export default function DesignCanvas({
   const svgRef = useRef<SVGSVGElement>(null);
   const { imgW, imgH, mPerPx } = frame;
   const onPaper = basePhoto?.mode === 'blank';
+  const [historyLayer, setHistoryLayer] = useState<SVGGElement | null>(null);
+  const history = !rivierView && !onPaper && !baseAlign && historySession?.siteId === state.siteId
+    ? historySession : undefined;
   // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
   const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : frame.satDataUrl;
   const underlayDataUrl = rivierView ? null : frame.underlayDataUrl ?? null;
@@ -2440,6 +2447,9 @@ export default function DesignCanvas({
         ) : underlayDataUrl ? null : (
           <rect x={0} y={0} width={imgW} height={imgH} fill="#FFFEFA" />
         )}
+
+        {/* Only the live viewer gets the history layer. Exports still use the chosen base. */}
+        {history && <g ref={setHistoryLayer} pointerEvents="none" aria-hidden="true" />}
 
         {/* A blank Studio is the paper plan, not an empty map. A referenced house may not yet be
             a Studio zone, so retain its light fill and definite edge using the sheet's one shared
@@ -4632,6 +4642,8 @@ export default function DesignCanvas({
         </button>
       )}
 
+      {history && <PhotoHistory {...history} frame={frame} layer={historyLayer}
+        key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame)])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds
           the iOS home-indicator safe area (see app/layout.tsx's viewport-fit=cover — without
           it env() here is always 0) so this doesn't sit under/behind the gesture bar when the

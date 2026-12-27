@@ -3722,6 +3722,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               satellite={satellite} onSatellite={setSatellite} failed={aerial.failed} retry={aerial.retry}
               safe={safeMode.active} loading={!aerial.image} />}
             <DesignCanvas
+              historySession={!rivierPractice && !fieldEditSample && !authLoading && user && reviewReady?.uid === user.uid
+                && reviewReady.siteId === siteId && designBaseMode(canvasState) === 'satellite'
+                ? { user, siteId, requested: params.get('flight') ?? '' } : undefined}
               rivierView={rivierMap ? { wide, image: satellite ? aerial.image : undefined } : undefined}
               frame={frame}
               state={canvasState}

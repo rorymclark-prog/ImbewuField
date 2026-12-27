@@ -5,6 +5,8 @@ import PhotoRegistrationPreview, { type RegistrationPreview } from '@/components
 import { useRegisterBackControl } from '@/components/BackControl';
 import { numberLabel } from '@/lib/format-figures';
 import { useAuth } from '@/lib/auth';
+import { verifiedOriginal } from '@/lib/studio-photo-history';
+import { coordinateSiteIdParts } from '@/lib/site-id';
 
 import { accessData, button, card, ConnectionPanel, empty, GardenChoice, primary, type Choice, type Connection, type Permissions } from './GardenAccess';
 
@@ -52,17 +54,13 @@ export default function ImbewuConnection() {
     if (!user) return;
     setBusy(true); setError('');
     try {
-      const base = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === '1' ? (process.env.NEXT_PUBLIC_ASSISTANT_EMULATOR_ORIGIN ?? 'http://127.0.0.1:5001/fieldproof-sa/europe-west1/imbewuConnector') : 'https://europe-west1-fieldproof-sa.cloudfunctions.net/imbewuConnector';
-      const r = await fetch(`${base}/account-attachment?asset=${encodeURIComponent(a.id)}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
-      if (!r.ok) throw Error('The original could not be opened. Try again after signing in.');
-      const blob = await r.blob();
-      const checksum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, '0')).join('');
-      if (checksum !== a.sha256 || blob.size !== a.size) throw Error('Original file verification failed.');
+      const blob = await verifiedOriginal(a, await user.getIdToken());
       const url = URL.createObjectURL(blob);
       if (a.mime.startsWith('image/')) setPreview({ url, name: a.name });
       else { const link = document.createElement('a'); link.href = url; link.download = a.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000); }
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  const gardenPin = coordinateSiteIdParts(site);
   const gardenScopes=account?.gardenScopes??[];
   const available=!!consent && gardenScopes.length>0 && gardenScopes.every(scope=>consent.scopes.some(s=>s.id===scope))
     && !consent.scopes.some(s=>!s.optional&&s.id!=='field:read');
@@ -153,7 +151,7 @@ export default function ImbewuConnection() {
         <p className="text-sm">The connection expires after 90 days. It gives no access to your Gmail, Drive or computer.</p>
       </section> : <>
         <ConnectionPanel key={panel} account={account} busy={busy} disconnect={disconnect} save={saveAccess}/>
-        <section className="space-y-3 rounded-2xl border p-5"><h2 className="text-xl font-semibold">Site originals</h2><p>Imported originals keep their source, byte count and fingerprint. They are separate from the small evidence thumbnails stored on a device.</p><label className="block">Site<select className="mt-1 block min-h-12 w-full max-w-full rounded-lg border bg-transparent px-3" value={site} onChange={e => setSite(e.target.value)}>{account.sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label><p>Completed imports remain in ImbewuField after the chat closes.</p>{attachments.length ? <ul className="space-y-4">{attachments.map(a => <li key={a.id} className="space-y-2 rounded-xl border p-4"><h3 className="font-semibold">{a.name}</h3><p>{numberLabel(a.size)} bytes · {a.mime}</p><p>Source: {a.source.reference}</p><p className="text-sm">Import authorisation: {a.source.authorisation}</p><p className="break-all text-xs">SHA-256: {a.sha256}</p><button className={button} disabled={busy} onClick={() => { setActiveRegistration(null); void openOriginal(a); }}>Open original {a.name}</button></li>)}</ul> : <p>No originals are attached to this site.</p>}{registrations.map(r => <div key={r.id} className="rounded-xl border p-4"><h3 className="font-semibold">Historical photo registration draft</h3><p>{r.note}</p><button className={button} disabled={busy} onClick={() => { const a = attachments.find(a => a.id === r.assetId); if (a) {setActiveRegistration(r); void openOriginal(a);} }}>Review registered photograph</button></div>)}{preview && activeRegistration ? <PhotoRegistrationPreview originalUrl={preview.url} registration={activeRegistration} design={registrationDesign} /> : preview && <figure><img src={preview.url} alt={preview.name} className="max-h-[70vh] w-full rounded-xl object-contain" /><figcaption>{preview.name} · Original bytes verified</figcaption></figure>}</section>
+        <section className="space-y-3 rounded-2xl border p-5"><h2 className="text-xl font-semibold">Site originals</h2><p>Imported originals keep their source, byte count and fingerprint. They are separate from the small evidence thumbnails stored on a device.</p><label className="block">Site<select className="mt-1 block min-h-12 w-full max-w-full rounded-lg border bg-transparent px-3" value={site} onChange={e => setSite(e.target.value)}>{account.sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label><p>Completed imports remain in ImbewuField after the chat closes.</p>{attachments.length ? <ul className="space-y-4">{attachments.map(a => <li key={a.id} className="space-y-2 rounded-xl border p-4"><h3 className="font-semibold">{a.name}</h3><p>{numberLabel(a.size)} bytes · {a.mime}</p><p>Source: {a.source.reference}</p><p className="text-sm">Import authorisation: {a.source.authorisation}</p><p className="break-all text-xs">SHA-256: {a.sha256}</p><button className={button} disabled={busy} onClick={() => { setActiveRegistration(null); void openOriginal(a); }}>Open original {a.name}</button></li>)}</ul> : <p>No originals are attached to this site.</p>}{registrations.map(r => <div key={r.id} className="rounded-xl border p-4"><h3 className="font-semibold">Historical photo registration draft</h3><p>{r.note}</p><button className={button} disabled={busy} onClick={() => { const a = attachments.find(a => a.id === r.assetId); if (a) {setActiveRegistration(r); void openOriginal(a);} }}>Review registered photograph</button>{gardenPin && <a className="block underline mt-3" href={`/design?lat=${gardenPin.lat}&lon=${gardenPin.lon}&flight=${encodeURIComponent(r.id)}`}>Compare in Design Studio</a>}</div>)}{preview && activeRegistration ? <PhotoRegistrationPreview originalUrl={preview.url} registration={activeRegistration} design={registrationDesign} /> : preview && <figure><img src={preview.url} alt={preview.name} className="max-h-[70vh] w-full rounded-xl object-contain" /><figcaption>{preview.name} · Original bytes verified</figcaption></figure>}</section>
         <section className="space-y-3 rounded-2xl border p-5"><h2 className="text-xl font-semibold">Connect an MCP-compatible assistant</h2><p>Use the ImbewuField private plugin, or add the following Streamable HTTP endpoint in a host that supports OAuth and remote MCP:</p><code className="block break-all rounded-lg border p-3">https://imbewufield.vercel.app/api/assistant/mcp</code><p>Your host should open this app’s sign-in and site-selection page. An installed plugin card alone does not mean the connection is authenticated.</p></section>
       </>}
     </>}
