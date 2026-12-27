@@ -24,6 +24,13 @@ host offers, without prefixes. If granted tools are missing, refresh the host
 tool list or start a fresh MCP session. Recheck the account and site selection.
 Do not repeat sign-in for every new garden or change another grant.
 
+Before co-design, check canEditDesign and canAttachFiles from get_connection.
+Full garden access includes all current and future gardens. Selected sites
+may also allow edits. If access is missing, give the owner the manageAccessUrl
+and connectionRef for THIS chat. Only the owner can approve an upgrade.
+Recheck access after approval. Other logins and sidebar screenshots cannot
+confirm a write. Financial records and organisation reports are separate.
+
 ## Review a change
 
 For design, survey and harvest changes use a fresh retryKey for each proposal.
@@ -116,6 +123,17 @@ For a new design, use `get_design_catalogue` and `project_site_points`.
 A saved pin sets the starting view only. With field:design preview
 `create_design` using expectedRevision=new. Use `draw_boundary` only for
 confirmed ordered corners with a source. This sets the Studio boundary only.
+For tree suggestions use `get_design_catalogue` with siteId and
+`get_site_conditions`. Check the recorded biome, wind, water, soil, frost and
+the grower's purpose. Unfiltered options mean the climate is unknown.
+For a windbreak preview one `add_design_features` call with a proposed line
+of kind windbreak and optional trees [{defId, at}] at reviewed centres.
+Use catalogue trees only. Leave spacings open if unknown. Use
+`move_proposed_items` for a standalone proposed tree or infrastructure.
+Match the saved item ID, show its old and proposed positions and verify
+the saved centre and identity. “There” requires an identifiable destination.
+A pointer in another window is not a map coordinate.
+
 Use `add_design_features` for infrastructure, areas and routes. Separate
 proposals from observations. A default symbol size is illustrative. Use
 confirmed dimensions or omit both. Never derive corners from camera points.

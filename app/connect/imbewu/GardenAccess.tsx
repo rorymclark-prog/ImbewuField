@@ -335,13 +335,26 @@ export function ConnectionPanel({
 }) {
   const [editing, setEditing] = useState('');
   const [pick, setPick] = useState<Choice>(empty);
+  const [requested, setRequested] = useState('');
+  useEffect(() => {
+    const ref = new URLSearchParams(window.location.search).get('assistant');
+    if (ref) setRequested(ref);
+  }, []);
   const connections = account.connections
     .filter((c) => !c.revoked && c.expiresAt > Date.now())
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  const matches = connections.filter(c => c.id.slice(0, 8) === requested);
+  const target = matches.length === 1 ? matches[0].id : undefined;
+  useEffect(() => {
+    if (target) document.getElementById('requested-assistant')?.scrollIntoView({ block: 'start' });
+  }, [target]);
   return (
     <>
       <section className={card + ' space-y-4'}>
         <h2 className="text-xl font-semibold">Connected assistants</h2>
+        {requested && !target && (
+          <p role="alert">This link does not identify one active connection on this account. Check the account and ask your assistant for a fresh link before changing access.</p>
+        )}
         {!connections.length && (
           <p>No active connections. Open the ImbewuField plugin in your assistant to connect.</p>
         )}
@@ -362,7 +375,10 @@ export function ConnectionPanel({
             ['field:design', 'field:survey', 'field:write', 'field:create'].includes(s)
           );
           return (
-            <div key={c.id} className="space-y-2 border-b border-[#bcae91] pb-4">
+            <div key={c.id} id={target === c.id ? 'requested-assistant' : undefined}
+              className={'space-y-2 border-b border-[#bcae91] pb-4' +
+                (target === c.id ? ' scroll-mt-4 rounded-xl bg-white p-3 ring-2 ring-[#284c2c]' : '')}>
+              {target === c.id && <p className="font-semibold text-[#284c2c]">Connection from your assistant link</p>}
               <h3 className="font-semibold">
                 {c.clientName} · {c.id.slice(0, 8)}
               </h3>
