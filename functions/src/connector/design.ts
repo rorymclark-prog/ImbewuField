@@ -1,3 +1,7 @@
+import {
+  biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
+  FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
+} from '../../../lib/design-elements';
 import { alignSketch } from './sketch-alignment';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
@@ -65,6 +69,19 @@ const infrastructure = [
   'solar_panel_ground',
   'washline',
 ] as const;
+// An assistant may propose only these reviewed Studio cards. It cannot
+// assign a species, override canopy sizes or introduce free-text plants.
+const treeIds = [
+  'tree_citrus', 'tree_orange', 'tree_lemon', 'tree_grapefruit', 'tree_mango',
+  'tree_avocado', 'tree_macadamia', 'tree_litchi', 'tree_pawpaw', 'tree_moringa',
+  'tree_natal_plum', 'tree_wild_plum', 'tree_waterberry', 'tree_marula',
+  'tree_kei_apple', 'tree_indigenous', 'tree_apple', 'tree_pear', 'tree_plum',
+  'tree_peach', 'tree_fig', 'tree_pomegranate', 'tree_olive',
+] as const;
+const availableTrees = treeIds.filter(id => {
+  const card = ELEMENTS_BY_ID[id];
+  return card?.category === 'growing' && !card.deprecated;
+});
 const lines = ['swale', 'fence', 'path', 'bedpath', 'pipe', 'drip', 'windbreak', 'greywater'] as const;
 const areas = [
   'house',
@@ -113,6 +130,8 @@ const area = z
   .strict();
 const batch = {
   items: z.array(item).max(50).default([]),
+  trees: z.array(z.object({ defId: z.enum(availableTrees), at: point }).strict()).max(50)
+    .optional().describe('Proposed catalogue trees only. Use reviewed centres, never inferred spacings.'),
   lines: z.array(line).max(20).default([]),
   zones: z.array(area).max(20).default([]),
 };
@@ -257,18 +276,37 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
   };
   tool(
     'get_design_catalogue',
-    'List allowed Studio infrastructure, ground features and routes. Use catalogue IDs, never species or assumed sizes.',
+    'List Studio cards, routes and proposed trees. Supply siteId to screen against the recorded biome. Also read get_site_conditions before suggesting a windbreak.',
     'field:read',
-    {},
+    { siteId: selected.siteId.optional() },
     false,
-    async () => ({
-      infrastructure,
-      lines,
-      areas,
-      coordinates:
-        'Use {lon,lat} on satellite or normalised {x,y}, origin top left. Include both width and height in metres only if known. Missing sizes use illustrative Studio symbols.',
-      boundary: 'Use draw_boundary for confirmed corners. A Studio boundary does not change legal parcels.',
-    })
+    async ({ siteId }, c) => {
+      let biome: string | null = null;
+      if (siteId) {
+        const site = await store.requireSite(c, siteId);
+        const places = (await store.map(c.grant.uid, 'places').get()).data()?.places;
+        const value = site.placeId && places?.find((p: Row) => p.id === site.placeId)?.biome;
+        if (typeof value === 'string') biome = value.trim() || null;
+      }
+      const climates = biomeClimates(biome);
+      return {
+        biome, climates,
+        plantingNote: 'These are Studio options. Unknown climate means unfiltered. Check local frost, exposure, soil, water, space and the grower’s goals. No spacing or suitability is guaranteed.',
+        trees: availableTrees.flatMap(defId => {
+          const card = ELEMENTS_BY_ID[defId];
+          if (!elementVisibleInPalette(card, climates)) return [];
+          return [{ defId, name: card.name, tip: card.tip, climates: TREE_CLIMATES[defId] ?? null,
+            frost: FROST_SENSITIVE_PLANTING_IDS.has(defId) ? 'sensitive' :
+              FROST_CHECK_PLANTING_IDS.has(defId) ? 'check locally' : 'unspecified' }];
+        }),
+        infrastructure,
+        lines,
+        areas,
+        coordinates:
+          'Use {lon,lat} on satellite or normalised {x,y}, origin top left. Include both width and height in metres only if known. Missing sizes use illustrative Studio symbols.',
+        boundary: 'Use draw_boundary for confirmed corners. A Studio boundary does not change legal parcels.',
+      };
+    }
   );
   tool(
     'project_site_points',
@@ -387,6 +425,12 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
           fail('The boundary must surround this saved pin. Check the site and corners.');
         add(state.zones, { zone: 0, feature: 'boundary', status: 'existing', points: ring });
       }
+      if ((a.items?.length ?? 0) + (a.trees?.length ?? 0) > 50)
+        fail('Preview up to 50 individual items at a time.');
+      for (const { at, defId } of a.trees ?? []) {
+        const [x, y] = convert(state, at);
+        add(state.items, { defId, status: 'proposed', x, y });
+      }
       for (const { at, ...fields } of a.items ?? []) {
         const [x, y] = convert(state, at);
         if ((fields.wM === undefined) !== (fields.hM === undefined))
@@ -410,20 +454,22 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       for (const move of a.moves ?? []) {
         const candidates = state.items.filter((row) => row.id === move.itemId);
         const row = candidates[0];
+        const tree = row?.defId === 'tree_other' || availableTrees.some(id => id === row?.defId);
         if (
           seen.has(move.itemId) ||
           candidates.length !== 1 ||
           row.status !== 'proposed' ||
-          row.fieldBlockId ||
-          row.speciesId ||
-          !infrastructure.some((id) => id === row.defId)
+          row.fieldBlockId !== undefined ||
+          !fraction.safeParse(row.x).success || !fraction.safeParse(row.y).success ||
+          (!tree && (row.speciesId !== undefined || !infrastructure.some(id => id === row.defId)))
         )
-          fail('Only standalone proposed infrastructure may move.');
+          fail('Only standalone proposed infrastructure or planned trees may move.');
         seen.add(row.id);
         const [x, y] = convert(state, move.at);
         if (x === row.x && y === row.y) fail('The proposed position is unchanged.');
-        changed.push({ id: row.id, before: { x: row.x, y: row.y }, after: { x, y }, sourceNote: a.source });
-        Object.assign(row, { x, y, sourceNote: a.source });
+        changed.push({ id: row.id, defId: row.defId, before: { x: row.x, y: row.y }, after: { x, y }, sourceNote: a.source });
+        // A move changes the centre, never the tree identity or original evidence.
+        Object.assign(row, tree ? { x, y } : { x, y, sourceNote: a.source });
       }
       if (a.anchors && (!old || !satellite(state) || state.rev !== 1))
         fail('Only the first unscaled satellite sketch can be aligned.', 409);
@@ -469,7 +515,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
   );
   change(
     'add_design_features',
-    'Add infrastructure, ground areas, zones and routes together to an editable design. Use get_design_catalogue. Mark existing and proposed separately.',
+    'Add proposed trees, infrastructure, ground areas, zones and routes (including a windbreak) together to an editable design. Use get_design_catalogue. Mark existing and proposed separately.',
     { ...invariant, ...batch }
   );
   change(
@@ -487,7 +533,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
   );
   change(
     'move_proposed_items',
-    'Apply reviewed positions to standalone proposed infrastructure. Existing features, species and field blocks stay fixed.',
+    'Move standalone proposed trees or infrastructure to reviewed centres. Preserve species and measurements. Recorded features and field blocks stay fixed.',
     {
       ...invariant,
       moves: z

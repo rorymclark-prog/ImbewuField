@@ -33,6 +33,11 @@ module.exports = async function accessTests({
       coverage.accessMode === 'all' && !coverage.scopes.includes('field:records'),
       'full access is explicit and garden-only'
     );
+    assert.ok(coverage.canEditDesign && coverage.canAttachFiles && coverage.fullGardenAccess);
+    const viewerAccess = await tool(viewer, 'get_connection');
+    assert.ok(!viewerAccess.canEditDesign && !viewerAccess.canAttachFiles && !viewerAccess.fullGardenAccess);
+    assert.notEqual(coverage.manageAccessUrl, viewerAccess.manageAccessUrl);
+    assert.equal(new URL(viewerAccess.manageAccessUrl).searchParams.get('assistant'), viewerAccess.connectionRef);
     const connections = (await post('account')).connections;
     const grantId = (ref) => connections.find((t) => t.id.slice(0, 8) === ref).id;
     const id = grantId(coverage.connectionRef);
@@ -225,6 +230,47 @@ module.exports = async function accessTests({
       applied.rev === 2,
       'first diagram aligns once with approved rotation, no clipping or change on preview'
     );
+    // A real MCP client must be able to do the entire job with its own grant.
+    const options = await tool(c, 'get_design_catalogue', { siteId });
+    assert.ok(options.lines.includes('windbreak'));
+    assert.ok(options.trees.some(t => t.name && t.tip));
+    assert.ok(!options.trees.some(t => ['tree_other', 'tree_guava', 'tree_basin'].includes(t.defId)));
+    await tool(c, 'get_site_conditions', { siteId });
+    const rowPlan = { siteId, expectedRevision: applied.revision, source: 'Illustrative planting test',
+      retryKey: 'garden-planting',
+      trees: [{ defId: options.trees[0].defId, at: { x: 0.26, y: 0.22 } }],
+      lines: [{ kind: 'windbreak', status: 'proposed', points: [{ x: 0.1, y: 0.22 }, { x: 0.4, y: 0.22 }] }] };
+    for (const extra of [{defId:'tree_guava'}, {defId:'tree_other'}, {speciesId:'untrusted'}, {status:'existing'}])
+      await tool(c, 'add_design_features', {...rowPlan, trees:[{...rowPlan.trees[0], ...extra}]}, true);
+    const layout = await tool(c, 'add_design_features', rowPlan);
+    assert.equal(layout.changes.length, 2);
+    const planted = await tool(c, 'add_design_features', {...rowPlan, previewId:layout.previewId, apply:true});
+    const treeId = layout.changes.find(ch => ch.defId).id;
+    const target = { x: 0.36, y: 0.22 };
+    const movement = {siteId, expectedRevision:planted.revision, retryKey:'tree-move-1',
+      moves:[{itemId:treeId, at:target}], source:'Reviewed new position'};
+    await tool(viewer, 'move_proposed_items', movement, true);
+    const reviewed = await tool(c, 'move_proposed_items', movement);
+    assert.deepEqual(reviewed.changes[0].before, rowPlan.trees[0].at);
+    assert.deepEqual(reviewed.changes[0].after, target);
+    const approvedMove = {...movement, previewId:reviewed.previewId, apply:true};
+    await tool(c, 'move_proposed_items', {...approvedMove, moves:[{itemId:treeId, at:{...target,y:0.31}}]}, true);
+    assert.equal((await tool(c,'get_design',{siteId})).revision, planted.revision);
+    const moved = await tool(c, 'move_proposed_items', approvedMove);
+    assert.deepEqual(await tool(c,'move_proposed_items',approvedMove), moved);
+    const freshChat = await connect(full);
+    try {
+      const currentPlan = await tool(freshChat,'get_design',{siteId,section:'items'});
+      assert.equal(currentPlan.revision, moved.revision);
+      const item = currentPlan.features.find(row => row.id === treeId);
+      assert.deepEqual(item, {...layout.changes.find(row => row.id === treeId), ...target});
+      const geometry = await tool(freshChat,'export_design_geojson',{siteId,expectedRevision:moved.revision});
+      const projection = await tool(freshChat,'project_site_points',{siteId,points:[target]});
+      assert.deepEqual(geometry.features.find(row=>row.id === treeId).geometry.coordinates, projection.points[0].lonLat);
+      assert.ok(geometry.features.some(row=>row.properties.kind === 'windbreak' && row.geometry.type === 'LineString'));
+      await tool(freshChat,'export_design_geojson',{siteId,expectedRevision:planted.revision},true);
+      ok(true,'proposed tree and windbreak persist in a fresh client and export at the reviewed coordinates');
+    } finally { await freshChat.close(); }
     const doc = db.doc('user_map_data/' + user.id + '/data/places');
     const current = (await doc.get()).data();
     const direct = { ...current.places[0], id: 'app-only', lat: -29.001, lon: 30.0001, name: 'App fixture' };
@@ -254,6 +300,8 @@ module.exports = async function accessTests({
     );
     await post('connection-sites', change);
     assert.deepEqual(await ids(c), [fixture.siteA]);
+    const projectGrant = await tool(c, 'get_connection');
+    assert.ok(projectGrant.canEditDesign && projectGrant.canAttachFiles && !projectGrant.fullGardenAccess);
     await post('connection-sites', change, 409);
     await tool(c, 'get_site', { siteId }, true);
     const plan = await tool(c, 'get_site_survey', { siteId: fixture.siteA });
@@ -318,6 +366,7 @@ module.exports = async function accessTests({
     ok((await post('garden-access', pause)).status === 'paused', 'owner pauses all garden edits');
     await post('garden-access', pause, 409);
     const paused = await tool(c, 'get_connection');
+    assert.ok(!paused.canEditDesign && !paused.canAttachFiles && !paused.fullGardenAccess);
     assert.deepEqual(paused.scopes, ['field:read']);
     assert.deepEqual(paused.siteIds, before.siteIds);
     assert.equal(paused.expiresAt, before.expiresAt);

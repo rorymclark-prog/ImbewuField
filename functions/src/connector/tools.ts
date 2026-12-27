@@ -25,6 +25,19 @@ const source = z.object({ kind: z.enum(['local_file', 'authorised_connector', 'p
 
 export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, context: Context, issuer: string) {
   const appOrigin = new URL(issuer).origin;
+  // The token may be narrower than a different grant for the same account.
+  // Show the exact assistant connection, never a bearer token or a grant ID.
+  function access(c: Context) {
+    const connectionRef = hash(c.grantId).slice(0, 8);
+    const enabled = (scope: string) => !c.grant.gardenEditingPaused && c.grant.scopes.includes(scope);
+    return {
+      connectionRef,
+      manageAccessUrl: appOrigin + '/connect/imbewu?assistant=' + connectionRef,
+      canEditDesign: enabled('field:design'),
+      canAttachFiles: enabled('field:write'),
+      fullGardenAccess: c.grant.accessMode === 'all' && GARDEN_SCOPES.every(enabled),
+    };
+  }
   const server = new McpServer({
     name: 'imbewu-field',
     title: 'ImbewuField',
@@ -40,8 +53,8 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
         const c = await store.context(context.grantId);
         c.grant = { ...c.grant, scopes: c.grant.scopes.filter(s => context.grant.scopes.includes(s)) };
         if (c.grant.gardenEditingPaused && scope !== 'field:read' && GARDEN_SCOPES.includes(scope))
-          return { isError: true, content: [{ type: 'text', text: 'Garden editing is off. The owner can turn it on in Assistant connections.' }] };
-        if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action.` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(GARDEN_SCOPES.includes(scope)?GARDEN_SCOPES:[scope])])].join(' ')}"`] } };
+          return { isError: true, content: [{ type: 'text', text: `Garden editing is off. The owner can turn it on for this connection at ${access(c).manageAccessUrl}` }] };
+        if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action. Check this connection at ${access(c).manageAccessUrl}` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(GARDEN_SCOPES.includes(scope)?GARDEN_SCOPES:[scope])])].join(' ')}"`] } };
         return out(await run(args, c));
       } catch (e) {
         const status = (e as { status?: number }).status ?? 503;
@@ -54,7 +67,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     const c = await store.context(context.grantId);
     return out({ id: c.grant.uid, ...(c.profile.full_name ? { name: c.profile.full_name } : {}), nickname: `${c.profile.role ?? 'member'}${c.grant.orgId ? ` · ${c.grant.orgId}` : ' · personal account'}` });
   });
-  tool('get_connection', 'Read the granted permissions, selected sites, current role and expiry. Does not grant access to Drive, Gmail or local files.', 'field:read', {}, false, async (_, c) => ({ connectionRef:hash(c.grantId).slice(0,8), connectorVersion:CONNECTOR_VERSION, gardenEditingPaused:c.grant.gardenEditingPaused===true, scopes: c.grant.scopes, siteIds:(await visibleGardens(store,c.grant)).map(s=>s.id), accessMode:c.grant.accessMode??'selected', organizationId: c.grant.orgId, role: c.profile.role, expiresAt: c.grant.expiresAt, operator: c.operator, manageUrl: `${new URL(issuer).origin}/connect/imbewu` }));
+  tool('get_connection', 'Check canEditDesign, canAttachFiles, fullGardenAccess and manageAccessUrl for this exact session, selected sites, role and expiry. Does not grant access to Drive, Gmail or local files.', 'field:read', {}, false, async (_, c) => ({ ...access(c), connectorVersion:CONNECTOR_VERSION, gardenEditingPaused:c.grant.gardenEditingPaused===true, scopes: c.grant.scopes, siteIds:(await visibleGardens(store,c.grant)).map(s=>s.id), accessMode:c.grant.accessMode??'selected', organizationId: c.grant.orgId, role: c.profile.role, expiresAt: c.grant.expiresAt, operator: c.operator, manageUrl: `${new URL(issuer).origin}/connect/imbewu` }));
   tool('list_sites', 'List only this connection’s authorised saved sites and designs. Site IDs are account-specific access targets; organisation membership alone does not expose another person’s map.', 'field:read', {}, false, async (_, c) => ({ sites: await visibleGardens(store,c.grant) }));
   tool('get_site', 'Read the selected site’s saved place, survey and design availability. Missing evidence stays missing; no climate or measurement is inferred.', 'field:read', { siteId: sid }, false, async ({ siteId }, c) => {
     const site = await store.requireSite(c, siteId);

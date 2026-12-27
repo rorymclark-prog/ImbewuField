@@ -287,6 +287,46 @@ test('drawing rejects invalid boundaries, unselected pins and malformed neighbou
   assert.equal(state.lines.length,1);
 });
 
+test('moving an identified tree preserves its evidence and refuses recorded, grouped or unsafe edits',async t=>{
+  const {docs,call,denied}=await start(t);
+  const ref=siteKey+'design_canvas';
+  docs.set(ref,{designCanvasJson:'{}'});
+  await approve(call,'create_design',{...designInput,corners});
+  const all=JSON.parse(docs.get(ref).designCanvasJson);
+  const tree={id:'planned-tree',defId:'tree_other',speciesId:'fixture-id',sourceNote:'Initial planting record',
+    x:0.21,y:0.28,status:'proposed',wM:1,hM:2};
+  const move={siteId:oldSite,source:'Move reviewed by grower',retryKey:'move-tree-1',
+    moves:[{itemId:tree.id,at:corners[1]}]};
+  async function seed(items) {
+    all[oldSite].items=items;
+    docs.set(ref,{designCanvasJson:JSON.stringify(all)});
+    return (await call('get_design',{siteId:oldSite})).revision;
+  }
+  for(const rows of [[tree,tree],...[{status:'existing'},{fieldBlockId:'field-1'},{defId:'gate'},
+    {defId:'tree_guava'},{defId:'unknown'},{x:-1}].map(overrides=>[{...tree,...overrides}])]) {
+    const expectedRevision=await seed(rows);
+    await denied('move_proposed_items',{...move,expectedRevision});
+    assert.equal((await call('get_design',{siteId:oldSite})).revision,expectedRevision);
+  }
+  const expectedRevision=await seed([tree]);
+  await approve(call,'move_proposed_items',{...move,expectedRevision});
+  assert.deepEqual(JSON.parse(docs.get(ref).designCanvasJson)[oldSite].items,[{...tree,...corners[1]}]);
+});
+
+test('the tree shortlist uses the saved biome and clearly marks a missing climate',async t=>{
+  const {docs,call,denied}=await start(t);
+  const catalogue=()=>call('get_design_catalogue',{siteId:oldSite});
+  const all=await catalogue();
+  assert.equal(all.climates,null);
+  assert.ok(all.trees.some(entry=>entry.defId==='tree_mango'));
+  docs.get(siteKey+'places').places[0].biome='Grassland';
+  const filtered=await catalogue();
+  assert.deepEqual(filtered.climates,['temperate']);
+  assert.ok(!filtered.trees.some(entry=>entry.defId==='tree_mango'));
+  assert.ok(filtered.trees.some(entry=>entry.defId==='tree_apple'));
+  await denied('get_design_catalogue',{siteId:'site:-29.00000,30.00000'});
+});
+
 test('survey drafts cannot overwrite a concurrent app edit, lose evidence or masquerade as submitted answers',async t=>{
   const {docs,call,denied}=await start(t);
   const live=docs.get(siteKey+'surveys').surveys[oldSite];
