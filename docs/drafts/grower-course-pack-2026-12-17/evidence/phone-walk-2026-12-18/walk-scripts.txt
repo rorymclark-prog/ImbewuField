@@ -1,0 +1,408 @@
+Phone walk scripts, 18 December 2026. Playwright (Node), Chromium, 360 x 740 px. Public app https://imbewufield.vercel.app at b81efdd4.
+Practice data only (Market garden example). Run from an empty folder with lib.js beside each script: node w1.js
+Rename each section to its file name. These are plain-text copies so no build tool picks them up.
+
+
+===== lib.js =====
+const { chromium } = require('playwright');
+const BASE = 'https://imbewufield.vercel.app';
+async function start() {
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+  const browser = await chromium.launch({ proxy: proxy ? { server: proxy } : undefined });
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'en-ZA' });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(30000);
+  return { browser, ctx, page };
+}
+async function enter(page) {
+  await page.goto(BASE + '/samples/market-garden', { waitUntil: 'networkidle', timeout: 90000 });
+  await page.getByRole('button', { name: 'Open market garden workspace' }).click();
+  await page.waitForLoadState('networkidle'); await page.waitForTimeout(2500);
+  await page.getByRole('link', { name: 'Open crop plan' }).waitFor();
+}
+async function dump(page, name, keys = []) {
+  await page.waitForTimeout(1500);
+  const text = await page.evaluate(() => document.body.innerText);
+  require('fs').writeFileSync(name + '.txt', text);
+  await page.screenshot({ path: name + '.png' });
+  const found = keys.map(k => `${text.includes(k) ? 'FOUND  ' : 'MISSING'} ${k}`);
+  console.log(`== ${name} ${page.url().replace(BASE,'')} (${text.length} chars)\n` + found.join('\n'));
+  return text;
+}
+module.exports = { start, enter, dump, BASE };
+
+
+===== w1.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, page } = await start();
+  try {
+    await enter(page);
+    await dump(page, '01-workspace', ['Weekly veg box target', 'Open crop plan', 'Try the lettuce cycle', 'Open the map', 'Open the task planner', 'View harvest and sales', 'Reset practice workspace', '6 kg', '4 kg']);
+    await page.getByRole('link', { name: 'Open crop plan' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(5000);
+    const t = await dump(page, '02-cropplan', ['Green Horizon production plan', 'Fictional example for the mapped beds', 'Confirm the site country for regional reference', 'Site country and region', 'Harvest targets', 'Plan from weekly demand', 'Covered on paper', 'Not covered yet', '+ crop', 'Sow month', 'Year one', 'Year two', 'set for the sample farm', 'Open daily harvest and buyer handover', 'Weekly production and buyer orders', 'Review the practice crop cycle', 'Buyer fulfilment', 'Download the plan (PDF)']);
+    // positions of key headings
+    for (const k of ['Green Horizon production plan', 'Harvest targets', 'set for the sample farm', 'Site country and region', 'Open daily harvest and buyer handover']) {
+      const y = await page.evaluate((k) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (n.textContent.includes(k)) { const r = n.parentElement.getBoundingClientRect(); return Math.round(r.top + window.scrollY); } } return null; }, k);
+      console.log('y', k, y);
+    }
+    console.log('page height', await page.evaluate(() => document.documentElement.scrollHeight));
+  } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-w1.png' }); }
+  await browser.close();
+})();
+
+
+===== w2.js =====
+const { start, enter, dump, BASE } = require('./lib');
+(async () => {
+  const { browser, page } = await start();
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'Open crop plan' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(5000);
+    await page.getByRole('combobox', { name: /Site country/ }).first().selectOption({ label: 'South Africa' });
+    await page.getByLabel('I confirm these details describe this mapped site.').check();
+    await page.getByRole('button', { name: 'Save country details' }).click();
+    await page.waitForTimeout(6000);
+    const t = await dump(page, '03-after-country', ['Country details saved on this device', 'Account confirmation is separate', '+ crop', 'Sow month', 'Year one', 'Year two', 'set for the sample farm', 'Hot area, no frost', 'Light frost at most', 'Winter frost', 'Covered on paper', 'Not covered yet', 'Plan from weekly demand', 'Download the plan (PDF)', 'Harvest window', 'beds ·', 'Food, field & value', 'Auto-suggest a plan', 'Make a new plan', 'outside this site', 'Confirm the site country']);
+    for (const k of ['Green Horizon production plan', 'beds ·', 'set for the sample farm', 'Harvest targets', 'Download the plan (PDF)']) {
+      const y = await page.evaluate((k) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (n.textContent.includes(k)) { const r = n.parentElement.getBoundingClientRect(); return Math.round(r.top + window.scrollY); } } return null; }, k);
+      console.log('y', k, y);
+    }
+  } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-w2.png' }); }
+  await browser.close();
+})();
+
+
+===== w3.js =====
+const { start, enter, dump } = require('./lib');
+async function country(page){
+  await page.getByRole('link', { name: 'Open crop plan' }).click();
+  await page.waitForLoadState('networkidle'); await page.waitForTimeout(5000);
+  await page.getByRole('combobox', { name: /Site country/ }).first().selectOption({ label: 'South Africa' });
+  await page.getByLabel('I confirm these details describe this mapped site.').check();
+  await page.getByRole('button', { name: 'Save country details' }).click();
+  await page.waitForTimeout(5000);
+}
+(async () => {
+  const { browser, page } = await start();
+  try {
+    await enter(page); await country(page);
+    await page.getByText('+ crop', { exact: true }).first().click();
+    await page.waitForTimeout(2500);
+    await page.getByText('Lettuce', { exact: true }).last().click();
+    await page.waitForTimeout(2500);
+    const t = await dump(page, '04-add-crop', ['Sow month', 'How much of the bed?', 'Whole bed', 'Half', 'Third', 'Quarter', 'This is already growing (not a new planting)', 'Add to bed', 'Outside the usual sowing window', 'Harvest window']);
+    const i = t.indexOf('Add a crop'); console.log(t.slice(i, i + 2500));
+  } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-w3.png' }); }
+  await browser.close();
+})();
+
+
+===== w4.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'View harvest and sales' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    await dump(page, '05-records', ['Picked', 'Sold', 'Spent', 'Charts', 'Log production', 'Produce / product', 'Quantity picked', 'Unit', 'Save harvest', 'Recent harvests', 'Lettuce', '6 kg', 'Farm reports']);
+    const tabs = await page.getByRole('tab').allInnerTexts().catch(() => []);
+    console.log('tabs', JSON.stringify(tabs));
+  } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-w4.png' }); }
+  await browser.close();
+})();
+
+
+===== w5.js =====
+const { start, enter, dump, BASE } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  try {
+    await enter(page);
+    await page.goto(BASE + '/home', { waitUntil: 'networkidle' }); await page.waitForTimeout(3000);
+    const sb = page.getByRole('button', { name: 'Settings' });
+    console.log('settings buttons', await sb.count());
+    if (await sb.count()) { await sb.first().click(); await page.waitForTimeout(2000); }
+    await dump(page, '06-settings', ['How much to show', 'Simple', 'All tools']);
+    const r = page.getByRole('radio', { name: /All tools/ });
+    if (await r.count()) { await r.first().click(); await page.waitForTimeout(1000); console.log('clicked All tools'); }
+    await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+    await page.getByRole('link', { name: 'Records' }).last().click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    console.log('tabs', JSON.stringify(await page.getByRole('tab').allInnerTexts()));
+    const ct = page.getByRole('tab', { name: 'Charts' }); if (await ct.count()) { await ct.click(); await page.waitForTimeout(4000); }
+    await dump(page, '07-charts', ['Charts', 'Harvest graphs', 'Picked & sold', 'Plan vs actual', 'No forecast is counted as a recorded harvest', 'Export this month (CSV)', 'Entries land in the month you recorded them']);
+    const pv = page.getByRole('button', { name: 'Plan vs actual' });
+    if (await pv.count()) { await pv.first().click(); await page.waitForTimeout(3000); await dump(page, '08-plan-vs-actual', ['Plan comparison unavailable', 'plan benchmark', 'Confirm the planning basis', 'No forecast is counted']); }
+  } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-w5.png' }); }
+  await browser.close();
+})();
+
+
+===== w6.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'View harvest and sales' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    const produce = page.getByRole('combobox', { name: /Produce \/ product/i }).first();
+    await produce.selectOption({ label: 'Lettuce' });
+    // missed step: no quantity
+    await page.getByRole('button', { name: 'Save harvest' }).click(); await page.waitForTimeout(1500);
+    const alerts1 = await page.locator('[role=alert]:not(#__next-route-announcer__), [role=status], [aria-invalid=true]').allInnerTexts();
+    say('MISSED-STEP alerts: ' + JSON.stringify(alerts1.filter(Boolean)));
+    await dump(page, '09a-missed-step', ['required', 'Enter', 'quantity']);
+    const qty = page.getByLabel(/Quantity picked/i).first();
+    // short harvest
+    await qty.fill('5'); await page.getByRole('button', { name: 'Save harvest' }).click(); await page.waitForTimeout(3000);
+    let t = await dump(page, '09-short-harvest', ['Recent harvests', '5,0 kg', '11,0 kg']);
+    const i = t.toUpperCase().indexOf('RECENT HARVESTS'); say(t.slice(i, i + 300));
+    // offline save
+    await ctx.setOffline(true); await page.waitForTimeout(1500);
+    await produce.selectOption({ label: 'Lettuce' }).catch(() => {});
+    await qty.fill('2'); await page.getByRole('button', { name: 'Save harvest' }).click(); await page.waitForTimeout(3000);
+    t = await dump(page, '10-offline-save', ["You're offline", 'saved on your phone', '2,0 kg']);
+    const j = t.indexOf("offline"); say('offline ctx: ' + t.slice(Math.max(0, j - 200), j + 300));
+    const k = t.toUpperCase().indexOf('RECENT HARVESTS'); say(t.slice(k, k + 300));
+    // reconnect
+    await ctx.setOffline(false); await page.waitForTimeout(10000);
+    t = await dump(page, '11-reconnect', ['Recent harvests', '2,0 kg', '5,0 kg', "You're offline"]);
+    const m = t.toUpperCase().indexOf('RECENT HARVESTS'); say(t.slice(m, m + 400));
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w6.png' }); }
+  await browser.close();
+})();
+
+
+===== w7.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'Open the map' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(8000);
+    await dump(page, '12-map', ['Find your land', 'Parcels', 'Green Horizon', 'ha']);
+    const fyl = page.getByText('Find your land', { exact: false }).first();
+    if (await fyl.count()) { await fyl.click(); await page.waitForTimeout(2000); }
+    await dump(page, '13-map-tools', ['Search town or address', 'Locate me', 'Save place', 'Places', 'Add to my map']);
+    const add = page.getByText('Add to my map').first();
+    if (await add.count()) { await add.click(); await page.waitForTimeout(2000); }
+    await dump(page, '14-add-menu', ['What do you want to add?', 'Land boundary', 'Trace the edge of your land']);
+    const lb = page.getByText('Land boundary').first();
+    if (await lb.count()) { await lb.click(); await page.waitForTimeout(2500); }
+    let t = await dump(page, '15-drawing', ['Add corner', 'Undo', 'Done', 'Cancel', 'GPS', 'Finish']);
+    // add 4 corners via Add corner after panning crosshair (tap map positions instead)
+    const btn = page.getByRole('button', { name: /Add corner/ }).first();
+    const canvas = page.locator('canvas.mapboxgl-canvas, canvas.maplibregl-canvas').first();
+    say('canvas count ' + await canvas.count());
+    const box = await canvas.boundingBox().catch(() => null); say('canvas box ' + JSON.stringify(box));
+    if (box) {
+      const pts = [[0.35,0.35],[0.65,0.35],[0.65,0.6],[0.35,0.6]];
+      for (const [fx, fy] of pts) {
+        await page.mouse.click(box.x + box.width*fx, box.y + box.height*fy); await page.waitForTimeout(700);
+        if (await btn.count()) { await btn.click().catch(()=>{}); await page.waitForTimeout(700); }
+      }
+    }
+    await dump(page, '16-corners', ['Done', 'Undo', 'corner']);
+    const cancel = page.getByRole('button', { name: /^Cancel$/ }).first();
+    if (await cancel.count()) { await cancel.click(); await page.waitForTimeout(800); await dump(page, '17-cancel-once', ['Discard?']); }
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w7.png' }); }
+  await browser.close();
+})();
+
+
+===== w8.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'Open the task planner' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(6000);
+    await dump(page, '18-planner', ['Dated work from your estimates', 'Link recorded harvest', 'Record what happened', 'Date you observed this', 'Save observation in journal', 'Crop progress reports', 'Download report', 'Lettuce', 'A1']);
+    const link = page.getByRole('button', { name: /Link recorded harvest/ }).first();
+    say('link buttons ' + await link.count());
+    if (await link.count()) { await link.click(); await page.waitForTimeout(2500);
+      await dump(page, '19-link-form', ['Link an existing harvest', 'Harvest record', 'Actual harvest date', 'I confirm this record and picking date belong to this crop cycle.', 'Link harvest record', '6 kg', '6,0 kg']); }
+    const cpr = page.getByText('Crop progress reports').first();
+    if (await cpr.count()) { await cpr.click().catch(()=>{}); await page.waitForTimeout(2000); await dump(page, '20-progress', ['Download report', 'Picked', 'Recorded']); }
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w8.png' }); }
+  await browser.close();
+})();
+
+
+===== w9.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'Try the lettuce cycle' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(6000);
+    const r = page.getByRole('button', { name: /Review the practice crop cycle/ }).first();
+    say('review btn ' + await r.count());
+    if (await r.count()) { await r.click(); await page.waitForTimeout(3000); }
+    const t = await dump(page, '21-cycle', ['Save', 'Accept', 'cycle', 'Lettuce', 'A1']);
+    const i = t.indexOf('Review the practice crop cycle'); say(t.slice(i, i + 3000));
+    const btns = await page.getByRole('button').allInnerTexts();
+    say('BUTTONS: ' + JSON.stringify(btns.filter(b => /save|accept|cycle|confirm|load|check/i.test(b))));
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w9.png' }); }
+  await browser.close();
+})();
+
+
+===== w10.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  const clickB = async (name) => { const b = page.getByRole('button', { name }).first(); const n = await b.count(); if (n) { await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(3000); } say(`click ${name}: ${n ? 'ok' : 'NOT FOUND'}`); return n; };
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'Try the lettuce cycle' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(6000);
+    const before = await page.evaluate(() => document.body.innerText);
+    await clickB(/^Check saved design$/);
+    await clickB(/^Load practice inputs$/);
+    let t = await page.evaluate(() => document.body.innerText);
+    const diff = (a, b) => b.split('\n').filter(l => l.trim() && !a.includes(l)).slice(0, 60).join('\n');
+    say('NEW TEXT after load:\n' + diff(before, t));
+    const a1 = page.getByLabel(/I confirm availability for A1/).first();
+    say('a1 cb ' + await a1.count());
+    if (await a1.count()) await a1.check().catch(e => say('a1 fail ' + e.message));
+    const from = page.getByLabel(/Available from — A1/).first(), until = page.getByLabel(/Available until \(exclusive\) — A1/).first();
+    say('a1 from value ' + await from.inputValue().catch(() => '?') + ' type ' + await from.getAttribute('type').catch(()=>'?'));
+    say('a1 until value ' + await until.inputValue().catch(() => '?'));
+    if (!(await from.inputValue().catch(() => ''))) await from.fill('2026-09-01').catch(e => say('from fail ' + e.message));
+    if (!(await until.inputValue().catch(() => ''))) await until.fill('2026-12-31').catch(e => say('until fail ' + e.message));
+    const cb = page.getByLabel('I supply these planning dates and availability as my estimates.');
+    if (await cb.count()) { await cb.check().catch(e => say('check fail ' + e.message)); }
+    await clickB(/^Review automatic crop plan$/);
+    const t2 = await page.evaluate(() => document.body.innerText);
+    say('NEW TEXT after review:\n' + diff(t, t2));
+    const btns = await page.getByRole('button').allInnerTexts();
+    say('BUTTONS: ' + JSON.stringify(btns.filter(b => /save|accept|propos|cycle|confirm/i.test(b))));
+    for (const name of [/save.*cycle|save.*proposal|accept|add.*plan/i]) { const b = page.getByRole('button', { name }).first(); if (await b.count()) { say('SAVE BTN: ' + await b.innerText()); await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(3000); const t3 = await page.evaluate(() => document.body.innerText); say('AFTER SAVE:\n' + diff(t2, t3)); } }
+    await dump(page, '22-auto-plan', []);
+    const otp = page.getByRole('link', { name: 'Open Task Planner' }).or(page.getByRole('button', { name: 'Open Task Planner' })).first();
+    say('otp ' + await otp.count());
+    await otp.click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(6000);
+    const tp = await dump(page, '23-planner-after', ['Link recorded harvest', 'Record what happened', 'Date you observed this', 'Save observation in journal', 'Crop progress reports', 'Download report', 'Lettuce', 'A1']);
+    const lk = page.getByRole('button', { name: /Link recorded harvest/ }).first();
+    if (await lk.count()) { await lk.click(); await page.waitForTimeout(2500);
+      const lf = await dump(page, '24-link-form', ['Link an existing harvest', 'Harvest record', 'Actual harvest date', 'I confirm this record and picking date belong to this crop cycle.', 'Link harvest record']);
+      const i = lf.indexOf('Link an existing harvest'); say(lf.slice(i, i + 1200));
+      const sel = page.getByLabel('Harvest record').first(); const opts = await sel.locator('option').allInnerTexts().catch(()=>[]); say('options ' + JSON.stringify(opts));
+      if (opts.length > 1) { await sel.selectOption({ index: 1 }); }
+      const ad = page.getByLabel('Actual harvest date').first(); say('date type ' + await ad.getAttribute('type') + ' value ' + await ad.inputValue());
+      await ad.fill('2026-11-02').catch(e => say('date fail ' + e.message));
+      await page.getByText('I confirm this record and picking date belong to this crop cycle.').click().catch(e=>say('cb fail '+e.message));
+      const b4 = await page.evaluate(() => document.body.innerText);
+      await page.getByRole('button', { name: 'Link harvest record' }).click(); await page.waitForTimeout(3000);
+      const af = await page.evaluate(() => document.body.innerText);
+      say('AFTER LINK:\n' + diff(b4, af));
+    }
+    const pr = page.getByText('Crop progress reports').first(); if (await pr.count()) { await pr.click().catch(()=>{}); await page.waitForTimeout(2000); const b5 = await page.evaluate(() => document.body.innerText); const i = b5.indexOf('Crop progress reports'); say('PROGRESS:\n' + b5.slice(i, i + 300)); }
+    const dl = page.getByRole('button', { name: /Download progress report/ }).first();
+    if (await dl.count()) {
+      const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(e => null), dl.click()]);
+      await page.waitForTimeout(2000);
+      if (d) { const fp = 'progress-' + d.suggestedFilename(); await d.saveAs(fp); say('DOWNLOADED ' + fp); }
+      const b6 = await page.evaluate(() => document.body.innerText); const k = b6.indexOf('Progress report'); say('MSG: ' + (k >= 0 ? b6.slice(k, k + 120) : 'no Progress report text'));
+    }
+
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w10.png' }); }
+  await browser.close();
+})();
+
+
+===== w11.js =====
+const { start, enter, dump, BASE } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  const diff = (a, b) => b.split('\n').filter(l => l.trim() && !a.includes(l)).slice(0, 40).join('\n');
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'Open crop plan' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(5000);
+    // buyer entry: over-allocate (3 kg already handed over against a 4 kg sale; add 2 kg more)
+    const et = page.getByLabel('Delivery against a recorded sale').first();
+    if (await et.count()) await et.check().catch(e => say('et ' + e.message));
+    const rec = page.getByLabel('Checked record').first(); say('checked record options ' + JSON.stringify(await rec.locator('option').allInnerTexts().catch(()=>[])));
+    await rec.selectOption({ index: 1 }).catch(e => say('rec ' + e.message));
+    await page.getByLabel('Actual handover date').first().fill('2026-11-03').catch(e => say('date ' + e.message));
+    await page.getByLabel('Entry quantity').first().fill('2').catch(e => say('qty ' + e.message));
+    const b1 = await page.evaluate(() => document.body.innerText);
+    await page.getByRole('button', { name: 'Save buyer entry' }).click().catch(e => say('save ' + e.message)); await page.waitForTimeout(3000);
+    const a1 = await page.evaluate(() => document.body.innerText);
+    say('AFTER OVER-HANDOVER:\n' + diff(b1, a1));
+    // daily handover
+    const dh = page.getByRole('link', { name: 'Open daily harvest and buyer handover' }).or(page.getByRole('button', { name: 'Open daily harvest and buyer handover' })).first();
+    say('daily ' + await dh.count());
+    if (await dh.count()) { await dh.click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(5000);
+      const t = await dump(page, '25-daily', ['Daily harvest and buyer handover', 'View date (UTC)', 'Previous day', 'Next day', 'Today', 'Picking plan', 'Checked harvest', 'Buyer handovers', 'A request window does not set a handover date.', 'Download printable day']);
+      say(page.url());
+    }
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w11.png' }); }
+  await browser.close();
+})();
+
+
+===== w12.js =====
+const { start, enter, dump, BASE } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  try {
+    await page.goto(BASE + '/offline', { waitUntil: 'networkidle', timeout: 90000 }); await page.waitForTimeout(4000);
+    await dump(page, '26-offline-page', ['Saved on this device', 'Before you leave signal', 'Prepare fieldwork on this device', 'Page readiness', 'Saved entries waiting to send', 'Nothing waiting to send', 'What stays available', 'Clearing site data removes downloads and unsent fieldwork']);
+    const sw = await page.evaluate(async () => { const r = await navigator.serviceWorker?.getRegistration(); return r ? (r.active ? 'active' : 'installing') : 'none'; }); say('service worker ' + sw);
+    const prep = page.getByRole('button', { name: /Prepare fieldwork on this device/ }).first();
+    if (await prep.count()) { await prep.click(); await page.waitForTimeout(15000); await dump(page, '27-prepared', ['Page readiness', 'ready', 'Ready']); }
+    // D8: go offline, navigate to a page never opened in this context
+    await ctx.setOffline(true);
+    const resp = await page.goto(BASE + '/samples/rivier-uitsig', { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(e => 'ERR ' + e.message);
+    await page.waitForTimeout(4000);
+    const t = await dump(page, '28-offline-unopened', ['Rivier', 'Home', 'Saved on this device', 'offline', 'Offline']);
+    say('url ' + page.url() + ' title ' + await page.title());
+    say(t.slice(0, 600));
+    await ctx.setOffline(false);
+    await page.goto(BASE + '/reports', { waitUntil: 'networkidle' }); await page.waitForTimeout(5000);
+    const r = await dump(page, '29-reports', ['Site reports', 'Saved sites', 'Saved reports', 'Open site & generate report', 'Sign in', 'Log in']);
+    say('reports url ' + page.url()); say(r.slice(0, 500));
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w12.png' }); }
+  await browser.close();
+})();
+
+
+===== w13.js =====
+const { start, enter, dump } = require('./lib');
+(async () => {
+  const { browser, ctx, page } = await start();
+  const say = (m) => console.log(m);
+  try {
+    await enter(page);
+    await page.getByRole('link', { name: 'View harvest and sales' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    await page.getByText('Production & finance reports').first().click(); await page.waitForTimeout(3000);
+    const t = await dump(page, '30-farm-reports', ['Farm reports', 'Reporting period', 'Month', 'Season', 'Calendar year', 'Compare recorded totals', 'No comparison', 'Previous calendar period', 'Same calendar period last year']);
+    say('url ' + page.url());
+    await page.goBack().catch(()=>{}); await page.waitForTimeout(2000);
+    await page.goto('https://imbewufield.vercel.app/samples/market-garden').catch(()=>{});
+    await page.waitForTimeout(3000);
+    const eb = page.getByRole('link', { name: 'Edit the beds' });
+    if (await eb.count()) { await eb.click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(8000);
+      await dump(page, '31-design', ['Sector', "The land's energies", 'Confirm on site', 'Looks right', 'A1', 'Salad greens']); }
+  } catch (e) { say('ERROR ' + e.message); await page.screenshot({ path: 'err-w13.png' }); }
+  await browser.close();
+})();
