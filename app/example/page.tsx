@@ -11,6 +11,7 @@
 // viewable by someone who hasn't signed up yet.
 
 import { numberLabel } from '@/lib/format-figures';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, Sprout, Droplets, Layers, Snowflake, Mountain, AlertTriangle } from 'lucide-react';
 import { LanguageProvider, useLanguage } from '@/lib/i18n';
@@ -59,6 +60,15 @@ function Label({ children }: { children: React.ReactNode }) {
 }
 
 export default function ExamplePage() {
+  useEffect(() => {
+    // Following the Home link loads a Next.js payload, not a document. The
+    // first tap can also beat service worker activation on a new phone.
+    if (!('serviceWorker' in navigator) || !navigator.onLine) return;
+    void navigator.serviceWorker.ready.then(registration => {
+      registration.active?.postMessage({ type: 'SAVE_EXAMPLE_PAGE' });
+    }).catch(() => { /* The example still works online without storage. */ });
+  }, []);
+
   return (
     <LanguageProvider>
       <ExampleInner />

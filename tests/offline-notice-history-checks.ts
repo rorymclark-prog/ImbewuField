@@ -36,6 +36,28 @@ for (const [file, row] of Object.entries(files)) {
   beforeFiles.set(file, before);
 }
 
+// In-app example visits now request a public document for offline use. Pin the
+// whole new worker, then undo only this insertion for the previous lesson guards.
+// The original notice digest still catches any unrelated change to the worker.
+const exampleWorkerSha = '3486ea68f76c1bb326d1ba3f5fcbb2510151f41245d72b855deab53192648ec0';
+const exampleHandler = `  if (event.data?.type === 'SAVE_EXAMPLE_PAGE') {
+    // Only the public example, never a URL supplied by the caller. Reuse an
+    // existing document and check its startup assets before publishing it.
+    event.waitUntil((async function () {
+      const cache = await caches.open(RUNTIME_CACHE);
+      await cachePage(cache, '/example', await cache.match('/example'), false);
+    })().catch(function () {}));
+    return;
+  }
+`;
+function beforeExample(file: string, value: Buffer): Buffer {
+  if (file !== 'app/sw.js/route.ts') return value;
+  assert.equal(sha(value), exampleWorkerSha, file + ': complete worker with example saving');
+  const source = value.toString();
+  assert.equal(source.split(exampleHandler).length, 2, file + ': exactly one public example handler');
+  return Buffer.from(source.replace(exampleHandler, ''));
+}
+
 let lastSuccessfulSignature = '';
 export function ensureOfflineNoticeCurrent(): void {
   const signature = Object.entries(files).flatMap(([file, row]) => [file, row.beforePath]).map(file => {
@@ -46,7 +68,7 @@ export function ensureOfflineNoticeCurrent(): void {
   for (const [file, row] of Object.entries(files)) {
     const before = read(row.beforePath);
     assert.equal(sha(before), row.beforeSha256, file + ': offline-notice predecessor fixture may not change');
-    const live = read(file);
+    const live = beforeExample(file, read(file));
     assert.equal(live.length, row.afterBytes, file + ': complete live offline-notice successor size');
     assert.equal(sha(live), row.afterSha256, file + ': complete live offline-notice successor, including every unlisted byte');
     const a = before.toString(), b = live.toString();
@@ -66,12 +88,13 @@ export function offlineNoticeOwnsSource(file: string): boolean {
   return Object.hasOwn(files, file);
 }
 
-/** Exact live offline-notice successor → its exact wave 25 predecessor; any other bytes pass through. */
+/** Both verified worker versions map to their wave 25 predecessor. Other bytes pass through. */
 export function offlineNoticeSourceBefore<T extends string | Uint8Array>(file: string, supplied: T): T {
   const row = files[file];
   if (!row) return supplied;
   ensureOfflineNoticeCurrent();
-  if (sha(supplied) !== row.afterSha256) return supplied;
+  const digest = sha(supplied);
+  if (digest !== row.afterSha256 && !(file === 'app/sw.js/route.ts' && digest === exampleWorkerSha)) return supplied;
   const before = beforeFiles.get(file)!;
   return (typeof supplied === 'string' ? before.toString() : Buffer.from(before)) as T;
 }

@@ -21,6 +21,8 @@ function harness(failAsset = false) {
   const fetcher = async (value: any) => {
     if (!online) throw Error('No signal');
     const path = new URL(key(value)).pathname;
+    if (path === '/example') return new Response(html.replace('home.js', 'example.js'), { headers: { 'content-type': 'text/html' } });
+    if (failAsset && path.endsWith('example.js')) return new Response('missing', { status: 404 });
     if (failAsset && path.endsWith('home.js')) return new Response('missing', { status: 404 });
     if (path.endsWith('.js')) return new Response('window.booted = true');
     if (path.endsWith('.css')) return new Response('@font-face{src:url(../media/font.woff2)}');
@@ -77,6 +79,28 @@ function harness(failAsset = false) {
   }
   return { lifecycle, request, message, caches, buckets, offline: () => { online = false; }, activated: () => activated };
 }
+
+test('one in-app example visit saves a real document without downloading it for every Home visitor', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  await h.lifecycle('activate');
+  assert.equal(await h.caches.match('/example'), undefined);
+  // A Next.js transition does not issue a document navigation. An unrelated
+  // path in the message must never turn this into a private page downloader.
+  await h.message('SAVE_EXAMPLE_PAGE', ['/private']);
+  assert.equal(await h.caches.match('/private'), undefined);
+  assert.ok(await h.caches.match('/_next/static/chunks/example.js'));
+  h.offline();
+  const response = (await h.request('/example', true))!;
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /example\.js/);
+});
+
+test('missing example scripts cannot leave behind a falsely saved report', async () => {
+  const h = harness(true);
+  await h.message('SAVE_EXAMPLE_PAGE', []);
+  assert.equal(await h.caches.match('/example'), undefined);
+});
 
 test('a requested guide saves its page and dependencies and reopens with no network', async () => {
   const h = harness();
