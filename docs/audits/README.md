@@ -1,5 +1,7 @@
 # ImbewuField audit archive
 
+- [27 December 2026 — Garden originals on phones and computers](2026-12-27/garden-device-import.md) covers uploads, retries, the assistant and the Studio photo comparison.
+
 - [27 December 2026 — First sketch alignment](2026-12-27/first-sketch-alignment.md) checks private photo alignment, independent site ownership and resuming in a fresh session.
 
 - [27 December 2026 — Studio photo history](2026-12-27/studio-photo-history.md) records private photo verification, map alignment and phone checks.

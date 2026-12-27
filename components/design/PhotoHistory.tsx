@@ -124,17 +124,17 @@ function Viewer({user, siteId, requested, layer, frame, close}: Props & {close()
           preserveAspectRatio="none" pointerEvents="none" />, layer)}
       <div style={{display:'flex', alignItems:'center', gap:6}}>
         <select aria-label="Choose a historical photo" disabled={!list?.length}
-          value={selected ? id : ''} style={{flex:1,minWidth:0, fontSize: 16, background:'#fffdf5', color:'#173927', minHeight:40, borderRadius:9, padding:'0 4px'}}
+          value={selected ? id : ''} style={{flex:1,minWidth:0, fontSize: 16, background:'#fffdf5', color:'#173927', height:44, borderRadius:9, padding:'0 4px'}}
           onChange={e => { setError(''); setPhoto(undefined); setId(e.target.value); fade(100); }}>
           <option value="">{list || error ? 'Choose a photo' : 'Loading photos…'}</option>
           {list?.map(row => <option value={row.draft.id} key={row.draft.id}>{row.original.name}</option>)}
         </select>
         <button type="button" aria-label={atTop ? 'Move controls down' : 'Move controls up'}
-          onClick={() => setAtTop(v => !v)} style={{width:36, height:40, fontSize:20, color:'inherit', cursor:'pointer'}}>
+          onClick={() => setAtTop(v => !v)} style={{width:44, height:44, fontSize:20, color:'inherit', cursor:'pointer'}}>
           {atTop ? '↓' : '↑'}
         </button>
         <button type="button" aria-label="Close photo history" onClick={close}
-          style={{width:40,height:40,fontSize:23,color:'inherit',cursor:'pointer'}}>×</button>
+          style={{width:44,height:44,fontSize:23,color:'inherit',cursor:'pointer'}}>×</button>
       </div>
       {error ? <div role="status">{error}</div> : selected && !ready ? <div role="status">Checking original…</div> : null}
       {ready && <>
@@ -149,8 +149,8 @@ function Viewer({user, siteId, requested, layer, frame, close}: Props & {close()
           <p>The photo moves with the map. This view does not change the saved drawing or printed plans.</p>
         </details>
       </>}
-      {(error || !selected) && <a style={{color:'#ffdf9a',textDecoration:'underline'}}
-        href={'/connect/imbewu?site=' + encodeURIComponent(siteId)}>View garden originals</a>}
+      <a style={{display:'flex', alignItems:'center', minHeight:44, color:'#ffdf9a', textDecoration:'underline'}}
+        href={'/connect/imbewu?site=' + encodeURIComponent(siteId) + '#originals'}>Add photos or reports</a>
     </section>
   );
 }

@@ -52,19 +52,27 @@ export function studioPhotos(siteId: string, frame: StudioFrame, drafts: PhotoDr
   return valid.sort((a,b) => a.original.name.localeCompare(b.original.name));
 }
 
+export function originalService() {
+  return process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === '1'
+    ? (process.env.NEXT_PUBLIC_ASSISTANT_EMULATOR_ORIGIN ?? 'http://127.0.0.1:5001/fieldproof-sa/europe-west1/imbewuConnector')
+    : 'https://europe-west1-fieldproof-sa.cloudfunctions.net/imbewuConnector';
+}
+
+export async function originalChecksum(file: Blob) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))]
+    .map(n => n.toString(16).padStart(2, '0')).join('');
+}
+
 // Use the same signed-in download and byte verification for the account and
 // Studio viewers. The downloaded file is never a saved base or an export input.
 export async function verifiedOriginal(asset: Pick<OriginalPhoto,'id'|'size'|'sha256'>, token: string, signal?: AbortSignal) {
-  const base = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === '1'
-    ? (process.env.NEXT_PUBLIC_ASSISTANT_EMULATOR_ORIGIN ?? 'http://127.0.0.1:5001/fieldproof-sa/europe-west1/imbewuConnector')
-    : 'https://europe-west1-fieldproof-sa.cloudfunctions.net/imbewuConnector';
+  const base = originalService();
   const r = await fetch(`${base}/account-attachment?asset=${encodeURIComponent(asset.id)}`, {
     headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal,
   });
   if (!r.ok) throw Error('The original could not be opened. Try again after signing in.');
   const blob = await r.blob();
-  const checksum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))]
-    .map(n => n.toString(16).padStart(2, '0')).join('');
+  const checksum = await originalChecksum(blob);
   if (checksum !== asset.sha256 || blob.size !== asset.size) throw Error('Original file verification failed.');
   return blob;
 }

@@ -111,6 +111,41 @@ module.exports = async function accessTests({
       ).ok
     );
     const image = await tool(c, 'finish_upload', { uploadId: transfer.uploadId });
+    // A phone browser signs in as the grower. A new chat can then find the
+    // file through its own grant without sharing the grower's login token.
+    const pdf = Buffer.from('%PDF-1.4\n% synthetic field sheet\n%%EOF');
+    const checksum = (data) => require('node:crypto').createHash('sha256').update(data).digest('hex');
+    const device = async (data, mime, status, token = user.idToken, digest = checksum(data)) => {
+      const result = await fetch('http://127.0.0.1:5101/device-original', {
+        method: 'POST',
+        headers: {
+          ...(token ? { Authorization: 'Bearer ' + token } : {}),
+          'Content-Type': 'application/octet-stream',
+          'X-Garden-Site': siteId,
+          'X-Original-Name': encodeURIComponent(mime === 'application/pdf' ? 'Crèche notes.pdf' : 'Before.jpg'),
+          'X-Original-Type': mime,
+          'X-Original-Sha256': digest,
+        },
+        body: data,
+      });
+      const receipt = await result.json();
+      assert.equal(result.status, status, receipt.error);
+      return receipt;
+    };
+    await device(pdf, 'application/pdf', 401, '');
+    await device(pdf, 'application/pdf', 404, users['connector-b'].idToken);
+    await device(pdf, 'application/pdf', 422, user.idToken, '0'.repeat(64));
+    await device(pdf, 'image/jpeg', 422);
+    ok((await tool(c, 'list_attachments', {siteId})).assets.length === 1,
+      'a failed device transfer creates no record');
+    const same = await device(bytes, 'image/jpeg', 200);
+    ok(same.deduplicated && same.assetId === image.assetId, 'the phone and MCP share one verified original');
+    const sheet = await device(pdf, 'application/pdf', 200);
+    ok(!sheet.deduplicated && sheet.status === 'complete' && sheet.siteId === siteId &&
+      sheet.size === pdf.length && sheet.sha256 === checksum(pdf), 'the owner gets a verifiable receipt');
+    ok((await device(pdf, 'application/pdf', 200)).deduplicated, 'retrying after a connection loss is safe');
+    await tool(viewer, 'get_attachment', { assetId: sheet.assetId }, true);
+
     const reg = await tool(c, 'prepare_photo_registration', {
       siteId,
       assetId: image.assetId,
@@ -148,6 +183,13 @@ module.exports = async function accessTests({
     try {
       const currentSites = await tool(reopened, 'list_sites');
       assert.ok(currentSites.sites.some((row) => row.id === siteId));
+      const files = await tool(reopened, 'list_attachments', {siteId});
+      ok(files.assets.length === 2 && files.deviceUploadUrl.endsWith(
+        '/connect/imbewu?site=' + encodeURIComponent(siteId) + '#originals'),
+        'the assistant can send the grower to the same garden on any device');
+      const original = await tool(reopened, 'get_attachment', {assetId:sheet.assetId});
+      ok(original.siteId === siteId && original.name === 'Crèche notes.pdf' && original.sha256 === checksum(pdf),
+        'a fresh conversation can verify a device upload');
       const photos = await tool(reopened, 'list_photo_registrations', { siteId });
       assert.ok(photos.registrations.some((row) => row.id === reg.id));
       result = await tool(reopened, align, fit);

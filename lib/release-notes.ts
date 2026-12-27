@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '27 December 2026', sha: '65c4ccafa', changes: [
+    'Open Site originals to add photos and PDFs from a phone or computer.',
+    'Check the garden name on the Save button before adding your files.',
+  ] },
   { when: '27 December 2026', sha: 'da30af766', changes: [
     'Ask your assistant to line up a first sketch with a drone photo.',
     'Check the proposed positions and change of scale before you save.',

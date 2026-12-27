@@ -32,8 +32,8 @@ export class ConnectorRegistrations {
     return { registrations: await this.forAccount(c.grant.uid, siteId) };
   }
   async forAccount(uid: string, siteId: string) {
-    const rows = await this.store.db.collection('assistant_registrations').where('uid', '==', uid).limit(101).get();
-    if (rows.size > 100) fail('This account needs a filtered registration view.', 422);
+    const rows = await this.store.db.collection('assistant_registrations').where('uid', '==', uid).where('siteId', '==', siteId).limit(101).get();
+    if (rows.size > 100) fail('This garden needs a filtered registration view.', 422);
     return rows.docs.map(d => d.data()).filter(r => r.siteId === siteId).map(({ uid: _uid, ...r }) => r);
   }
 }
