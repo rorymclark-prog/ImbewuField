@@ -50,19 +50,31 @@ export function personalSpending(rows: Entry[], uid: string, from: string, throu
     coverage:'Synced expenses for this account across all sites. Excludes unsynced costs. This is not a profit calculation.'};
 }
 
-export function siteReport(name: string, notes: string | undefined, survey: Entry | undefined, design: Entry | undefined) {
+export function siteReport(name: string, notes: string | undefined, survey: Entry | undefined, design: Entry | undefined,
+  review: { canDesign?: boolean; pending?: string[]; stale?: boolean } = {}) {
   const list = (v:unknown) => Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && !!s.trim()) : [];
   const goals = list(survey?.goals), water = list(survey?.waterSource);
   const items: Entry[] = Array.isArray(design?.items) ? design.items : [];
-  const recorded = items.filter(i => i?.status === 'existing').length;
-  const proposed = items.filter(i => i?.status === 'proposed').length;
+  const zones: Entry[] = Array.isArray(design?.zones) ? design.zones : [];
+  const lines: Entry[] = Array.isArray(design?.lines) ? design.lines : [];
+  const stats = (rows: Entry[]) => {
+    const recorded = rows.filter(i => i?.status === 'existing').length;
+    const proposed = rows.filter(i => i?.status === 'proposed').length;
+    return {recorded, proposed, unspecified:rows.length-recorded-proposed};
+  };
+  // Older clients read design as the symbol count. Include paths and areas in a separate full inventory.
+  const featureSummary = design ? {
+    symbols:stats(items), areas:stats(zones), lines:stats(lines), total:stats([...items,...zones,...lines]),
+  } : null;
   const checks = [];
-  if (!goals.length) checks.push('Confirm the goals with the grower in the survey.');
-  if (!water.length) checks.push('Check which water sources are available.');
-  if (!design) checks.push('Open Studio to start the site plan.');
+  if (review.stale) checks.push('Review the outdated draft against the submitted survey before reusing answers.');
+  if (review.pending?.length) checks.push('Review the pending answers in get_site_survey before asking the grower again.');
+  if (!goals.length && !review.pending?.includes('goals')) checks.push('Confirm the goals with the grower in the survey.');
+  if (!water.length && !review.pending?.includes('waterSource')) checks.push('Check which water sources are available.');
+  if (!design) checks.push(review.canDesign ? 'Preview create_design with expectedRevision=new or open Studio.' : 'Open Studio to start the site plan.');
   else if (!items.length) checks.push('Mark what is already there before adding proposals.');
-  if (proposed) checks.push('Check proposed positions and access on the ground before building.');
+  if (featureSummary?.total.proposed) checks.push('Check proposed positions and access on the ground before building.');
   return {status:'draft', name, notes:notes || null, goals, waterSources:water, surveyPresent:!!survey,
-    design:design ? {recorded, proposed, unspecified:items.length-recorded-proposed} : null,
+    design:featureSummary?.symbols ?? null, featureSummary,
     checks, evidence:'Saved notes, survey and map. Feature status is user recorded. No field visit, yield or completed work is inferred.'};
 }

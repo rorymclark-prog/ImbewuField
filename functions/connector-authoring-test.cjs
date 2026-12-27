@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
-module.exports = async function testAuthoring({ user, fixture, oauth, connect, tool, ok, db }) {
+module.exports = async function testAuthoring({ user, fixture, oauth, connect, tool, ok, db, readonly }) {
   const extras = ['field:design', 'field:survey', 'field:harvest', 'field:records'];
   const { siteA, siteB: siteId } = fixture;
   const client = await connect(
@@ -25,11 +25,19 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       coverage.actions.map((a) => a.name).sort(),
       (await client.listTools()).tools.map((t) => t.name).sort()
     );
+    const names = coverage.actions.map(row=>row.name);
+    const staleHost = await call('get_tool_coverage', {hostTools:names.filter(n=>n!=='save_survey_draft')});
+    assert.deepEqual(staleHost.missingGrantedTools,['save_survey_draft']);
+    assert.equal(staleHost.connectionRef,(await call('get_connection')).connectionRef);
+    assert.deepEqual((await call('get_tool_coverage',{hostTools:names})).missingGrantedTools,[]);
     await call('get_profile');
     const sites = await call('list_sites');
     ok(sites.sites.length === 1 && !sites.sites[0].hasDesign, 'only the intended place is visible');
     await call('get_site_survey', { siteId: siteA }, true);
     await call('get_site_conditions', { siteId });
+    const inventory = await call('get_design_inventory',{siteId});
+    ok(!inventory.hasDesign && !inventory.symbols.length && inventory.next.includes('create_design'),
+      'a first plan can start without switching to Studio');
     const checklist = await call('prepare_site_visit', { siteId });
     ok(checklist.missingAnswers.includes('waterSource'), 'no water supply inferred from a pin');
     const survey = () => call('get_site_survey', { siteId });
@@ -42,6 +50,26 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
     await save('save_survey_draft', early);
     const draft = await survey();
     ok(!draft.survey && draft.draft.goals[0] === 'education', 'draft stays outside the submitted survey');
+    const draftVisit = await call('prepare_site_visit',{siteId});
+    const draftReport = await call('prepare_site_report',{siteId});
+    assert.deepEqual(draftVisit.missingAnswers,draft.missing);
+    assert.deepEqual(draftReport.surveyReview.pending,['goals']);
+    ok(!draftReport.surveyPresent && !draftReport.goals.length && !draftVisit.checks.some(c=>c.includes('Confirm the goals')),
+      'a pending answer is flagged without presenting it as final or asking twice');
+    const limited=await connect(readonly);
+    try {
+      const limitedVisit=await tool(limited,'prepare_site_visit',{siteId});
+      ok(limitedVisit.surveyReview===null && limitedVisit.missingAnswers.includes('goals') &&
+        (await tool(limited,'prepare_site_report',{siteId})).surveyReview===null,'a separate read-only grant cannot infer pending answers');
+    } finally { await limited.close(); }
+    const liveSurvey=db.doc('user_map_data/'+user.id+'/data/surveys');
+    const prior=(await liveSurvey.get()).data();
+    try {
+      await liveSurvey.set({surveys:{[siteId]:{siteId,hasGutters:false}}});
+      const outdated=await call('prepare_site_visit',{siteId});
+      ok(outdated.surveyReview.status==='stale' && outdated.missingAnswers.includes('goals'),
+        'an app edit invalidates draft answers for the visit');
+    } finally { if(prior)await liveSurvey.set(prior);else await liveSurvey.delete(); }
     await save('discard_survey_draft', {
       siteId,
       expectedRevision: draft.revision,
@@ -148,6 +176,12 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       },
       true
     );
+    const afterPlan=await call('prepare_site_report',{siteId});
+    assert.equal(afterPlan.design.proposed,1);
+    assert.equal(afterPlan.featureSummary.total.proposed,3);
+    assert.equal(afterPlan.featureSummary.areas.proposed,1);
+    assert.equal(afterPlan.featureSummary.lines.proposed,1);
+    assert.equal(afterPlan.featureSummary.symbols.proposed,1);
     const moved = await save('move_proposed_items', {
       siteId,
       source,
@@ -171,6 +205,14 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       ['proposed', 'existing']
     );
     assert.deepEqual(tour.stops[0].bounds, [0.5, 0.6, 0.5, 0.6]);
+    ok(!tour.animation, 'ordinary tour requests keep their small structured response');
+    const animate={siteId,expectedRevision:moved.revision,featureIds:added.changed,animatedPlan:true};
+    const animated=await call('prepare_tour_stops',animate);
+    ok(animated.animation.mimeType==='image/svg+xml' && animated.animation.svg.includes('@keyframes') &&
+      animated.animation.svg.includes('<polygon') && animated.animation.svg.includes('<polyline') &&
+      animated.animation.loopSeconds===4*added.changed.length, 'the selected symbols, areas and path are in the animated plan');
+    await call('prepare_tour_stops',{...animate,expectedRevision:added.revision},true);
+    await call('prepare_tour_stops',{...animate,featureIds:Array(13).fill(added.changed[0])},true);
     const json = (await ref.get()).data().designCanvasJson;
     assert.deepEqual(JSON.parse(json)[siteA], original);
     execFileSync(

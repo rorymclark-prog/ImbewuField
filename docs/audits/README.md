@@ -403,6 +403,8 @@ or main. Local Downloads packs remain dated reading snapshots.
 
 ## Date index
 
+- [MCP garden workflow — 27 December 2026](2026-12-27/connector-garden-check.md).
+
 - [Full garden access switch — 27 December 2026](2026-12-27/assistant-access-switch-codex.md).
 - [Assistant garden access — 27 December 2026](2026-12-27/assistant-garden-access-codex.md).
 - [Assistant tool coverage and garden authoring — 27 December 2026](2026-12-27/assistant-tools-codex.md).

@@ -6,7 +6,7 @@ Version 1.3.1 has 53 customer tools and 2 restricted operator tools. An installe
 
 | Work | MCP tools | What the user can expect |
 |---|---|---|
-| Account and access | `get_profile`, `get_connection`, `list_sites`, `get_tool_coverage` | Check available actions and grants. Identify this account, its current role and selected sites. No email or Drive access. |
+| Account and access | `get_profile`, `get_connection`, `list_sites`, `get_tool_coverage` | Compare `connectionRef` with the active login and optionally pass the bare action names in `hostTools` to see which granted tools the client lacks. Identify this account, its current role and selected sites. No email or Drive access. |
 | New sites | `prepare_new_site`, `create_site` | Prepare a brief without a pin. Save a private place only with the confirmed pin, exact preview and separate create permission. Check the live list again. Owners can update their selection or project in the app. No automatic design or sharing. |
 | Photo evidence | `inspect_site_photo`, `compare_site_photos`, `prepare_upload`, `get_upload_status`, `upload_original_bytes`, `finish_upload`, `list_attachments`, `get_attachment` | Check available camera coordinates and timestamps. Import authorised original bytes to an existing selected site. The camera point is not a boundary or proof of what is visible. |
 | Historical photos | `prepare_photo_registration`, `list_photo_registrations` | Fit and retrieve a draft alignment for visual review. Leave the base map intact. |
@@ -16,8 +16,8 @@ Version 1.3.1 has 53 customer tools and 2 restricted operator tools. An installe
 | Studio and 3D | `get_design`, `get_design_inventory`, `compare_garden_layouts`, `update_feature` | Inventory map symbols and compare proposed positions. Compare in Studio or separately preview eligible proposed moves below. Label and status edits leave geometry alone. |
 | Map coordinates | `get_design_catalogue`, `project_site_points`, `export_design_geojson` | Check allowed features, translate coordinates on the satellite frame and export private geometry in pages. Symbols use centre points. |
 | Editable designs | `create_design`, `draw_boundary`, `add_design_features`, `move_proposed_items` | Save a first plan, add confirmed corners and mark existing or proposed infrastructure, areas and lines. Only standalone proposed infrastructure may move. No invented measurements, legal parcel changes or species edits. |
-| Tour planning | `prepare_tour_stops` | Order stops by saved feature ID and obtain framing coordinates. Recorded features and proposals stay distinct. No recording or video is generated. |
-| Reports and rendering | `prepare_site_report`, `get_ai_map_access`, `list_render_jobs`, `get_render_job` | Prepare a private factual brief and follow existing jobs. No paid job, exported document or verified finished map is implied. |
+| Tour planning | `prepare_tour_stops` | Order up to 60 stops by saved feature ID. For a chapter with 1–12 stops, pass `animatedPlan: true` to receive a private animated plan in `animation.svg`. Save that text as an SVG and open it in a browser. Recorded features and proposals stay distinct. No sound, video, 3D rendering or publishing. |
+| Reports and rendering | `prepare_site_report`, `get_ai_map_access`, `list_render_jobs`, `get_render_job` | Prepare a private factual brief and follow existing jobs. In the brief, `design` counts symbols and `featureSummary` includes the areas and lines too. Check `surveyReview` for pending fields when survey access is enabled. No paid job, exported document or verified finished map is implied. |
 | Budget and costs | `plan_budget`, `compare_budget_to_spending`, `prepare_expense`, `record_expense` | Keep estimates separate from actual spending. Record an approved personal cost once. No money changes hands. |
 | Records | `get_spending_summary`, `get_sales_summary`, `get_harvest_summary` | Own synced account across all sites with separate consent. Retain measurement units. Sales exclude invoice-linked rows and cannot establish total income or profit. |
 | Harvest and sale | `record_harvest`, `prepare_sale` | Save a confirmed personal harvest once without assigning a garden or crop cycle. A sale stays a draft until entered in the invoice book. |
@@ -50,6 +50,15 @@ Designs and surveys are limited to authorised sites. Personal harvests are accou
 | NGO, network, grants and monitoring | View agreed targets, indicator trends and published programme budgets | Require the relevant grant, publication settings and explicit access to each dataset. Do not infer impact from area alone. |
 | Exchange, community and feedback | Draft listings, replies and issue reports | Review the audience and exact wording before publishing. |
 | Account, billing and organisation administration | Review subscription, roles, data consent and revocation | Keep payment, permissions and destructive actions in first-party screens until separately designed and tested. |
+
+## Checking a new connection
+
+Compare the reference returned by `get_connection` with the one in Assistant connections.
+A host can retain an earlier session after sign-in. Refresh the tools or open a fresh session
+before asking for the same consent again. Pass the host’s list of ImbewuField tool names,
+without prefixes, as `hostTools` to `get_tool_coverage`. A null `missingGrantedTools` means
+the list was not supplied. An empty list means no granted action is absent.
+A draft can guide a visit. Only the submitted survey supplies report facts.
 
 ## How to verify
 
