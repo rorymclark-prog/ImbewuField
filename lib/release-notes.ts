@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '27 December 2026', sha: '65f01747d', changes: [
+    'Give your assistant access to all your gardens, including new ones, in one step.',
+    'Choose a few gardens or a project instead. Change the list without reconnecting.',
+    'Your financial records stay private unless you choose to share them.',
+  ] },
   { when: '27 December 2026', sha: 'ebe4570a9', changes: [
     'Choose whether your assistant can help with surveys, designs or harvest records.',
     'Review a survey draft before adding it to your garden.',

@@ -47,7 +47,7 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
   },false,async(a,c)=>inspectPhoto(c,store,media,a));
 
   tool('prepare_new_site','Draft a private site from the grower’s goals and fixed features. Omit an uncertain pin. Confirm location and notes with the owner before saving.', 'field:read',siteInput,false,async(a,c)=>preview(c,site(a)));
-  tool('create_site','Save one new private place only after explicit approval of the preview and confirmed pin. Never overwrites or shares it. Reconnect and select it to continue.', 'field:create',
+  tool('create_site','Save one new private place only after explicit approval of the preview and confirmed pin. Never overwrites an existing garden. All-garden connections include it immediately. Otherwise the owner can add it in Assistant connections.', 'field:create',
     {...siteInput,...confirmInput},true,async(a,c)=>({...await saveBrief(store,c,site(a),a),manageUrl:origin+'/connect/imbewu',
       studioUrl:origin+'/design?lat='+a.pin.lat+'&lon='+a.pin.lon}));
   tool('prepare_site_report','Prepare a private site brief from saved notes, survey answers and current design. Distinguish proposals from existing features. No paid generation or publishing.', 'field:read',sid,false,async({siteId},c)=>{

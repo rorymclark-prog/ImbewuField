@@ -1,4 +1,4 @@
-import { CONNECTOR_VERSION } from './policy';
+import { changeGardens,listProjects,saveProject } from './garden-access';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { getAuth } from 'firebase-admin/auth';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -11,7 +11,7 @@ import { ConnectorStorage, type Context } from './storage';
 import { ConnectorMedia } from './media';
 import { ConnectorRegistrations } from './registrations';
 import { connectorTools } from './tools';
-import { SCOPES, CUSTOMER_SCOPES, OPTIONAL_SCOPES, fail, identifier, hash } from './policy';
+import { CONNECTOR_VERSION,GARDEN_SCOPES,SCOPES, CUSTOMER_SCOPES, OPTIONAL_SCOPES, fail, identifier, hash } from './policy';
 
 const asyncRoute = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => { void fn(req, res).catch(next); };
 export function createConnectorApp(options: { issuer: string; appOrigin: string; transferOrigin: string; store?: ConnectorStorage }) {
@@ -48,9 +48,21 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     const user = await signedIn(req);
     const profile = (await store.db.doc(`profiles/${user.uid}`).get()).data();
     if (!profile) fail('Complete your account profile before connecting.', 403);
-    const connections = (await store.db.collection('assistant_grants').where('uid', '==', user.uid).limit(251).get()).docs.map(d => ({ id: d.id, clientName: d.data().clientName, scopes: d.data().scopes, siteIds: d.data().siteIds, expiresAt: d.data().expiresAt, revoked: d.data().revoked }));
-    if (connections.length > 250) fail('This account needs a filtered connection history. Contact the platform owner.', 422);
-    res.json({ profile: { id: user.uid, name: profile.full_name ?? null, role: profile.role, organizationId: profile.org_id ?? null }, sites: await store.sites(user.uid), connections });
+    const history = await store.db.collection('assistant_grants').where('uid', '==', user.uid).limit(251).get();
+    if (history.size > 250) fail('This account needs a filtered connection history. Contact the platform owner.', 422);
+    const connections = history.docs.filter(d=>(d.data().orgId??null)===(profile.org_id??null)).map(d => ({
+      id:d.id, clientName:d.data().clientName, scopes:d.data().scopes, siteIds:d.data().siteIds,
+      accessMode:d.data().accessMode??'selected', projectId:d.data().projectId??null,accessRevision:d.data().accessRevision??0, expiresAt: d.data().expiresAt, revoked: d.data().revoked }));
+    res.json({ profile: { id: user.uid, name: profile.full_name ?? null, role: profile.role, organizationId: profile.org_id ?? null }, sites: await store.sites(user.uid), connections,
+      projects:await listProjects(store,{uid:user.uid,orgId:profile.org_id??null}),gardenScopes:GARDEN_SCOPES });
+  }));
+  app.post('/garden-project',asyncRoute(async(req,res)=>{
+    const user=await signedIn(req);
+    res.json(await saveProject(store,user.uid,req.body));
+  }));
+  app.post('/connection-sites',asyncRoute(async(req,res)=>{
+    const user=await signedIn(req);
+    res.json(await changeGardens(store,user.uid,req.body));
   }));
   app.get('/consent', asyncRoute(async (req, res) => {
     await signedIn(req);
@@ -61,7 +73,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   app.post('/consent', asyncRoute(async (req, res) => {
     const user = await signedIn(req);
     if (typeof req.body?.approved !== 'boolean' || !Array.isArray(req.body?.siteIds) || !req.body.siteIds.every((v: unknown) => typeof v === 'string')) fail('Choose sites and a connection decision.');
-    res.json({ redirect: await provider.consent(identifier(req.body.request), user.uid, req.body.siteIds, req.body.approved, req.body.optionalScopes) });
+    res.json({ redirect: await provider.consent(identifier(req.body.request), user.uid, req.body.siteIds, req.body.approved, req.body.optionalScopes, req.body.access) });
   }));
   app.get('/site-assets', asyncRoute(async (req, res) => {
     const user = await signedIn(req), site = identifier(req.query.site);
@@ -106,7 +118,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     if (hash(bytes) !== metadata.sha256) fail('Original file verification failed.', 422);
     res.send(bytes);
   }));
-  const challenge = (error: string) => `Bearer resource_metadata="${options.issuer}/resource-metadata", error="${error}", error_description="Connect or reconnect ImbewuField", scope="field:read"`;
+  const challenge = (error: string) => `Bearer resource_metadata="${options.issuer}/resource-metadata", error="${error}", error_description="Connect or reconnect ImbewuField", scope="${GARDEN_SCOPES.join(' ')}"`;
   app.all('/mcp', asyncRoute(async (req, res) => {
     if (req.method === 'DELETE') { res.status(405).end(); return; }
     if (req.method === 'GET') { res.set('WWW-Authenticate', challenge('invalid_token')); res.status(req.get('authorization') ? 405 : 401).end(); return; }

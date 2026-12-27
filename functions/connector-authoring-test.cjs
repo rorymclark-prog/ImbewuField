@@ -7,7 +7,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
   const extras = ['field:design', 'field:survey', 'field:harvest', 'field:records'];
   const { siteA, siteB: siteId } = fixture;
   const client = await connect(
-    await oauth(user, ['field:read', 'field:write', ...extras].join(' '), [siteId], extras)
+    await oauth(user, ['field:read', 'field:write', ...extras].join(' '), [siteId], ['field:write', ...extras])
   );
   const call = (name, args, denied) => tool(client, name, args, denied);
   async function save(name, args) {

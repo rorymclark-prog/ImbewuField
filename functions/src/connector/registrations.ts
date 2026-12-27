@@ -16,6 +16,7 @@ export class ConnectorRegistrations {
     if (!dimensions.width || !dimensions.height || (dimensions.orientation && dimensions.orientation !== 1)) fail('This original needs an explicitly oriented working copy before registration. The original will remain unchanged.', 422);
     const id = hash(`${c.grant.uid}:${input.retryKey}`);
     return this.store.once(c, input.retryKey, 'photo_registration', input, async tx => {
+      await this.store.checkSiteWrite(c,tx,input.siteId);
       const canvas = (await tx.get(this.store.map(c.grant.uid, 'design_canvas'))).data();
       const state = parseStore(canvas?.designCanvasJson)[input.siteId];
       if (!state || hash(JSON.stringify(state)) !== input.expectedRevision) fail('Design changed. Read its current frame before matching landmarks.', 409);

@@ -35,17 +35,21 @@ async function seed(id, role, org, operator = false) {
   await db.doc(`user_map_data/${id}/data/design_canvas`).set({ designCanvasJson: JSON.stringify({ [fixture.siteA]: state }) });
   return { id, email, password, idToken: await login(email, password) };
 }
-async function oauth(user, scope = 'field:read field:write field:org', selected = [fixture.siteA], optionalScopes = []) {
+// These fixtures exercise note changes and organisation reports. Select those
+// permissions explicitly now that a grower can decline either on the form.
+async function oauth(user, scope = 'field:read field:write field:org', selected = [fixture.siteA],
+  optionalScopes = (scope || '').split(' ').filter(s=>s==='field:org'||s==='field:write'), access) {
   const reg = await request('/register', { client_name: 'ImbewuField integration test', redirect_uris: ['http://127.0.0.1:7777/callback'], token_endpoint_auth_method: 'none', grant_types: ['authorization_code','refresh_token'], response_types: ['code'] });
   assert.equal(reg.res.status, 201, JSON.stringify(reg.value));
   const verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const query = new URLSearchParams({ client_id: reg.value.client_id, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', redirect_uri: 'http://127.0.0.1:7777/callback', resource, scope, state: randomBytes(12).toString('hex') });
+  if (scope === null) query.delete('scope');
   const authz = await request(`/authorize?${query}`);
   assert.equal(authz.res.status, 302, JSON.stringify(authz.value));
   const consentUrl = authz.res.headers.get('location'), requestId = new URL(consentUrl).searchParams.get('request');
   const info = await request(`/consent?request=${requestId}`, null, user.idToken); assert.equal(info.res.status, 200);
-  const decision = await request('/consent', { request: requestId, approved: true, siteIds: selected, optionalScopes }, user.idToken);
+  const decision = await request('/consent', { request: requestId, approved: true, siteIds: selected, optionalScopes, access }, user.idToken);
   if (decision.res.status !== 200) return { decision, consentUrl };
   const code = new URL(decision.value.redirect).searchParams.get('code');
   assert.equal(new URL(decision.value.redirect).searchParams.get('state'), query.get('state'));
@@ -97,6 +101,8 @@ async function tool(client, name, args = {}, expectError = false) {
   ok(JSON.stringify(resourceMetadata.value.scopes_supported) === JSON.stringify(metadata.value.scopes_supported), 'resource and issuer advertise the same customer permissions');
   const evil = await fetch(base + '/mcp', { method: 'POST', headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{}' }); ok(evil.status === 403, 'browser origin rejected');
   const unauthCall = await request('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_profile', arguments: {} } }); ok(unauthCall.value.result._meta['mcp/www_authenticate'].length === 1, 'native OAuth tool challenge exposed');
+  const challenge=unauthCall.value.result._meta['mcp/www_authenticate'][0];
+  ok(challenge.includes('field:create')&&challenge.includes('field:write')&&challenge.includes('field:design')&&challenge.includes('field:survey')&&!challenge.includes('field:costs'),'host can request all garden permissions without financial access');
   const a = await oauth(users['connector-a'], metadata.value.scopes_supported.join(' ')); const client = await connect(a);
   try {
     const identity = client.getServerVersion();
@@ -245,7 +251,7 @@ async function tool(client, name, args = {}, expectError = false) {
   // Reuse this final farmer sign-in for the browser fixture. A separate login
   // would make the replay check hit the SDK's 50-request limit instead of
   // checking rejection of an already used code.
-  const fresh = await oauth(users['connector-a']);
+  const fresh = await require('./connector-access-test.cjs')({users,fixture,request,oauth,connect,tool,ok,readonly,db});
   assert.ok(fresh.access_token && fresh.consentUrl);
   const account = await request('/account', null, users['connector-a'].idToken);
   const connection = account.value.connections.find(c => !c.revoked);

@@ -26,7 +26,7 @@ export function preview(c:Context, brief:Brief) {
   const ready = brief.kind === 'cost' || !!brief.pin;
   if (brief.kind === 'cost' && Date.parse(brief.spentAt) > Date.now()) fail('Enter a cost already incurred. Use the budget tool for planned spending.');
   return {status:'preview', saved:false, brief, ...(brief.kind === 'site'
-    ? {notes:siteNotes(brief), connected:false}
+    ? {notes:siteNotes(brief), connected:false, availableAfterSave:c.grant.accessMode==='all'}
     : {currency:'ZAR', coverage:'Account cost only. No payment or invoice.'}),
     previewId:ready ? hash(JSON.stringify([c.grant.uid, c.grant.orgId, brief])) : null,
     next:ready ? 'Review all details with the owner before asking to save.' : 'Confirm the site pin before saving. Camera positions alone do not define a site.'};
@@ -78,6 +78,6 @@ export async function saveBrief(store:ConnectorStorage, c:Context, brief:Brief, 
     const place = {id, name:brief.name, ...pin, label:'field', biome:'', elevation:null,
       notes:siteNotes(brief), updatedAt:now, savedAt:new Date(now).toISOString()};
     tx.set(placesRef, {places:[...places, place], updatedAt:FieldValue.serverTimestamp()}, {merge:true});
-    return {status:'saved', siteId:sid, connected:false, designCreated:false};
+    return {status:'saved', siteId:sid, connected:grant.accessMode==='all', designCreated:false};
   });
 }

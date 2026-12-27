@@ -14,12 +14,17 @@ In Claude Desktop, open Settings → Customize → Connectors → Add connector 
 Add custom connector. Enter the endpoint above, choose Sign in now, then
 Register automatically (DCR). Complete consent in ImbewuField.
 
-Standard discovery includes `field:read`, `field:write` and `field:org`.
-Optional permissions for site creation, designs, surveys, records, harvests,
-costs and learning each require separate selection when requested. Reconnect
-to request new permissions. Check the granted scopes after sign-in. Owner
-controls require a separate explicit `field:operator` request and the current
-platform-owner claim.
+The standard connection offers `field:read`, `field:create`, `field:write`,
+`field:design` and `field:survey`. The owner can approve these together for all
+current and future gardens, or choose individual permissions and gardens. A host
+asking only for read access still gets only that choice. Existing grants keep their
+permissions. A new sign-in is needed to approve additional permissions. Financial,
+harvest, learning and organisation scopes are separate. Operator controls require a
+separate explicit `field:operator` request and the current platform-owner claim.
+
+Use Assistant connections → Change gardens for a different list or for a project.
+Project membership follows edits by the owner. Run `list_sites` again without
+disconnecting. The connection reference helps match the right assistant.
 
 For a host with direct MCP configuration, use its documented remote HTTP and
 OAuth flow. Claude Code's documented registration is:
