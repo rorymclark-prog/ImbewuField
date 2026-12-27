@@ -14,7 +14,10 @@ In Claude Desktop, open Settings → Customize → Connectors → Add connector 
 Add custom connector. Enter the endpoint above, choose Sign in now, then
 Register automatically (DCR). Complete consent in ImbewuField.
 
-Standard discovery offers `field:read`, `field:write` and `field:org`. Owner
+Standard discovery includes `field:read`, `field:write` and `field:org`.
+Optional permissions for site creation, designs, surveys, records, harvests,
+costs and learning each require separate selection when requested. Reconnect
+to request new permissions. Check the granted scopes after sign-in. Owner
 controls require a separate explicit `field:operator` request and the current
 platform-owner claim.
 

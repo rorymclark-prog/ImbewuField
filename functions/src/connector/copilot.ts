@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { surveyGaps } from './survey';
+import { revision, type Tool } from './authoring';
 import { budgetSummary, personalSpending, siteReport, type SiteBrief, type CostBrief } from '../../../lib/assistant-brief';
 import { quantityTotals, recordQuantity, recordUnit } from '../../../lib/farm-records';
 import { productionAreaAccess, productionAreaSummary, validProductionSite } from '../../../lib/production-sites';
 import { decideNetworkAccess } from '../../../lib/network-access';
 import { type Context, type ConnectorStorage } from './storage';
 import { type ConnectorMedia } from './media';
-import { type Scope, fail, identifier, parseStore } from './policy';
+import { fail, hash, identifier, parseStore } from './policy';
 import { confirmInput, costInput, preview, saveBrief, siteInput } from './new-site';
 import { inspectPhoto } from './photo-check';
 
-type Tool = (name:string, description:string, scope:Scope, schema:z.ZodRawShape, write:boolean, run:(args:any,c:Context)=>Promise<object>)=>void;
 const sid = {siteId:z.string().min(1).max(160).describe('Use an exact current list_sites id.')};
 const windowInput = {from:z.iso.datetime({offset:true}), through:z.iso.datetime({offset:true})};
 const site = ({name, goals, keep, check, pin}:SiteBrief):SiteBrief => ({kind:'site',name,goals,keep,check,pin});
@@ -74,6 +75,55 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     }
     return {siteId,symbols:[...rows.values()],zones:design.zones?.length??0,lines:design.lines?.length??0};
   });
+  tool('prepare_site_visit','Create a private field checklist from gaps in the selected survey, saved design and evidence. No visit or measurements are recorded.',
+    'field:read',sid,false,async({siteId},c)=>{
+      const {current,place,survey,design}=await siteData(store,c,siteId);
+      const brief=siteReport(current.name,place?.notes,survey,design);
+      const checks=[...brief.checks];
+      if (!design?.zones?.some((z:any)=>z.feature==='boundary')) checks.push('Check the map with the grower and walk the boundary. Record confirmed corners.');
+      if (!survey?.waterStorage?.length) checks.push('Check storage and trace connections from source to point of use.');
+      const page=await media.list(c,siteId);
+      if (!page.assets.length && !page.nextCursor) checks.push('Ask permission to record the site and collect dated originals.');
+      return {siteId,status:'draft',name:current.name,checks,missingAnswers:surveyGaps(survey??{}),
+        attachmentPage:{files:page.assets.length,nextCursor:page.nextCursor},visitRecorded:false};
+    });
+  tool('get_site_conditions','Read recorded growing conditions, soil, wind, energy, elevation and water reliability. Leaves missing readings unknown. No forecast.',
+    'field:read',sid,false,async({siteId},c)=>{
+      const {survey,place,design}=await siteData(store,c,siteId);
+      return {siteId,place:{elevation:place?.elevation??null,biome:place?.biome||null},
+        survey:{savedAt:survey?.savedAt??null,soilCondition:survey?.soilCondition||null,soilAmendments:survey?.soilAmendments??null,
+          conditions:survey?.productionConditions??null,elevation:survey?.elevationEvidence??null,energy:survey?.energyEvidence??null},
+        design:{localWind:design?.localWind??null,dailyWaterUseL:design?.dailyWaterUseL??null}};
+    });
+  tool('prepare_tour_stops','Draft stops from specific saved feature IDs in the requested order. Each stop points at its geometry and distinguishes status. No audio, animation, paid generation or publishing.',
+    'field:read',{...sid,expectedRevision:revision,featureIds:z.array(z.string().min(1).max(160)).min(1).max(60)},false,async(a,c)=>{
+      const {current,design}=await siteData(store,c,a.siteId);
+      if (!design || hash(JSON.stringify(design))!==a.expectedRevision) fail('Read the current design first.',409);
+      const all=[...design.items,...design.zones,...design.lines];
+      const stops=a.featureIds.map((id:string)=>{
+        const matches=all.filter(row=>row.id===id);
+        if(matches.length!==1) fail('Choose an unambiguous feature on this map.');
+        const row=matches[0];
+        const pts=Array.isArray(row.points)?row.points:[[row.x,row.y]];
+        if(!pts.length||!pts.every((p:any)=>Array.isArray(p)&&p.length===2&&p.every((v:any)=>Number.isFinite(v)&&v>=0&&v<=1))) fail('Review this feature in Studio first.');
+        const xs=pts.map((p:number[])=>p[0]),ys=pts.map((p:number[])=>p[1]);
+        const recorded=row.status==='existing',proposed=row.status==='proposed';
+        return {featureId:id,subject:row.feature??row.kind??row.defId??'zone',name:row.name??row.label??null,
+          status:recorded?'existing':proposed?'proposed':'unspecified',
+          bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
+          prompt:recorded?'Show the recorded feature and ask what needs looking after.':proposed?'Show this as an option and ask what must be checked before work starts.':'Confirm whether this is present or proposed.'};
+      });
+      return {status:'draft',name:current.name,siteId:a.siteId,revision:a.expectedRevision,coordinateSystem:'Studio fractions from top left',stops};
+    });
+  tool('compare_budget_to_spending','Compare a supplied whole-cent account budget with personal synced rand spending across all sites for this period. No invoices or forecasts.',
+    'field:records',{...windowInput,budgetCents:z.number().int().nonnegative()},false,async({from,through,budgetCents},c)=>{
+      period(from,through);
+      const rows=await own(store,c,'expense_logs');
+      try {
+        const used=personalSpending(rows,c.grant.uid,from,through);
+        return {...used,budgetCents,remainingCents:budgetCents-used.totalCents};
+      }catch{fail('Review dates, amounts and currency before comparing.',422);}
+    });
   tool('plan_budget','Calculate a draft rand budget from supplied quantities and prices in cents. No prices are looked up. Nothing is posted to My records.', 'field:read',{
     lines:z.array(z.object({item:z.string().trim().min(1).max(150),quantity:z.number().int().positive(),unitCents:z.number().int().nonnegative()}).strict()).min(1).max(100),
     availableCents:z.number().int().nonnegative().optional(),
