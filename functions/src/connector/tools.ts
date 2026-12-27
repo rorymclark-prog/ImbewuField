@@ -39,6 +39,8 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
       try {
         const c = await store.context(context.grantId);
         c.grant = { ...c.grant, scopes: c.grant.scopes.filter(s => context.grant.scopes.includes(s)) };
+        if (c.grant.gardenEditingPaused && scope !== 'field:read' && GARDEN_SCOPES.includes(scope))
+          return { isError: true, content: [{ type: 'text', text: 'Garden editing is off. The owner can turn it on in Assistant connections.' }] };
         if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action.` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(GARDEN_SCOPES.includes(scope)?GARDEN_SCOPES:[scope])])].join(' ')}"`] } };
         return out(await run(args, c));
       } catch (e) {

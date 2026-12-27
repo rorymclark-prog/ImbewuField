@@ -1,4 +1,4 @@
-import { checkGarden } from './garden-access';
+import { activeScopes, checkGarden } from './garden-access';
 import type { Grant } from './storage';
 import type { Transaction } from 'firebase-admin/firestore';
 import { z } from 'zod';
@@ -73,7 +73,7 @@ export function edit(
           grant.orgId !== c.grant.orgId ||
           grant.revoked ||
           grant.expiresAt <= Date.now() ||
-          !grant.scopes.includes(scope) ||
+          !activeScopes(grant as Grant).includes(scope) ||
           !c.grant.scopes.includes(scope)
         )
           fail('Reconnect and select this operation and site.', 403);

@@ -393,6 +393,8 @@ or main. Local Downloads packs remain dated reading snapshots.
 
 ## Assistant connector: start here
 
+[Full garden access switch — 27 December 2026](2026-12-27/assistant-access-switch-codex.md) covers an owner pausing or requesting garden editing.
+
 [Garden access — 27 December 2026](2026-12-27/assistant-garden-access-codex.md) covers consent, project membership and future gardens.
 
 [Assistant tool coverage and garden authoring — 27 December 2026](2026-12-27/assistant-tools-codex.md) covers the 55 actions, permission checks and local phone evidence.
@@ -401,6 +403,7 @@ or main. Local Downloads packs remain dated reading snapshots.
 
 ## Date index
 
+- [Full garden access switch — 27 December 2026](2026-12-27/assistant-access-switch-codex.md).
 - [Assistant garden access — 27 December 2026](2026-12-27/assistant-garden-access-codex.md).
 - [Assistant tool coverage and garden authoring — 27 December 2026](2026-12-27/assistant-tools-codex.md).
 

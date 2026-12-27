@@ -1,4 +1,4 @@
-import { changeGardens,listProjects,saveProject } from './garden-access';
+import { changeGardens,listProjects,saveProject,switchGardenAccess,takeGardenChallenge } from './garden-access';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { getAuth } from 'firebase-admin/auth';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -52,6 +52,8 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     if (history.size > 250) fail('This account needs a filtered connection history. Contact the platform owner.', 422);
     const connections = history.docs.filter(d=>(d.data().orgId??null)===(profile.org_id??null)).map(d => ({
       id:d.id, clientName:d.data().clientName, scopes:d.data().scopes, siteIds:d.data().siteIds,
+      createdAt:d.data().createdAt, gardenEditingPaused:d.data().gardenEditingPaused===true,
+      restoresSelection:!!d.data().previousSelection, upgradeUntil:d.data().upgradeUntil??0,
       accessMode:d.data().accessMode??'selected', projectId:d.data().projectId??null,accessRevision:d.data().accessRevision??0, expiresAt: d.data().expiresAt, revoked: d.data().revoked }));
     res.json({ profile: { id: user.uid, name: profile.full_name ?? null, role: profile.role, organizationId: profile.org_id ?? null }, sites: await store.sites(user.uid), connections,
       projects:await listProjects(store,{uid:user.uid,orgId:profile.org_id??null}),gardenScopes:GARDEN_SCOPES });
@@ -59,6 +61,10 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   app.post('/garden-project',asyncRoute(async(req,res)=>{
     const user=await signedIn(req);
     res.json(await saveProject(store,user.uid,req.body));
+  }));
+  app.post('/garden-access',asyncRoute(async(req,res)=>{
+    const user=await signedIn(req);
+    res.json(await switchGardenAccess(store,user.uid,req.body));
   }));
   app.post('/connection-sites',asyncRoute(async(req,res)=>{
     const user=await signedIn(req);
@@ -130,8 +136,17 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
         const info = await provider.verifyAccessToken(token[1]);
         if (!info.scopes.includes('field:read')) fail('field:read permission is missing.', 401);
         c = await store.context(String(info.extra.grantId));
-        c = { ...c, grant: { ...c.grant, scopes: info.scopes } };
+        c = { ...c, grant: { ...c.grant, scopes: c.grant.scopes.filter(scope=>info.scopes.includes(scope)) } };
       } catch { res.set('WWW-Authenticate', challenge('invalid_token')); res.status(401).json({ error: 'Connect or reconnect ImbewuField.' }); return; }
+    }
+    if (c && req.body?.method === 'tools/call' && await takeGardenChallenge(store, c.grantId, c.grant)) {
+      const header = challenge('insufficient_scope');
+      res.set('WWW-Authenticate',header);
+      res.status(403).json({ jsonrpc:'2.0', id:req.body.id??null, error:{
+        code:-32003, message:'Full garden access requested. Reconnect and choose Allow full garden access.',
+        data:{ _meta:{ 'mcp/www_authenticate':[header] } }
+      }});
+      return;
     }
     if (!c && req.body?.method === 'tools/call') {
       res.json({ jsonrpc: '2.0', id: req.body.id ?? null, result: { isError: true, content: [{ type: 'text', text: 'Connect ImbewuField to use account tools.' }], _meta: { 'mcp/www_authenticate': [challenge('invalid_token')] } } }); return;

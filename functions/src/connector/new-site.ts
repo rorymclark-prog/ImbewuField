@@ -1,9 +1,10 @@
+import { activeScopes } from './garden-access';
 import { canonicalCoordinateSiteId } from '../../../lib/site-id';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { COST_CATEGORIES, siteNotes, type Brief } from '../../../lib/assistant-brief';
 import { fail, hash, siteId, type Scope } from './policy';
-import { type Context, type ConnectorStorage } from './storage';
+import { type Context, type Grant, type ConnectorStorage } from './storage';
 
 const words = (max: number) => z.string().trim().min(1).max(max);
 const point = z.object({lat:z.number().min(-90).max(90), lon:z.number().min(-180).max(180)}).strict();
@@ -43,7 +44,7 @@ export async function saveBrief(store:ConnectorStorage, c:Context, brief:Brief, 
     const ref = store.ref('grants', c.grantId);
     const grant = (await tx.get(ref)).data();
     const uid = c.grant.uid;
-    if (!grant || grant.uid !== uid || !grant.scopes.includes(scope) || !c.grant.scopes.includes(scope)
+    if (!grant || grant.uid !== uid || !activeScopes(grant as Grant).includes(scope) || !c.grant.scopes.includes(scope)
         || grant.orgId !== c.grant.orgId || grant.revoked || grant.expiresAt <= Date.now()) fail('Reconnect before saving this change.',403);
     const id = 'assistant_' + hash(JSON.stringify([uid,operation,key]));
     if (brief.kind === 'cost') {
