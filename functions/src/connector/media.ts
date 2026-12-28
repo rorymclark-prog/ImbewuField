@@ -1,3 +1,4 @@
+import { readChatFile } from './chat-file';
 import { ConnectorStorage, type Context } from './storage';
 import { fail, hash, identifier, originalType, provenance, secret } from './policy';
 
@@ -21,6 +22,42 @@ export class ConnectorMedia {
       tx.set(this.store.ref('uploads', cap), { uid: c.grant.uid, grantId: c.grantId, assetId, siteId: input.siteId, name: input.name, mime: input.mime, size: input.size, sha256: input.sha256, source, expiresAt, status: 'awaiting_bytes' });
       return { status: 'awaiting_bytes', assetId, uploadId: cap, uploadUrl: `${this.transferOrigin}/upload/${cap}`, method: 'PUT', contentType: 'application/octet-stream', expiresAt, maxBytes: 25 * 1024 * 1024, next: 'Send the original bytes, then call finish_upload. A source link alone has not imported a file.' };
     });
+  }
+  async importChatFile(c: Context, input: {
+    siteId: string; retryKey: string; expectedSha256?: string;
+    file: Parameters<typeof readChatFile>[0];
+  }) {
+    // Check access before contacting the file host. Never put its temporary
+    // credentials in a receipt, provenance, response or storage object.
+    if (!c.grant.scopes.includes('field:write')) fail('File upload permission is missing.', 403);
+    await this.store.requireSite(c, input.siteId);
+    const { bytes, name, mime } = await readChatFile(input.file);
+    const sha256 = hash(bytes);
+    if (input.expectedSha256 && sha256 !== input.expectedSha256)
+      fail('The chat attachment differs from the supplied original. Nothing was attached.', 422);
+
+    // Reuse the ordinary transfer checks and atomic finish, including when
+    // consent is withdrawn during a download. The URL can change on a retry.
+    const prep = await this.prepare(c, {
+      retryKey: hash(JSON.stringify(['chat', c.grantId, input.retryKey])),
+      siteId: input.siteId, name, mime, size: bytes.length, sha256,
+      source: { kind: 'authorised_connector', reference: name, authorisation: 'Chat attachment selected for this garden.' },
+    }) as { status: string; assetId: string; uploadId?: string };
+    let deduplicated = true;
+    if (prep.status !== 'complete') {
+      if (!prep.uploadId) fail('Could not prepare this attachment.', 409);
+      const upload = await this.store.get('uploads', prep.uploadId);
+      if (upload?.status !== 'complete') {
+        await this.upload(prep.uploadId, bytes);
+        const result = await this.finish(c, prep.uploadId) as { deduplicated: boolean };
+        deduplicated = result.deduplicated;
+      }
+    }
+    const asset = await this.asset(c, prep.assetId);
+    if (asset.siteId !== input.siteId || asset.sha256 !== sha256 || asset.size !== bytes.length || asset.mime !== mime)
+      fail('The saved attachment could not be verified.', 409);
+    return { status: 'complete', assetId: prep.assetId, siteId: input.siteId, name: asset.name,
+      mime, size: bytes.length, sha256, deduplicated, verifiedAgainstSuppliedHash: !!input.expectedSha256 };
   }
   private async storeBytes(uid: string, u: Record<string,any>, bytes: Buffer) {
     if (bytes.length !== u.size || hash(bytes) !== u.sha256 || !originalType(bytes, u.mime)) fail('The file bytes, type, size or SHA-256 do not match. Nothing was attached.', 422);

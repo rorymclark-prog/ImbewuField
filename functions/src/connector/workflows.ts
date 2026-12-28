@@ -23,6 +23,8 @@ const workflows = {
     'Check saved positions. Compare a fraction towards a landmark or use the picker. Direct saves require an explicit instruction and an enabled connection.'),
   windbreak: task('/design', 'get_site_conditions get_site_analysis get_design_catalogue get_design add_design_features',
     'Check the wind and local growing conditions. Preview a line and only add trees at confirmed centres.'),
+  'chat-attachment': task('/connect/imbewu#originals', 'list_attachments import_chat_file get_attachment',
+    'Requires a host-provided ChatGPT file. Check the returned checksum against the source before claiming byte-for-byte identity.'),
   'import-photo': task('/connect/imbewu#originals', 'list_attachments prepare_upload upload_original_bytes get_upload_status finish_upload get_attachment',
     'Large files use the issued upload URL. A link alone cannot attach a file. Site originals also accepts device uploads.'),
   'design-background': task('/design', 'get_design list_photo_registrations set_design_background',

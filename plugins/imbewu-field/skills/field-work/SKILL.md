@@ -421,6 +421,15 @@ coordinates, say so and keep them separate from any local visualisation.
 
 ## Import original evidence
 
+When the user asks to save a ChatGPT attachment, prefer `import_chat_file`
+with the authorised site, the host's file object and a fresh retryKey. Pass
+expectedSha256 only when independently known. Never invent file parameters or
+paste a download link. Reuse the key on a retry. Require status complete, then
+read the saved attachment and compare site, size and digest. Without a trusted
+source checksum describe it as the chat copy. The host may have changed it.
+If MCP alone is requested and the file is unavailable, stop the transfer and
+explain the missing host support. Do not substitute a local helper or form.
+
 If a grower wants to add files from a phone or computer, or this host cannot
 transfer the files, use `list_attachments` on their selected garden. Offer its
 `deviceUploadUrl` when available. They sign in to the same ImbewuField account,
