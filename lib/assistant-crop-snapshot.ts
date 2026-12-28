@@ -1,10 +1,11 @@
 import { accountLocalStorageKey, activeAccountUid } from './account-local-storage';
+import { ANIMAL_ENTERPRISES, isFoodProduct, PRODUCT_LABEL } from './animal-enterprises';
 import type { DeviceSnapshot } from './assistant-device-share';
 import { cropByKey } from './crop-catalog';
-import { buildBuyingSchedule, buildTaskMonths, groupTasksByAction, MONTH_NAMES, resolveMonthYear } from './crop-export-schedule';
+import { buildBuyingSchedule, buildNurseryForecast, buildTaskMonths, groupTasksByAction, MONTH_NAMES, resolveMonthYear } from './crop-export-schedule';
 import {
   buildFoodAvailability, cropPlanWriteAdmissionMatches, cropPlanWriteToken, loadCropPlanWithWriteAdmission, tasksForPlan,
-  type PlanBed, type Planting,
+  type CropPlanState, type PlanBed, type Planting,
 } from './crop-plan';
 import { bedsFromDesignCanvas, canvasSiteIdForPlace } from './design-beds-bridge';
 import { normaliseCanvasState, readCanvasSourceReceipt } from './design-canvas';
@@ -13,12 +14,18 @@ import { getFirebase } from './firebase/init';
 import { hasGrowerCycleMarker } from './international/grower-cycle';
 import { resolvePlanningSupport } from './international/planning-policy';
 import { monthAxisSlots } from './month-axis';
+import { sanitiseNurserySettings } from './nursery-settings';
+import { isHouseholdFoodHarvest, loadTreeSeasonChoices, perennialHarvestFor, placedTreeGroups, type PlacedTreeGroup, type TreeSeasonChoices } from './perennial-harvest';
+import { buildProductionProjection } from './production-projection';
+import { preservedFoodRecordsForSite, productionRecordsForSite } from './production-records';
 import { isSampleMode } from './sample-mode';
 import { readPlacesForPhaseObservation } from './saved-places';
 import { canonicalCoordinateSiteId } from './site-id';
 
 type Section = DeviceSnapshot['sections'][number];
 const MAX_ROWS = 250;
+const MAX_SECTIONS = 12;
+const MAX_SNAPSHOT_BYTES = 160 * 1024;
 const MAX_CELL_LENGTH = 160;
 const MONTHS_OF_FOOD = 12;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
@@ -78,6 +85,90 @@ function planningRows(plantings: Planting[], beds: PlanBed[], now: Date): Sectio
   ];
 }
 
+export const ASSISTANT_CROP_EXTRAS = ['nursery', 'produce', 'stock', 'projection'] as const;
+export type AssistantCropExtra = typeof ASSISTANT_CROP_EXTRAS[number];
+type ProjectionBasis = { includeTrees: boolean; trees: readonly PlacedTreeGroup[]; choices: TreeSeasonChoices };
+type ExtraSources = {
+  siteId: string;
+  selected: readonly AssistantCropExtra[];
+  book: Pick<CropPlanState, 'nursery' | 'productionRecords' | 'preservedProducts'>;
+  projection?: ProjectionBasis;
+};
+
+function productName(source: string): string | null {
+  const [kind, key] = source.split(':');
+  if (kind === 'crop') {
+    const crop = cropByKey(key);
+    return crop && crop.yieldKgPerM2 !== 0 ? crop.name : null;
+  }
+  if (kind === 'tree') {
+    const tree = perennialHarvestFor(key);
+    return tree && isHouseholdFoodHarvest(tree) ? tree.name : null;
+  }
+  const animal = kind === 'animal' && Object.hasOwn(ANIMAL_ENTERPRISES, key) ? ANIMAL_ENTERPRISES[key] : null;
+  return animal && isFoodProduct(animal.product) ? `${animal.name} · ${PRODUCT_LABEL[animal.product]}` : null;
+}
+
+function exactSiteRows<T extends { siteId?: string }>(rows: readonly T[] | undefined, siteId: string): T[] {
+  // The app also accepts trimmed legacy site labels. A share requires the
+  // unmodified saved garden key, never data attributed by a repaired string.
+  return Array.isArray(rows) ? rows.filter(row => row?.siteId === siteId) : [];
+}
+
+function optionalSections(sources: ExtraSources, plantings: Planting[], beds: PlanBed[], now: Date, scheduleAllowed: boolean) {
+  const { book, selected, siteId, projection } = sources;
+  const sections: Section[] = [];
+  const limits: string[] = [];
+  if (selected.includes('nursery')) {
+    if (!scheduleAllowed || !beds.length) return null;
+    const forecast = buildNurseryForecast(plantings, beds, siteId, sanitiseNurserySettings(book.nursery), {
+      year: now.getFullYear(), month: now.getMonth() + 1,
+    });
+    const phaseLabels = { planned: 'Planned sowing', 'in-nursery': 'Recorded in nursery', 'confirmed-sowing': 'Confirmed sowing' };
+    sections.push({ title: 'Nursery batch forecast', columns: ['Crop', 'Sowing month', 'Field month', 'Stage',
+      'Seeds low', 'Seeds high', 'Trays low', 'Trays high', 'Forecast basis'], rows: forecast.cohorts.map(row => [
+      row.cropName, row.sowMonth, row.fieldMonth, phaseLabels[row.phase],
+      row.seeds?.[0] ?? null, row.seeds?.[1] ?? null, row.trays?.[0] ?? null, row.trays?.[1] ?? null,
+      row.readinessConflict ? 'Check readiness and planned field month' : row.incomplete ? 'Incomplete' : 'Calculated estimate',
+    ]) });
+    limits.push('Nursery ranges are estimates. Confirmed and in-nursery rows give reference requirements, not new orders. Unknown quantities do not establish stock or spare capacity.');
+  }
+  if (selected.includes('produce')) {
+    sections.push({ title: 'Monthly produce records', columns: ['Month', 'Product', 'Quantity', 'Unit', 'Basis'],
+      rows: productionRecordsForSite(exactSiteRows(book.productionRecords, siteId), siteId).flatMap(record => {
+        const name = productName(record.sourceIconKey);
+        return name && record.provenance === 'farm-record' ? [[datedMonth(record.date.month, record.date.year), name,
+          record.quantity, record.unit, record.status === 'actual' ? 'Recorded actual' : 'Grower estimate']] : [];
+      }) });
+    limits.push('Monthly produce includes the selected garden’s assigned farm records with catalogue product names. Keep actual and expected quantities separate, and keep their original units.');
+  }
+  if (selected.includes('stock')) {
+    sections.push({ title: 'Preserved food stock', columns: ['Month', 'Product', 'Preservation method', 'Recorded stock (kg)'],
+      rows: preservedFoodRecordsForSite(exactSiteRows(book.preservedProducts, siteId), siteId).flatMap(record => {
+        const name = productName(record.sourceIconKey);
+        return name && record.provenance === 'farm-record' ? record.dates.map(date => [datedMonth(date.month, date.year), name,
+          record.method, record.quantities?.find(quantity => quantity.year === date.year && quantity.month === date.month)?.kg ?? null]) : [];
+      }) });
+    limits.push('Preserved food is recorded stock in the stated month. A blank amount remains unknown. These rows do not add another harvest or imply a shelf life.');
+  }
+  if (selected.includes('projection')) {
+    if (!scheduleAllowed || !projection || (!beds.length && (!projection.includeTrees || !projection.trees.length))) return null;
+    const { includeTrees, trees, choices } = projection;
+    const model = buildProductionProjection({ plantings, beds, trees: includeTrees ? trees : [], choices, now });
+    sections.push({ title: 'Production projection', columns: ['Period', 'Beds and plots (kg)', 'Known tree kg low',
+      'Known tree kg high', 'Known combined kg low', 'Known combined kg high', 'Coverage'], rows: model.years.map(year => {
+      const overflow = year.trees.some(tree => tree.numericOverflow);
+      const treeKg = year.trees.length && !overflow ? year.treeKg : null;
+      const combined = overflow ? null : year.combinedKg;
+      return [year.label, beds.length ? year.vegetableKg : null, treeKg?.[0] ?? null, treeKg?.[1] ?? null,
+        combined?.[0] ?? null, combined?.[1] ?? null,
+        overflow ? 'Check quantities' : !combined ? 'Check bed conflicts' : year.partial ? 'Partial projection' : 'Projection'];
+    }) });
+    limits.push('Projection uses saved sowings and known tree-yield assumptions with unchanged growing area. Crop-cycle kg count in the year picking begins. Missing yields stay outside known subtotals.');
+  }
+  return { sections, limits };
+}
+
 export function buildAssistantCropSnapshot(input: {
   plantings: readonly Planting[];
   beds: readonly PlanBed[];
@@ -85,9 +176,12 @@ export function buildAssistantCropSnapshot(input: {
   now: Date;
   calendar: string | null;
   allowSchedule: boolean;
+  extras?: ExtraSources;
 }): DeviceSnapshot | null {
-  const { beds, otherBedIds, now, calendar, allowSchedule } = input;
-  if (!Number.isFinite(now.getTime()) || !beds.length || beds.length > MAX_ROWS) return null;
+  const { beds, otherBedIds, now, calendar, allowSchedule, extras } = input;
+  if (!Number.isFinite(now.getTime()) || (!beds.length && !extras?.selected.length) || beds.length > MAX_ROWS) return null;
+  if (extras && (!canonicalCoordinateSiteId(extras.siteId) || new Set(extras.selected).size !== extras.selected.length
+    || extras.selected.some(option => !ASSISTANT_CROP_EXTRAS.includes(option)))) return null;
   const ids = new Set(beds.map(bed => bed.id));
   if (ids.size !== beds.length || beds.some(bed => !bed.id || !bed.label.trim()
     || !Number.isFinite(bed.areaM2) || bed.areaM2 <= 0 || otherBedIds.has(bed.id))) return null;
@@ -109,6 +203,8 @@ export function buildAssistantCropSnapshot(input: {
     || (row.areaFraction !== undefined && (!Number.isFinite(row.areaFraction) || row.areaFraction <= 0 || row.areaFraction > 1))
     || [row.once, row.confirmedOnceSowing].some(date => date !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(date)))) return null;
   const scheduleAllowed = allowSchedule && !ownedCyclesHeld && catalogue.every(row => cropByKey(row.cropKey));
+  const extra = extras ? optionalSections(extras, catalogue, ground, now, scheduleAllowed) : null;
+  if (extras && !extra) return null;
   const localDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const sections: Section[] = [
     { title: 'Plan context', columns: ['Field', 'Value'], rows: [['Snapshot date', localDay], ['Sowing calendar', calendar]] },
@@ -123,17 +219,20 @@ export function buildAssistantCropSnapshot(input: {
       return [bed, cropByKey(row.cropKey)?.name ?? null, row.confirmedOnceSowing ?? row.once ?? MONTH_NAMES[row.sowMonth - 1],
         (row.areaFraction ?? 1) * 100, status];
     }) },
-    ...(scheduleAllowed ? planningRows(catalogue, ground, now) : []),
+    ...(scheduleAllowed && beds.length ? planningRows(catalogue, ground, now) : []),
+    ...(extra?.sections ?? []),
   ];
   const limits = [
     'This copy describes the saved plan for the selected garden at the snapshot date. Map areas are planning areas.',
     'Work, seed quantities and food windows describe planning estimates. Check actual sowing, stock and harvest in the field.',
-    ...(scheduleAllowed ? ['Bed crop availability covers twelve months. Stored food assumes suitable storage and excludes trees, livestock and recorded stocks.']
-      : ['Open Crop Planner to review the basis for derived work, purchases and food windows. This copy contains the recorded plan only.']),
+    ...(scheduleAllowed && beds.length ? ['Bed crop availability covers twelve months. Stored food assumes suitable storage and excludes trees, livestock and recorded stocks.']
+      : ['Open Crop Planner to review the basis for derived work, purchases and food windows. Those bed forecasts are not included.']),
+    ...(extra?.limits ?? []),
   ];
-  if (sections.reduce((total, section) => total + section.rows.length, 0) > MAX_ROWS
+  if (sections.length > MAX_SECTIONS || sections.reduce((total, section) => total + section.rows.length, 0) > MAX_ROWS
     || !sections.every(section => section.rows.every(row => row.every(boundedCell)))) return null;
-  return { sections, limits };
+  const copy = { sections, limits };
+  return new TextEncoder().encode(JSON.stringify(copy)).length <= MAX_SNAPSHOT_BYTES ? copy : null;
 }
 
 function identifiers(raw: unknown, collections: readonly string[]) {
@@ -165,6 +264,8 @@ export function captureAssistantCropSnapshot(input: {
   calendar: string | null;
   planningFingerprint: string;
   allowSchedule: boolean;
+  additionalSections?: readonly AssistantCropExtra[];
+  projectionBasis?: ProjectionBasis;
   isCurrent: () => boolean;
 }): DeviceSnapshot | null {
   const { owner, siteId } = input;
@@ -216,9 +317,25 @@ export function captureAssistantCropSnapshot(input: {
       if (!ids) return null;
       for (const id of ids) otherBedIds.add(id);
     }
+    const additional = input.additionalSections ?? [];
+    let projection: ProjectionBasis | undefined;
+    if (additional.includes('projection')) {
+      const expected = input.projectionBasis;
+      if (!expected) return null;
+      const trees = expected.includeTrees ? placedTreeGroups(state.items) : [];
+      const choices = expected.includeTrees ? loadTreeSeasonChoices(siteId) : {};
+      if (JSON.stringify(trees) !== JSON.stringify(expected.trees) || JSON.stringify(choices) !== JSON.stringify(expected.choices)) return null;
+      projection = { includeTrees: expected.includeTrees, trees, choices };
+    }
     const snapshot = buildAssistantCropSnapshot({ plantings: receipt.book.plantings, beds, otherBedIds, now,
       calendar: support.allowCataloguePlanning ? input.calendar : null,
-      allowSchedule: input.allowSchedule && support.allowCataloguePlanning });
+      allowSchedule: input.allowSchedule && support.allowCataloguePlanning,
+      ...(additional.length ? { extras: { siteId, selected: additional, book: receipt.book, projection } } : {}) });
+    if (projection) {
+      const latest = readCanvasSourceReceipt(siteId, { requireLosslessJson: true });
+      if (latest.status !== 'ready' || latest.revision !== canvas.revision || latest.ownerUid !== owner || latest.sample
+        || (projection.includeTrees && JSON.stringify(loadTreeSeasonChoices(siteId)) !== JSON.stringify(projection.choices))) return null;
+    }
     return current() && cropPlanWriteToken() === receipt.token ? snapshot : null;
   } catch { return null; }
 }

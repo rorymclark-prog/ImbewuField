@@ -225,6 +225,47 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       }
     );
     ok(true, 'Studio accepted the exact MCP state and round-tripped the site geometry');
+    {
+      const draft = JSON.parse(json)[siteId];
+      const area = draft.zones.find(z=>z.feature==='veg_garden'), pipe = draft.lines.find(l=>l.kind==='pipe');
+      const traces = [
+        {section:'zones',featureId:area.id,points:[{x:0.35,y:0.36},{x:0.85,y:0.36},{x:0.85,y:0.75},{x:0.35,y:0.75}]},
+        {section:'lines',featureId:pipe.id,points:[{x:0.3,y:0.3},{x:0.6,y:0.3},{x:0.6,y:0.6}]},
+      ];
+      const proposal={siteId,source,retryKey:'reroute-proposals',expectedRevision:moved.revision,includeDrawing:true,traces};
+      const reshape='reshape_proposed_features';
+
+      const before = await call('export_design_drawing',{siteId,expectedRevision:moved.revision});
+      const trial=await call(reshape,proposal);
+      ok(trial.status==='preview'&&!trial.saved&&trial.drawing.includes('<svg')&&trial.drawing!==before.svg,
+        'the proposed area and pipe can be inspected before saving');
+      if (process.env.CONNECTOR_PREVIEW_DIR && process.env.FIRESTORE_EMULATOR_HOST) {
+        const fs=require('node:fs');
+        fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'before.svg'),before.svg);
+        fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'after.svg'),trial.drawing);
+      }
+      const deny = edits=>call(reshape,{...proposal,traces:edits},true);
+      await deny([...traces,traces[1]]);
+      await deny([{...traces[0],featureId:boundary.changed[0]}]);
+      await deny([{...traces[0],points:traces[1].points.slice(0,2)}]);
+      await deny([{...traces[0],points:[xy[0],xy[2],xy[1],xy[3]]}]);
+      await deny([{...traces[1],points:[xy[0],xy[0]]}]);
+      await deny([{...traces[1],points:[{x:-1,y:0},xy[1]]}]);
+      await call(reshape,{...proposal,apply:true,directDesignRevision:0},true);
+      await call(reshape,{...proposal,traces:traces.slice(0,1),apply:true,previewId:trial.previewId},true);
+      assert.equal((await ref.get()).data().designCanvasJson,json,'trials and refused redraws never modify geometry');
+      const result = await save(reshape,proposal);
+      const revised = JSON.parse((await ref.get()).data().designCanvasJson);
+      assert.equal(revised[siteId].rev,draft.rev+1);
+      const expected=JSON.parse(json);
+      for(const trace of traces) expected[siteId][trace.section].find(r=>r.id===trace.featureId).points=trace.points.map(p=>[p.x,p.y]);
+      Object.assign(expected[siteId],{rev:draft.rev+1,updatedAt:revised[siteId].updatedAt});
+      assert.deepEqual(revised,expected,'only requested vertices and revision metadata changed across the whole store');
+      const after=await call('export_design_drawing',{siteId,expectedRevision:result.revision});
+      assert.equal(after.svg,trial.drawing,'the reviewed drawing matches the saved drawing');
+      await call(reshape,{...proposal,retryKey:'old-redraw-revision'},true);
+      await call(reshape,{...proposal,retryKey:'same-redraw-shapes',expectedRevision:result.revision},true);
+    }
 
     const produce = { crop: 'Fixture', quantity: 2, unit: 'crates' };
     const date = '2025-01-10T12:00:00Z';

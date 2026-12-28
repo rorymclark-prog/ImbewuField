@@ -106,6 +106,11 @@ async function tool(client, name, args = {}, expectError = false) {
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated education records', outcome:'passed'}));
     return;
   }
+  if (process.argv.includes('--network')) {
+    await require('./connector-network-flow.cjs')({ seed, oauth, connect, tool, db });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated network coverage', outcome:'passed'}));
+    return;
+  }
   if (process.argv.includes('--devices')) {
     await require('./connector-device-flow.cjs')({ request, oauth, connect, tool, ok, db, users, fixture });
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated device snapshot sharing', outcome:'passed'}));
@@ -269,7 +274,7 @@ async function tool(client, name, args = {}, expectError = false) {
   } finally { await client.close(); }
   for (const who of ['connector-ngo', 'connector-funder']) {
     const tokens = who === 'connector-ngo'
-      ? await oauth(users[who], 'field:read field:write field:org field:visits field:programme field:assessments field:questionnaires', [fixture.siteA], ['field:write','field:org','field:visits','field:programme','field:assessments','field:questionnaires'])
+      ? await oauth(users[who], 'field:read field:write field:org field:visits field:programme field:assessments field:questionnaires field:network', [fixture.siteA], ['field:write','field:org','field:visits','field:programme','field:assessments','field:questionnaires','field:network'])
       : await oauth(users[who]);
     const c = await connect(tokens);
     try {
@@ -285,6 +290,7 @@ async function tool(client, name, args = {}, expectError = false) {
       if (who !== 'connector-funder') await tool(c,'get_funder_report',{format:'html'},true);
       if (who === 'connector-ngo') {
         await tool(c,'prepare_programme_report',{organizationId:'org-a'});
+        await tool(c,'get_network_summary',{});
         await tool(c,'get_organisation_questionnaire_summary',{});
         await tool(c,'get_assessment_summary',{organizationId:'org-a'});
         const visits = await tool(c,'prepare_field_visit_report',{});
@@ -310,6 +316,9 @@ async function tool(client, name, args = {}, expectError = false) {
     const reconnected = await connect(await oauth(users['connector-a'],'field:read',[place.siteId]));
     try {
       ok((await tool(reconnected,'get_site',{siteId:place.siteId})).place.name===brief.name,'new grant reads the selected new site');
+      await require('./connector-farm-report-flow.cjs')({
+        user: users['connector-a'], otherUser: users['connector-b'], client:copilot, deniedClient:reconnected, tool, ok, db
+      });
       await require('./connector-record-export-test.cjs')({
         user: users['connector-a'], otherUser: users['connector-b'], client:copilot, deniedClient:reconnected, tool, ok, db
       });

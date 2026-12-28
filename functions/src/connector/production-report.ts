@@ -1,3 +1,4 @@
+import type { Transaction } from 'firebase-admin/firestore';
 import { programmeProductionCoverage, type ProductionCoveragePeriods } from './programme-trends';
 import { southAfricanTodayISODate } from '../../../lib/field-teams';
 import { decideNetworkAccess, type CallerProfile } from '../../../lib/network-access';
@@ -104,26 +105,32 @@ ${sites.length ? `<div class="scroll"><table><thead><tr>${headers}</tr></thead><
 export async function productionReport(store: ConnectorStorage, c: Context, organizationId: string, format: Format, publishedOnly = false, periods?: ProductionCoveragePeriods) {
   if (periods && format !== 'summary') fail('Request a summary to review observation periods.');
   identifier(organizationId);
-  let profile: CallerProfile = { id: c.grant.uid, role: c.profile.role, org_id: c.grant.orgId };
-  if (profile.role === 'funder' && profile.org_id) {
-    const grants = await store.db.collection('grants').where('funder_org_id', '==', profile.org_id).get();
-    profile = { ...profile, fundedOrgIds: grants.docs.map(doc => doc.data().ngo_org_id)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0) };
-  }
-  const access = decideNetworkAccess(profile);
-  if (!access.ok) fail(access.reason, 403);
-  const [controls, permission] = await Promise.all([
-    store.db.doc(`organization_controls/${organizationId}`).get(),
-    store.db.doc(`org_permissions/${c.grant.uid}`).get(),
-  ]);
-  // A published preview can only narrow an otherwise authorised view.
-  const allowed = productionAreaAccess(access, organizationId, permission.data() ?? null, controls.data()?.funderAccess !== false, false);
-  const policy = allowed && publishedOnly
-    ? productionAreaAccess(access, organizationId, permission.data() ?? null, controls.data()?.funderAccess !== false, true)
-    : allowed;
-  if (!policy) fail('This organisation or view is outside your current permissions.', 403);
+  const { rows, policy } = await store.db.runTransaction(async tx => {
+    const viewer = await store.reportProfile(tx, c, 'field:org');
+    const profile: CallerProfile = { id: c.grant.uid, role: viewer.role, org_id: c.grant.orgId };
+    if (viewer.role !== c.profile.role) fail('Your organisation role changed. Check access before reporting.', 403);
+    if (profile.role === 'funder' && profile.org_id) {
+      // Match the exact organisation pair used by the app and Firestore rules.
+      const link = (await tx.get(store.db.doc('grants/' + profile.org_id + '_' + organizationId))).data();
+      if (link?.funder_org_id !== profile.org_id || link?.ngo_org_id !== organizationId)
+        fail('This organisation is outside your current permissions.', 403);
+      profile.fundedOrgIds = [organizationId];
+    }
+    const access = decideNetworkAccess(profile);
+    if (!access.ok) fail(access.reason, 403);
+    const [controls, permission] = await Promise.all([
+      tx.get(store.db.doc(`organization_controls/${organizationId}`)),
+      tx.get(store.db.doc(`org_permissions/${c.grant.uid}`)),
+    ]);
+    // A published preview can only narrow an otherwise authorised view.
+    const allowed = productionAreaAccess(access, organizationId, permission.data() ?? null, controls.data()?.funderAccess !== false, false);
+    const policy = allowed && publishedOnly
+      ? productionAreaAccess(access, organizationId, permission.data() ?? null, controls.data()?.funderAccess !== false, true)
+      : allowed;
+    if (!policy) fail('This organisation or view is outside your current permissions.', 403);
 
-  const rows = await productionRows(store, organizationId, policy.publishedOnly);
+    return { rows: await productionRows(store, tx, organizationId, policy.publishedOnly), policy };
+  }, { readOnly: true });
   const summary = productionAreaSummary(rows, policy.publishedOnly);
   const sites = policy.publishedOnly ? null : rows.map(selectedSite);
   if (format === 'summary') return { organizationId, summary,
@@ -136,11 +143,11 @@ export async function productionReport(store: ConnectorStorage, c: Context, orga
     : { status: 'draft', mimeType: 'text/html;charset=utf-8', filename: 'production-area-report.html', html: draft };
 }
 
-export async function productionRows(store: ConnectorStorage, organizationId: string, publishedOnly: boolean) {
+export async function productionRows(store: ConnectorStorage, tx: Transaction, organizationId: string, publishedOnly: boolean) {
   const collection = store.db.collection('production_sites').doc(organizationId).collection('sites');
   // Hidden rows must not change the funder's totals or trigger errors or size limits.
   const scoped = publishedOnly ? collection.where('published', '==', true) : collection;
-  const snapshot = await scoped.limit(observationLimit + 1).get();
+  const snapshot = await tx.get(scoped.limit(observationLimit + 1));
   if (snapshot.size > observationLimit) fail('This organisation needs a filtered production view.', 422);
   const today = southAfricanTodayISODate();
   const rows: ProductionSite[] = [];

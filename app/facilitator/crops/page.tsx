@@ -24,7 +24,8 @@ import { useEscapeClose } from '@/lib/use-escape-close';
 import LessonLink from '@/components/design/LessonLink';
 import CropPlanExportCard from '@/components/crops/CropPlanExportCard';
 import { AssistantDeviceShare } from '@/components/assistant/AssistantDeviceShare';
-import { captureAssistantCropSnapshot } from '@/lib/assistant-crop-snapshot';
+import { ASSISTANT_CROP_EXTRAS, captureAssistantCropSnapshot, type AssistantCropExtra } from '@/lib/assistant-crop-snapshot';
+import type { DeviceSnapshot } from '@/lib/assistant-device-share';
 import ProductionAvailabilityGraphs from '@/components/crops/ProductionAvailabilityGraphs';
 import ProductionRecordsEditor from '@/components/crops/ProductionRecordsEditor';
 import HarvestTargetsPanel from '@/components/crops/HarvestTargetsPanel';
@@ -154,6 +155,53 @@ const ALL_GROUPS: FoodGroup[] = ['leafy_green', 'legume', 'root_tuber', 'allium'
 // ordinary controls. Only pass interface labels through this helper; keep the
 // source-backed farming copy in its original English until it is reviewed.
 const cropUi = (lang: string, english: string, isiZulu: string) => lang === 'zu' ? isiZulu : english;
+
+function CropShareSelection({ lang, siteId, placeId, siteName, allowNursery, allowProjection, capture }: {
+  lang: string; siteId: string; placeId: string; siteName: string;
+  allowNursery: boolean; allowProjection: boolean;
+  capture: (sections: readonly AssistantCropExtra[]) => DeviceSnapshot | null;
+}) {
+  const [picked, setPicked] = useState<readonly AssistantCropExtra[]>([]);
+  const current = useRef(picked);
+  const active = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const labels = {
+    nursery: cropUi(lang, 'Nursery batches and seed quantities', 'Amaqoqo enkulisa nezibalo zembewu'),
+    produce: cropUi(lang, 'Monthly produce records', 'Amarekhodi omkhiqizo wenyanga'),
+    stock: cropUi(lang, 'Preserved food stock', 'Ukudla okulondoloziwe'),
+    projection: cropUi(lang, 'Production projection', 'Isilinganiso sokukhiqiza'),
+  };
+  const options = ASSISTANT_CROP_EXTRAS.filter(option => option === 'nursery' ? allowNursery
+    : option === 'projection' ? allowProjection : true);
+  return (
+    <>
+      <details className="mb-2 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] px-3" data-crop-share-extras>
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
+          {cropUi(lang, 'Optional sections for assistant sharing', 'Izigaba ongakhetha ukwabelana ngazo nomsizi')}
+        </summary>
+        <fieldset className="pb-2">
+          <legend className="text-sm">
+            {cropUi(lang, 'Choose extra tables for the garden copy before previewing.', 'Khetha amathebula engeziwe ale ngadi ngaphambi kokubuka ikhophi.')}
+          </legend>
+          {options.map(option => (
+            <label key={option} className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" value={option} className="h-5 w-5 shrink-0" checked={picked.includes(option)}
+                onChange={event => {
+                  const checked = event.target.checked;
+                  const next = options.filter(key => key === option ? checked : current.current.includes(key));
+                  current.current = next;
+                  setPicked(next);
+                }} />
+              <span>{labels[option]}</span>
+            </label>
+          ))}
+        </fieldset>
+      </details>
+      <AssistantDeviceShare key={picked.join(',')} kind="crop" siteId={siteId} placeId={placeId} siteName={siteName}
+        capture={() => active.current && current.current === picked ? capture(picked) : null} />
+    </>
+  );
+}
 
 // The rolling timeline shows this many months ahead from today (column 0),
 // scrollable. TWO FULL YEARS as of 2026-08-05 (Rory: "the last month i feel
@@ -2621,9 +2669,13 @@ function FacilitatorCropsPageInner() {
   const loading = design === undefined || plan === null || !mounted;
   const cropSharePlaces = canvasSite ? countryPlaces.filter(place => canvasSiteIdForPlace(place) === canvasSite) : [];
   const cropSharePlace = cropSharePlaces.length === 1 ? cropSharePlaces[0] : null;
+  const cropShareNursery = allowCataloguePlanning && !hasOwnRecords && beds.length > 0;
+  const cropShareProjection = allowCataloguePlanning && !hasOwnRecords && (beds.length > 0 || includeTrees && canvasTrees.length > 0);
   const cropDeviceShare = !loading && canvasSite && cropSharePlace && growerOwner && !growerSample && (
-    <AssistantDeviceShare kind="crop" siteId={canvasSite} placeId={cropSharePlace.id} siteName={cropSharePlace.name}
-      capture={() => {
+    <CropShareSelection key={JSON.stringify([growerOwner, canvasSite, cropSharePlace.id, lang, cropShareNursery, cropShareProjection])}
+      lang={lang} siteId={canvasSite} placeId={cropSharePlace.id} siteName={cropSharePlace.name}
+      allowNursery={cropShareNursery} allowProjection={cropShareProjection}
+      capture={additionalSections => {
         const receipt = readCurrentGrowerBook();
         if (receipt.status !== 'ready' || planSaveFailed || !myDesignsList) return null;
         const otherDesignBedIds = myDesignsList.filter(row => row.owner_id === growerOwner)
@@ -2633,6 +2685,8 @@ function FacilitatorCropsPageInner() {
           planToken: receipt.token, renderedBeds: beds, otherDesignBedIds, startMonth: currentMonth, startYear: currentYear,
           calendar: allowCataloguePlanning ? exportMeta.siteLine : null,
           planningFingerprint: planningSupport.fingerprint, allowSchedule: !hasOwnRecords,
+          additionalSections,
+          projectionBasis: { includeTrees, trees: includeTrees ? canvasTrees : [], choices: includeTrees ? treeSeasons : {} },
           isCurrent: () => receipt.isCurrent?.() === true && planningScopeRef.current.key === planningScopeKey,
         });
       }} />

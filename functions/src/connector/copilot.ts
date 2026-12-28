@@ -6,6 +6,7 @@ import { matchesReportPin } from '../../../lib/assistant-report-record';
 import { funderBrief } from './funder-export';
 import { z } from 'zod';
 import { animatePlan } from './animated-plan';
+import { farmRecordsReport, farmRecordMonths } from './farm-report';
 import { recordSummaryCsv } from './record-summary-csv';
 import { surveyGaps, surveyReview } from './survey';
 import { revision, type Tool } from './authoring';
@@ -18,18 +19,49 @@ import { type ConnectorMedia } from './media';
 import { fail, hash, identifier, parseStore } from './policy';
 import { confirmInput, costInput, preview, saveBrief, siteInput } from './new-site';
 import { inspectPhoto } from './photo-check';
+import type { DocumentData, Transaction } from 'firebase-admin/firestore';
 
 const sid = {siteId:z.string().min(1).max(160).describe('Use an exact current list_sites id.')};
 const windowInput = {from:z.iso.datetime({offset:true}), through:z.iso.datetime({offset:true})};
 const site = ({name, goals, keep, check, pin}:SiteBrief):SiteBrief => ({kind:'site',name,goals,keep,check,pin});
 const cost = ({item, category, amountCents, spentAt}:CostBrief):CostBrief => ({kind:'cost',item,category,amountCents,spentAt});
 
-async function own(store:ConnectorStorage, c:Context, collection:string) {
-  const snapshot = await store.db.collection(collection).where('profile_id','==',c.grant.uid).limit(2001).get();
+async function own(store:ConnectorStorage, c:Context, collection:string, tx?: Transaction) {
+  const query = store.db.collection(collection).where('profile_id','==',c.grant.uid).limit(2001);
+  const snapshot = await (tx ? tx.get(query) : query.get());
   const rows = snapshot.docs.map(d=>d.data());
   if (rows.length > 2000) fail('Too many records to return a reliable total. Use My records.',422);
   if (rows.some(r => r.profile_id !== c.grant.uid)) fail('Could not verify the account for these records.',403);
   return rows;
+}
+type RecordWindow = { from: string; through: string };
+const ledgerTime = { harvest: 'logged_at', sales: 'sold_at', spending: 'spent_at' } as const;
+type FarmRows = Record<keyof typeof ledgerTime, DocumentData[]>;
+
+function sumSpending({ from, through }: RecordWindow, uid: string, rows: DocumentData[]) {
+  try { return personalSpending(rows, uid, from, through); }
+  catch { fail('Some records could not be totalled. Check dates, currencies and amounts in My records.', 422); }
+}
+
+function sumHarvest({ from, through }: RecordWindow, rows: DocumentData[]) {
+  if (rows.some(row => recordQuantity(row) === null)) fail('Check missing units or invalid harvest amounts in My records.', 422);
+  const totals = quantityTotals(rows);
+  if (totals.length !== new Set(rows.map(recordUnit)).size) fail('Some harvest totals are too large to report accurately.', 422);
+  return { from, through, coverage: 'Own synced harvests across all sites', entries: rows.length, totals };
+}
+
+function sumSales({ from, through }: RecordWindow, uid: string, rows: DocumentData[]) {
+  const standalone = rows.filter(row => row.invoice_id == null && row.invoice_line == null && !row.invoice_source_sale);
+  try {
+    const { totalCents } = personalSpending(standalone.map(row => ({ ...row, spent_at: row.sold_at })), uid, from, through);
+    return { from, through, currency: 'ZAR', standaloneRows: standalone.length, standaloneCents: totalCents,
+      excludedInvoiceRows: rows.length - standalone.length,
+      coverage: 'Personal synced sales rows only. Review invoices and duplicates in My records before calculating income.' };
+  } catch { fail('Check currencies and amounts in My records.', 422); }
+}
+
+function farmLedger(window: RecordWindow, uid: string, rows: FarmRows) {
+  return { harvest: sumHarvest(window, rows.harvest), sales: sumSales(window, uid, rows.sales), spending: sumSpending(window, uid, rows.spending) };
 }
 function period(from:string, through:string) {
   if (Date.parse(through) < Date.parse(from)) fail('Use a closing time on or after the start.');
@@ -158,28 +190,17 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
   tool('record_expense','After explicit approval, add a confirmed cost to the owner’s personal My records. Never makes a payment. Use the same preview and retry key if the response was lost.', 'field:costs',
     {...costInput,...confirmInput},true,async(a,c)=>saveBrief(store,c,cost(a),a));
 
-  const spendingSummary = async ({from,through}:{from:string;through:string},c:Context) => {
-    period(from,through);
-    const rows = await own(store,c,'expense_logs');
-    try{return personalSpending(rows,c.grant.uid,from,through);}catch{fail('Some records could not be totalled. Check dates, currencies and amounts in My records.',422);}
+  const spendingSummary = async (window: RecordWindow, c: Context) => {
+    period(window.from, window.through);
+    return sumSpending(window, c.grant.uid, await own(store, c, 'expense_logs'));
   };
-  const harvestSummary = async ({from,through}:{from:string;through:string},c:Context) => {
-    const within = period(from,through);
-    const rows = (await own(store,c,'production_logs')).filter(r=>within(r.logged_at));
-    if (rows.some(r=>recordQuantity(r)===null)) fail('Check missing units or invalid harvest amounts in My records.',422);
-    const totals = quantityTotals(rows);
-    if (totals.length !== new Set(rows.map(recordUnit)).size) fail('Some harvest totals are too large to report accurately.',422);
-    return {from,through,coverage:'Own synced harvests across all sites',entries:rows.length,totals};
+  const harvestSummary = async (window: RecordWindow, c: Context) => {
+    const within = period(window.from, window.through);
+    return sumHarvest(window, (await own(store, c, 'production_logs')).filter(row => within(row.logged_at)));
   };
-  const salesSummary = async ({from,through}:{from:string;through:string},c:Context) => {
-    const within = period(from,through);
-    const rows = (await own(store,c,'sales_logs')).filter(r=>within(r.sold_at));
-    const cash = rows.filter(r=>r.invoice_id == null && r.invoice_line == null && !r.invoice_source_sale);
-    try {
-      const {totalCents} = personalSpending(cash.map(r=>({...r,spent_at:r.sold_at})),c.grant.uid,from,through);
-      return {from,through,currency:'ZAR',standaloneRows:cash.length,standaloneCents:totalCents,excludedInvoiceRows:rows.length-cash.length,
-        coverage:'Personal synced sales rows only. Review invoices and duplicates in My records before calculating income.'};
-    } catch {fail('Check currencies and amounts in My records.',422);}
+  const salesSummary = async (window: RecordWindow, c: Context) => {
+    const within = period(window.from, window.through);
+    return sumSales(window, c.grant.uid, (await own(store, c, 'sales_logs')).filter(row => within(row.sold_at)));
   };
   tool('get_spending_summary','Own synced account expenses by category across all sites. Use inclusive timestamps with offset. No names or receipts.', 'field:records',windowInput,false,spendingSummary);
   tool('get_harvest_summary','Summarise the connected grower’s own synced harvests across all sites. Retain the recorded units without conversion.', 'field:records',windowInput,false,harvestSummary);
@@ -204,6 +225,38 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     return {filename:'imbewu-record-summary.csv',mimeType:'text/csv;charset=utf-8',from:a.from,through:a.through,coverage,
       csv:recordSummaryCsv(rows,a.from,a.through)};
   });
+  tool('prepare_farm_records_report', 'Prepare a private printable HTML or CSV draft of your own synced harvest, spending and standalone rand sales across all sites. Includes selected period totals and monthly breakdowns. Specify inclusive timestamps with offsets. Months use UTC unless you choose an IANA time zone. Excludes device-only invoice books and counts excluded invoice-linked rows. No income, profit or cash-flow calculation.', 'field:records',
+    { ...windowInput, format: z.enum(['html', 'csv']).default('html'), timeZone: z.string().min(1).max(64).default('UTC') }, false,
+    async ({ from, through, format, timeZone }, c) => {
+      const window = { from, through };
+      const within = period(from, through);
+      const calendar = farmRecordMonths(timeZone);
+      // One snapshot keeps the whole-period totals and monthly views of each
+      // ledger together if another device is syncing while the report runs.
+      const [harvest, sales, spending] = await store.db.runTransaction(async tx => {
+        await store.reportProfile(tx, c, 'field:records');
+        return Promise.all([
+          own(store, c, 'production_logs', tx), own(store, c, 'sales_logs', tx), own(store, c, 'expense_logs', tx),
+        ]);
+      }, { readOnly: true });
+      const included: FarmRows = { harvest: [], sales: [], spending: [] };
+      const months = new Map<string, FarmRows>();
+      const raw = { harvest, sales, spending };
+      for (const key of Object.keys(ledgerTime) as (keyof FarmRows)[]) {
+        for (const row of raw[key]) {
+          const date = row[ledgerTime[key]];
+          if (!within(date)) continue;
+          included[key].push(row);
+          const month = calendar.monthOf(date);
+          const group = months.get(month) ?? { harvest: [], sales: [], spending: [] };
+          group[key].push(row);
+          months.set(month, group);
+        }
+      }
+      return farmRecordsReport({ ...window, timeZone: calendar.timeZone, overall: farmLedger(window, c.grant.uid, included),
+        months: [...months.entries()].sort(([a], [b]) => a.localeCompare(b))
+          .map(([month, rows]) => ({ month, ledger: farmLedger(window, c.grant.uid, rows) })) }, format);
+    });
   tool('get_my_learning','Read your own completed module identifiers and assigned modules with due dates. Excludes quiz answers, mentor notes and other learners.', 'field:learning',{},false,async(_,c)=>{
     const [progress,assignments] = await Promise.all([own(store,c,'course_progress'),own(store,c,'course_assignments')]);
     const completed = [...new Set(progress.filter(r=>r.done===true && typeof r.module==='string').map(r=>r.module))];
@@ -211,19 +264,29 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
   });
   tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{ format:z.enum(['summary','html']).default('summary') },false,async({format},c)=>{
     if (c.profile.role!=='funder' || !c.grant.orgId) fail('A connected funder organisation is required.',403);
-    const grants = await store.db.collection('grants').where('funder_org_id','==',c.grant.orgId).limit(51).get();
-    if (grants.size>50) fail('Use a single organisation for this large portfolio.',422);
-    const ids = [...new Set(grants.docs.map(d=>d.data().ngo_org_id).filter((v):v is string=>typeof v==='string' && v.length>0))];
-    const access = decideNetworkAccess({id:c.grant.uid,role:'funder',org_id:c.grant.orgId,fundedOrgIds:ids});
-    if (!access.ok) fail('No current funder view.',403);
-    const programmes = [];
-    for (const id of ids) {
-      identifier(id);
-      const controls = (await store.db.doc('organization_controls/'+id).get()).data();
-      if (!productionAreaAccess(access,id,null,controls?.funderAccess!==false,true)?.publishedOnly) continue;
-      const published = await productionRows(store, id, true);
-      programmes.push({organizationId:id,summary:productionAreaSummary(published,true)});
-    }
+    const funderId = c.grant.orgId;
+    const programmes = await store.db.runTransaction(async tx => {
+      const live = await store.reportProfile(tx, c, 'field:org');
+      if (live.role !== 'funder') fail('A current funder role is required.',403);
+      const grants = await tx.get(store.db.collection('grants').where('funder_org_id','==',funderId).limit(51));
+      if (grants.size>50) fail('Use a single organisation for this large portfolio.',422);
+      const ids = grants.docs.flatMap(doc => {
+        const row = doc.data();
+        const id = row.ngo_org_id;
+        return typeof id === 'string' && id && row.funder_org_id === funderId && doc.id === funderId + '_' + id ? [id] : [];
+      });
+      const access = decideNetworkAccess({id:c.grant.uid,role:'funder',org_id:funderId,fundedOrgIds:ids});
+      if (!access.ok) fail('No current funder view.',403);
+      const permitted = [];
+      for (const id of ids) {
+        identifier(id);
+        const controls = (await tx.get(store.db.doc('organization_controls/'+id))).data();
+        if (!productionAreaAccess(access,id,null,controls?.funderAccess!==false,true)?.publishedOnly) continue;
+        const published = await productionRows(store, tx, id, true);
+        permitted.push({organizationId:id,summary:productionAreaSummary(published,true)});
+      }
+      return permitted;
+    }, { readOnly: true });
     const report = {status:'draft',programmes,coverage:'Published NGO production-area observations. No audited impact or financial claims.'};
     if (format==='html') return {
       status:'draft', mimeType:'text/html;charset=utf-8', filename:'production-area-brief.html', html:funderBrief(report),

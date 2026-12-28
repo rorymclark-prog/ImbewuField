@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 
-export const CONNECTOR_VERSION = '1.4.1';
+export const CONNECTOR_VERSION = '1.4.2';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence and render progress',
   'field:write': 'Edit site notes and existing feature labels/status, and attach original files',
@@ -11,6 +11,7 @@ export const SCOPES = {
   'field:records': 'Read summaries of your own synced expenses, sales records and harvests across ALL your sites',
   'field:costs': 'Add confirmed costs to your personal records. This does not make payments.',
   'field:learning': 'Read your own learning progress and assignments',
+  'field:network': 'Read consent and record coverage for my NGO portfolio in grouped counts, without grower details',
   'field:org': 'Read permitted organisation production observations and summaries',
   'field:programme': 'Read authorised programme training totals and milestone progress, without registers, photos or evidence notes',
   'field:cohort': 'Read totals for the learners assigned to me as a mentor, without a list of names, answers or contact details',

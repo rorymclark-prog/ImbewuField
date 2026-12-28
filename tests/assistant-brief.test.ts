@@ -51,7 +51,7 @@ test('site reports separate missing evidence, existing features and proposals',(
 });
 test('a new tool without an audit entry and a skill instruction cannot silently disappear from the workflow',()=>{
   const read=(name:string)=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
-  const code=['tools','copilot','design','survey','field-review','planning-reference','country-reference','training-cohort','questionnaire-summary','device-share','site-atlas','watershed-lesson','record-field-visit','visit-lookup'].map(part=>read('functions/src/connector/'+part+'.ts')).join('\n');
+  const code=['tools','copilot','design','survey','field-review','planning-reference','country-reference','training-cohort','questionnaire-summary','device-share','site-atlas','watershed-lesson','record-field-visit','visit-lookup','network-summary','farm-report'].map(part=>read('functions/src/connector/'+part+'.ts')).join('\n');
   const names=[...code.matchAll(/(?:\btool|registerTool|\bchange)\(\s*'([a-z_]+)'/g)].map(m=>m[1]);
   // Both device readers register through a single loop.
   for(const [,crop,journal] of code.matchAll(/tool\(kind==='crop'\?'([a-z_]+)':'([a-z_]+)'/g)) names.push(crop,journal);
@@ -61,6 +61,7 @@ test('a new tool without an audit entry and a skill instruction cannot silently 
     if(match[1]) names.push(match[1]);
     names.push(match[2]);
   }
+  assert(names.includes('reshape_proposed_features'));
   assert(names.includes('create_design') && names.includes('record_harvest') && names.includes('submit_site_survey'));
   assert(names.includes('create_site') && names.includes('get_profile'));
   const audit=read('docs/ASSISTANT-TOOL-AUDIT.md');

@@ -19,7 +19,7 @@ const section = z.object({
   rows:z.array(z.array(z.union([z.string().max(160),z.number().finite(),z.null()])).min(1).max(12)).max(250),
 }).strict().refine(s=>s.rows.every(r=>r.length===s.columns.length));
 const snapshotSchema:z.ZodType<DeviceSnapshot> = z.object({
-  sections:z.array(section).min(1).max(8), limits:z.array(text(240)).max(8),
+  sections:z.array(section).min(1).max(12), limits:z.array(text(240)).max(8),
 }).strict().refine(s=>{
   const count = s.sections.reduce((n,table)=>n+table.rows.length,0);
   return count>0 && count<=250 && Buffer.byteLength(JSON.stringify(s))<=160*1024;

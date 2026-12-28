@@ -135,6 +135,31 @@ changed, review it again. Distinguish an existing receipt from a new save.
 Use the app for photos, location or corrections. An aggregate visit
 report never authorises a new entry.
 
+## Revise a proposal and review farm records
+
+For a standalone proposed path or area, read the current drawing and find
+the exact ID. Use `reshape_proposed_features` with ordered replacement
+vertices, the current revision and includeDrawing true. Show the proposed
+drawing before saving. Save only the same reviewed inputs with previewId,
+retryKey and apply true. Re-read the drawing. This keeps feature identity
+and width. It cannot change a boundary, a measured level or a field block.
+Check the site before treating any proposed route as a surveyed contour.
+
+For growers, `prepare_farm_records_report` requires field:records. Confirm
+the inclusive period and local time zone. The private HTML or CSV includes
+monthly synced spending, standalone sales and harvests across all the
+account's gardens. Report excluded invoice entries and keep harvest units
+separate. These figures cannot establish net cash flow or profit.
+
+A shared crop plan may include optional nursery, produce, stored food
+and projection tables. Respect the dates, selected rows and unit labels.
+Separate the grower's entries from model estimates.
+
+For an NGO with field:network, `get_network_summary` returns ranges for
+portfolio consent and evidence coverage. Describe withheld cells as
+withheld. A saved record does not establish a project outcome. Do not
+estimate individual values or combine reports to identify a grower.
+
 ## Use the app's calculations
 
 Check discovery first. For a selected garden, use `get_site_analysis` for

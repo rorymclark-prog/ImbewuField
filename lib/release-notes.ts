@@ -41,6 +41,12 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: 'cbaabea78', changes: [
+    'Review a proposed route or planting area with your assistant before saving its new shape.',
+    'Print a monthly summary of synced spending, sales and harvests.',
+    'Choose whether to include nursery, produce and stock tables in a shared plan.',
+    'NGO staff can check how many growers shared records without seeing their names.',
+  ] },
   { when: '28 December 2026', sha: 'c3e269bd9', changes: [
     'Mentors can save a new team visit. Staff can check questionnaire totals.',
     'Compare a saved climate record in the Atlas or try a watershed lesson with your assistant.',

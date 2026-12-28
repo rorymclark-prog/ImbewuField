@@ -20,8 +20,11 @@ const { bedsFromDesignCanvas } = await import('../lib/design-beds-bridge.ts');
 const { normaliseCanvasState } = await import('../lib/design-canvas.ts');
 const { cropPlanWriteToken, buildFoodAvailability } = await import('../lib/crop-plan.ts');
 const { resolvePlanningSupport } = await import('../lib/international/planning-policy.ts');
-const { buildBuyingSchedule } = await import('../lib/crop-export-schedule.ts');
+const { buildBuyingSchedule, buildNurseryForecast } = await import('../lib/crop-export-schedule.ts');
+const { buildProductionProjection } = await import('../lib/production-projection.ts');
 import type { PlanBed, Planting } from '../lib/crop-plan.ts';
+import type { NurserySettings } from '../lib/nursery-settings.ts';
+import type { DatedProductionRecord, PreservedFoodRecord } from '../lib/production-records.ts';
 
 const beds: PlanBed[] = [{ id: 'secret-bed-id', label: 'East bed', areaM2: 8 }];
 const selected: Planting = { id: 'secret-planting-id', bedId: beds[0].id, cropKey: 'carrots', sowMonth: 1 };
@@ -80,6 +83,87 @@ test('ambiguous and oversized copies are refused instead of choosing one row or 
   assert.equal(buildAssistantCropSnapshot({ ...base, beds: Array.from({ length: 250 }, (_, i) => ({ id: `m${i}`, label: `Bed ${i}`, areaM2: 2 })) }), null);
 });
 
+const garden = 'site:-30.00000,31.00000';
+const differentGarden = 'site:-30.50000,31.00000';
+const savedProduce: DatedProductionRecord = {
+  id: 'secret-produce-id', siteId: garden, sourceIconKey: 'crop:carrots', label: 'Private contact in produce label',
+  date: { year: 2026, month: 11 }, quantity: 0, unit: 'kg', status: 'actual', provenance: 'farm-record',
+  pricePerUnit: 999, note: 'Private produce notes and contact details',
+};
+const savedStock: PreservedFoodRecord = {
+  id: 'secret-stock-id', siteId: garden, sourceIconKey: 'crop:carrots', label: 'Private contact in stock label',
+  method: 'frozen', dates: [{ year: 2026, month: 11 }, { year: 2026, month: 12 }], provenance: 'farm-record',
+  note: 'Private stock note', quantities: [{ year: 2026, month: 11, kg: 0 }],
+};
+const nursery: NurserySettings = {
+  version: 1,
+  spaces: [{ id: 'secret-bench-id', siteId: garden, name: 'Private bench label', usableM2: 8 }],
+  containers: [{ id: 'secret-tray-id', siteId: garden, name: 'Private tray label', cells: 100, owned: 4, widthCm: 21, lengthCm: 21 }],
+  profiles: [{ id: 'secret-recipe-id', siteId: garden, cropKey: 'cabbage', model: 'seed-cell', containerId: 'secret-tray-id',
+    spaceId: 'secret-bench-id', germinationPercent: 80, nurserySurvivalPercent: 90 }],
+};
+const extraBook = {
+  nursery,
+  productionRecords: [savedProduce,
+    { ...savedProduce, id: 'unassigned', siteId: undefined, quantity: 771 },
+    { ...savedProduce, id: 'other', siteId: differentGarden, quantity: 772 },
+    { ...savedProduce, id: 'padded-site', siteId: ` ${garden}`, quantity: 773 },
+    { ...savedProduce, id: 'demo', date: { year: 2026, month: 9 }, provenance: 'fictional-example' as const, quantity: 774 },
+    { ...savedProduce, id: 'unknown-product', date: { year: 2026, month: 10 }, sourceIconKey: 'crop:unknown-key', quantity: 775 },
+    { ...savedProduce, id: 'estimate', status: 'expected' as const, quantity: 7 },
+  ],
+  preservedProducts: [savedStock,
+    { ...savedStock, id: 'unassigned-stock', siteId: undefined, method: 'dried' as const },
+    { ...savedStock, id: 'foreign-stock', siteId: differentGarden, method: 'fermented' as const },
+    { ...savedStock, id: 'sample-stock', provenance: 'fictional-example' as const, method: 'processed' as const },
+  ],
+};
+const extraBasis = { includeTrees: false, trees: [], choices: {} };
+
+test('one opt-in copy can include all four extra tables using the app nursery and production engines', () => {
+  const cabbage = { ...selected, cropKey: 'cabbage' };
+  const snapshots = { ...base, plantings: [cabbage, foreign] };
+  const copy = buildAssistantCropSnapshot({ ...snapshots, extras: { siteId: garden,
+    selected: ['nursery', 'produce', 'stock', 'projection'], book: extraBook, projection: extraBasis } });
+  assert.ok(copy);
+  assert.equal(copy.sections.length, 10);
+  const batch = buildNurseryForecast([cabbage], beds, garden, nursery, { year: 2026, month: 12 }).cohorts[0];
+  assert.ok(batch.seeds && batch.trays);
+  assert.deepEqual(table(copy, 'Nursery batch forecast')?.[0].slice(0, 8), [
+    batch.cropName, batch.sowMonth, batch.fieldMonth, 'Planned sowing', ...batch.seeds, ...batch.trays,
+  ]);
+  const predicted = buildProductionProjection({ plantings: [cabbage], beds, trees: [], choices: {}, now }).years;
+  assert.deepEqual(table(copy, 'Production projection')?.map(row => row.slice(0, 2)), predicted.map(year => [year.label, year.vegetableKg]));
+  assert.deepEqual(table(copy, 'Monthly produce records'), [
+    ['November 2026', 'Carrots', 0, 'kg', 'Recorded actual'], ['November 2026', 'Carrots', 7, 'kg', 'Grower estimate'],
+  ]);
+  assert.deepEqual(table(copy, 'Preserved food stock'), [
+    ['November 2026', 'Carrots', 'frozen', 0], ['December 2026', 'Carrots', 'frozen', null],
+  ]);
+  assert.doesNotMatch(JSON.stringify(copy), /Private|secret-|unknown-key|999|77[1-5]|beetroot|site:-30/i);
+  const unselected = buildAssistantCropSnapshot({ ...snapshots, extras: { siteId: garden, selected: [], book: extraBook } });
+  assert.deepEqual(unselected, buildAssistantCropSnapshot(snapshots));
+});
+
+test('assigned records can be shared without beds or catalogue support and cannot approve a forecast', () => {
+  const held = { ...base, beds: [], allowSchedule: false, calendar: null };
+  const records = buildAssistantCropSnapshot({ ...held,
+    extras: { siteId: garden, selected: ['produce', 'stock'], book: extraBook } });
+  assert.equal(table(records, 'Monthly produce records')?.length, 2);
+  assert.equal(table(records, 'Preserved food stock')?.length, 2);
+  assert.equal(table(records, 'Planned work'), undefined);
+  assert.equal(buildAssistantCropSnapshot({ ...held,
+    extras: { siteId: garden, selected: ['nursery'], book: extraBook } }), null);
+  assert.equal(buildAssistantCropSnapshot({ ...held,
+    extras: { siteId: garden, selected: ['projection'], book: extraBook, projection: extraBasis } }), null);
+  assert.equal(buildAssistantCropSnapshot({ ...base,
+    extras: { siteId: garden, selected: ['stock', 'stock'], book: extraBook } }), null);
+  const excessive = Array.from({ length: 250 }, (_, index) => ({ ...savedStock, id: `row-${index}` }));
+  assert.equal(buildAssistantCropSnapshot({ ...base, extras: {
+    siteId: garden, selected: ['stock'], book: { preservedProducts: excessive },
+  } }), null);
+});
+
 class StorageFixture {
   getItem(key: string) { return (this as unknown as Record<string, string>)[key] ?? null; }
   setItem(key: string, value: string) { Object.defineProperty(this, key, { configurable: true, enumerable: true, value, writable: true }); }
@@ -105,7 +189,8 @@ test('capture rechecks the signed-in owner, admitted browser copy, exact place a
       items: [{ id: selected.bedId, defId: 'veg_bed', x: 0.2, y: 0.3, label: 'East bed', wM: 2, hM: 4 }], lines: [], zones: [] };
     const key = activeAccountLocalStorageKey(`imbewu_design_canvas_${siteId}`);
     localStorage.setItem(key, JSON.stringify(design));
-    replaceCanonicalCropPlanFixtureRaw(JSON.stringify({ version: 1, updatedAt: Date.now(), plantings: [selected, foreign] }));
+    replaceCanonicalCropPlanFixtureRaw(JSON.stringify({ version: 1, updatedAt: Date.now(), plantings: [selected, foreign],
+      productionRecords: [{ ...savedProduce, siteId }] }));
     const token = cropPlanWriteToken();
     assert.ok(token);
     const date = new Date();
@@ -117,6 +202,11 @@ test('capture rechecks the signed-in owner, admitted browser copy, exact place a
     const result = captureAssistantCropSnapshot(capture);
     assert.equal(table(result, 'Saved plantings')?.length, 1);
     assert.equal(table(result, 'Planned work'), undefined);
+    assert.equal(table(result, 'Monthly produce records'), undefined);
+    assert.deepEqual(table(captureAssistantCropSnapshot({ ...capture, additionalSections: ['produce'] }), 'Monthly produce records'), [
+      ['November 2026', 'Carrots', 0, 'kg', 'Recorded actual'],
+    ]);
+    assert.equal(captureAssistantCropSnapshot({ ...capture, additionalSections: ['projection'], projectionBasis: extraBasis }), null);
     assert.equal(JSON.stringify(Object.entries(localStorage)), initial, 'a capture must read without saving');
     assert.equal(captureAssistantCropSnapshot({ ...capture, isCurrent: () => false }), null);
     assert.equal(captureAssistantCropSnapshot({ ...capture, placeId: 'old-place' }), null);

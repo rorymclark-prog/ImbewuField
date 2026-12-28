@@ -1,3 +1,4 @@
+import { registerNetworkSummary } from './network-summary';
 import { registerFieldVisitWrite } from './record-field-visit';
 import { registerVisitLookup } from './visit-lookup';
 import { registerWatershedLesson } from './watershed-lesson';
@@ -260,6 +261,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   registerPlanningReference(tool, store, appOrigin);
   registerCountryReference(tool, store, appOrigin);
   registerDeviceShares(tool,store);
+  registerNetworkSummary(tool,store);
   registerFieldVisitWrite(tool,store);
   registerVisitLookup(tool,store);
   registerWatershedLesson(tool,store);
