@@ -38,8 +38,14 @@ export const CropPlanStorageNotice = Boundary;
 `);
 // Keep the real page, its state/mutation handlers, country form, storage and hold
 // view. Stub independent UI widgets and geometry/network inputs, never the policy.
+// Daily handover and the planner now import the sharing control. Load its
+// real TSX in these signed-out fixtures so a broken named import still fails.
+const shareUrl = new URL('../components/assistant/AssistantDeviceShare.tsx', import.meta.url).href;
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (context.parentURL === shareUrl && specifier === '@/lib/auth') {
+      return { url: moduleUrl('export const useAuth = () => ({user:null,loading:false});'), shortCircuit: true };
+    }
     if (specifier === './firebase/init' && /\/lib\/(?:saved-places|account-local-storage|user-sync)\.ts/.test(context.parentURL ?? '')) {
       return { url: moduleUrl('export const getFirebase = () => null; export const isBackendConfigured = () => false;'), shortCircuit: true };
     }
@@ -83,6 +89,7 @@ const hooks = registerHooks({
         export const sowingCalendarInUse = (input) => ({ pattern: input.chosen ?? input.reference, basis: input.chosen ? 'grower-choice' : 'reference', automatic: input.reference });
       `), shortCircuit: true };
       if (specifier.startsWith('@/components/') && specifier !== '@/components/crops/useGrowerWorkflow'
+        && specifier !== '@/components/assistant/AssistantDeviceShare'
         && !specifier.startsWith('@/components/international/') && !specifier.endsWith('.format')) {
         return { url: boundary(specifier), shortCircuit: true };
       }
