@@ -1,5 +1,5 @@
-import type { UserRole } from './db/types';
-import { validEvidenceImage } from './invoice-logo';
+import type { UserRole } from './user-role';
+import { validEvidenceImage } from './evidence-image-format';
 
 /**
  * bug-11: the calendar date in the DEVICE'S OWN TIME ZONE, not UTC. `new Date().toISOString()`

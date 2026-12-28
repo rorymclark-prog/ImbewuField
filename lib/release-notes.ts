@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: '17c48f9c4', changes: [
+    'Choose which saved site report to share with your assistant or stop sharing it.',
+    'Ask a compatible assistant to show a preview of a site photo.',
+    'With permission, ask for a field visit summary or a production area report.',
+  ] },
   { when: '27 December 2026', sha: '0763325d6', changes: [
     'Choose whether your assistant can save the planned changes you ask for.',
     'Ask for a drawing or move a planned tree towards a landmark.',
