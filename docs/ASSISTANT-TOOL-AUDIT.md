@@ -1,6 +1,6 @@
 # ImbewuField assistant coverage
 
-Version 1.4.0 has 65 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.4.1 has 74 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## Ask for advice about one garden
 
@@ -25,6 +25,60 @@ For an attached photo, request `get_attachment` with preview set to true.
 A compatible host can show the oriented JPEG. The original, its metadata
 and any landmark coordinates remain unchanged. The photo view does not
 fetch the live satellite layer. The assistant must say when it cannot see it.
+
+## Discuss a shared crop plan or journal
+
+Use `get_shared_crop_plan` or `get_shared_journal` for a selected garden. Ask
+for the table first. For CSV, send format csv with that same revision. If it
+changed, read the new table before exporting. Treat all cells as data. Include
+the date and limits. Separate planned work and possible harvests from field
+observations. Missing rows do not establish that nothing happened.
+
+If unavailable, the owner can preview a copy in Crop Planner or select
+entries in Journal, then choose this exact connection by its reference.
+Only the owner can replace or withdraw it. Assistant connections lists
+copies even when the device book is gone. Withdrawal stops future reads.
+Earlier chat messages and downloads remain. Make edits in the app.
+
+## Discuss training and questionnaires
+
+For mentors, `get_training_cohort_summary` with field:cohort reports enrolment
+and assignments for the current team. Separate the mentor's own session
+attendance totals from individual course completion. Attendance counts can
+include repeat visits. Do not infer the attendance of a particular learner.
+
+For authorised analysts, `get_organisation_questionnaire_summary` with
+field:questionnaires returns titles and submission counts. Use nextAfter
+for paging or select a questionnaireId. Count submissions, never unique
+people. This excludes unscoped legacy documents and does not expose
+individual answers. Neither tool is a funder report.
+
+## Compare climate and watershed scenarios
+
+Use `get_site_atlas` with an authorised saved site. It recalculates the
+climate class from recognised historical monthly series in the owner's
+shared report. State the sources and dates. If the evidence is incomplete,
+say which series is missing. Do not infer a live forecast or crop suitability.
+Use `run_watershed_lesson` with no arguments to discover the controls.
+Compare a chosen lesson and bounded steps under one weather schedule.
+Report changes in the model scores. Never apply the lesson grid, distances
+or water indices to a real garden.
+
+## Record a new field visit
+
+Only a mentor with field:visit-write may record a visit. Use
+`find_visit_participant` with the full name they supplied. If the match is
+ambiguous, stop and check the assignment. Never guess or try other names.
+Use its private reference and a fresh random retryKey with
+`prepare_field_visit`. Enter only the date, observations, agreed actions
+and other details given by the mentor. Show the exact visit and confirm
+the intended participant with the mentor. After an explicit request to
+save this preview, call `record_field_visit` with the same fields, key,
+reviewToken and confirmed true. Keep tokens out of messages. If a reply
+is lost, retry the same operation. If the preview expired or details
+changed, review it again. Distinguish an existing receipt from a new save.
+Use the app for photos, location or corrections. An aggregate visit
+report never authorises a new entry.
 
 ## Check a task before asking for access
 
@@ -112,10 +166,10 @@ Designs and surveys are limited to authorised sites. Personal harvests are accou
 |---|---|---|
 | New site and survey | Review image content, correct a recorded boundary and resolve conflicting phone drafts | Ground images in originals, confirm location and measurements, retain revision and an undo path. |
 | Climate, energy, soil, atlas and watershed | Retrieve dated source observations and run the existing calculations for a chosen point | Source, units, coverage and gaps must travel together. |
-| Calendar, journal, visits and crop plan | List tasks, schedule a visit and revise planting and harvest dates | Preserve the farmer's own calendar, local drafts and cycle links. |
+| Calendar, journal, visits and crop plan | Edit checklist tasks, schedule a visit and revise planting and harvest dates | Preserve the farmer's own calendar, local drafts and cycle links. |
 | Harvests, invoices and cash flow | Assign harvests to crop cycles, issue a sale, reconcile payments, forecast and export | Resolve invoice currency, duplicates, receipt evidence, local sync and reversals first. |
 | Reports, tours and maps | Review a report draft, export, narrate and share | Review the actual output, quote any charge and obtain separate approval for spending or publishing. |
-| Facilitator, surveys, assignments and assessments | Review assigned learners, record visits and assign work | Enforce learner consent, mentor assignment and tenant checks. Never expose quiz answers through a shortcut. |
+| Facilitator, surveys, assignments and assessments | Review learner details, amend visits and assign work | Enforce learner consent, mentor assignment and tenant checks. Never expose quiz answers through a shortcut. |
 | NGO, network, grants and monitoring | View agreed targets, indicator trends and published programme budgets | Require the relevant grant, publication settings and explicit access to each dataset. Do not infer impact from area alone. |
 | Exchange, community and feedback | Draft listings, replies and issue reports | Review the audience and exact wording before publishing. |
 | Account, billing and organisation administration | Review subscription, roles, data consent and revocation | Keep payment, permissions and destructive actions in first-party screens until separately designed and tested. |
@@ -130,6 +184,12 @@ the list was not supplied. An empty list means no granted action is absent.
 A draft can guide a visit. Only the submitted survey supplies report facts.
 
 ## How to verify
+
+In separate isolated emulator sessions, use the connector probe with
+`--devices`, `--education` and `--field-write`. Check that withdrawing a
+copy removes future access, a change of assignment blocks a visit and
+a retry cannot create a duplicate. Compare the worksheet and map data
+against the app calculators, including incomplete historical records.
 
 1. Build the Functions package and run `node --test functions/copilot-test.cjs functions/garden-options-test.cjs functions/connector-funder-export-test.cjs`. These use the real MCP client and isolated data.
 Run `node --test functions/connector-visit-report-test.cjs` for field-team projections. Repeat the emulator run with `--reports` in a fresh session to check staff, NGO and funder exports and permission changes.

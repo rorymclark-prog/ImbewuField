@@ -201,6 +201,8 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/ProductTourProvider.tsx': 'tour instructions and navigation must remain readable on farmers’ phones',
   'app/reports/page.tsx': 'farmers choose their saved sites and reports',
   'components/ProgrammeProgress.tsx': 'readable programme indicators and source coverage',
+  'components/assistant/AssistantDeviceShare.tsx': 'growers review exactly which rows reach a connected assistant',
+  'components/assistant/JournalShareSelection.tsx': 'growers select journal observations on the phone',
   'components/report/ReportPreparation.tsx': 'farmers find and complete missing report evidence',
   'components/report/ReportChapterGraphics.tsx': 'illustrated report captions remain readable on phones',
   'components/MemberAccessPreview.tsx': 'readable member access checks on phones',

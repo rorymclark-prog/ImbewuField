@@ -77,8 +77,14 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     'field:design':['create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // A confirmed visit now writes to the team register. Reporting access
+    // must never authorise that write, matching a name or previewing a visit.
+    'field:visit-write':['record_field_visit'],
     'field:survey':['save_survey_draft','submit_site_survey','discard_survey_draft'],
   };
+  for(const name of ['find_visit_participant','prepare_field_visit']) {
+    assert.deepEqual(list.find(action=>action.name===name)._meta.securitySchemes[0].scopes,['field:visit-write']);
+  }
   assert.deepEqual(list.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name).sort(),Object.values(writers).flat().sort());
   for(const tool of list) {
     assert(!tool._meta.securitySchemes.some(x=>x.scopes.includes('field:operator')));

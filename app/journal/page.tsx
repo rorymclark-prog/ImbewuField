@@ -6,6 +6,7 @@ import TabBar from '@/components/TabBar';
 import LimaBar from '@/components/LimaBar';
 import LessonLink from '@/components/design/LessonLink';
 import AppHeader from '@/components/layout/AppHeader';
+import { JournalShareSelection } from '@/components/assistant/JournalShareSelection';
 import { useLanguage } from '@/lib/i18n';
 
 export default function JournalPage() {
@@ -44,6 +45,7 @@ export default function JournalPage() {
       {/* The app body clips to the viewport. Keep one scrolling region at desktop too,
           or later notes and the saved-photo dates become unreachable below the screen. */}
       <main ref={scrollRef} className="journal-narrow-sidebar flex-1 min-h-0 overflow-y-auto" style={{ background: 'var(--bg-0)' }}>
+        <JournalShareSelection lang={isZulu ? 'zu' : 'en'} />
         <FieldJournal />
       </main>
 

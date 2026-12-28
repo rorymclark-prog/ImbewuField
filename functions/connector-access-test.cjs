@@ -48,7 +48,14 @@ module.exports = async function accessTests({
     assert.equal(action('move_proposed_items').state, 'needs-permission');
     assert.equal(action('get_design').state, 'scope-and-host-present');
     assert.equal(guide.workflows.find(g => g.task === 'access').appUrl, viewerAccess.manageAccessUrl);
-    assert.ok(guide.workflows.find(g => g.task === 'journal').appOnly);
+    // Owners can share a dated copy. The device book still needs the app.
+    for (const [task, name] of [['journal','get_shared_journal'],['crop-plan','get_shared_crop_plan']]) {
+      const row = guide.workflows.find(g=>g.task===task);
+      assert.equal(row.appOnly,false);
+      assert.deepEqual(row.steps,[{name,scope:'field:read',hostVisible:true,state:'scope-and-host-present'}]);
+      assert.match(row.limit,/device/);
+    }
+    assert.ok(guide.workflows.find(g=>g.task==='exchange').appOnly);
     assert.equal(guide.workflows.some(g => g.task === 'operator'), false);
     const noHost = await tool(c, 'get_tool_coverage', {workflow:'move-tree'});
     assert.deepEqual(noHost.workflows.map(g => g.task), ['move-tree']);

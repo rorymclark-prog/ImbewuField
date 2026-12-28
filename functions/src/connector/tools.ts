@@ -1,3 +1,10 @@
+import { registerFieldVisitWrite } from './record-field-visit';
+import { registerVisitLookup } from './visit-lookup';
+import { registerWatershedLesson } from './watershed-lesson';
+import { registerSiteAtlas } from './site-atlas';
+import { registerTrainingCohort } from './training-cohort';
+import { registerQuestionnaireSummary } from './questionnaire-summary';
+import { registerDeviceShares } from './device-share';
 import { registerCountryReference } from './country-reference';
 import { programmeInput, programmeReport } from './programme-report';
 import { assessmentSummary, assessmentSummaryInput } from './assessment-summary';
@@ -252,6 +259,13 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   registerCopilot(tool, store, media, appOrigin);
   registerPlanningReference(tool, store, appOrigin);
   registerCountryReference(tool, store, appOrigin);
+  registerDeviceShares(tool,store);
+  registerFieldVisitWrite(tool,store);
+  registerVisitLookup(tool,store);
+  registerWatershedLesson(tool,store);
+  registerSiteAtlas(tool,store);
+  registerTrainingCohort(tool,store);
+  registerQuestionnaireSummary(tool,store);
   registerDesign(tool,store,appOrigin);
   registerSurvey(tool,store);
   registerFieldReview(tool,store,media);

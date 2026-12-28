@@ -23,6 +23,8 @@ import { useDialogFocus } from '@/lib/use-dialog-focus';
 import { useEscapeClose } from '@/lib/use-escape-close';
 import LessonLink from '@/components/design/LessonLink';
 import CropPlanExportCard from '@/components/crops/CropPlanExportCard';
+import { AssistantDeviceShare } from '@/components/assistant/AssistantDeviceShare';
+import { captureAssistantCropSnapshot } from '@/lib/assistant-crop-snapshot';
 import ProductionAvailabilityGraphs from '@/components/crops/ProductionAvailabilityGraphs';
 import ProductionRecordsEditor from '@/components/crops/ProductionRecordsEditor';
 import HarvestTargetsPanel from '@/components/crops/HarvestTargetsPanel';
@@ -2617,6 +2619,24 @@ function FacilitatorCropsPageInner() {
   [pickerBedId, plantings, editingPlantingId]);
 
   const loading = design === undefined || plan === null || !mounted;
+  const cropSharePlaces = canvasSite ? countryPlaces.filter(place => canvasSiteIdForPlace(place) === canvasSite) : [];
+  const cropSharePlace = cropSharePlaces.length === 1 ? cropSharePlaces[0] : null;
+  const cropDeviceShare = !loading && canvasSite && cropSharePlace && growerOwner && !growerSample && (
+    <AssistantDeviceShare kind="crop" siteId={canvasSite} placeId={cropSharePlace.id} siteName={cropSharePlace.name}
+      capture={() => {
+        const receipt = readCurrentGrowerBook();
+        if (receipt.status !== 'ready' || planSaveFailed || !myDesignsList) return null;
+        const otherDesignBedIds = myDesignsList.filter(row => row.owner_id === growerOwner)
+          .flatMap(row => computeDesignBeds(designStateFromCloudRow(row)).map(bed => bed.id));
+        return captureAssistantCropSnapshot({
+          owner: growerOwner, siteId: canvasSite, placeId: cropSharePlace.id, siteName: cropSharePlace.name,
+          planToken: receipt.token, renderedBeds: beds, otherDesignBedIds, startMonth: currentMonth, startYear: currentYear,
+          calendar: allowCataloguePlanning ? exportMeta.siteLine : null,
+          planningFingerprint: planningSupport.fingerprint, allowSchedule: !hasOwnRecords,
+          isCurrent: () => receipt.isCurrent?.() === true && planningScopeRef.current.key === planningScopeKey,
+        });
+      }} />
+  );
   const greenHorizonProduction = getSampleWorkspace() === 'green-horizon'
     && productionSiteId === buildGreenHorizonLettuceTarget().siteId
     ? <GreenHorizonProductionPlan siteId={productionSiteId} beds={beds} plan={plan} source={selectedGrowerSource}
@@ -2982,6 +3002,7 @@ function FacilitatorCropsPageInner() {
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full px-3 md:px-5 py-4" style={{ maxWidth: PAGE_MAX_WIDTH }}>
             <CropPlanStorageNotice />
+            {cropDeviceShare}
             {greenHorizonProduction}
             {rivierUitsigProduction}
             {surveySiteId ? <SiteCountryPanel key={planningScopeKey} resolution={siteCountry} onSaved={refreshCountryPlaces} onDelivery={receiveCountrySaveNotice} />
@@ -3001,6 +3022,7 @@ function FacilitatorCropsPageInner() {
       ) : beds.length === 0 && canvasTrees.length === 0 && unidentifiedPlants.length === 0 && canvasAnimals.length === 0 ? (
         <div className="flex-1 overflow-y-auto"><div className="mx-auto w-full px-3 md:px-5 py-4" style={{ maxWidth: PAGE_MAX_WIDTH }}>
           <CropPlanStorageNotice />
+          {cropDeviceShare}
           {greenHorizonProduction}
           {rivierUitsigProduction}
           {growerPlanningPanel}<EmptyState onVirtual={() => setUseVirtual(true)} designHref={designHref} />
@@ -3009,6 +3031,7 @@ function FacilitatorCropsPageInner() {
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full px-3 md:px-5 py-4" style={{ maxWidth: PAGE_MAX_WIDTH }}>
             <CropPlanStorageNotice />
+            {cropDeviceShare}
             {greenHorizonProduction}
             {rivierUitsigProduction}
             {growerPlanningPanel}

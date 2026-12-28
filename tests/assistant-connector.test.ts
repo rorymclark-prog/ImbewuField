@@ -1,3 +1,12 @@
+import type { CourseProgress as DatabaseRow } from '../lib/db/types';
+import type { CourseProgress as MentorProgress } from '../functions/src/connector/course-progress-fields';
+
+type SameProjection<A extends B, B> = A;
+type MentorFields = Pick<DatabaseRow, keyof MentorProgress>;
+export type MentorProjectionContract = [
+  SameProjection<MentorFields, MentorProgress>, SameProjection<MentorProgress, MentorFields>
+];
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
