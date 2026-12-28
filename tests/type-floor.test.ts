@@ -217,6 +217,7 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/MelEvidenceReport.tsx': 'staff and funders read assessment coverage and matched evidence on field devices',
   'components/report/ReportMapStocktake.tsx': 'map choices and review read by farmers',
   'components/report/ReportCropPlan.tsx': 'saved crop plan read by farmers',
+  'components/report/AssistantReportShare.tsx': 'farmers need to read exactly which evidence they share or withdraw on a phone',
   'components/report/ReportVersionDetails.tsx': 'saved report settings and dates read by farmers',
   'components/report/ReportVisualOverview.tsx': 'site charts, values and captions read by farmers on phones',
   'components/report/ReportReadingGuide.tsx': 'report depth choices and chapter links must remain readable on phones',
