@@ -52,6 +52,7 @@ import { authoritativeHouseFootprints, sameFootprint } from '@/lib/house-footpri
 import { useLanguage } from '@/lib/i18n';
 import PhotoHistory, { type PhotoSession } from './PhotoHistory';
 import { frameKey } from '@/lib/studio-photo-history';
+import { useStudioComparison } from './StudioComparison';
 import SectorOverlay from './SectorOverlay';
 
 type ToolKind = 'select' | 'place' | 'zone' | 'line';
@@ -628,9 +629,10 @@ export default function DesignCanvas({
   const history = !rivierView && !onPaper && !baseAlign && historySession?.siteId === state.siteId
     ? historySession : undefined;
   // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
-  const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : frame.satDataUrl;
+  const comparison = useStudioComparison(history, frame);
+  const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : comparison.image?.data ?? frame.satDataUrl;
   const underlayDataUrl = rivierView ? null : frame.underlayDataUrl ?? null;
-  const imageryAttribution = rivierView?.image?.credit
+  const imageryAttribution = rivierView?.image?.credit ?? comparison.credit
     ?? (underlayDataUrl ? frame.underlayAttribution : satDataUrl ? frame.satAttribution : undefined);
   // The sheet renderer has the established paper convention for buildings. A map-sourced house
   // can exist only in refLayers (before it is adopted as a Studio zone), so ask the shared
@@ -4527,7 +4529,7 @@ export default function DesignCanvas({
         </button>
       )}
 
-      {history && <PhotoHistory {...history} frame={frame} layer={historyLayer}
+      {history && <PhotoHistory {...history} frame={frame} layer={historyLayer} comparison={comparison}
         key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame)])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds
           the iOS home-indicator safe area (see app/layout.tsx's viewport-fit=cover — without

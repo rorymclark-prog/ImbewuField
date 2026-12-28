@@ -25,6 +25,26 @@ export type PhotoDraft = AffineRegistration & {
 
 export type HistoricalPhoto = { draft: PhotoDraft; original: OriginalPhoto };
 
+export type PhotoView = { id: string; visible: boolean; opacity: number; top: boolean; open: boolean };
+
+// Keep only presentation choices. A restored ID still has to pass the signed-in
+// site, frame, original and checksum checks before a pixel can be displayed.
+export function photoViewKey(uid: string, siteId: string, requested: string) {
+  return 'studio-photo-view:' + JSON.stringify([uid, siteId, requested]);
+}
+
+export function readPhotoView(raw: string | null, requested: string): PhotoView {
+  const initial = { id: requested, visible: true, opacity: 100, top: true, open: Boolean(requested) };
+  if (!raw) return initial;
+  try {
+    const value = JSON.parse(raw);
+    if (typeof value?.id !== 'string' || value.id.length > 160 ||
+        typeof value.visible !== 'boolean' || typeof value.top !== 'boolean' || typeof value.open !== 'boolean' ||
+        !Number.isInteger(value.opacity) || value.opacity < 0 || value.opacity > 100) return initial;
+    return { id: value.id, visible: value.visible, opacity: value.opacity, top: value.top, open: value.open };
+  } catch { return initial; }
+}
+
 const frameKeys = ['centerLat', 'centerLng', 'zoom', 'imgW', 'imgH', 'mPerPx'] as const;
 export function frameKey(frame: StudioFrame) {
   return frameKeys.map(key => frame[key]).join('/');

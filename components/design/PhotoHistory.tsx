@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { studioPhotos, verifiedOriginal, type HistoricalPhoto } from '@/lib/studio-photo-history';
+import { ImageryChoice, type useStudioComparison } from './StudioComparison';
+import { photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, type HistoricalPhoto } from '@/lib/studio-photo-history';
 import { makeMercatorProjector, type StudioFrame } from '@/lib/studio-projection';
 
 export type PhotoSession = {
@@ -11,19 +12,39 @@ export type PhotoSession = {
   requested: string;
 };
 
-type Props = PhotoSession & { frame: StudioFrame; layer: SVGGElement | null };
+type Props = PhotoSession & { frame: StudioFrame; layer: SVGGElement | null; comparison: ReturnType<typeof useStudioComparison> };
 
 export default function PhotoHistory(props: Props) {
-  const [open, setOpen] = useState(!!props.requested);
-  return open ? <Viewer {...props} close={() => setOpen(false)} /> : (
-    <button type="button" lang="en" style={{ ...dock, top: 72, bottom: 'auto', left: 'auto', right: 62, transform: 'none',
-        padding: '7px 12px', minHeight: 44 }}
-      onClick={() => setOpen(true)}>Photo history</button>
-  );
+  const key = photoViewKey(props.user.uid, props.siteId, props.requested);
+  const [view, setView] = useState(() => {
+    try { return readPhotoView(window.sessionStorage.getItem(key), props.requested); }
+    catch { return readPhotoView(null, props.requested); }
+  });
+  const { open, visible, id, top } = view;
+  useEffect(() => {
+    try { window.sessionStorage.setItem(key, JSON.stringify(view)); }
+    catch { /* The layer still works when storage is disabled. */ }
+  }, [key, view]);
+  const change = (patch: Partial<typeof view>) => setView(prev => ({ ...prev, ...patch }));
+  const toggle = id && <button type="button" aria-pressed={visible}
+    style={{color:'#173927', background:'#fffdf5', borderRadius:10, minHeight:44, padding:'0 10px',
+      cursor:'pointer', fontWeight:700, whiteSpace:'nowrap'}}
+    onClick={() => change({ visible: !visible, ...(!visible && !view.opacity ? {opacity:100} : {}) })}>
+    {visible ? 'Hide photo' : 'Show photo'}
+  </button>;
+  const compact = (status?: string) => <div lang="en" style={{ ...dock, ...(top ? { top:'max(66px, var(--photo-controls-top, 0px))', bottom:'auto' } : {}),
+      display:'flex', alignItems:'center', padding:3, maxWidth:'calc(100% - 104px)', flexWrap:'wrap', justifyContent:'center' }}>
+      <button type="button" aria-label="Photo history" title="Photo history and satellite sources"
+        style={{color:'inherit', padding:'0 10px', minHeight:44, cursor:'pointer'}}
+        onClick={() => change({open:true})}>{status || (id ? 'Photos' : 'Photo history')}</button>
+      {!status && toggle}
+    </div>;
+  if (!open && !id) return compact();
+  return <Viewer {...props} view={view} change={change} toggle={toggle} compact={compact} />;
 }
 
 const dock = {
-  position: 'absolute', bottom: 'calc(12px + max(var(--map-bottom-inset, 0px), env(safe-area-inset-bottom)))',
+  position: 'absolute', bottom: 'calc(36px + max(var(--map-bottom-inset, 0px), env(safe-area-inset-bottom)))',
   left: '50%', transform: 'translateX(-50%)', zIndex: 3, borderRadius: 16,
   background: '#173927', color: '#fffdf5', border: '1px solid #ffffff60',
   boxShadow: '0 2px 9px #0004', fontSize: 14, fontWeight: 600, cursor: 'pointer',
@@ -47,19 +68,28 @@ function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | 
   return {original, draft: {...draft, matrix: [k*a,k*b,k*c,k*d,x,y]}};
 }
 
-function Viewer({user, siteId, requested, layer, frame, close}: Props & {close():void}) {
+type View = ReturnType<typeof readPhotoView>;
+function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact}: Props & {
+  compact(status?: string): React.ReactNode;
+  view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
+}) {
+  const { id, opacity, top: atTop, open, visible } = view;
   const { centerLat, centerLng, zoom, imgW, imgH, mPerPx } = frame;
   const display = useMemo(() => ({centerLat, centerLng, zoom, imgW, imgH, mPerPx}),
     [centerLat, centerLng, zoom, imgW, imgH, mPerPx]);
   const [list, setList] = useState<HistoricalPhoto[]>();
-  const [id, setId] = useState(requested);
+  const [requested] = useState(id);
+  // A hidden layer restored on a phone should not spend data until needed.
+  // Once verified, keep the same image alive for instant hide/show.
+  const [started, setStarted] = useState(visible || open);
+  useEffect(() => { if (visible || open) setStarted(true); }, [visible, open]);
   const [photo, setPhoto] = useState<{id: string; url: string}>();
-  const [opacity, fade] = useState(100);
-  const [atTop, setAtTop] = useState(true);
+
   const [error, setError] = useState('');
   const selected = list?.find(row => row.draft.id === id);
 
   useEffect(() => {
+    if (!started) return;
     const controller = new AbortController();
     const {signal} = controller;
     async function load() {
@@ -87,7 +117,7 @@ function Viewer({user, siteId, requested, layer, frame, close}: Props & {close()
     }
     void load().catch(() => { if (!signal.aborted) setError('Could not load photo history. Check your connection and account.'); });
     return () => controller.abort();
-  }, [siteId, user, display, requested]);
+  }, [siteId, user, display, requested, started]);
 
   useEffect(() => {
     if (!selected) return;
@@ -116,32 +146,39 @@ function Viewer({user, siteId, requested, layer, frame, close}: Props & {close()
 
   const ready = selected && photo && photo.id === selected.draft.id && !error;
   return (
-    <section lang="en" aria-label="Photo history" style={{...dock, ...(atTop ? {top: 10, bottom: 'auto'} : {}),
-      width: 'min(410px, calc(100% - 118px))',
-      maxHeight:'65%', overflowY:'auto', padding: '6px 9px', lineHeight: 1.3, cursor:'default' }}>
-      {ready && layer && createPortal(
+    <>
+      {!open && compact(error ? 'Photo unavailable' : visible && !ready ? 'Checking photo…' : undefined)}
+      {ready && visible && layer && createPortal(
         <image href={photo.url} width={selected.draft.sourceWidth} height={selected.draft.sourceHeight}
           transform={'matrix(' + selected.draft.matrix.join(' ') + ')'} opacity={opacity / 100}
           preserveAspectRatio="none" pointerEvents="none" />, layer)}
+      {open && <section lang="en" aria-label="Photo history" style={{...dock,
+        ...(atTop ? {top:'var(--photo-controls-top, 10px)', bottom:'auto'} : {}),
+        width:'min(410px, calc(100% - 106px))', maxHeight:'max(100px, min(65%, calc(100% - var(--map-bottom-inset, 0px) - 78px)))',
+        boxSizing:'border-box', overflowY:'auto', overscrollBehavior:'contain', padding:'6px 9px', lineHeight:1.3, cursor:'default'}}>
       <div style={{display:'flex', alignItems:'center', gap:6}}>
         <select aria-label="Choose a historical photo" disabled={!list?.length}
           value={selected ? id : ''} style={{flex:1,minWidth:0, fontSize: 16, background:'#fffdf5', color:'#173927', height:44, borderRadius:9, padding:'0 4px'}}
-          onChange={e => { setError(''); setPhoto(undefined); setId(e.target.value); fade(100); }}>
+          onChange={e => { setError(''); setPhoto(undefined); change({id:e.target.value, opacity:100, visible:true}); }}>
           <option value="">{list || error ? 'Choose a photo' : 'Loading photos…'}</option>
           {list?.map(row => <option value={row.draft.id} key={row.draft.id}>{row.original.name}</option>)}
         </select>
         <button type="button" aria-label={atTop ? 'Move controls down' : 'Move controls up'}
-          onClick={() => setAtTop(v => !v)} style={{width:44, height:44, fontSize:20, color:'inherit', cursor:'pointer'}}>
+          onClick={() => change({top:!atTop})} style={{width:44, height:44, fontSize:20, color:'inherit', cursor:'pointer'}}>
           {atTop ? '↓' : '↑'}
         </button>
-        <button type="button" aria-label="Close photo history" onClick={close}
+        <button type="button" aria-label="Close photo history" title="Close controls and keep the photo" onClick={() => change({open:false})}
           style={{width:44,height:44,fontSize:23,color:'inherit',cursor:'pointer'}}>×</button>
       </div>
       {error ? <div role="status">{error}</div> : selected && !ready ? <div role="status">Checking original…</div> : null}
       {ready && <>
+        <div style={{display:'flex', alignItems:'center', gap:8, marginTop:5, flexWrap:'wrap'}}>
+          {toggle}
+          <span style={{fontWeight:400,fontSize:13}}>{visible ? 'Stays on when closed' : 'Photo hidden'}</span>
+        </div>
         <label style={{display:'flex', alignItems:'center', gap:8, minHeight:38}}>
           Fade <input type="range" min={0} max={100} value={opacity} aria-label="Photo opacity"
-            style={{flex:1,minWidth:0,accentColor:'#ffcf73',height:36}} onChange={e => fade(Number(e.target.value))} />
+            style={{flex:1,minWidth:0,accentColor:'#ffcf73',height:36}} onChange={e => change({opacity:Number(e.target.value),visible:Number(e.target.value)>0})} />
           <output>{opacity}%</output>
         </label>
         <details key={selected.draft.id} style={{fontWeight:400,fontSize:13}}>
@@ -150,8 +187,10 @@ function Viewer({user, siteId, requested, layer, frame, close}: Props & {close()
           <p>The photo moves with the map. This view does not change the saved drawing or printed plans.</p>
         </details>
       </>}
+      <ImageryChoice value={comparison} />
       <a style={{display:'flex', alignItems:'center', minHeight:44, color:'#ffdf9a', textDecoration:'underline'}}
         href={'/connect/imbewu?site=' + encodeURIComponent(siteId) + '#originals'}>Add photos or reports</a>
-    </section>
+      </section>}
+    </>
   );
 }
