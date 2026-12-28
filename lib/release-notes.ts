@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: 'b0e0f5acd', changes: [
+    'Undo and Redo start fresh when an assistant or another device changes your drawing.',
+  ] },
   { when: '28 December 2026', sha: '3ec04e5e9', changes: [
     'Keep the full map width when you work beside your assistant in a narrow window.',
     'Retry a satellite image that did not load without changing the design.',
