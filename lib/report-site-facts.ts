@@ -1,3 +1,5 @@
+import { normaliseMarketEvidence, type MarketEvidence } from './market-evidence';
+export { normaliseMarketEvidence, type MarketEvidence } from './market-evidence';
 import { reportSoilEvidence, reportEvidenceText, reportTerrainValues } from './report-risk';
 import { annualRainfallMm } from './climate-temperature';
 import { reportDocumentText, REPORT_DOCUMENT_LANGUAGES, reportRecordedSourceLabel } from './report-localisation';
@@ -179,25 +181,6 @@ export interface FactCropPlan {
    *  the farmer's plan "already covers" its sow months, so a one-time bridge
    *  presented as an unqualified fact reads as a standing annual commitment. */
   crops: Array<{ name: string; sowMonths: string[]; bedLabels: string[]; alreadyGrowing: boolean; firstSeasonOnlyMonths: string[] }>;
-}
-
-/** Notes remain reported claims. A save date or a municipality name cannot verify a buyer. */
-export interface MarketEvidence {
-  notes?: string;
-  source?: string;
-  observedOn?: string;
-}
-
-export function normaliseMarketEvidence(value: unknown): MarketEvidence | undefined {
-  if (!isRec(value)) return undefined;
-  const notes = text(value.notes, 2000) ?? undefined;
-  const source = text(value.source, 240) ?? undefined;
-  const date = typeof value.observedOn === 'string' ? value.observedOn.trim() : '';
-  const observedOn = date && /^\d{4}-\d{2}-\d{2}$/.test(date)
-    && !Number.isNaN(Date.parse(`${date}T00:00:00Z`))
-    && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date
-    ? date : undefined;
-  return notes || source || observedOn ? { notes, source, observedOn } : undefined;
 }
 
 /** The same source labels travel into the prompt, saved report and short handout. */

@@ -423,3 +423,78 @@ test('a biome name shared across continents cannot select South African climate 
   assert.match(local.plantingNote, /unfiltered.*South African catalogue.*local/i);
   assert.deepEqual(local.trees, (await call('get_design_catalogue', {})).trees);
 });
+
+test('the chat reads only the selected site’s approved evidence and pages of text, even after switching accounts or replacing a report',async t=>{
+  const {call,docs,denied,ctx}=await start(t,['field:read']);
+  const site={siteId:oldSite};
+  const key='user_map_data/owner/data/assistant-report-one';
+  const token='00000000-1111-4333-8444-555555555555';
+  const rainfall={value:0,source:'grower-entered',kind:'reported',unit:'mm/year'};
+  const evidence={schemaVersion:1,climate:{annualRainfallMm:rainfall,hidden:'financial detail'},soil:{},site:{},terrain:{},ecology:{},
+    market:{recorded:false,hasNotes:false,hasSource:false,observedOn:null,kind:'reported',source:'grower-reported-unverified'},limitations:[]};
+  const fixture={...site,token,placeId:'one',savedAt:day,origin:'generated',evidence,excerpt:'x'.repeat(6000)+'Read only this second page.'};
+  docs.set(key.replace('owner','other'),fixture);
+  assert.equal((await call('get_site_conditions',site)).sharedReport,null);
+  docs.set(key,fixture);
+  const conditions=await call('get_site_conditions',site);
+  assert.deepEqual(conditions.sharedReport.evidence.climate,{annualRainfallMm:rainfall});
+  assert.equal(conditions.sharedReport.textAvailable,true);
+  assert.equal(conditions.sharedReport.text,undefined);
+  assert.equal(conditions.observations.terrain.wholeSiteSlopePct,null);
+  const brief=await call('prepare_site_report',site);
+  assert.equal(brief.sharedReport.text,undefined);
+  const page=async offset=>(await call('prepare_site_report',{...site,reportPage:{token,offset}})).sharedReport;
+  assert.equal((await page(0)).nextOffset,6000);
+  assert.equal((await page(6000)).text,'Read only this second page.');
+  assert.equal((await page(6000)).nextOffset,null);
+  await denied('get_site_conditions',{siteId:'site:-29.00000,30.00000'});
+  ctx.profile.role='funder';
+  assert.equal((await call('prepare_site_report',site)).sharedReport,null);
+  await denied('prepare_site_report',{...site,reportPage:{token}});
+  ctx.profile.role='farmer';
+  for(const change of [{origin:'prepared-example'},{placeId:'different'},{siteId:'site:-29.00000,30.00000'},
+    {evidence:{...evidence,climate:{annualRainfallMm:{...rainfall,value:-1}}}},{excerpt:'a'.repeat(48001)}]){
+    docs.set(key,{...fixture,...change});
+    assert.equal((await call('get_site_conditions',site)).sharedReport,null);
+  }
+  docs.set(key,{...fixture,token:'22222222-1111-4333-8444-555555555555'});
+  await denied('prepare_site_report',{...site,reportPage:{token,offset:6000}});
+  docs.set(key,{...fixture,excerpt:''});
+  assert.equal((await call('prepare_site_report',site)).sharedReport.textAvailable,false);
+  await denied('prepare_site_report',{...site,reportPage:{token}});
+  docs.delete(key);
+  assert.equal((await call('get_site_conditions',site)).sharedReport,null);
+  await denied('prepare_site_report',{...site,reportPage:{token}});
+});
+
+test('reading an image cannot bypass the active site selection or change the original',async t=>{
+  const {store,ctx,docs}=await start(t,['field:read']);
+  const {ConnectorMedia}=require('./lib/functions/src/connector/media');
+  const {attachmentPreview}=require('./lib/functions/src/connector/attachment-preview');
+  const sharp=require('sharp');
+  const media=new ConnectorMedia(store,'https://app.example');
+  let reads=0;
+  let bytes=Buffer.alloc(0);
+  store.bucket=()=>({file:()=>({download:async()=>{reads++;return [bytes]}})});
+  const id='picture';
+  const base={uid:'owner',siteId:oldSite,id,mime:'image/jpeg',path:'assistant/originals/owner/picture',size:8};
+  const get=()=>attachmentPreview(store,media,ctx,id);
+  const replace=change=>docs.set('assistant_assets/'+hash(id),{...base,...change});
+  for(const other of [{uid:'another'},{siteId:'site:-29.00000,30.00000'},{mime:'application/pdf'},{path:'other-path'}]){
+    replace(other);
+    await assert.rejects(get);
+  }
+  assert.equal(reads,0);
+  for(const [format,mime] of [['jpeg','image/jpeg'],['png','image/png'],['webp','image/webp']]){
+    bytes=await sharp({create:{width:24,height:10,channels:3,background:'#12411e'}}).toFormat(format).toBuffer();
+    const before=Buffer.from(bytes);
+    replace({mime,size:bytes.length,sha256:hash(bytes)});
+    const picture=await get();
+    assert.equal(picture.details.width,24);
+    assert.equal(picture.details.height,10);
+    assert.equal((await sharp(Buffer.from(picture.data,'base64')).metadata()).format,'jpeg');
+    assert.deepEqual(bytes,before);
+    replace({mime,size:bytes.length,sha256:hash('wrong')});
+    await assert.rejects(get);
+  }
+});

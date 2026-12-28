@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 
-export const CONNECTOR_VERSION = '1.3.6';
+export const CONNECTOR_VERSION = '1.3.7';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence and render progress',
   'field:write': 'Edit site notes and existing feature labels/status, and attach original files',
@@ -12,6 +12,7 @@ export const SCOPES = {
   'field:costs': 'Add confirmed costs to your personal records. This does not make payments.',
   'field:learning': 'Read your own learning progress and assignments',
   'field:org': 'Read permitted organisation production observations and summaries',
+  'field:visits': 'Read visit and follow-up totals for my assigned team or the organisation I manage, without names, notes or photos',
   'field:operator': 'Read platform health and manage the AI map kill switch (platform owner only)',
 } as const;
 export type Scope = keyof typeof SCOPES;

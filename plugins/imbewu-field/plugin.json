@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "imbewu-field",
-  "version": "1.3.6",
-  "description": "Co-design gardens, compare layouts, attach original photos and export private drawings, farm summaries and funder briefs with ImbewuField.",
+  "version": "1.3.7",
+  "description": "Discuss site reports, climate, slope and local markets. Plan gardens, review photos and export drawings and reports with ImbewuField.",
   "author": {
     "name": "Rory Clark"
   },
@@ -12,7 +12,7 @@
       "interface": {
         "displayName": "ImbewuField",
         "shortDescription": "Your sites, maps and evidence",
-        "longDescription": "Ask by text or voice where supported. Explore a site, compare layouts, plan a windbreak and move proposed trees. Choose your gardens and whether the assistant can save requested design changes directly. Attach original photos, prepare surveys and export a drawing. Records require separate permission. Funder briefs use published area totals. Paid maps stay in ImbewuField.",
+        "longDescription": "Ask by text or voice where supported. Use local observations, shared report figures and photo previews to compare designs, plan a windbreak or move a proposed tree. Choose your gardens and whether the assistant can save requested design changes directly. Attach original photos, prepare surveys and export a drawing. With separate permissions, prepare a field visit summary, an NGO production report or a personal records export. Funders receive published area totals. Paid maps stay in ImbewuField.",
         "developerName": "Rory Clark",
         "category": "Business & Operations",
         "capabilities": [],

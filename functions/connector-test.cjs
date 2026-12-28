@@ -94,6 +94,13 @@ async function tool(client, name, args = {}, expectError = false) {
     await db.doc(`production_sites/${org}/sites/published`).set({ ...common, code: 'published', name: 'Named synthetic garden', published: true });
     await db.doc(`production_sites/${org}/sites/private`).set({ ...common, code: 'private', name: 'Private synthetic garden', published: false });
   }
+  // One MCP server per suite keeps the SDK's real token rate limit in force.
+  if (process.argv.includes('--reports')) {
+    await require('./connector-production-report-test.cjs')({ seed, oauth, connect, tool, db });
+    await require('./connector-visit-flow.cjs')({ seed, oauth, connect, tool, db });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated organisation reports', outcome:'passed'}));
+    return;
+  }
   if (process.argv.includes('--world')) {
     const actor = await seed('connector-global','farmer','org-a');
     const scopes = ['field:create','field:write','field:design','field:survey'];
@@ -183,6 +190,16 @@ async function tool(client, name, args = {}, expectError = false) {
     ok(inspection.source==='verified attachment' && !inspection.saved,'read original metadata without saving a location');
     const attachment = await tool(client, 'get_attachment', { assetId: finished.assetId });
     const downloaded = Buffer.from(await (await fetch(attachment.downloadUrl)).arrayBuffer()); ok(digest(downloaded) === sha && downloaded.equals(bytes), 'download equals original byte for byte');
+    const rendered = await client.callTool({name:'get_attachment',arguments:{assetId:finished.assetId,preview:true}});
+    const preview = rendered.content.find(block=>block.type==='image');
+    ok(preview?.mimeType==='image/jpeg' && !rendered.structuredContent.downloadUrl,'the assistant receives visible pixels without an original link');
+    const smallPhoto=Buffer.from(preview.data,'base64');
+    if(process.env.IMBEWU_TEST_PHOTO_PATH) fs.writeFileSync(process.env.IMBEWU_TEST_PHOTO_PATH,smallPhoto,{mode:0o600});
+    const info=await require('sharp')(smallPhoto).metadata();
+    ok(info.width<=1280 && info.height<=1280 && !info.exif && !info.xmp && !info.iptc && !info.icc,'preview has bounded dimensions and no embedded private metadata');
+    ok(rendered.structuredContent.sha256===sha && info.width===rendered.structuredContent.width && info.height===rendered.structuredContent.height,'preview identifies the exact original');
+    const afterPreview=Buffer.from(await (await fetch(attachment.downloadUrl)).arrayBuffer());
+    ok(afterPreview.equals(bytes),'asking for a preview cannot change the original');
     const currentDesign = await tool(client, 'get_design', { siteId: fixture.siteA });
     const registration = await tool(client, 'prepare_photo_registration', { siteId: fixture.siteA, assetId: finished.assetId, expectedRevision: currentDesign.revision, controls: [{source:[0,0],target:[0,0]},{source:[4000,0],target:[960,0]},{source:[0,3000],target:[0,640]}], note: 'Synthetic corner fit for connector testing, not an alignment claim about the real historical site.', retryKey: 'test-registration' });
     ok(registration.status === 'needs-visual-review' && registration.rmsPixels < 1e-8, 'registration persists as an explicitly unverified historical draft');
@@ -220,7 +237,10 @@ async function tool(client, name, args = {}, expectError = false) {
     ok((await fetch(attachment.downloadUrl)).status === 401, 'revocation stops earlier file links');
   } finally { await client.close(); }
   for (const who of ['connector-ngo', 'connector-funder']) {
-    const tokens = await oauth(users[who]); const c = await connect(tokens);
+    const tokens = who === 'connector-ngo'
+      ? await oauth(users[who], 'field:read field:write field:org field:visits', [fixture.siteA], ['field:write','field:org','field:visits'])
+      : await oauth(users[who]);
+    const c = await connect(tokens);
     try {
       if (who === 'connector-funder') {
         const portfolio=await tool(c,'get_funder_report');
@@ -232,6 +252,12 @@ async function tool(client, name, args = {}, expectError = false) {
         ok(portfolio.programmes.length===1 && portfolio.programmes[0].summary.sites===1 && !JSON.stringify(portfolio).includes('synthetic garden'),'portfolio limits exposure to enabled aggregates');
       }
       if (who !== 'connector-funder') await tool(c,'get_funder_report',{format:'html'},true);
+      if (who === 'connector-ngo') {
+        const visits = await tool(c,'prepare_field_visit_report',{});
+        ok(visits.counts.visits===0 && visits.counts.assignedParticipants===0, 'an empty team reports no recorded visits');
+      } else {
+        await tool(c,'prepare_field_visit_report',{},true);
+      }
       const result = await tool(c, 'get_organization_production', { organizationId: 'org-a' });
       if (who === 'connector-funder') ok(!('sites' in result) && result.summary.sites === 1 && !JSON.stringify(result).includes('Private'), 'funder receives published aggregate only');
       else ok(result.sites.length === 2, 'authorised NGO sees own production observations');

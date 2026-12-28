@@ -1,3 +1,7 @@
+import { productionRows } from './production-report';
+import { siteObservations } from './site-observations';
+import { reportPage, sharedReport } from './shared-report';
+import { matchesReportPin } from '../../../lib/assistant-report-record';
 import { funderBrief } from './funder-export';
 import { z } from 'zod';
 import { animatePlan } from './animated-plan';
@@ -6,7 +10,7 @@ import { surveyGaps, surveyReview } from './survey';
 import { revision, type Tool } from './authoring';
 import { budgetSummary, personalSpending, siteReport, type SiteBrief, type CostBrief } from '../../../lib/assistant-brief';
 import { quantityTotals, recordQuantity, recordUnit } from '../../../lib/farm-records';
-import { productionAreaAccess, productionAreaSummary, validProductionSite } from '../../../lib/production-sites';
+import { productionAreaAccess, productionAreaSummary } from '../../../lib/production-sites';
 import { decideNetworkAccess } from '../../../lib/network-access';
 import { type Context, type ConnectorStorage } from './storage';
 import { type ConnectorMedia } from './media';
@@ -41,7 +45,8 @@ async function siteData(store:ConnectorStorage, c:Context, id:string) {
   const survey = surveys?.surveys?.[id] ?? (current.placeId ? surveys?.surveys?.[current.placeId] : undefined);
   const design = parseStore(canvas?.designCanvasJson)[id];
   if ((survey?.siteId && survey.siteId !== id) || (design?.siteId && design.siteId !== id)) fail('Site evidence changed. Request the site again.',409);
-  return {current, place, survey, design};
+  const uniquePin = !!current.placeId && matchesReportPin(places?.places,current.placeId,id);
+  return {current:{...current,uniquePin}, place, survey, design};
 }
 async function reviewedBrief(store: ConnectorStorage, c: Context, siteId: string) {
   const { current, place, survey, design } = await siteData(store, c, siteId);
@@ -64,9 +69,9 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
   tool('create_site','Save one new private place only after explicit approval of the preview and confirmed pin. Never overwrites an existing garden. All-garden connections include it immediately. Otherwise the owner can add it in Assistant connections.', 'field:create',
     {...siteInput,...confirmInput},true,async(a,c)=>({...await saveBrief(store,c,site(a),a),manageUrl:origin+'/connect/imbewu',
       studioUrl:origin+'/design?lat='+a.pin.lat+'&lon='+a.pin.lon}));
-  tool('prepare_site_report','Prepare a private site brief from saved notes, survey answers and current design. Distinguish proposals from existing features. No paid generation or publishing.', 'field:read',sid,false,async({siteId},c)=>{
-    const {brief,review} = await reviewedBrief(store,c,siteId);
-    return {...brief,surveyReview:review,siteId,reportsUrl:origin+'/reports'};
+  tool('prepare_site_report','Read a private brief and any owner-shared historical report. Use reportPage with the returned token to read optional text. An absent sharedReport does not mean no report exists on the device. No generation or publishing.', 'field:read',{...sid,reportPage},false,async({siteId,reportPage:page},c)=>{
+    const {brief,review,current} = await reviewedBrief(store,c,siteId);
+    return {...brief,surveyReview:review,siteId,reportsUrl:origin+'/reports',sharedReport:await sharedReport(store,c,current,page)};
   });
   tool('get_site_water_evidence','Check recorded water sources, storage, delivery and roof areas. No inferred yield, forecast or capacity.', 'field:read',sid,false,async({siteId},c)=>{
     const {survey} = await siteData(store,c,siteId);
@@ -102,10 +107,13 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
       return {siteId,status:'draft',name:current.name,checks,surveyReview:review,missingAnswers:review?.missing??surveyGaps(survey??{}),
         attachmentPage:{files:page.assets.length,nextCursor:page.nextCursor},visitRecorded:false};
     });
-  tool('get_site_conditions','Read recorded growing conditions, soil, wind, energy, elevation and water reliability. Leaves missing readings unknown. No forecast.',
+  tool('get_site_conditions','Read site observations and owner-shared climate, terrain, soil and market evidence. For advice compare water, sun, wind, ecology, labour and market options. Keep reported facts, modelled estimates and external advice separate. No forecast.',
     'field:read',sid,false,async({siteId},c)=>{
-      const {survey,place,design}=await siteData(store,c,siteId);
-      return {siteId,place:{elevation:place?.elevation??null,biome:place?.biome||null},
+      const {current,survey,place,design}=await siteData(store,c,siteId);
+      return {siteId,observations:siteObservations(place,survey,design),
+        sharedReport:await sharedReport(store,c,current),
+        interpretation:'Local readings apply only where observed. Do not infer earthworks suitability from slope, water supply from annual rain, or buyers and prices from market notes.',
+        place:{elevation:place?.elevation??null,biome:place?.biome||null},
         survey:{savedAt:survey?.savedAt??null,soilCondition:survey?.soilCondition||null,soilAmendments:survey?.soilAmendments??null,
           conditions:survey?.productionConditions??null,elevation:survey?.elevationEvidence??null,energy:survey?.energyEvidence??null},
         design:{localWind:design?.localWind??null,dailyWaterUseL:design?.dailyWaterUseL??null}};
@@ -211,14 +219,7 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
       identifier(id);
       const controls = (await store.db.doc('organization_controls/'+id).get()).data();
       if (!productionAreaAccess(access,id,null,controls?.funderAccess!==false,true)?.publishedOnly) continue;
-      const snapshot = await store.db.collection('production_sites').doc(id).collection('sites').where('published','==',true).limit(1001).get();
-      if (snapshot.size > 1000) fail('Use a filtered production report for this programme.',422);
-      const rows = snapshot.docs.map(d=>d.data());
-      const today = new Date().toISOString().slice(0,10);
-      // Never use another programme's private notes or malformed unpublished
-      // measurements to construct, qualify or block a public summary.
-      const published = rows.filter(r=>r.published===true);
-      if (!published.every(r=>validProductionSite(r,today))) fail('Check the published observation records.',422);
+      const published = await productionRows(store, id, true);
       programmes.push({organizationId:id,summary:productionAreaSummary(published,true)});
     }
     const report = {status:'draft',programmes,coverage:'Published NGO production-area observations. No audited impact or financial claims.'};
