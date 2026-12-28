@@ -10114,7 +10114,7 @@ async function composeSectorSheet(
         model: deriveSectorModel(site,frame.centerLat,frame.centerLng), placeName,
         mPerImagePx: renderFrame.mPerPx / SCALE, aiArtwork: baseImage !== null,
         contourNote: sheetContours.status === 'ok' ? `Contour heights in metres · ${sheetContours.intervalM} m interval · regional DEM.` : 'Contour elevations unavailable for this site.',
-        attribution: baseline ? 'Historic drone photograph: Imbewu project archive; roof-aligned, not surveyed. Unphotographed areas remain blank.' : renderFrame.satDataUrl ? basemapAttribution() : '',
+        attribution: baseline ? 'Historic drone photograph: Imbewu project archive; roof-aligned, not surveyed. Unphotographed areas remain blank.' : renderFrame.satDataUrl ? renderFrame.satAttribution ?? basemapAttribution() : '',
       });
       return drainCanvasToDataUrl(page,'image/png');
     } finally { releaseCanvas(canvas); releaseCanvas(page); }
@@ -11729,7 +11729,7 @@ async function composeStyleSheet(
     return lines;
   };
   const footerText = options.aiArtwork
-    ? [waterUnderReview ? 'Use the exact Water map to verify pipe locations and features.' : options.obliqueArtwork ? OBLIQUE_REVIEW_NOTICE : AI_MAP_REVIEW_NOTICE, options.footerText, options.imageAttribution ?? (frame.satDataUrl ? basemapAttribution() : ''), footerStyleLabel].filter(Boolean).join('\n')
+    ? [waterUnderReview ? 'Use the exact Water map to verify pipe locations and features.' : options.obliqueArtwork ? OBLIQUE_REVIEW_NOTICE : AI_MAP_REVIEW_NOTICE, options.footerText, options.imageAttribution ?? (frame.satDataUrl ? frame.satAttribution ?? basemapAttribution() : ''), footerStyleLabel].filter(Boolean).join('\n')
     : options.footerText ? [options.footerText, footerStyleLabel].filter(Boolean).join('\n') : undefined;
   // Esri's imagery must be credited wherever it is shown — a licence term, not a courtesy — so the
   // exact-plan footer grows a fourth line for it. basemapAttribution() is '' on Mapbox, so this
@@ -11741,7 +11741,7 @@ async function composeStyleSheet(
   // plan a farmer may hand to a funder it is the more embarrassing of the two. The absence of
   // satDataUrl is the same condition drawBlueprintBase uses to lay paper instead of a photo, so the
   // credit and the picture can never disagree.
-  const attributionLine = options.imageAttribution ?? (frame.satDataUrl ? basemapAttribution() : '');
+  const attributionLine = options.imageAttribution ?? (frame.satDataUrl ? frame.satAttribution ?? basemapAttribution() : '');
   const defaultFooterText = [
     options.exactFinish && options.exactFinish !== 'detailed' ? canopyLegendNote(rows) : '',
     exactGeometry

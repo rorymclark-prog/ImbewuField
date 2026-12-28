@@ -177,7 +177,7 @@ async function tool(client, name, args = {}, expectError = false) {
     await require('./connector-atlas-flow.cjs')({tool, client, fixture, db});
     await require('./connector-watershed-flow.cjs')({tool, client, fixture});
     await require('./connector-country-flow.cjs')({tool, client, fixture});
-    for (const name of ['get_shared_crop_plan', 'get_shared_journal']) {
+    for (const name of ['get_shared_crop_plan', 'get_shared_journal', 'get_shared_handover', 'get_shared_forecast']) {
       const copy = await tool(client, name, { siteId: fixture.siteA });
       ok(copy.status === 'unavailable' && !Object.hasOwn(copy, 'sections'), name + ' requires an explicit owner-shared copy');
     }

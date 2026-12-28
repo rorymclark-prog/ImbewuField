@@ -269,6 +269,25 @@ export async function fetchBasemapForFrame(
   return fetchMapbox(mapboxUrl);
 }
 
+/** Studio may keep a licensed alternative when the preferred provider is down.
+ * The credits travel with the returned pixels so a fallback cannot be presented
+ * as an Esri frame in a saved sheet or on screen.
+ */
+export async function fetchStudioBasemap(
+  frame: BasemapFrame,
+  mapboxUrl: string,
+  fetchMapbox: (url: string) => Promise<string>,
+): Promise<{ dataUrl: string; attribution: string }> {
+  const provider = satelliteProvider();
+  if (provider === MAPBOX_PROVIDER && !mapboxUrl) throw new Error('No satellite imagery provider configured.');
+  try {
+    return { dataUrl: await fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox), attribution: basemapAttribution(provider) };
+  } catch (error) {
+    if (provider !== ESRI_PROVIDER || !mapboxUrl) throw error;
+    return { dataUrl: await fetchMapbox(mapboxUrl), attribution: '© Mapbox © OpenStreetMap' };
+  }
+}
+
 /**
  * Stitch the Esri tiles covering a frame into one data URL matching the Mapbox still it replaces.
  *
@@ -317,19 +336,23 @@ export async function fetchEsriBasemapDataUrl(
       img.src = url;
     });
 
-  const jobs: Promise<void>[] = [];
+  const jobs: Promise<boolean>[] = [];
   for (let ty = plan.ty0; ty <= plan.ty1; ty++) {
     for (let tx = plan.tx0; tx <= plan.tx1; tx++) {
       jobs.push(
         load(esriTileUrl(plan.tileZoom, tx, ty, ARCGIS_API_KEY)).then((img) => {
           if (!img && requireComplete) throw new Error('Satellite tile unavailable');
-          if (!img) return;
+          if (!img) return false;
           const { dx, dy, dw, dh } = tileDestRect(plan, tx, ty);
           ctx.drawImage(img, dx, dy, dw, dh);
+          return true;
         }),
       );
     }
   }
-  await Promise.all(jobs);
+  const tiles = await Promise.all(jobs);
+  // The grey gap fill is useful around one missing tile, but a whole JPEG of
+  // that fill must never be treated as successfully loaded satellite imagery.
+  if (!tiles.some(Boolean)) throw new Error('No satellite tiles loaded.');
   return canvas.toDataURL('image/jpeg', 0.9);
 }

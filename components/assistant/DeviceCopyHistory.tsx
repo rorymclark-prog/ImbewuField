@@ -1,5 +1,6 @@
 'use client';
 
+import { snapshotKinds, type SnapshotKind } from '@/lib/assistant-device-share';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { getFirebase } from '@/lib/firebase/init';
 import { useLanguage } from '@/lib/i18n-context';
@@ -7,9 +8,9 @@ import { isSampleMode } from '@/lib/sample-mode';
 
 type Owner = { uid: string; getIdToken: () => Promise<string> };
 type Copy = {
-  siteId: string;
+  siteId?: string;
   name: string | null;
-  kind: 'crop' | 'journal';
+  kind: SnapshotKind;
   id: string;
   clientName: string;
   savedAt: string;
@@ -74,8 +75,8 @@ function OwnerHistory({ owner }: { owner: Owner }) {
     const result = await send(token, signal, { action: 'history' });
     if (result?.uid !== owner.uid || typeof result.more !== 'boolean' || !Array.isArray(result.copies)) throw new Error(unavailable);
     const copies = result.copies.map((row: Copy) => {
-      if (!row || (row.kind !== 'crop' && row.kind !== 'journal') || typeof row.id !== 'string' ||
-          typeof row.siteId !== 'string' || typeof row.clientName !== 'string' || typeof row.revision !== 'string' ||
+      if (!row || !snapshotKinds.includes(row.kind) || typeof row.id !== 'string' ||
+          (row.kind === 'finance' ? row.siteId !== undefined : typeof row.siteId !== 'string') || typeof row.clientName !== 'string' || typeof row.revision !== 'string' ||
           !Number.isSafeInteger(row.accessRevision) || !Number.isFinite(Date.parse(row.savedAt))) throw new Error(unavailable);
       const { id, siteId, kind, clientName, savedAt, revision, accessRevision } = row;
       return { id, siteId, kind, clientName, savedAt, revision, accessRevision,
@@ -143,8 +144,10 @@ function OwnerHistory({ owner }: { owner: Owner }) {
       'Lolu hlu lubonisa amanye amakhophi akho. Lubuyekeze ngemva kokuhoxisa amakhophi ukuze ubone amanye.')}</p>}
     {!!history?.copies.length && <ul className="space-y-3">
       {history.copies.map(copy => {
-        const garden = copy.name?.trim() || copy.siteId.replace(/^site:/, '');
-        const label = copy.kind === 'crop' ? ui('Crop plan', 'Uhlelo lwezitshalo') : ui('Journal', 'Ijenali');
+        const garden = copy.name?.trim() || copy.siteId?.replace(/^site:/, '') || ui('All gardens','Zonke izingadi');
+        const label = copy.kind === 'finance' ? ui('Account finances','Izimali ze-akhawunti') : copy.kind === 'crop' ? ui('Crop plan', 'Uhlelo lwezitshalo') : copy.kind === 'handover'
+          ? ui('Daily handover', 'Ukunikezelwa kosuku') : copy.kind === 'forecast'
+          ? ui('Weather forecast', 'Isibikezelo sezulu') : ui('Journal', 'Ijenali');
         return <li key={JSON.stringify([copy.id, copy.siteId, copy.kind])} className="space-y-2 break-words rounded-xl border border-[#bcae91] p-3">
           <h3 className="font-semibold">{label} · {garden}</h3>
           <p className="text-sm">{copy.clientName} · {copy.id.slice(0, 8)}</p>

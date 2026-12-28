@@ -45,6 +45,8 @@ module.exports = async function farmReportFlow({ user, otherUser, client, denied
     await seed('expense_logs', 'foreign-expense', { profile_id: otherUser.id, spent_at: end, amount: 999, currency: 'ZAR', category: 'seed' });
     const originals = await Promise.all(refs.map(async ref => (await ref.get()).data()));
 
+    assert.equal((await tool(client, 'get_shared_finance')).status, 'unavailable');
+    await tool(deniedClient,'get_shared_finance',{},true);
     const html = await copy({ timeZone: 'Africa/Johannesburg' });
     ok(html.filename === 'imbewu-farm-records.html' && html.mimeType === 'text/html;charset=utf-8' && html.status === 'draft', 'report is a returned private HTML draft');
     if (process.env.CONNECTOR_PREVIEW_DIR) {

@@ -136,7 +136,7 @@ import { loadSiteElements, type SiteElementType } from '@/lib/site-elements';
 import type { LineShape } from '@/lib/design-canvas';
 import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
-import { fetchBasemapForFrame } from '@/lib/basemap-imagery';
+import { fetchStudioBasemap } from '@/lib/basemap-imagery';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
 import DesignPalette, {
   type PlantingSublayerVisibility,
@@ -1399,6 +1399,20 @@ function DesignStudioInner() {
     return registeredPhotoPixels(url,siteId,target,user);
   }, [siteId,user]);
 
+  // Auth and cloud reconciliation can restart the view while the same frame's
+  // pixels are still downloading. Give all those readers the same request.
+  const pendingSatellite = useRef(new Map<string, ReturnType<typeof fetchStudioBasemap>>());
+  const readSatellite = useCallback((target: DesignCanvasState['frame'], mapboxUrl: string) => {
+    const key = JSON.stringify([target.centerLng, target.centerLat, target.zoom, target.imgW, target.imgH, mapboxUrl]);
+    const pending = pendingSatellite.current.get(key);
+    if (pending) return pending;
+    const load = fetchStudioBasemap(target, mapboxUrl, fetchImageAsDataUrl);
+    pendingSatellite.current.set(key, load);
+    const settle = () => { if (pendingSatellite.current.get(key) === load) pendingSatellite.current.delete(key); };
+    void load.then(settle, settle);
+    return load;
+  }, []);
+
   // Load traced layers + build the canvas frame.
   useEffect(() => {
     if (!hasSite) return;
@@ -1561,7 +1575,7 @@ function DesignStudioInner() {
             loadedCustomBaseUrlRef.current = customBase.url;
             // mPerPx and the pixels are written TOGETHER, always. Splitting them is how a base
             // ends up measured by the other base's scale.
-            setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, mPerPx: customBaseMPerPx(customBase) } : prev));
+            setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: '', mPerPx: customBaseMPerPx(customBase) } : prev));
           })
           .catch(() => {
             if (baseRequestRef.current !== token) return;
@@ -1575,34 +1589,20 @@ function DesignStudioInner() {
       // the underlay. That is what gives a nudge something to be relative to: previously the photo
       // REPLACED the satellite, so "switch to satellite" read as "throw my photo away" and there
       // was no second image to line the first one up against.
-      // Through fetchBasemapForFrame for the same reason the main path uses it — a provider branch
-      // that skips it serves the wrong imagery silently.
       const loadUnderlay = (targetFrame: typeof frameNoImg) => {
-        if (!customBase || !url) return;
+        if (!customBase) return;
         const request = baseRequestRef.current;
         const key = `${targetFrame.centerLng},${targetFrame.centerLat},${targetFrame.zoom}`;
         if (loadedUnderlayKeyRef.current === key) return;
         noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite backdrop');
-        fetchBasemapForFrame(targetFrame, url, fetchImageAsDataUrl)
-          .then((dataUrl) => {
+        readSatellite(targetFrame, url)
+          .then(({ dataUrl, attribution }) => {
             if (request !== baseRequestRef.current) return;
             loadedUnderlayKeyRef.current = key;
-            setFrame((prev) => (prev ? { ...prev, underlayDataUrl: dataUrl } : prev));
+            setFrame((prev) => (prev ? { ...prev, underlayDataUrl: dataUrl, underlayAttribution: attribution } : prev));
           })
-          // Esri can legitimately refuse (no ArcGIS key). Fall back to the Mapbox still — the
-          // same two-step revertToSatellite uses — because an aligner with no backdrop is the
-          // "no satellite underlay" complaint verbatim. Only the final failure stays silent:
-          // the photo still works exactly as before, so it must not surface as a farmer error.
-          .catch(() => {
-            if (request !== baseRequestRef.current) return;
-            fetchImageAsDataUrl(url)
-              .then((dataUrl) => {
-                if (request !== baseRequestRef.current) return;
-                loadedUnderlayKeyRef.current = key;
-                setFrame((prev) => (prev ? { ...prev, underlayDataUrl: dataUrl } : prev));
-              })
-              .catch(() => {});
-          });
+          // The user's own photo remains usable without the reference underlay.
+          .catch(() => {});
       };
 
       // Only touch the satellite (clear + refetch) when the frame centre/zoom actually
@@ -1620,8 +1620,8 @@ function DesignStudioInner() {
         lastFetchedFrame.centerLat !== frameNoImg.centerLat ||
         lastFetchedFrame.zoom !== frameNoImg.zoom;
 
+      if (frameMoved) baseRequestRef.current++;
       if (frameMoved && (switched || registration)) {
-        baseRequestRef.current++;
         loadedCustomBaseUrlRef.current = null;
         customBaseSourceRef.current = null;
         loadedUnderlayKeyRef.current = null;
@@ -1662,25 +1662,21 @@ function DesignStudioInner() {
             ...frameNoImg,
             mPerPx: customBaseMPerPx(customBase),
             satDataUrl: registration ? null : prev?.satDataUrl ?? null,
+            satAttribution: registration ? undefined : prev?.satAttribution,
             underlayDataUrl: registration ? null : prev?.underlayDataUrl ?? null,
+            underlayAttribution: registration ? undefined : prev?.underlayAttribution,
           }));
           loadCustomBase(frameNoImg);
           loadUnderlay(frameNoImg);
         } else {
           setFrame(withScale({ ...frameNoImg, satDataUrl: null }));
-          if (url) {
-            // Through fetchBasemapForFrame, not fetchImageAsDataUrl directly — see that function
-            // for why. This is the surface the farmer actually uses; a provider branch that skips
-            // it is a provider branch that does nothing.
-            noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite image');
-            fetchBasemapForFrame(frameNoImg, url, fetchImageAsDataUrl)
-              .then((dataUrl) => { if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl })); })
-              .catch(() => { if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: null })); })
-              // Either way the satellite's big allocation is behind us (or was never made).
-              .finally(() => setBaseHeavyDone(true));
-          } else {
-            setBaseHeavyDone(true); // no imagery source at all — nothing heavy to survive
-          }
+          noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite image');
+          readSatellite(frameNoImg, url)
+            .then(({ dataUrl, attribution }) => {
+              if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl, satAttribution: attribution }));
+            })
+            .catch(() => { if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: null })); })
+            .finally(() => { if (baseRequestRef.current === generation) setBaseHeavyDone(true); });
         }
       } else {
         if (savedBaseMode === 'blank') {
@@ -1690,7 +1686,9 @@ function DesignStudioInner() {
             ...frameNoImg,
             mPerPx: baseMPerPx(frameNoImg),
             satDataUrl: prev?.satDataUrl ?? null,
+            satAttribution: prev?.satAttribution,
             underlayDataUrl: prev?.underlayDataUrl ?? null,
+            underlayAttribution: prev?.underlayAttribution,
           }));
           loadCustomBase(frameNoImg);
           loadUnderlay(frameNoImg);
@@ -1780,7 +1778,7 @@ function DesignStudioInner() {
       window.removeEventListener(DESIGN_CANVAS_CHANGED_EVENT, refresh);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasSite, lat, lon, siteId, readBackground]);
+  }, [hasSite, lat, lon, siteId, readBackground, readSatellite]);
 
   // Cloud sync for this site's canvas state — a SEPARATE effect (own deps, own lifecycle)
   // from the frame/refresh effect above, so a sync hiccup can never affect satellite fitting
@@ -1961,6 +1959,7 @@ function DesignStudioInner() {
           ...prev,
           mPerPx: customBaseMPerPx({ mPerPx: result.mPerPx, scale: fitScale }),
           satDataUrl: result.previewDataUrl,
+          satAttribution: '',
         }
         : prev));
       setShowPhotoImport(false);
@@ -2200,32 +2199,15 @@ function DesignStudioInner() {
     // (Rory: "when i asked to revert it gave the previous models satlite"). Every other place
     // that rebuilds the frame already re-applies this; this one was the gap.
     const revertMPerPx = scaledMPerPx(freshFrame.mPerPx, canvasState?.scaleFactor);
-    setFrame((prev) => (prev ? { ...prev, mPerPx: revertMPerPx, satDataUrl: null, underlayDataUrl: null } : prev));
-    if (satUrl) {
-      // THROUGH fetchBasemapForFrame, never fetchImageAsDataUrl directly. That function is the one
-      // place that decides who serves the photo, and its own doc warns that a second provider
-      // branch somewhere else is how the wrong provider ships twice. This was that second branch:
-      // reverting always fetched the Mapbox still regardless of the configured provider, so a
-      // farmer on Esri who switched away from their drone photo and back got Mapbox imagery and no
-      // indication why (Rory: "it gave the previous models satlite not even esris new one").
-      // Both writes below carry the satellite's own metres, so a late arrival can never leave one
-      // base's pixels under the other's scale — and both bail entirely if the farmer has since
-      // switched back to their photo.
-      const applySatellite = (dataUrl: string) => {
+    setFrame((prev) => (prev ? { ...prev, mPerPx: revertMPerPx, satDataUrl: null, underlayDataUrl: null,
+      satAttribution: undefined, underlayAttribution: undefined } : prev));
+    readSatellite(freshFrame, satUrl)
+      .then(({ dataUrl, attribution }) => {
         if (baseRequestRef.current !== token) return;
-        setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, mPerPx: revertMPerPx } : prev));
-      };
-      fetchBasemapForFrame(freshFrame, satUrl, fetchImageAsDataUrl)
-        .then(applySatellite)
-        // Esri can legitimately refuse (no ArcGIS key configured). Falling back to the Mapbox
-        // still keeps a revert working rather than leaving the farmer on a blank canvas.
-        .catch(() => {
-          fetchImageAsDataUrl(satUrl)
-            .then(applySatellite)
-            .catch(() => {});
-        });
-    }
-  }, [handleChange, layers, lat, lon, canvasState?.scaleFactor]);
+        setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: attribution, mPerPx: revertMPerPx } : prev));
+      })
+      .catch(() => {});
+  }, [handleChange, layers, lat, lon, canvasState?.scaleFactor, readSatellite]);
 
   // Blank is not an empty canvas. It is the same design on the paper ground used by the printed
   // sheets, with no photograph beneath it. Save the live scale before removing the pixels: on a
@@ -2237,7 +2219,7 @@ function DesignStudioInner() {
     baseRequestRef.current += 1;
     handleChange((prev) => setDesignBaseMode(prev, 'blank', mPerPx));
     setFrame((prev) => (prev
-      ? { ...prev, mPerPx, satDataUrl: null, underlayDataUrl: null }
+      ? { ...prev, mPerPx, satDataUrl: null, underlayDataUrl: null, satAttribution: undefined, underlayAttribution: undefined }
       : prev));
   }, [frame?.mPerPx, handleChange]);
 
@@ -2266,7 +2248,8 @@ function DesignStudioInner() {
     setFrame((prev) => {
       const carried = prev?.underlayDataUrl ?? prev?.satDataUrl ?? null;
       if (!carried) loadedUnderlayKeyRef.current = null;
-      return prev ? { ...prev, mPerPx: customBaseMPerPx(saved), underlayDataUrl: carried } : prev;
+      return prev ? { ...prev, mPerPx: customBaseMPerPx(saved), underlayDataUrl: carried,
+        underlayAttribution: prev.underlayDataUrl ? prev.underlayAttribution : prev.satAttribution } : prev;
     });
     readBackground(saved.url,canvasState.frame)
       .then((dataUrl) => {
@@ -2276,7 +2259,7 @@ function DesignStudioInner() {
         customBaseSourceRef.current = { url: saved.url, dataUrl };
         setCustomBaseSourceRev((r) => r + 1);
         loadedCustomBaseUrlRef.current = saved.url;
-        setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, mPerPx: customBaseMPerPx(saved) } : prev));
+        setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: '', mPerPx: customBaseMPerPx(saved) } : prev));
       })
       // A photo that will not load must not leave the farmer on a satellite image being MEASURED
       // with the photo's metres-per-pixel — that is a silently wrong scale on every area and

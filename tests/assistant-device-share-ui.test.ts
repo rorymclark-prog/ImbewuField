@@ -69,7 +69,9 @@ after(() => {
   }
 });
 
-const controls = (props: Partial<React.ComponentProps<typeof AssistantDeviceShare>> = {}) =>
+// A garden fixture must never attach its identifiers to account-wide finance.
+type GardenProps = Exclude<React.ComponentProps<typeof AssistantDeviceShare>, { kind: 'finance' }>;
+const controls = (props: Partial<GardenProps> = {}) =>
   React.createElement(AssistantDeviceShare, {
     kind: 'crop', siteId: 'synthetic-garden', placeId: 'owner-place', siteName: 'Synthetic garden',
     capture: () => { captured += 1; return copy; }, ...props,
@@ -166,4 +168,21 @@ test('sample mode exposes no snapshot capture, connection list or share controls
   assert.equal(renderer.toJSON(), null);
   assert.equal(captured, 0);
   assert.equal(calls.length, 0);
+});
+
+test('an account copy travels without the garden that happens to be open', async () => {
+  act(() => {
+    renderer = create(React.createElement(AssistantDeviceShare, { kind: 'finance', capture: async () => copy }));
+  });
+  await click('Share a financial snapshot');
+  pick(firstRecipient.id);
+  await click('Preview snapshot');
+  assert.match(text(renderer.root), /Your account across all gardens/);
+  await click('Share this copy');
+  assert.equal(calls.filter(call => call.action === 'share').length, 1);
+  for (const call of calls) {
+    assert.equal(call.kind, 'finance');
+    assert.equal(Object.hasOwn(call, 'siteId'), false);
+    assert.equal(Object.hasOwn(call, 'placeId'), false);
+  }
 });

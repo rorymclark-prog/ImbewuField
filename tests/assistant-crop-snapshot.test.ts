@@ -22,7 +22,11 @@ const { cropPlanWriteToken, buildFoodAvailability } = await import('../lib/crop-
 const { resolvePlanningSupport } = await import('../lib/international/planning-policy.ts');
 const { buildBuyingSchedule, buildNurseryForecast } = await import('../lib/crop-export-schedule.ts');
 const { buildProductionProjection } = await import('../lib/production-projection.ts');
+const { buildAssistantHandoverSnapshot, captureAssistantHandoverSnapshot } = await import('../lib/assistant-handover-snapshot.ts');
 import type { HarvestTarget, PlanBed, Planting } from '../lib/crop-plan.ts';
+import type { CheckedFulfilmentSource } from '../lib/international/buyer-fulfilment.ts';
+import type { DailyGardenPlan } from '../lib/international/daily-garden-handover.ts';
+import type { GardenHarvestDay, GardenReportRead } from '../lib/international/projects/garden-report-source.ts';
 import type { NurserySettings } from '../lib/nursery-settings.ts';
 import type { DatedProductionRecord, PreservedFoodRecord } from '../lib/production-records.ts';
 
@@ -199,6 +203,86 @@ test('opt-in buyer planning preserves requests, units, known zero and shorter we
   const wrongUnit = { ...buyerTarget, weeklyPlan: [{ start: '2026-12-07', endExclusive: '2026-12-14', unit: 'kg' as const, quantity: 3 }] };
   assert.equal(buildAssistantCropSnapshot({ ...base,
     extras: { siteId: garden, selected: ['buyer'], book: { harvestTargets: [wrongUnit] } } }), null);
+});
+
+const handoverDay = '2026-12-09';
+const handoverPlan: DailyGardenPlan = { siteId: garden, beds: [{ ...beds[0], label: 'Private bed name' }],
+  practice: false, incomplete: false, cycles: [{ siteId: garden, plantingId: 'secret-cycle', targetId: buyerTarget.id,
+    bedId: beds[0].id, cropKey: 'carrots', basis: 'accepted', wholeCycleKg: 99,
+    schedule: { fieldEntryDate: '2026-10-01', nurseryStartDate: null, firstHarvestDate: handoverDay,
+      harvestEndExclusiveDate: '2026-12-16', fieldClearDate: '2026-12-20', nextFieldEntryDate: '2027-01-01' } }] };
+const handoverHarvest: GardenHarvestDay = { incomplete: false, rows: [{ cropKey: 'carrots',
+  record: { recordId: 'secret-linked-harvest', observedOn: handoverDay, recordedOn: '2026-12-10', quantity: 0, unit: 'crates' },
+  link: { version: 1, scope: { kind: 'mapped-site', siteId: garden }, plantingId: 'secret-cycle',
+    bedId: beds[0].id, eventKind: 'first-pick', plannedDate: handoverDay } }] };
+const handoverSource: CheckedFulfilmentSource = { kind: 'harvest', id: 'secret-linked-harvest', canonicalId: 'secret-linked-harvest',
+  fingerprint: 'b'.repeat(64), siteId: garden, cropKey: 'carrots', sourceOn: handoverDay, unit: 'crates', quantity: 0 };
+const handoverBuyers = { targetSiteId: garden, allocationsComplete: true, targets: [{ ...buyerTarget,
+  fulfilment: [...buyerTarget.fulfilment!, { kind: 'harvest-allocation', sourceId: handoverSource.id,
+    sourceFingerprint: handoverSource.fingerprint, start: '2026-12-07', endExclusive: '2026-12-14',
+    on: handoverDay, unit: 'crates', quantity: 0 }] },
+  { ...buyerTarget, id: 'secret-other-order', siteId: differentGarden, weeklyQuantity: 19, fulfilment: [] }] };
+const handoverEvidence = { plan: handoverPlan, day: handoverDay, checkedOn: '2026-12-11',
+  harvest: handoverHarvest, buyers: handoverBuyers, harvestSources: [handoverSource] };
+
+test('the actual daily projections produce one anonymous, checked garden copy and keep zeros distinct from unavailable records', () => {
+  const copy = buildAssistantHandoverSnapshot(handoverEvidence);
+  assert.ok(copy);
+  assert.deepEqual(table(copy, 'Picking plan'), [['Carrots', 'Planned first pick']]);
+  assert.deepEqual(table(copy, 'Linked harvest'), [['Carrots', 0, 'crates']]);
+  assert.deepEqual(table(copy, 'Buyer request windows'), [[1, 'Carrots', '2026-12-07', '2026-12-14', 4, 'crates']]);
+  assert.deepEqual(table(copy, 'Harvest allocations for this day'), [[1, 0, 'crates', 'Checked allocation']]);
+  assert.doesNotMatch(JSON.stringify(copy), /Private|secret-|999|99|2026-12-10|site:-30|b{64}/i);
+  const held = buildAssistantHandoverSnapshot({ ...handoverEvidence, harvest: null, harvestSources: null });
+  assert.deepEqual(table(held, 'Linked harvest'), []);
+  assert.deepEqual(table(held, 'Harvest allocations for this day'), [[1, null, 'crates', 'Needs review']]);
+  assert.ok(table(held, 'Daily handover context')?.some(([field, value]) => field === 'Linked harvest' && value === 'Unavailable'));
+  const partial = buildAssistantHandoverSnapshot({ ...handoverEvidence, harvest: { ...handoverHarvest, incomplete: true } });
+  assert.ok(table(partial, 'Daily handover context')?.some(([field, value]) => field === 'Linked harvest' && value === 'Partial evidence'));
+  assert.equal(buildAssistantHandoverSnapshot({ ...handoverEvidence, plan: { ...handoverPlan, practice: true } }), null);
+  assert.equal(buildAssistantHandoverSnapshot({ ...handoverEvidence, day: '2026-12-10' }), null);
+  assert.equal(buildAssistantHandoverSnapshot({ ...handoverEvidence, harvestSources: [{ ...handoverSource, siteId: differentGarden }] }), null);
+  assert.equal(buildAssistantHandoverSnapshot({ ...handoverEvidence, buyers: { ...handoverBuyers, targetSiteId: differentGarden } }), null);
+  assert.equal(buildAssistantHandoverSnapshot({ ...handoverEvidence,
+    harvest: { ...handoverHarvest, rows: [handoverHarvest.rows[0], handoverHarvest.rows[0]] } }), null);
+  const [ours, foreignOrder] = handoverBuyers.targets;
+  const conflict = buildAssistantHandoverSnapshot({ ...handoverEvidence, buyers: { ...handoverBuyers,
+    targets: [ours, { ...foreignOrder, fulfilment: ours.fulfilment }] } });
+  assert.deepEqual(table(conflict, 'Harvest allocations for this day'), [[1, null, 'crates', 'Needs review']],
+    'a second request outside this garden cannot quietly consume the same linked harvest');
+});
+
+test('sharing rereads the exact day and retires a capture on receipt drift or a changed view during an await', async () => {
+  let live = true;
+  let sourceReads = 0;
+  let dayReads = 0;
+  let latest: GardenHarvestDay | null = handoverHarvest;
+  let changeViewOnSourceRead = false;
+  const admitted: GardenReportRead = {
+    records: { siteId: garden, siteLabel: 'Private place', sample: false, harvest: [], notes: [], incomplete: false },
+    notesHeld: false, isCurrent: () => true, checkCurrent: async () => true, release: () => undefined,
+    readLinkedHarvestDetail: async () => { throw Error('Sharing must not read individual details'); },
+    readLinkedHarvestDay: async day => { assert.equal(day, handoverDay); dayReads++; return latest; },
+    readLinkedHarvestSources: async () => {
+      sourceReads++;
+      if (changeViewOnSourceRead) live = false;
+      return [handoverSource];
+    },
+  };
+  const request = { ...handoverEvidence, report: admitted, isCurrent: () => live, checkPlan: async () => true };
+  assert.ok(await captureAssistantHandoverSnapshot(request));
+  latest = { ...handoverHarvest, incomplete: true };
+  assert.equal(await captureAssistantHandoverSnapshot(request), null);
+  latest = handoverHarvest;
+  changeViewOnSourceRead = true;
+  assert.equal(await captureAssistantHandoverSnapshot(request), null);
+  assert.equal(sourceReads, 3);
+  assert.equal(dayReads, 2);
+  live = true;
+  const otherReport = { ...admitted, records: { ...admitted.records, siteId: differentGarden } };
+  assert.equal(await captureAssistantHandoverSnapshot({ ...request, report: otherReport }), null);
+  assert.equal(await captureAssistantHandoverSnapshot({ ...request, checkPlan: async () => false }), null);
+  assert.equal(sourceReads, 3);
 });
 
 class StorageFixture {

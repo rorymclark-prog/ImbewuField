@@ -33,6 +33,7 @@ export interface CanvasFrame extends StudioFrame {
   satDataUrl: string | null; // inlined base image — the SATELLITE, or the farmer's photo when one
   // is in use. Everything downstream (sheets, AI composites, exports) reads this one field, which
   // is why the custom base is swapped INTO it rather than carried beside it.
+  satAttribution?: string;
   /**
    * The true satellite tile, kept alongside satDataUrl ONLY while a custom base is in use, so the
    * Design Studio can paint the farmer's photo over the satellite and let them line the two up.
@@ -40,6 +41,7 @@ export interface CanvasFrame extends StudioFrame {
    * or composite changes behaviour because it exists.
    */
   underlayDataUrl?: string | null;
+  underlayAttribution?: string;
 }
 
 /**
@@ -456,7 +458,7 @@ export function basePhotoControls(
 
 export interface DesignCanvasState {
   siteId: string;
-  frame: Omit<CanvasFrame, 'satDataUrl'>;
+  frame: Omit<CanvasFrame, 'satDataUrl' | 'satAttribution' | 'underlayAttribution'>;
   items: PlacedItem[];
   zones: ZoneShape[];
   lines: LineShape[];

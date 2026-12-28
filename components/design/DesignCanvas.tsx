@@ -630,6 +630,8 @@ export default function DesignCanvas({
   // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
   const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : frame.satDataUrl;
   const underlayDataUrl = rivierView ? null : frame.underlayDataUrl ?? null;
+  const imageryAttribution = rivierView?.image?.credit
+    ?? (underlayDataUrl ? frame.underlayAttribution : satDataUrl ? frame.satAttribution : undefined);
   // The sheet renderer has the established paper convention for buildings. A map-sourced house
   // can exist only in refLayers (before it is adopted as a Studio zone), so ask the shared
   // authority for every real footprint and draw only the ones the zone loop will not paint below.
@@ -2358,9 +2360,9 @@ export default function DesignCanvas({
             background: '#ffedb9', borderRadius: 22, color: '#183622', fontWeight: 700, fontSize: 14 }}>
           {view.k > 2 ? 'All fields' : 'Zoom to beds'}
         </button>}
-      {rivierView?.image && <small lang="en" style={{ position: 'absolute', zIndex: 1, left: 8, bottom: 8,
+      {imageryAttribution && <small lang="en" style={{ position: 'absolute', zIndex: 1, left: 8, bottom: 8,
         background: '#142418df', color: 'white', padding: '2px 6px', borderRadius: 4, fontSize: 11, pointerEvents: 'none' }}>
-        {rivierView.image.credit}
+        {imageryAttribution}
       </small>}
       {/* Fill the container BOTH ways (meet = letterbox) so the whole site is always in
           view and the canvas never overflows and pushes the palette off-screen. */}

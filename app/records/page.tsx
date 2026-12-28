@@ -1,7 +1,7 @@
 'use client';
 
 import { useDialogFocus } from '@/lib/use-dialog-focus';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { suspectedDuplicateIncomeIds, DUPLICATE_ROW_NOTE, DUPLICATE_LEDGER_FOOTER } from '@/lib/duplicate-income';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -73,6 +73,8 @@ import { APP_HEADER_INSET } from '@/lib/app-header';
 import RecordQuantityFields from '@/components/records/RecordQuantityFields';
 import RecordQuantitySummary from '@/components/records/RecordQuantitySummary';
 import FarmReports from '@/components/FarmReports';
+import { AssistantDeviceShare } from '@/components/assistant/AssistantDeviceShare';
+import { captureFinanceSnapshot, type FinanceSelection } from '@/lib/assistant-finance-snapshot';
 import { recordQuantity, recordUnit, recordQuantityPayload, recordWeightKg, quantityTotals, type RecordUnit } from '@/lib/farm-records';
 import { parseDecimalInput } from '@/lib/decimal-input';
 import { recordsFill, recordsPaired, recordsTemplate, recordsQuantityLabel, isRecordsRegionalLang, recordsDraftNotice } from '@/lib/records-regional-drafts';
@@ -1459,6 +1461,57 @@ function FarmMetrics({ sales, production, expenses, invoices, period, now, loadi
 // demo data she then had to find and delete by hand. Sample mode shows strictly more,
 // is equally editable, and cannot touch a real ledger.
 
+function AccountFinanceShare({ owner, lang }: { owner: string; lang: string }) {
+  const [selected, setSelected] = useState<FinanceSelection>({ prices: false, cashflow: false });
+  const [notice, setNotice] = useState('');
+  const context = `${owner}:${selected.prices}:${selected.cashflow}`;
+  const active = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    active.current = context;
+    return () => { active.current = null; };
+  }, [context]);
+  const ui = (en: string, zu: string) => lang === 'zu' ? zu : en;
+  const choose = (key: keyof FinanceSelection, checked: boolean) => {
+    active.current = null;
+    setNotice('');
+    setSelected(current => ({ ...current, [key]: checked }));
+  };
+  const capture = async () => {
+    const current = () => active.current === context;
+    const result = await captureFinanceSnapshot(owner, selected, current);
+    if (!current()) return null;
+    const pricesUnavailable = selected.prices && !result.displayed.prices;
+    const cashUnavailable = selected.cashflow && !result.displayed.cashflow;
+    setNotice([
+      pricesUnavailable ? ui('No usable saved price assumptions are available on this device.', 'Azikho izilinganiso zamanani ezigciniwe ezitholakalayo kule divayisi.') : '',
+      cashUnavailable ? ui('Cash flow is unavailable until the synced records, invoice book and currencies can be checked.',
+        'Ukuhamba kwemali akutholakali kuze kuhlolwe amarekhodi avumelanisiwe, incwadi yama-invoyisi nezimali.') : '',
+    ].filter(Boolean).join(' '));
+    return result.snapshot;
+  };
+
+  return <details className="space-y-3 rounded-xl border p-3">
+    <summary className="min-h-12 cursor-pointer py-3 font-semibold">
+      {ui('Share a private account snapshot', 'Yabelana ngekhophi eyimfihlo ye-akhawunti')}
+    </summary>
+    <fieldset className="space-y-2">
+      <legend className="font-semibold">{ui('Choose what to include', 'Khetha ozokufaka')}</legend>
+      <label className="flex min-h-12 items-center gap-3">
+        <input type="checkbox" checked={selected.prices} onChange={event => choose('prices', event.target.checked)} />
+        {ui('Saved price assumptions', 'Izilinganiso zamanani ezigciniwe')}
+      </label>
+      <label className="flex min-h-12 items-center gap-3">
+        <input type="checkbox" checked={selected.cashflow} onChange={event => choose('cashflow', event.target.checked)} />
+        {ui('Recorded cash flow for the last 12 months', 'Ukuhamba kwemali okubhalwe ezinyangeni eziyi-12 ezedlule')}
+      </label>
+    </fieldset>
+    <p className="text-sm">{ui('The snapshot covers this account. Choose one assistant connection and review the exact rows before sharing.',
+      'Ikhophi ihlanganisa le akhawunti. Khetha uxhumano olulodwa lomsizi bese ubheka imigqa ngaphambi kokwabelana.')}</p>
+    {(selected.prices || selected.cashflow) && <AssistantDeviceShare key={context} kind="finance" capture={capture} />}
+    {notice && <p role="status" className="text-sm">{notice}</p>}
+  </details>;
+}
+
 export default function RecordsPage() {
   const { t, lang } = useLanguage();
   /**
@@ -1725,6 +1778,7 @@ export default function RecordsPage() {
           <>
             <LanguageDraftNote lang={lang} scope="records" />
             <FarmReports key={sampling ? 'sample' : user?.uid} production={production} sales={sales} expenses={expenses} invoices={invoices} sample={sampling} loading={dataLoading} readError={listError} online={online} onRetry={() => { void loadData(); }} />
+            {!sampling && user && <AccountFinanceShare key={user.uid} owner={user.uid} lang={lang} />}
 
             {/* THE ANSWER, ABOVE THE TABS.
                 "She cannot answer how much did I make this season" was the finding, and a number

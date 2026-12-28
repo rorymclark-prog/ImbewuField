@@ -197,3 +197,78 @@ test('a deep frame zoom still samples tiles Esri actually holds', () => {
     assert.ok(plan.outW > 0 && plan.outH > 0 && Number.isFinite(plan.scale) && plan.scale > 0);
   }
 });
+
+test('Studio falls back once when every Esri tile fails and a Mapbox URL is configured', async (t) => {
+  const priorKey = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+  const moduleUrl = new URL('../lib/basemap-imagery.ts', import.meta.url);
+  moduleUrl.searchParams.set('fixture', 'licensed-tiles');
+  process.env.NEXT_PUBLIC_ARCGIS_API_KEY = 'fixture-esri-key';
+  const { ESRI_ATTRIBUTION, fetchBasemapForFrame, fetchStudioBasemap } = await import(moduleUrl.href)
+    .finally(() => {
+      if (priorKey === undefined) delete process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+      else process.env.NEXT_PUBLIC_ARCGIS_API_KEY = priorKey;
+    }) as typeof import('../lib/basemap-imagery.ts');
+
+  const frame = { centerLng: LON, centerLat: LAT, zoom: 15, imgW: IMG_W, imgH: IMG_H };
+  const expectedTiles = tileCount(planEsriTiles(LON, LAT, frame.zoom, IMG_W, IMG_H));
+  assert.ok(expectedTiles > 1, 'this frame needs multiple tiles to test incomplete imagery');
+  let loadCount = 0;
+  let successCount = 0;
+  const drawImage = t.mock.fn();
+  const toDataURL = t.mock.fn(() => 'data:image/jpeg;base64,esri');
+  const fetchMapbox = t.mock.fn(async (_url: string) => 'data:image/jpeg;base64,mapbox');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const originalImage = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  function restoreGlobal(name: 'document' | 'Image', descriptor?: PropertyDescriptor) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else Reflect.deleteProperty(globalThis, name);
+  }
+  t.after(() => {
+    restoreGlobal('document', originalDocument);
+    restoreGlobal('Image', originalImage);
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage }), toDataURL }) },
+  });
+  Object.defineProperty(globalThis, 'Image', {
+    configurable: true,
+    value: class {
+      onload?: () => void;
+      onerror?: () => void;
+
+      set src(_url: string) {
+        const succeeds = ++loadCount <= successCount;
+        queueMicrotask(() => { if (succeeds) this.onload?.(); else this.onerror?.(); });
+      }
+    },
+  });
+
+  const mapboxUrl = 'https://example.test/configured-mapbox-frame';
+  assert.deepEqual(await fetchStudioBasemap(frame, mapboxUrl, fetchMapbox), {
+    dataUrl: 'data:image/jpeg;base64,mapbox',
+    attribution: '© Mapbox © OpenStreetMap',
+  });
+  assert.equal(loadCount, expectedTiles);
+  assert.deepEqual(fetchMapbox.mock.calls.map(({ arguments: args }) => args), [[mapboxUrl]]);
+  assert.equal(toDataURL.mock.callCount(), 0, 'a mosaic of only grey gap fill must not be encoded');
+
+  await assert.rejects(() => fetchStudioBasemap(frame, '', fetchMapbox), /No satellite tiles loaded/);
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'an unavailable fallback must not be requested');
+
+  loadCount = 0;
+  successCount = 1;
+  assert.deepEqual(await fetchStudioBasemap(frame, '', fetchMapbox), {
+    dataUrl: 'data:image/jpeg;base64,esri',
+    attribution: ESRI_ATTRIBUTION,
+  });
+  assert.equal(loadCount, expectedTiles);
+  assert.equal(drawImage.mock.callCount(), 1);
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'a licensed Esri-only setup needs no Mapbox URL');
+
+  loadCount = 0;
+  await assert.rejects(() => fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox, true), /Satellite tile unavailable/);
+  assert.equal(loadCount, expectedTiles);
+  assert.equal(toDataURL.mock.callCount(), 1, 'strict consumers must reject incomplete imagery before encoding');
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'strict consumers keep their existing provider policy');
+});

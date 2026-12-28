@@ -47,6 +47,23 @@ module.exports = async function deviceFlow({ request, oauth, connect, tool, ok, 
     ok((await request('/device-share', { action: 'history' }, target.token.access_token)).res.status === 401,
       'an MCP bearer token cannot act as the Firebase owner');
 
+    for (const [kind, name] of [['forecast','get_shared_forecast'],['handover','get_shared_handover']]) {
+      const choice = {kind,...site};
+      const current = async()=>lookup(await list(choice), target.connectionRef);
+      const initial = await current();
+      const push = share(choice,initial,notes);
+      await device({...push,kind:'crop'},409);
+      await device(push);
+      const result = await tool(target.client,name,site);
+      assert.deepEqual(result.sections,notes.sections);
+      assert.equal(result.kind,kind);
+      assert.equal((await tool(target.client,name,{...site,format:'csv'})).revision,result.revision);
+      for(const actor of [sibling,foreign]) assert.equal((await tool(actor.client,name,site)).status,'unavailable');
+      await tool(target.client,name,absentGarden,true);
+      await device(withdraw(choice,await current()));
+      assert.equal((await tool(target.client,name,site)).status,'unavailable');
+      await tool(target.client,name,{...site,revision:result.revision},true);
+    }
     const options = await list(cropInput);
     assert.equal(options.uid, owner.id);
     assert.equal(options.recipients.length, 2);
@@ -184,6 +201,45 @@ module.exports = async function deviceFlow({ request, oauth, connect, tool, ok, 
     await tool(sibling.client, 'get_shared_journal', { ...site, revision: projectCopy.revision }, true);
     assert.equal((await device(withdraw(journalInput, lookup(await list(journalInput), sibling.connectionRef)))).status, 'withdrawn');
     assert.deepEqual((await history()).copies, []);
+
+    const account = {kind:'finance'};
+    const records = async () => {
+      const session=await oauth(owner,'field:read field:records',[],['field:records']);
+      const client=await connect(session);
+      clients.push(client);
+      return {client,ref:(await tool(client,'get_connection')).connectionRef};
+    };
+    const ledger=await records(), second=await records();
+    const available=await list(account);
+    assert.equal(lookup(available,sibling.connectionRef),undefined,'a garden reader cannot receive an account snapshot');
+    const to=lookup(available,ledger.ref);
+    assert.ok(to.canShare && !Object.hasOwn(to,'placeId'));
+    const prices={sections:[{title:'Saved price assumptions',columns:['Crop key','Retail (ZAR/kg)','Wholesale (ZAR/kg)'],
+      rows:[['tomatoes',12,9]]}],limits:['Saved price overrides are planning assumptions. A pair may include an unchanged reference value. These figures are not buyer quotes.']};
+    const requestCopy=share(account,to,prices);
+    await device({...requestCopy,...site},400);
+    await device({...requestCopy,placeId:'fixture-a'},400);
+    await device({...requestCopy,snapshot:notes},400);
+    await device({...requestCopy,kind:'forecast',...site,placeId:'fixture-a'},409);
+    await device(requestCopy);
+    const read='get_shared_finance';
+    const result=await tool(ledger.client,read,{});
+    assert.deepEqual(result.sections,prices.sections);
+    assert.equal(result.scope,'own-account');
+    assert.equal(Object.hasOwn(result,'siteId'),false);
+    assert.equal((await tool(second.client,read,{})).status,'unavailable');
+    await tool(ledger.client,read,site,true);
+    await tool(sibling.client,read,{},true);
+    assert.equal((await tool(ledger.client,read,{revision:result.revision,format:'csv'})).revision,result.revision);
+    const [metadata]=(await history()).copies;
+    assert.ok(metadata.kind==='finance' && !Object.hasOwn(metadata,'siteId') && !JSON.stringify(metadata).includes('tomato'));
+    const connection=db.collection('assistant_grants').doc(to.id);
+    await connection.update({scopes:['field:read']});
+    await tool(ledger.client,read,{},true);
+    const expired=lookup(await list(account),ledger.ref);
+    assert.ok(!expired.canShare);
+    await device(withdraw(account,expired));
+    assert.deepEqual((await history()).copies,[]);
   } finally {
     await Promise.allSettled(clients.map(client => client.close()));
   }
