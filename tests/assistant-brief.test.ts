@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {budgetSummary, personalSpending, siteReport} from '../lib/assistant-brief.ts';
-import {scopes, consentScopes, CUSTOMER_SCOPES, OPTIONAL_SCOPES} from '../functions/src/connector/policy.ts';
+import {connectorToolError, scopes, consentScopes, CUSTOMER_SCOPES, OPTIONAL_SCOPES} from '../functions/src/connector/policy.ts';
 import {readFileSync} from 'node:fs';
 
 test('a host requesting every permission still needs the owner to select new account-wide access',()=>{
@@ -71,4 +71,24 @@ test('a new tool without an audit entry and a skill instruction cannot silently 
     assert(audit.includes('`'+name+'`'),name+' needs an audit entry');
     assert(skill.includes('`'+name+'`'),name+' needs usage instructions');
   }
+});
+
+test('connector errors give recovery instructions the action can follow', () => {
+  const unavailable = new Error('Private backend failure');
+  assert.deepEqual(connectorToolError(unavailable, false, false), {
+    status: 503,
+    error: 'ImbewuField could not complete this read. Try it again shortly.',
+  });
+  assert.deepEqual(connectorToolError(unavailable, true, true), {
+    status: 503,
+    error: 'ImbewuField could not confirm this change. Check its current state before retrying with the same retry key.',
+  });
+  assert.deepEqual(connectorToolError(null, true, false), {
+    status: 503,
+    error: 'ImbewuField could not confirm this change. Check its current state before retrying.',
+  });
+  assert.deepEqual(connectorToolError(Object.assign(new Error('Reconnect ImbewuField'), { status: 401 }), false, false), {
+    status: 401,
+    error: 'Reconnect ImbewuField',
+  });
 });

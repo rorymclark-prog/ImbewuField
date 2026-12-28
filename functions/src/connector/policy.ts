@@ -38,6 +38,19 @@ export const CUSTOMER_SCOPES = Object.keys(SCOPES).filter(scope => scope !== 'fi
 export const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 export const secret = () => randomBytes(32).toString('base64url');
 export function fail(message: string, status = 400): never { throw Object.assign(new Error(message), { status }); }
+
+export function connectorToolError(cause: unknown, write: boolean, hasRetryKey: boolean) {
+  const details = cause as { status?: unknown; message?: unknown } | null | undefined;
+  const status = typeof details?.status === 'number' ? details.status : 503;
+  if (status !== 503) {
+    return { status, error: typeof details?.message === 'string' ? details.message : 'ImbewuField could not complete this request.' };
+  }
+  if (!write) {
+    return { status, error: 'ImbewuField could not complete this read. Try it again shortly.' };
+  }
+  const retry = hasRetryKey ? 'retrying with the same retry key' : 'retrying';
+  return { status, error: `ImbewuField could not confirm this change. Check its current state before ${retry}.` };
+}
 export function record(v: unknown): Record<string, any> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail('Expected an object.');
   return v as Record<string, any>;

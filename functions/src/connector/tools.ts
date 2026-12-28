@@ -26,7 +26,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { ConnectorStorage, type Context } from './storage';
 import { ConnectorMedia } from './media';
 import { ConnectorRegistrations } from './registrations';
-import { fail, hash, identifier, parseStore, SCOPES } from './policy';
+import { connectorToolError, fail, hash, identifier, parseStore, SCOPES } from './policy';
 import { productionReport } from './production-report';
 import { visitReport } from './visit-report';
 import { loadAiMapContext } from '../ai-map-access';
@@ -80,8 +80,9 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
         if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action. Check this connection at ${access(c).manageAccessUrl}` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(GARDEN_SCOPES.includes(scope)?GARDEN_SCOPES:[scope])])].join(' ')}"`] } };
         return out(await run(args, c));
       } catch (e) {
-        const status = (e as { status?: number }).status ?? 503;
-        return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: status === 503 ? 'The app could not confirm this operation. Read its current state before retrying with the same retry key.' : (e as Error).message, status }) }], ...(status === 401 ? { _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="invalid_token", error_description="Reconnect ImbewuField"`] } } : {}) };
+        const failure = connectorToolError(e, write, 'retryKey' in schema);
+        const { status } = failure;
+        return { isError: true, content: [{ type: 'text', text: JSON.stringify(failure) }], ...(status === 401 ? { _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="invalid_token", error_description="Reconnect ImbewuField"`] } } : {}) };
       }
     });
   }
