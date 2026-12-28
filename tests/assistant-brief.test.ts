@@ -92,3 +92,16 @@ test('connector errors give recovery instructions the action can follow', () => 
     error: 'Reconnect ImbewuField',
   });
 });
+
+test('site note previews validate the current place before offering a save', () => {
+  const tools = readFileSync(new URL('../functions/src/connector/tools.ts', import.meta.url), 'utf8');
+  const start = tools.indexOf("tool('update_site_notes'");
+  const end = tools.indexOf("tool('update_feature'", start);
+  assert(start >= 0 && end > start);
+  const handler = tools.slice(start, end);
+  const freshness = handler.indexOf('!== a.expectedUpdatedAt');
+  const preview = handler.indexOf("if (!a.apply) return { status: 'preview'");
+  assert(freshness >= 0 && preview > freshness);
+  assert(handler.indexOf('tx.set(', preview) > preview);
+  assert.match(handler, /store\.db\.runTransaction\(update\)/);
+});
