@@ -41,9 +41,11 @@ export const CropPlanStorageNotice = Boundary;
 // Daily handover and the planner now import the sharing control. Load its
 // real TSX in these signed-out fixtures so a broken named import still fails.
 const shareUrl = new URL('../components/assistant/AssistantDeviceShare.tsx', import.meta.url).href;
+const proposalUrl = new URL('../components/crops/AssistantCropProposalReview.tsx', import.meta.url).href;
+const canvasUrl = new URL('../lib/design-canvas.ts', import.meta.url).href;
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (context.parentURL === shareUrl && specifier === '@/lib/auth') {
+    if ((context.parentURL === shareUrl || context.parentURL === proposalUrl) && specifier === '@/lib/auth') {
       return { url: moduleUrl('export const useAuth = () => ({user:null,loading:false});'), shortCircuit: true };
     }
     if (specifier === './firebase/init' && /\/lib\/(?:saved-places|account-local-storage|user-sync)\.ts/.test(context.parentURL ?? '')) {
@@ -59,6 +61,9 @@ const hooks = registerHooks({
     if (context.parentURL === workflowHookUrl && specifier === '@/lib/db/queries') {
       return { url: moduleUrl('export const myDesigns = async () => [];'), shortCircuit: true };
     }
+    if (context.parentURL === proposalUrl && specifier === '@/lib/firebase/init') {
+      return { url: moduleUrl('export const getFirebase = () => null;'), shortCircuit: true };
+    }
     if (context.parentURL === routeUrl) {
       if (specifier === '@/lib/firebase/init') return { url: moduleUrl('export const getFirebase = () => null; export const isBackendConfigured = () => false;'), shortCircuit: true };
       if (specifier === 'next/navigation') return { url: moduleUrl('export const useSearchParams = () => globalThis.__internationalPlannerContext.query;'), shortCircuit: true };
@@ -66,7 +71,13 @@ const hooks = registerHooks({
       if (specifier === '@/lib/app-level') return { url: moduleUrl("export const useAppLevel = () => 'simple';"), shortCircuit: true };
       if (specifier === '@/components/BackControl') return { url: moduleUrl('export const useRegisterBackControl = () => {};'), shortCircuit: true };
       if (specifier === '@/lib/db/queries') return { url: moduleUrl('export const myDesigns = async () => [];'), shortCircuit: true };
-      if (specifier === '@/lib/design-canvas') return { url: moduleUrl("export const loadCanvasState = () => ({items:[]}); export const DESIGN_CANVAS_CHANGED_EVENT = 'fixture-canvas-changed';"), shortCircuit: true };
+      // Keep synthetic beds, but let proposal review check the real account-bound
+      // drawing receipt. A made-up receipt could authorise a stale plan in this test.
+      if (specifier === '@/lib/design-canvas') return { url: moduleUrl(`
+        export { readCanvasSourceReceipt } from ${JSON.stringify(canvasUrl)};
+        export const loadCanvasState = () => ({items:[]});
+        export const DESIGN_CANVAS_CHANGED_EVENT = 'fixture-canvas-changed';
+      `), shortCircuit: true };
       if (specifier === '@/lib/design-beds-bridge') return { url: moduleUrl(`
         export const bedsFromDesignCanvas = () => structuredClone(globalThis.__internationalPlannerContext.beds);
         export const canvasSiteIdForPlace = () => ${JSON.stringify(siteId)};
@@ -90,6 +101,7 @@ const hooks = registerHooks({
       `), shortCircuit: true };
       if (specifier.startsWith('@/components/') && specifier !== '@/components/crops/useGrowerWorkflow'
         && specifier !== '@/components/assistant/AssistantDeviceShare'
+        && specifier !== '@/components/crops/AssistantCropProposalReview'
         && !specifier.startsWith('@/components/international/') && !specifier.endsWith('.format')) {
         return { url: boundary(specifier), shortCircuit: true };
       }
@@ -146,7 +158,11 @@ async function mount(countryCode?: string, options: {
 } = {}) {
   const originals = new Map(['self', 'window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const localStorage = new MemoryStorage(), sessionStorage = new MemoryStorage();
-  const browser = Object.assign(new EventTarget(), { localStorage, sessionStorage, innerHeight: 844, innerWidth: 390 });
+  const browser = Object.assign(new EventTarget(), {
+    localStorage, sessionStorage, innerHeight: 844, innerWidth: 390,
+    // These are normal planner visits with no private proposal in the URL.
+    location: new URL('/facilitator/crops?' + query, 'https://fixture.invalid'),
+  });
   const document = Object.assign(new EventTarget(), { body: { style: { overflow: '' } } });
   const timers = new Map<number, { callback: () => void; delay: number }>();
   let timerId = 0;
