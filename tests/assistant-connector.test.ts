@@ -126,3 +126,16 @@ test('same size replacement bytes cannot enter the photo preview', async (t) => 
   body = 'abd';
   await assert.rejects(verifiedOriginal(asset,'fixture'), /verification failed/);
 });
+
+import { coversStudioFrame, registeredBaseId } from '../lib/assistant-registration.ts';
+
+test('a registered working photo must cover the whole frame without mirroring or fabricating a missing strip', () => {
+  const view={imgW:960,imgH:640};
+  assert.ok(coversStudioFrame([0.24,0,0,640/3000,0,0],4000,3000,view));
+  assert.ok(coversStudioFrame([0,1,-1,0,960,0],640,960,view));
+  for (const bad of [[1,0,0,1,1,0], [1,0.2,0,1,0,0], [-1,0,0,1,960,0], [1,0,0,0,0,0], [Infinity,0,0,1,0,0]])
+    assert.equal(coversStudioFrame(bad,960,640,view),false);
+  const id = 'a'.repeat(64);
+  assert.equal(registeredBaseId('imbewu-registration:'+id), id);
+  assert.equal(registeredBaseId('imbewu-registration:'+id+'?download=1'),null);
+});

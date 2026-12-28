@@ -241,6 +241,8 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
         'the proposed area and pipe can be inspected before saving');
       if (process.env.CONNECTOR_PREVIEW_DIR && process.env.FIRESTORE_EMULATOR_HOST) {
         const fs=require('node:fs');
+        const picker=await call('export_design_drawing',{siteId,expectedRevision:moved.revision,format:'picker'});
+        fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'paths.html'),picker.html);
         fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'before.svg'),before.svg);
         fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'after.svg'),trial.drawing);
       }

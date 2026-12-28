@@ -40,6 +40,7 @@ import {
 import { readLocalFarmShapes, MAP_STATE_EVENT } from '@/lib/map-sync';
 import { pickWinner, pushDesignCanvas, reconcileDesignCanvas, subscribeDesignCanvasLive } from '@/lib/design-canvas-sync';
 import { useAuth } from '@/lib/auth';
+import { registeredBaseId } from '@/lib/assistant-registration';
 import { advisorRegionPresentation, observeDesignAdvisorLayout, type AdvisorVisibleRegion } from '@/lib/design-advisor-layout';
 import { paidApiHeaders } from '@/lib/api-client-auth';
 import { monthlyTemperatureStatus } from '@/lib/climate-temperature';
@@ -1392,6 +1393,12 @@ function DesignStudioInner() {
     };
   }, [hasSite, lat, lon]);
 
+  const readBackground = useCallback(async (url: string, target: DesignCanvasState['frame']) => {
+    if (!registeredBaseId(url)) return fetchImageAsDataUrl(url);
+    const { registeredPhotoPixels } = await import('@/lib/studio-registered-base');
+    return registeredPhotoPixels(url,siteId,target,user);
+  }, [siteId,user]);
+
   // Load traced layers + build the canvas frame.
   useEffect(() => {
     if (!hasSite) return;
@@ -1399,6 +1406,7 @@ function DesignStudioInner() {
     // Tracks the frame centre/zoom the satellite was last fetched for, so a refresh only
     // clears/refetches the (large, flicker-prone) satellite image when the frame actually
     // moved — not on every DESIGN_CANVAS_CHANGED_EVENT (e.g. a farmer dragging an item).
+    let previousRegistration: string | null = null;
     let lastFetchedFrame: { centerLng: number; centerLat: number; zoom: number } | null = null;
 
     const refresh = (evt?: Event) => {
@@ -1539,7 +1547,7 @@ function DesignStudioInner() {
         if (loadedCustomBaseUrlRef.current === customBase.url) return;
         const token = baseRequestRef.current;
         noteCrashPhase(window.localStorage, safeMode.key, 'downloading your photo');
-        fetchImageAsDataUrl(customBase.url)
+        readBackground(customBase.url,targetFrame)
           .then((dataUrl) => {
             // The farmer switched base while this was in flight. Writing now would put these
             // pixels under the OTHER base's metres-per-pixel — see baseRequestRef.
@@ -1571,11 +1579,13 @@ function DesignStudioInner() {
       // that skips it serves the wrong imagery silently.
       const loadUnderlay = (targetFrame: typeof frameNoImg) => {
         if (!customBase || !url) return;
+        const request = baseRequestRef.current;
         const key = `${targetFrame.centerLng},${targetFrame.centerLat},${targetFrame.zoom}`;
         if (loadedUnderlayKeyRef.current === key) return;
         noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite backdrop');
         fetchBasemapForFrame(targetFrame, url, fetchImageAsDataUrl)
           .then((dataUrl) => {
+            if (request !== baseRequestRef.current) return;
             loadedUnderlayKeyRef.current = key;
             setFrame((prev) => (prev ? { ...prev, underlayDataUrl: dataUrl } : prev));
           })
@@ -1584,8 +1594,10 @@ function DesignStudioInner() {
           // "no satellite underlay" complaint verbatim. Only the final failure stays silent:
           // the photo still works exactly as before, so it must not surface as a farmer error.
           .catch(() => {
+            if (request !== baseRequestRef.current) return;
             fetchImageAsDataUrl(url)
               .then((dataUrl) => {
+                if (request !== baseRequestRef.current) return;
                 loadedUnderlayKeyRef.current = key;
                 setFrame((prev) => (prev ? { ...prev, underlayDataUrl: dataUrl } : prev));
               })
@@ -1597,11 +1609,24 @@ function DesignStudioInner() {
       // changed — otherwise keep whatever is already loaded and just update the non-image
       // frame fields, so an unrelated refresh (e.g. an external canvas-state change) can't
       // flash the satellite out and back in.
+      // A remote assistant can change the background without moving the frame.
+      // Invalidate pending pixels so a late satellite result cannot paint over a new flight.
+      const registration = customBase && registeredBaseId(customBase.url);
+      const switched = previousRegistration !== registration;
+      previousRegistration = registration;
       const frameMoved =
-        !lastFetchedFrame ||
+        switched || !lastFetchedFrame ||
         lastFetchedFrame.centerLng !== frameNoImg.centerLng ||
         lastFetchedFrame.centerLat !== frameNoImg.centerLat ||
         lastFetchedFrame.zoom !== frameNoImg.zoom;
+
+      if (frameMoved && (switched || registration)) {
+        baseRequestRef.current++;
+        loadedCustomBaseUrlRef.current = null;
+        customBaseSourceRef.current = null;
+        loadedUnderlayKeyRef.current = null;
+      }
+      const generation = baseRequestRef.current;
 
       // SAFE MODE: THE DESIGN WITHOUT THE PIXELS (lib/crash-loop.ts). Skips the drone-photo
       // download, the satellite underlay and the supersampled bake — the three allocations that
@@ -1636,8 +1661,8 @@ function DesignStudioInner() {
           setFrame((prev) => ({
             ...frameNoImg,
             mPerPx: customBaseMPerPx(customBase),
-            satDataUrl: prev?.satDataUrl ?? null,
-            underlayDataUrl: prev?.underlayDataUrl ?? null,
+            satDataUrl: registration ? null : prev?.satDataUrl ?? null,
+            underlayDataUrl: registration ? null : prev?.underlayDataUrl ?? null,
           }));
           loadCustomBase(frameNoImg);
           loadUnderlay(frameNoImg);
@@ -1649,8 +1674,8 @@ function DesignStudioInner() {
             // it is a provider branch that does nothing.
             noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite image');
             fetchBasemapForFrame(frameNoImg, url, fetchImageAsDataUrl)
-              .then((dataUrl) => setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl })))
-              .catch(() => setFrame(withScale({ ...frameNoImg, satDataUrl: null })))
+              .then((dataUrl) => { if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl })); })
+              .catch(() => { if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: null })); })
               // Either way the satellite's big allocation is behind us (or was never made).
               .finally(() => setBaseHeavyDone(true));
           } else {
@@ -1749,12 +1774,13 @@ function DesignStudioInner() {
     window.addEventListener('storage', refresh);
     window.addEventListener(DESIGN_CANVAS_CHANGED_EVENT, refresh);
     return () => {
+      baseRequestRef.current++;
       window.removeEventListener(MAP_STATE_EVENT, refresh);
       window.removeEventListener('storage', refresh);
       window.removeEventListener(DESIGN_CANVAS_CHANGED_EVENT, refresh);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasSite, lat, lon, siteId]);
+  }, [hasSite, lat, lon, siteId, readBackground]);
 
   // Cloud sync for this site's canvas state — a SEPARATE effect (own deps, own lifecycle)
   // from the frame/refresh effect above, so a sync hiccup can never affect satellite fitting
@@ -2242,7 +2268,7 @@ function DesignStudioInner() {
       if (!carried) loadedUnderlayKeyRef.current = null;
       return prev ? { ...prev, mPerPx: customBaseMPerPx(saved), underlayDataUrl: carried } : prev;
     });
-    fetchImageAsDataUrl(saved.url)
+    readBackground(saved.url,canvasState.frame)
       .then((dataUrl) => {
         if (baseRequestRef.current !== token) return;
         // The pristine original goes in the ref; the bake effect applies the farmer's saved
@@ -2260,7 +2286,7 @@ function DesignStudioInner() {
         if (baseRequestRef.current !== token) return;
         revertToSatellite();
       });
-  }, [canvasState?.customBase, handleChange, revertToSatellite]);
+  }, [canvasState?.customBase, canvasState?.frame, handleChange, readBackground, revertToSatellite]);
 
   // Remove the photo from the design and go back to the satellite for good (Rory: "i just need a
   // delete drone photo button now"). Distinct from the Satellite toggle, which deliberately KEEPS

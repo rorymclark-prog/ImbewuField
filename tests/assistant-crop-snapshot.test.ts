@@ -22,7 +22,7 @@ const { cropPlanWriteToken, buildFoodAvailability } = await import('../lib/crop-
 const { resolvePlanningSupport } = await import('../lib/international/planning-policy.ts');
 const { buildBuyingSchedule, buildNurseryForecast } = await import('../lib/crop-export-schedule.ts');
 const { buildProductionProjection } = await import('../lib/production-projection.ts');
-import type { PlanBed, Planting } from '../lib/crop-plan.ts';
+import type { HarvestTarget, PlanBed, Planting } from '../lib/crop-plan.ts';
 import type { NurserySettings } from '../lib/nursery-settings.ts';
 import type { DatedProductionRecord, PreservedFoodRecord } from '../lib/production-records.ts';
 
@@ -119,6 +119,17 @@ const extraBook = {
   ],
 };
 const extraBasis = { includeTrees: false, trees: [], choices: {} };
+const buyerTarget: HarvestTarget = {
+  id: 'secret-buyer-target', siteId: garden, cropKey: 'carrots', outlet: 'Private buyer and contact',
+  timing: 'date-window', window: { start: '2026-12-07', endExclusive: '2026-12-17' },
+  weeklyQuantity: 4, unit: 'crates',
+  weeklyPlan: [
+    { start: '2026-12-07', endExclusive: '2026-12-14', unit: 'crates', quantity: 0 },
+    { start: '2026-12-14', endExclusive: '2026-12-17', unit: 'crates', quantity: 2 },
+  ],
+  fulfilment: [{ kind: 'delivery', sourceId: 'secret-delivery-id', sourceFingerprint: 'a'.repeat(64),
+    start: '2026-12-07', endExclusive: '2026-12-14', on: '2026-12-09', unit: 'crates', quantity: 999 }],
+};
 
 test('one opt-in copy can include all four extra tables using the app nursery and production engines', () => {
   const cabbage = { ...selected, cropKey: 'cabbage' };
@@ -164,6 +175,32 @@ test('assigned records can be shared without beds or catalogue support and canno
   } }), null);
 });
 
+test('opt-in buyer planning preserves requests, units, known zero and shorter weeks without disclosing fulfilment or another garden', () => {
+  const harvestTargets: HarvestTarget[] = [buyerTarget,
+    { ...buyerTarget, id: 'secret-foreign-target', siteId: differentGarden, weeklyQuantity: 778 },
+    { ...buyerTarget, id: 'secret-padded-target', siteId: ` ${garden}`, weeklyQuantity: 779 },
+  ];
+  const snapshots = { ...base, plantings: [{ ...selected, cropKey: 'cabbage' }, foreign] };
+  const copy = buildAssistantCropSnapshot({ ...snapshots, extras: { siteId: garden,
+    selected: ['nursery', 'produce', 'stock', 'projection', 'buyer'], book: { ...extraBook, harvestTargets }, projection: extraBasis } });
+  assert.ok(copy);
+  assert.equal(copy.sections.length, 11);
+  assert.equal(copy.limits.length, 8);
+  assert.ok(copy.limits.every(limit => limit.length <= 240));
+  assert.deepEqual(table(copy, 'Buyer demand and plans'), [
+    ['Carrots', '2026-12-07', '2026-12-14', 'crates', 4, 0, 4],
+    ['Carrots', '2026-12-14', '2026-12-17', 'crates', null, 2, null],
+  ]);
+  assert.doesNotMatch(JSON.stringify(copy), /Private buyer|secret-|778|779|999|2026-12-09|a{64}/i);
+  assert.equal(table(buildAssistantCropSnapshot({ ...base,
+    extras: { siteId: garden, selected: [], book: { harvestTargets } } }), 'Buyer demand and plans'), undefined);
+  assert.equal(buildAssistantCropSnapshot({ ...base,
+    extras: { siteId: garden, selected: ['buyer'], book: { harvestTargets: [buyerTarget, { ...buyerTarget, siteId: differentGarden }] } } }), null);
+  const wrongUnit = { ...buyerTarget, weeklyPlan: [{ start: '2026-12-07', endExclusive: '2026-12-14', unit: 'kg' as const, quantity: 3 }] };
+  assert.equal(buildAssistantCropSnapshot({ ...base,
+    extras: { siteId: garden, selected: ['buyer'], book: { harvestTargets: [wrongUnit] } } }), null);
+});
+
 class StorageFixture {
   getItem(key: string) { return (this as unknown as Record<string, string>)[key] ?? null; }
   setItem(key: string, value: string) { Object.defineProperty(this, key, { configurable: true, enumerable: true, value, writable: true }); }
@@ -190,7 +227,7 @@ test('capture rechecks the signed-in owner, admitted browser copy, exact place a
     const key = activeAccountLocalStorageKey(`imbewu_design_canvas_${siteId}`);
     localStorage.setItem(key, JSON.stringify(design));
     replaceCanonicalCropPlanFixtureRaw(JSON.stringify({ version: 1, updatedAt: Date.now(), plantings: [selected, foreign],
-      productionRecords: [{ ...savedProduce, siteId }] }));
+      productionRecords: [{ ...savedProduce, siteId }], harvestTargets: [{ ...buyerTarget, siteId }] }));
     const token = cropPlanWriteToken();
     assert.ok(token);
     const date = new Date();
@@ -203,9 +240,12 @@ test('capture rechecks the signed-in owner, admitted browser copy, exact place a
     assert.equal(table(result, 'Saved plantings')?.length, 1);
     assert.equal(table(result, 'Planned work'), undefined);
     assert.equal(table(result, 'Monthly produce records'), undefined);
+    assert.equal(table(result, 'Buyer demand and plans'), undefined);
     assert.deepEqual(table(captureAssistantCropSnapshot({ ...capture, additionalSections: ['produce'] }), 'Monthly produce records'), [
       ['November 2026', 'Carrots', 0, 'kg', 'Recorded actual'],
     ]);
+    assert.equal(table(captureAssistantCropSnapshot({ ...capture, additionalSections: ['buyer'] }), 'Buyer demand and plans')?.length, 2);
+    assert.equal(captureAssistantCropSnapshot({ ...capture, planToken: 'stale-receipt', additionalSections: ['buyer'] }), null);
     assert.equal(captureAssistantCropSnapshot({ ...capture, additionalSections: ['projection'], projectionBasis: extraBasis }), null);
     assert.equal(JSON.stringify(Object.entries(localStorage)), initial, 'a capture must read without saving');
     assert.equal(captureAssistantCropSnapshot({ ...capture, isCurrent: () => false }), null);

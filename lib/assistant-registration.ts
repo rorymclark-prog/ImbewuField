@@ -29,3 +29,27 @@ export function fitPhotoRegistration(controls: RegistrationControl[], sourceWidt
   const errors = controls.map(({ source: [x,y], target: [u,v] }) => Math.hypot(matrix[0]*x+matrix[2]*y+matrix[4]-u,matrix[1]*x+matrix[3]*y+matrix[5]-v));
   return { matrix, rmsPixels: Math.sqrt(errors.reduce((sum, e) => sum + e*e, 0)/errors.length), maxErrorPixels: Math.max(...errors), controls: controls.map(c => ({ source: [...c.source], target: [...c.target] })) };
 }
+
+// A comparison overlay may stop at the edge of the garden. A working background
+// must cover every corner without reflection or invented pixels outside the photo.
+export function coversStudioFrame(matrix: number[], width: number, height: number, frame: {imgW:number;imgH:number}) {
+  if (!Array.isArray(matrix) || matrix.length !== 6 || !matrix.every(Number.isFinite) ||
+      ![width,height,frame.imgW,frame.imgH].every(n=>Number.isSafeInteger(n) && n > 0 && n <= 30000)) return false;
+  const [a,b,c,d,e,f] = matrix;
+  const det = a*d-b*c;
+  if (!Number.isFinite(det) || det < 1e-12) return false;
+  // Affine transforms preserve convexity. Only floating point noise at a matched edge is allowed.
+  const eps = 1e-7;
+  return [0,frame.imgW].every(x => [0,frame.imgH].every(y => {
+    const u = (d*(x-e)-c*(y-f))/det;
+    const v = (a*(y-f)-b*(x-e))/det;
+    return u >= -eps && v >= -eps && u <= width+eps && v <= height+eps;
+  }));
+}
+
+// A durable registration ID is a locator only. Never persist a download credential.
+export const registeredBasePrefix = 'imbewu-registration:';
+export function registeredBaseId(url: string) {
+  const id = url.slice(registeredBasePrefix.length);
+  return url.startsWith(registeredBasePrefix) && /^[a-f0-9]{64}$/.test(id) ? id : null;
+}

@@ -12,7 +12,7 @@ export const programmeInput = {
   organizationId: id,
   asOf: date.optional(),
   publishedOnly: z.boolean().default(false),
-  format: z.enum(['summary','csv']).default('summary'),
+  format: z.enum(['summary','csv','html']).default('summary'),
 };
 const input = z.object(programmeInput).strict();
 // Project fields before any aggregation. Text, signatures and photographs from
@@ -92,11 +92,17 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
     return {asOf, scope:published?'Published evidence':'Internal evidence',
       trainingScope:role==='mentor'?'Own training sessions':'Organisation training sessions',
       training:trainingTotals(records,asOf,!published), indicators,
-      basis:'Cumulative attendance can include repeat visits. Indicators use current targets and the latest observation up to the selected date. Missing figures are unknown.'};
+      basis:'Each attendance counts one person at one session, so someone who attends several sessions is counted several times. Indicators use current targets and the latest recorded observation up to the selected date. Missing figures are unknown.'};
   }, {readOnly:true});
   if (format==='summary') {
     if (Buffer.byteLength(JSON.stringify(report))>limit) fail('Request a CSV for this programme.',422);
     return report;
+  }
+  if (format==='html') {
+    const html = programmeReportHtml(report);
+    if (Buffer.byteLength(html)>limit) fail('This programme export is too large. Open the full report in the app.',422);
+    return { status:'draft', filename:'programme-evidence-'+report.asOf+'.html',
+      mimeType:'text/html;charset=utf-8', html };
   }
   const csv = [
     ['Evidence','Through','Training scope','Sessions','Attendances','Unique participants'],
@@ -107,4 +113,79 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
   ].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
   if (Buffer.byteLength(csv)>limit) fail('This programme export is too large. Open the full report in the app.',422);
   return {status:'draft',filename:'programme-evidence-'+report.asOf+'.csv',mimeType:'text/csv;charset=utf-8',csv};
+}
+
+
+type ProgrammeDraft = {
+  asOf: string;
+  scope: string;
+  trainingScope: string;
+  training: ReturnType<typeof trainingTotals>;
+  indicators: (Pick<z.infer<typeof indicator>, 'project' | 'title' | 'unit' | 'baseline' | 'target' | 'due'> &
+    Omit<ReturnType<typeof milestoneAt>, 'evidence'>)[];
+  basis: string;
+};
+
+const displayNumber = new Intl.NumberFormat('en-ZA', { maximumSignificantDigits: 21 });
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;',
+    '"': '&quot;', "'": '&#39;' })[character]!);
+}
+
+function metric(label: string, value: string) {
+  return `<div><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
+}
+
+// Keep original values in data exports. A repeating fraction should fit on a phone.
+const displayPercent = new Intl.NumberFormat('en-ZA', { maximumFractionDigits: 1 });
+function measure(value: number | null, unit: string) {
+  if (value === 1 && unit === 'sessions') unit = 'session';
+  return value === null ? 'Unknown' : `${displayNumber.format(value)}${unit ? ` <small>${escapeHtml(unit)}</small>` : ''}`;
+}
+
+function reportDate(value: string | null) {
+  return value === null ? 'Unknown' : `<time datetime="${escapeHtml(value)}">${escapeHtml(value)}</time>`;
+}
+
+function programmeReportHtml(report: ProgrammeDraft) {
+  const { sessions, attendances, uniqueParticipants } = report.training;
+  const indicators = report.indicators.map(indicator => {
+    const { project, title, unit, due, baseline, target, actual, observedOn, status, remaining, percent } = indicator;
+    return `<article class="card indicator">
+<h3>${escapeHtml(title)}</h3><p class="project">${escapeHtml(project)}</p>
+<dl class="measures">${[
+      metric('Recorded value', measure(actual, unit)), metric('Observed on', reportDate(observedOn)),
+      metric('Status', escapeHtml(status)), metric('Baseline', measure(baseline, unit)),
+      metric('Current target', measure(target, unit)), metric('Due', reportDate(due)),
+      metric('Remaining to target', measure(remaining, unit)), metric('Progress towards target', percent === null ? 'Unknown' : displayPercent.format(percent) + '%'),
+    ].join('')}</dl></article>`;
+  }).join('');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ImbewuField · Programme evidence</title>
+<style>
+:root{color:#22372b;background:#eef3ed;font:16px/1.5 system-ui,sans-serif}body{margin:0;padding:1.75rem 1rem}
+main{max-width:60rem;margin:auto}h1{font-size:clamp(1.7rem,5vw,2.4rem);line-height:1.15;margin:.25rem 0 .75rem}
+h2{font-size:1.35rem;margin:1.6rem 0 .6rem}h3{font-size:1.1rem;margin:0}p{margin:.5rem 0}dl{margin:0}
+.card{background:#fff;border:1px solid #c5cec2;border-radius:12px;padding:1rem;margin-bottom:.75rem;min-width:0}
+time{white-space:nowrap}header.card{border-top:5px solid #376449}header p{max-width:68ch}.label{font-weight:600;color:#3e5548;font-size:.9rem}
+.project{color:#3e5548;margin:.2rem 0 .75rem}.project,h3,dd{overflow-wrap:anywhere}
+.measures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr));gap:.5rem}
+.measures div{background:#f1f5ef;border-radius:6px;padding:.5rem .65rem;min-width:0}dt{font-weight:500;font-size:.85rem}
+dd{margin:0;font-size:1rem;font-weight:650;font-variant-numeric:tabular-nums}small{font-size:.875em}
+@page{margin:14mm}@media print{:root{background:#fff;font-size:12px}body{padding:0}.card{border-radius:0;break-inside:avoid}
+.measures{grid-template-columns:repeat(4,1fr)}.measures div{background:#fff;border:1px solid #d5ded2}h2,h3{break-after:avoid}}
+</style></head>
+<body><main><header class="card"><p class="label">ImbewuField · Private draft</p><h1>Programme evidence</h1>
+<p>${escapeHtml(report.scope)} · Through ${reportDate(report.asOf)}</p>
+<p>${escapeHtml(report.basis)}</p></header>
+<section aria-labelledby="training-heading"><h2 id="training-heading">Training delivery</h2><div class="card">
+<p class="project">${escapeHtml(report.trainingScope)}</p><dl class="measures">${[
+    metric('Sessions recorded', measure(sessions, '')), metric('Attendances recorded', measure(attendances, '')),
+    metric('Unique participants', uniqueParticipants === null ? 'Not included in this view' : measure(uniqueParticipants, '')),
+  ].join('')}</dl></div></section>
+<section aria-labelledby="indicator-heading"><h2 id="indicator-heading">Indicators and targets</h2>
+${indicators || '<p>No indicators are available in this report.</p>'}</section></main></body></html>`;
 }

@@ -1,3 +1,4 @@
+import { selectRegisteredBase } from './registered-base';
 import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
@@ -148,6 +149,7 @@ type Canvas = {
   rev?: number;
   baseMode?: string;
   useCustomBase?: boolean;
+  customBase?: Parameters<typeof selectRegisteredBase>[3]['customBase'];
   updatedAt: string;
   step: string;
   items: Row[];
@@ -454,8 +456,12 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       const common = { revision: a.expectedRevision, coordinateSpace: 'drawing', counts: drawing.counts };
       if (a.format === 'picker') {
         const choices = state.items.map(positionFor).filter(item => item.eligibleForMove);
+        const traces = (['lines','zones'] as const).flatMap(section => state[section]
+          .filter(row => redrawable(state,row,section==='zones') && /^[a-zA-Z0-9_-]{1,160}$/.test(row.id))
+          .map(row => ({section,featureId:row.id,points:row.points,
+            label:String(row.name || row.kind || row.feature || 'Area').replace(/_/g,' ').slice(0,120)})));
         return { ...common, saved: false, mime: 'text/html;charset=utf-8', filename: 'choose-position.html',
-          html: positionPicker(drawing, choices, a.expectedRevision) };
+          html: positionPicker(drawing, choices, a.expectedRevision, {traces}) };
       }
       return { ...common, mime: 'image/svg+xml', svg: drawing.svg };
     }
@@ -562,6 +568,10 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         // Preserve the original feature identity, measurements, name and evidence.
         row.points = replacement;
       }
+      if (a.background) {
+        const selected = await selectRegisteredBase(store,tx,uid,state,a.background);
+        changed.push({...selected,geometryChanged:false,metresPerPixel:frame.mPerPx});
+      }
       if (a.anchors && (!old || !satellite(state) || state.rev !== 1))
         fail('Only the first unscaled satellite sketch can be aligned.', 409);
       const alignment = a.anchors ? await alignSketch(store, tx, uid, state, a, changed) : undefined;
@@ -574,6 +584,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         changes: changed,
         created: !old,
         existingGeometryMoved: !!alignment,
+        ...(a.background?.mode === 'registered_photo' ? { reviewUrl: studioUrl + '&flight=' + a.background.registrationId } : {}),
         ...(a.traces && a.includeDrawing && !a.apply ? { drawing: exportDrawing(state).svg } : {}),
         ...(alignment ? { alignment } : {}),
         studioBoundaryOnly: true,
@@ -622,6 +633,14 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
           .describe('Observed [x, y] centre on the full original image, in pixels from its top left.'),
       }).strict()).length(2),
     }
+  );
+  change(
+    'set_design_background',
+    'Switch between a reviewed full-frame registered aerial and satellite in Studio. Use list_photo_registrations for the matching ID and source checksum. Inspect the preview link with the grower before saving. Keeps the stored satellite scale and all geometry. Cannot replace a manually calibrated or adjusted photo.',
+    { ...invariant, background:z.discriminatedUnion('mode',[
+      z.object({mode:z.literal('satellite')}).strict(),
+      z.object({mode:z.literal('registered_photo'),registrationId:revision,sourceSha256:revision}).strict(),
+    ]) }
   );
   change(
     'reshape_proposed_features',

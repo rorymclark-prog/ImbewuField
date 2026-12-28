@@ -156,9 +156,9 @@ const ALL_GROUPS: FoodGroup[] = ['leafy_green', 'legume', 'root_tuber', 'allium'
 // source-backed farming copy in its original English until it is reviewed.
 const cropUi = (lang: string, english: string, isiZulu: string) => lang === 'zu' ? isiZulu : english;
 
-function CropShareSelection({ lang, siteId, placeId, siteName, allowNursery, allowProjection, capture }: {
+function CropShareSelection({ lang, siteId, placeId, siteName, allowNursery, allowProjection, allowBuyerPlan, capture }: {
   lang: string; siteId: string; placeId: string; siteName: string;
-  allowNursery: boolean; allowProjection: boolean;
+  allowNursery: boolean; allowProjection: boolean; allowBuyerPlan: boolean;
   capture: (sections: readonly AssistantCropExtra[]) => DeviceSnapshot | null;
 }) {
   const [picked, setPicked] = useState<readonly AssistantCropExtra[]>([]);
@@ -170,9 +170,10 @@ function CropShareSelection({ lang, siteId, placeId, siteName, allowNursery, all
     produce: cropUi(lang, 'Monthly produce records', 'Amarekhodi omkhiqizo wenyanga'),
     stock: cropUi(lang, 'Preserved food stock', 'Ukudla okulondoloziwe'),
     projection: cropUi(lang, 'Production projection', 'Isilinganiso sokukhiqiza'),
+    buyer: cropUi(lang, 'Buyer demand and plans', 'Izidingo zabathengi nezinhlelo'),
   };
   const options = ASSISTANT_CROP_EXTRAS.filter(option => option === 'nursery' ? allowNursery
-    : option === 'projection' ? allowProjection : true);
+    : option === 'projection' ? allowProjection : option === 'buyer' ? allowBuyerPlan : true);
   return (
     <>
       <details className="mb-2 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] px-3" data-crop-share-extras>
@@ -2671,10 +2672,11 @@ function FacilitatorCropsPageInner() {
   const cropSharePlace = cropSharePlaces.length === 1 ? cropSharePlaces[0] : null;
   const cropShareNursery = allowCataloguePlanning && !hasOwnRecords && beds.length > 0;
   const cropShareProjection = allowCataloguePlanning && !hasOwnRecords && (beds.length > 0 || includeTrees && canvasTrees.length > 0);
+  const cropShareBuyerPlan = !!canvasSite && plan?.harvestTargets?.some(target => target.siteId === canvasSite) === true;
   const cropDeviceShare = !loading && canvasSite && cropSharePlace && growerOwner && !growerSample && (
-    <CropShareSelection key={JSON.stringify([growerOwner, canvasSite, cropSharePlace.id, lang, cropShareNursery, cropShareProjection])}
+    <CropShareSelection key={JSON.stringify([growerOwner, canvasSite, cropSharePlace.id, lang, cropShareNursery, cropShareProjection, cropShareBuyerPlan])}
       lang={lang} siteId={canvasSite} placeId={cropSharePlace.id} siteName={cropSharePlace.name}
-      allowNursery={cropShareNursery} allowProjection={cropShareProjection}
+      allowNursery={cropShareNursery} allowProjection={cropShareProjection} allowBuyerPlan={cropShareBuyerPlan}
       capture={additionalSections => {
         const receipt = readCurrentGrowerBook();
         if (receipt.status !== 'ready' || planSaveFailed || !myDesignsList) return null;

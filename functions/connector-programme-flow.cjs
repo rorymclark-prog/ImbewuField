@@ -11,7 +11,7 @@ module.exports = async function programmeFlow({ seed, oauth, connect, tool, db }
   const session = { date:'2026-02-01',presentCount:1,
     attendance:[{id:'secret_one',name:'secret_name',present:true}],published:true,ownerId:'programme-mentor'};
   const otherSession = {...session,date:'2026-03-01',published:false,ownerId:'other'};
-  const target = {id:'public',project:'Example project',title:'=Example',unit:'sessions',due:'2026-02-15',owner:'secret_owner',
+  const target = {id:'public',project:'Example project <field> & learning',title:'=Example',unit:'sessions',due:'2026-02-15',owner:'secret_owner',
     observations:[{date:'2026-02-02',actual:1,evidence:'secret_one'},{date:'2026-04-04',actual:4,evidence:'secret_two'}],
     published:true,baseline:null,target:3};
   async function login(role, scope='field:programme') {
@@ -51,10 +51,42 @@ module.exports = async function programmeFlow({ seed, oauth, connect, tool, db }
     const file = await run(funder,{format:'csv',publishedOnly:false});
     assert.match(file.csv,/"'=Example"/);
     assert.doesNotMatch(JSON.stringify([file,published]),/secret_|Internal only|programme-mentor/);
+    const html = await run(funder,{format:'html',publishedOnly:false});
+    const internalHtml = await run(manager,{format:'html'});
+    assert.deepEqual({ status:html.status, filename:html.filename, mimeType:html.mimeType }, {
+      status:'draft', filename:'programme-evidence-2026-03-05.html', mimeType:'text/html;charset=utf-8',
+    });
+    assert.match(html.html,/^<!doctype html>/);
+    assert.match(html.html,/<h1>Programme evidence<\/h1>/);
+    assert.match(html.html,/@media print/);
+    assert.match(html.html,/ImbewuField · Private draft/);
+    assert.match(html.html,/Published evidence · Through <time datetime="2026-03-05">2026-03-05<\/time>/);
+    assert.match(html.html,/Example project &lt;field&gt; &amp; learning/);
+    assert.match(html.html,/<dt>Recorded value<\/dt><dd>1 <small>session<\/small><\/dd>/);
+    assert.match(html.html,/<dt>Progress towards target<\/dt><dd>33[,.]3%<\/dd>/,'a repeating ratio stays readable in the narrow card while the data export retains precision');
+    assert.match(html.html,/<dt>Unique participants<\/dt><dd>Not included in this view<\/dd>/);
+    assert.match(html.html,/<dt>Baseline<\/dt><dd>Unknown<\/dd>/);
+    assert.doesNotMatch(html.html,/secret_|Internal only|programme-mentor|sponsor-test|2026-04-04|<field>/);
+    assert.match(internalHtml.html,/Internal evidence/);
+    assert.match(internalHtml.html,/<dt>Sessions recorded<\/dt><dd>2<\/dd>/);
+    assert.match(internalHtml.html,/<dt>Unique participants<\/dt><dd>1<\/dd>/);
+    assert.match(internalHtml.html,/Internal only/);
+    assert.doesNotMatch(internalHtml.html,/secret_|programme-mentor|<field>/);
+    assert.equal(html.html,(await run(manager,{format:'html',publishedOnly:true})).html);
+    const earlierHtml = await run(funder,{format:'html',asOf:'2026-01-31'});
+    assert.match(earlierHtml.html,/<dt>Recorded value<\/dt><dd>Unknown<\/dd>/);
+    if (process.env.CONNECTOR_PREVIEW_DIR && process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+      const fs = require('node:fs');
+      const path = require('node:path');
+      fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'programme-published.html'),html.html);
+      fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'programme-internal.html'),internalHtml.html);
+    }
     await controls.set({funderAccess:false});
     await run(funder,{},true);
+    await run(funder,{format:'html'},true);
     await controls.set({funderAccess:true});
     await grant.delete();
     await run(funder,{},true);
+    await run(funder,{format:'html'},true);
   } finally { await Promise.all(clients.map(client=>client.close())); }
 };

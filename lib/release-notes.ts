@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: '96b9e9abe', changes: [
+    'Use a reviewed aerial photo as the background or switch back to satellite.',
+    'Mark new corners for a planned path or area on a private drawing.',
+    'Share weekly buyer plans without buyer names. Print a programme report.',
+  ] },
   { when: '28 December 2026', sha: 'cbaabea78', changes: [
     'Review a proposed route or planting area with your assistant before saving its new shape.',
     'Print a monthly summary of synced spending, sales and harvests.',

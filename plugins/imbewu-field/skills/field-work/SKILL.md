@@ -135,6 +135,30 @@ changed, review it again. Distinguish an existing receipt from a new save.
 Use the app for photos, location or corrections. An aggregate visit
 report never authorises a new entry.
 
+## Work with a drone photo and review shapes
+
+Use `list_photo_registrations` and `get_design` for the authorised garden.
+If the grower asks to use a flight as the working background, preview
+`set_design_background` with the current revision, mode registered_photo,
+registrationId and sourceSha256 from the same registered original.
+Check the returned reviewUrl against the grower's landmarks before saving.
+Ask for an explicit decision on that preview. Keep partial photos in Photo
+history and measured custom bases in Studio. Mode satellite returns to the
+satellite view. Read the saved revision back. The ground scale and every
+feature stay in place. The photo fit gives no new survey accuracy.
+
+For an ambiguous change to a proposed path or area, offer the private
+`export_design_drawing` picker. A grower can mark replacement vertices
+in order and undo points. Use the returned revision and trace only on
+the selected site. Preview `reshape_proposed_features` with includeDrawing.
+The offline picker cannot write to the garden.
+
+Buyer demand is an optional section of `get_shared_crop_plan`. Compare
+requests, planned amounts and planning gaps within each recorded unit.
+Keep partial weeks unknown where the request is missing. Never count plans
+as delivered orders. For a printable training and indicator draft, use
+`prepare_programme_report` with format html and the authorised audience.
+
 ## Revise a proposal and review farm records
 
 For a standalone proposed path or area, read the current drawing and find

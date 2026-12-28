@@ -11,7 +11,9 @@ import { bedsFromDesignCanvas, canvasSiteIdForPlace } from './design-beds-bridge
 import { normaliseCanvasState, readCanvasSourceReceipt } from './design-canvas';
 import { readFacilitatorSourceReceipt } from './facilitator-design';
 import { getFirebase } from './firebase/init';
+import { readCompleteBuyerTargets } from './international/daily-garden-handover';
 import { hasGrowerCycleMarker } from './international/grower-cycle';
+import { weeklyProductionOrders } from './international/grower-weekly-production';
 import { resolvePlanningSupport } from './international/planning-policy';
 import { monthAxisSlots } from './month-axis';
 import { sanitiseNurserySettings } from './nursery-settings';
@@ -85,13 +87,13 @@ function planningRows(plantings: Planting[], beds: PlanBed[], now: Date): Sectio
   ];
 }
 
-export const ASSISTANT_CROP_EXTRAS = ['nursery', 'produce', 'stock', 'projection'] as const;
+export const ASSISTANT_CROP_EXTRAS = ['nursery', 'produce', 'stock', 'projection', 'buyer'] as const;
 export type AssistantCropExtra = typeof ASSISTANT_CROP_EXTRAS[number];
 type ProjectionBasis = { includeTrees: boolean; trees: readonly PlacedTreeGroup[]; choices: TreeSeasonChoices };
 type ExtraSources = {
   siteId: string;
   selected: readonly AssistantCropExtra[];
-  book: Pick<CropPlanState, 'nursery' | 'productionRecords' | 'preservedProducts'>;
+  book: Pick<CropPlanState, 'nursery' | 'productionRecords' | 'preservedProducts' | 'harvestTargets'>;
   projection?: ProjectionBasis;
 };
 
@@ -165,6 +167,24 @@ function optionalSections(sources: ExtraSources, plantings: Planting[], beds: Pl
         overflow ? 'Check quantities' : !combined ? 'Check bed conflicts' : year.partial ? 'Partial projection' : 'Projection'];
     }) });
     limits.push('Projection uses saved sowings and known tree-yield assumptions with unchanged growing area. Crop-cycle kg count in the year picking begins. Missing yields stay outside known subtotals.');
+  }
+  if (selected.includes('buyer')) {
+    const targets = readCompleteBuyerTargets(book.harvestTargets);
+    if (!targets) return null;
+    const rows: Section['rows'] = [];
+    for (const target of targets) {
+      if (target.siteId !== siteId) continue;
+      const crop = cropByKey(target.cropKey);
+      // These columns use the saved demand and plan only. The stock and harvest
+      // behind a picking or delivery claim need a live source check in the app.
+      const weeks = weeklyProductionOrders(target, []);
+      if (!crop || !weeks.length || rows.length + weeks.length > MAX_ROWS) return null;
+      for (const week of weeks) rows.push([crop.name, week.start, week.endExclusive, week.unit,
+        week.requested, week.planned, week.planningGap]);
+    }
+    sections.push({ title: 'Buyer demand and plans', columns: ['Crop', 'Start (UTC)', 'End excluded (UTC)', 'Unit',
+      'Requested', 'Planned', 'Planning gap'], rows });
+    limits.push('Buyer rows show saved requests and plans in their original units. Separate requests can share a crop and week. Partial-week demand remains unknown. No picking, allocations or deliveries are included.');
   }
   return { sections, limits };
 }
