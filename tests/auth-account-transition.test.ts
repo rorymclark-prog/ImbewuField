@@ -44,6 +44,7 @@ const pendingProfiles: PendingProfile[] = [];
 
 const harness = {
   popupError: 'auth/popup-blocked',
+  emailError: 'auth/operation-not-allowed',
   popupCalls: 0,
   redirectCalls: 0,
   firebase: { auth: fakeAuth },
@@ -85,7 +86,7 @@ export const onAuthStateChanged = (_auth, listener) =>
   harness.installAuthListener(listener);
 export const getRedirectResult = async () => null;
 export const signInWithEmailAndPassword = async () => {
-  throw { code: 'auth/operation-not-allowed' };
+  throw { code: harness.emailError };
 };
 export const createUserWithEmailAndPassword = async () => {
   throw new Error('not used by this test');
@@ -284,6 +285,14 @@ test('a direct A to B switch unmounts account state and rejects a delayed A prof
   const passwordError = await (latestAuth as ReturnType<typeof useAuth>).signIn('demo@example.invalid', 'sample-password');
   assert.match(passwordError ?? '', /Email and password sign-in is disabled/);
   assert.doesNotMatch(passwordError ?? '', /Google/, 'a disabled password provider must not blame Google');
+  // Both methods can receive the same Firebase code. Never send a Google
+  // user to change a password, or expose whether a particular email exists.
+  harness.popupError = harness.emailError = 'auth/invalid-credential';
+  const invalidGoogle = await (latestAuth as ReturnType<typeof useAuth>).signInWithGoogle();
+  assert.match(invalidGoogle ?? '', /Google sign-in failed.*Google account/);
+  assert.doesNotMatch(invalidGoogle ?? '', /password/i);
+  const mismatch = await (latestAuth as ReturnType<typeof useAuth>).signIn('demo@example.invalid', 'sample-password');
+  assert.equal(mismatch, 'Email or password is incorrect.');
   harness.popupError = 'auth/operation-not-allowed';
   const disabledGoogle = await (latestAuth as ReturnType<typeof useAuth>).signInWithGoogle();
   assert.match(disabledGoogle ?? '', /Google sign-in is disabled/);
