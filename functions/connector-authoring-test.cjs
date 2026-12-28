@@ -119,6 +119,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       { x: 0.1, y: 0.9 },
     ];
     const projected = await call('project_site_points', { siteId, points: xy });
+    await call('get_site_imagery', { siteId, source: 'registered-photo', expectedRevision: projected.revision }, true);
     const source = 'Synthetic map controls, local emulator only';
     const create = { siteId, source, expectedRevision: 'new', retryKey: 'design-one' };
     await call('create_design', { ...create, siteId: siteA }, true);

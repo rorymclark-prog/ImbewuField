@@ -3,7 +3,7 @@ import { productionRows } from './production-report';
 import { siteObservations } from './site-observations';
 import { reportPage, sharedReport } from './shared-report';
 import { matchesReportPin } from '../../../lib/assistant-report-record';
-import { funderBrief } from './funder-export';
+import { customFunderSummary, funderBrief, funderReportSections } from './funder-export';
 import { z } from 'zod';
 import { animatePlan } from './animated-plan';
 import { farmRecordsReport, farmRecordMonths } from './farm-report';
@@ -262,7 +262,9 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     const completed = [...new Set(progress.filter(r=>r.done===true && typeof r.module==='string').map(r=>r.module))];
     return {completed,assigned:assignments.filter(r=>typeof r.module==='string').map(r=>({module:r.module,due:typeof r.due_at==='string'?r.due_at:null}))};
   });
-  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{ format:z.enum(['summary','html']).default('summary') },false,async({format},c)=>{
+  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. Choose sections for a focused draft with evidence sources and gaps. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{
+    format:z.enum(['summary','html']).default('summary'), sections:funderReportSections,
+  },false,async({format,sections},c)=>{
     if (c.profile.role!=='funder' || !c.grant.orgId) fail('A connected funder organisation is required.',403);
     const funderId = c.grant.orgId;
     const programmes = await store.db.runTransaction(async tx => {
@@ -289,8 +291,8 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     }, { readOnly: true });
     const report = {status:'draft',programmes,coverage:'Published NGO production-area observations. No audited impact or financial claims.'};
     if (format==='html') return {
-      status:'draft', mimeType:'text/html;charset=utf-8', filename:'production-area-brief.html', html:funderBrief(report),
+      status:'draft', mimeType:'text/html;charset=utf-8', filename:'production-area-brief.html', html:funderBrief(report,sections),
     };
-    return report;
+    return sections ? customFunderSummary(report,sections) : report;
   });
 }

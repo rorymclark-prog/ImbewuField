@@ -4,7 +4,8 @@ import {
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
 } from '../../../lib/design-elements';
 import type { ConnectorMedia } from './media';
-import { exportMap, mapInput } from './map-sheet';
+import { landscape } from './landscape';
+import { exportMap, mapInput, registeredPreview } from './map-sheet';
 import { exportDrawing } from './design-drawing';
 import { positionPicker } from './position-picker';
 import { alignSketch } from './sketch-alignment';
@@ -208,7 +209,14 @@ function satellite(state: Canvas) {
 function convert(state: Canvas, at: InputPoint): Pair {
   if ('x' in at) return [at.x, at.y];
   if (!satellite(state)) fail('Use normalised positions on a custom or rescaled base.');
-  const xy = projectorForFrame(state.frame)([longitudeOnFrame(at.lon, state.frame.centerLng), at.lat]);
+  const lon = longitudeOnFrame(at.lon, state.frame.centerLng);
+  const [x, y] = projectorForFrame(state.frame)([lon, at.lat]);
+  // The tool's own geographic edge coordinates can project just past the frame
+  // due to rounding. Recover only the exact inverse of each edge.
+  const unproject = spatial(state);
+  const [west, north] = unproject([0, 0]);
+  const [east, south] = unproject([1, 1]);
+  const xy: Pair = [lon === west ? 0 : lon === east ? 1 : x, at.lat === north ? 0 : at.lat === south ? 1 : y];
   if (!xy.every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
     fail('A position falls outside this Studio frame. Check the site and trace. No point was clipped.');
   return xy;
@@ -399,6 +407,33 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
           return { x: xy[0], y: xy[1], lonLat: satellite(canvas) ? geographicPoint(back(xy)) : null };
         }),
       };
+    }
+  );
+  tool(
+    'get_site_imagery',
+    'Read historic imagery for an authorised garden. Choose 2021 satellite landscape context (10 m, public ESA grid requests) or a registered private aerial photo with its Studio transform. Check project_site_points for the revision first.',
+    'field:read',
+    {
+      ...selected, expectedRevision: z.union([fresh, revision]),
+      source: z.enum(['landscape-2021', 'registered-photo']),
+      registrationId: revision.optional().describe('Only for registered-photo, from list_photo_registrations.'),
+    },
+    false,
+    async ({ siteId, expectedRevision, source, registrationId }, c) => {
+      if (c.profile?.role === 'funder') fail('Use published programme reports for funder access.', 403);
+      const { state, site } = await load(c, siteId);
+      const current = state ? content(state) : 'new';
+      if (current !== expectedRevision) fail('The drawing changed. Read the current frame again.', 409);
+      if (state && !satellite(state)) fail('This view needs an unscaled satellite frame. Use a photo preview instead.', 409);
+      if (source === 'registered-photo') {
+        if (!state || !registrationId) fail('Choose a registration for an existing Studio drawing.', 409);
+        return registeredPreview(store, media, c, state, registrationId, current);
+      }
+      if (registrationId) fail('Choose registered-photo to use a registration.');
+      if (!state && Math.abs(site.lat) > 85) fail('Outside the supported satellite view.', 409);
+      const result = await landscape(state?.frame ?? studioFrame(null, site.lat, site.lon), current);
+      if ('details' in result) result.details.siteId = siteId;
+      return result;
     }
   );
   tool(

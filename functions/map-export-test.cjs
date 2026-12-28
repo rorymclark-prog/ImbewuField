@@ -143,9 +143,10 @@ async function fixture() {
       };
     },
   };
-  let registration;
+  let registration, imagery;
   registerDesign(
     (name, _description, scope, shape, write, run) => {
+      if (name === 'get_site_imagery') imagery = { scope, write, schema: z.object(shape).strict(), run };
       if (name === 'export_design_drawing') registration = { scope, write, schema: z.object(shape).strict(), run };
     },
     store,
@@ -158,8 +159,41 @@ async function fixture() {
   const baseArgs = { siteId, expectedRevision: digest(JSON.stringify(state)), format: 'map', sheet: 'whole' };
   const exportMap = async (overrides = {}) =>
     registration.run(registration.schema.parse({ ...baseArgs, ...overrides }), context);
-  return { exportMap, registration, baseArgs, accesses, data, photo };
+  const getImage = (overrides = {}, c = context) =>
+    imagery.run(imagery.schema.parse({ siteId, expectedRevision: baseArgs.expectedRevision,
+      source: 'registered-photo', registrationId, ...overrides }), c);
+  return { exportMap, registration, baseArgs, accesses, data, photo, getImage, context };
 }
+
+test('the full registered photo uses the map fit even when chat resizes it', async () => {
+  const { getImage, data, accesses } = await fixture();
+  const result = await getImage();
+  assert.ok(result instanceof AttachmentPreview);
+  const info = await sharp(Buffer.from(result.data, 'base64')).metadata();
+  assert.equal(info.width, 60);
+  assert.equal(info.height, 40);
+  assert.equal(result.details.status, 'needs-visual-review');
+  assert.equal(result.details.sha256, data.asset.sha256);
+  const { x, y } = result.details.photoToStudio;
+  for (const [row, expected] of [[x,[1,0,0]], [y,[0,1,0]]])
+    expected.forEach((value,i) => assert.ok(Math.abs(value - row[i]) < 1e-10));
+  assert.equal(accesses.downloads, 1);
+});
+
+test('imagery rejects funder access, a stale drawing, a different garden and a missing registration before downloading', async () => {
+  const { getImage, data, accesses, context } = await fixture();
+  await assert.rejects(getImage({}, { ...context, profile: { role: 'funder' } }), /published programme/);
+  await assert.rejects(getImage({expectedRevision:'new'}), /changed/);
+  await assert.rejects(getImage({registrationId:undefined}), /registration/);
+  await assert.rejects(getImage({source:'landscape-2021'}), /registered-photo/);
+  assert.equal(accesses.registrations, 0);
+  data.registration.siteId = otherSiteId;
+  await assert.rejects(getImage(), /registration/);
+  data.registration.siteId = siteId;
+  data.registration.frameFingerprint = digest('other');
+  await assert.rejects(getImage(), /registration/);
+  assert.equal(accesses.downloads, 0);
+});
 
 async function jpegBytes(preview) {
   assert.ok(preview instanceof AttachmentPreview);
