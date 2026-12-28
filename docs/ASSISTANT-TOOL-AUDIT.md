@@ -1,6 +1,18 @@
 # ImbewuField assistant coverage
 
-Version 1.4.4 has 81 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.4.5 has 82 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+
+## Attach a file from ChatGPT
+
+With the owner's selected garden and file permission, `import_chat_file`
+accepts one attachment supplied by a compatible ChatGPT host. The server
+checks the bytes, verifies the stored copy and returns its size and SHA-256.
+Supply a known source digest to prevent saving a changed copy. Confirm the
+site and checksum through `get_attachment`. The chat may transform an image.
+Without an independent digest the verified object is the copy the host sent.
+Provider downloads are restricted to allowed HTTPS file origins and 25 MiB.
+A host that cannot bind the file input cannot use this route. Never send
+a pasted source URL or silently substitute another transfer method.
 
 ## Ask for advice about one garden
 
