@@ -9,12 +9,12 @@
 // via `onChange`. Pointer-event driven (phone-first); the clientToViewBox conversion
 // mirrors HybridRender.tsx's touch-up overlay pattern.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Check, Eye, EyeOff, CopyCheck, Move, Pencil, Ruler, Satellite, Square, Sun, Undo2, X } from 'lucide-react';
 import type { CanvasFrame, DesignBaseMode, DesignCanvasState, DetectSuggestion, GroundFeatureKind, LineShape, PlacedItem, ZoneShape } from '@/lib/design-canvas';
 import { newId, groundFillPolys, groundFeatureLayer, nearestPointOnRing, normaliseRotation, MIN_MAP_TEXT_SCALE, MAX_MAP_TEXT_SCALE, clampBaseOpacity, normaliseAreaFill, parseSwaleWidthM, type AreaFillStyle } from '@/lib/design-canvas';
 import { layoutBedBlock, bedBlockPaths, bedBlockFootprintM, type BedBlockPlacement, type BedBlockSpec } from '@/lib/bed-block';
-import { layoutCanvasLabels, estimatePillWidth, groupSameLabelPills, isUsableCanvasLabelInput } from '@/lib/canvas-labels';
+import { layoutCanvasLabels, estimatePillWidth, groupSameLabelPills, type CanvasLabelInput, type PillGroupInput } from '@/lib/canvas-labels';
 import { ownedByCurrentStep } from '@/lib/glossy-filters';
 import { rectFromCorners, anyVertexInRect, itemCenterInRect, clampGroupDelta, type Rect } from '@/lib/marquee';
 import { ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS, type DesignLayerState } from '@/lib/design-elements';
@@ -1606,7 +1606,7 @@ export default function DesignCanvas({
   // the label moves by a normalised offset (stored on the shape as labelDx/labelDy), the shape
   // stays put. A tap (no move) still selects the shape. Mirrors the shape-drag preview→commit.
   // `kind` dispatches between state.zones and state.lines — same pattern as startDragShape.
-  function startDragLabel(e: React.PointerEvent, id: string, kind: 'zone' | 'line' = 'zone') {
+  function startDragLabel(e: React.PointerEvent, id: string, kind: 'zone' | 'line', offset: [number, number]) {
     if (tool !== 'select') return;
     const shape = kind === 'zone' ? state.zones.find((z) => z.id === id) : state.lines.find((l) => l.id === id);
     if (!shape) return;
@@ -1621,7 +1621,7 @@ export default function DesignCanvas({
     if (!w) return;
     armDragIntent(e);
     (e.target as Element).setPointerCapture?.(e.pointerId);
-    dragLabel.current = { id, kind, startWorldX: w[0], startWorldY: w[1], originDx: shape.labelDx ?? 0, originDy: shape.labelDy ?? 0, startClientX: e.clientX, startClientY: e.clientY, moved: false };
+    dragLabel.current = { id, kind, startWorldX: w[0], startWorldY: w[1], originDx: offset[0], originDy: offset[1], startClientX: e.clientX, startClientY: e.clientY, moved: false };
   }
 
   function moveDragLabel(e: React.PointerEvent) {
@@ -1989,130 +1989,9 @@ export default function DesignCanvas({
     return `Wind confirmed on site: ${effective.fromLabel}${when ? ` (recorded ${when})` : ''}`;
   }, [sectorModel, state.localWind]);
 
-  // GROUND LABEL DE-COLLISION. Ground features nest, so their centroids sit almost on top of each
-  // other — "Property boundary", "Lawn" and "House" traced one inside the next all land within a
-  // few pixels, which is exactly the pile Rory reported. layoutCanvasLabels is the same engine that
-  // de-collides the plant pills; here it only produces a VERTICAL offset per ring, which the render
-  // adds to the centroid. A farmer who has dragged a label keeps full control: labelMovedByUser
-  // short-circuits the auto offset entirely rather than fighting it.
-  const labelMovedByUser = useCallback(
-    (z: ZoneShape) => Math.abs(z.labelDx ?? 0) > 0.003 || Math.abs(z.labelDy ?? 0) > 0.003,
-    [],
-  );
-  // Hoisted above the label-offset memo below, which now sizes zone badges from it — a pure clamp
-  // of a prop, so it can sit anywhere before its first use.
   const mapTextScale = Number.isFinite(mapTextScaleRaw)
     ? clamp(mapTextScaleRaw, MIN_MAP_TEXT_SCALE, MAX_MAP_TEXT_SCALE)
     : 1;
-
-  /**
-   * PUSH OVERLAPPING ZONE MARKS APART — word pills AND number badges.
-   *
-   * It only ever looked at ground features (`z.feature`), so the numbered effort-zone badges were
-   * excluded from de-collision entirely: Zone 0 and Zone 1 share an edge on almost every farm, so
-   * their centroids sit close together and their badges landed on top of each other (Rory: "zone 1
-   * icon is directly over zone 0"). Nothing pushed them apart because nothing was looking.
-   *
-   * It got worse rather than better when the badges started following the Size slider — at 250%
-   * they are three times the mark they were when these offsets were last judged by eye. So the
-   * size fed to the layout engine is the badge's REAL painted size, not a constant: a bigger badge
-   * asks for more room, which is the only version of this that stays right when the slider moves.
-   *
-   * A farmer who drags a mark still wins — labelMovedByUser excludes it here, and their own
-   * labelDx/labelDy is applied on top of whatever this returns.
-   */
-  const groundLabelOffsets = useMemo(() => {
-    const out = new Map<string, number>();
-    const wordsOn = activeLayers.labels;
-    const badgesOn = activeLayers.symbols;
-    if (!wordsOn && !badgesOn) return out;
-    const rings = state.zones.filter((z) => {
-      if (z.points.length < 3 || labelMovedByUser(z)) return false;
-      return z.feature ? wordsOn : badgesOn;
-    });
-    if (rings.length < 2) return out;
-    const badgeR = 11 * mapTextScale;
-    const laid = layoutCanvasLabels(
-      rings.map((z) => {
-        const c = ringCentroid(z.points);
-        if (!z.feature) {
-          // A number badge is a DISC, so it wants the same clearance in both directions — and the
-          // radius it actually paints at, so the gap holds at every Size setting.
-          return { id: z.id, cx: c[0] * imgW, cy: c[1] * imgH, gap: 0, w: badgeR * 2, h: badgeR * 2, iconR: badgeR };
-        }
-        const text = z.name ?? GROUND_FEATURES[z.feature].label;
-        return {
-          id: z.id,
-          cx: c[0] * imgW,
-          cy: c[1] * imgH,
-          gap: 0,
-          w: estimatePillWidth(text, 11, 6, 150),
-          h: 22,
-          iconR: 0, // a ground label has no icon disc of its own to avoid
-        };
-      }).filter(isUsableCanvasLabelInput),
-    );
-    for (const pos of laid) {
-      const src = rings.find((r) => r.id === pos.id)!;
-      out.set(pos.id, pos.y / imgH - ringCentroid(src.points)[1]);
-    }
-    return out;
-  }, [state.zones, activeLayers.labels, activeLayers.symbols, mapTextScale, imgW, imgH, labelMovedByUser]);
-
-  // LINE LABEL GROUPING — the same tidy the item pills got, for lines (Rory, on seeing the item
-  // grouping land: "very nice but look at all the drip irrigation labels now?"). Identical
-  // display texts collapse to ONE pill — "Drip irrigation line ×7" — on a representative line;
-  // ids absent from the plan draw no pill at all. Selected, highlighted or mid-rename lines are
-  // exempt and always draw their OWN pill: the pill is also the tap-to-rename affordance, so a
-  // line the farmer is working with must never hide it (their pill shows the plain name; the
-  // group pill's count covers only the collapsed members). The representative prefers a member
-  // whose label has been DRAGGED (that drag said "the group's pill lives here"), then the member
-  // nearest the group's anchor centroid; ties keep first-in-array so identical designs draw
-  // identically.
-  const lineLabelPlan = (() => {
-    const plan = new Map<string, string>();
-    if (!activeLayers.labels) return plan;
-    type Cand = { id: string; ax: number; ay: number; moved: boolean };
-    const groups = new Map<string, Cand[]>();
-    for (const l of state.lines) {
-      if (!anyLayerOn(activeLayers, lineLayerKeys(l.kind))) continue;
-      if (selectedId === l.id || selectedIds.includes(l.id)) continue;
-      if (editingLabelId === l.id && editingLabelKind === 'line') continue;
-      const mid = l.points[Math.floor(l.points.length / 2)] ?? l.points[0];
-      if (!mid) continue;
-      const text = (l.name ?? LINE_KIND_LABEL[l.kind]).trim();
-      if (!text) continue;
-      const cand: Cand = {
-        id: l.id,
-        ax: mid[0] + (l.labelDx ?? 0),
-        ay: mid[1] + (l.labelDy ?? 0),
-        moved: Math.abs(l.labelDx ?? 0) > 0.003 || Math.abs(l.labelDy ?? 0) > 0.003,
-      };
-      const bucket = groups.get(text);
-      if (bucket) bucket.push(cand);
-      else groups.set(text, [cand]);
-    }
-    for (const [text, members] of groups) {
-      if (members.length === 1) {
-        plan.set(members[0].id, text);
-        continue;
-      }
-      const ax = members.reduce((s, m) => s + m.ax, 0) / members.length;
-      const ay = members.reduce((s, m) => s + m.ay, 0) / members.length;
-      const pool = members.some((m) => m.moved) ? members.filter((m) => m.moved) : members;
-      let rep = pool[0];
-      let best = Infinity;
-      for (const m of pool) {
-        const d = (m.ax - ax) ** 2 + (m.ay - ay) ** 2;
-        if (d < best) {
-          best = d;
-          rep = m;
-        }
-      }
-      plan.set(rep.id, `${text} ×${members.length}`);
-    }
-    return plan;
-  })();
 
   // Handle sizing — phone-first. A radius written in WORLD (viewBox) units, like the old
   // fixed r={14}, balloons on screen exactly when a farmer pinch-zooms in for precision —
@@ -2349,6 +2228,187 @@ export default function DesignCanvas({
     return [item.x, item.y];
   }
 
+  function effectiveShapePoints(shape: ZoneShape | LineShape, kind: 'zone' | 'line') {
+    const vertex = dragVertex.current;
+    if (vertex?.shapeId === shape.id && vertex.kind === kind && vertexPos) {
+      return shape.points.map((p, i) => i === vertex.index ? vertexPos : p);
+    }
+    const whole = dragShape.current;
+    const groupPoints = kind === 'zone' ? groupOrigins?.zoneOrigins.get(shape.id) : groupOrigins?.lineOrigins.get(shape.id);
+    const single = whole?.id === shape.id && whole.kind === kind && shapeDragDelta;
+    const delta = single || (groupPoints && clampedGroupDelta);
+    if (!delta) return shape.points;
+    const points = single ? shape.points : groupPoints ?? shape.points;
+    return points.map(([x, y]): [number, number] => [clamp01(x + delta[0]), clamp01(y + delta[1])]);
+  }
+
+  function labelOffset(shape: ZoneShape | LineShape, kind: 'zone' | 'line') {
+    const drag = dragLabel.current;
+    const dx = shape.labelDx ?? 0;
+    const dy = shape.labelDy ?? 0;
+    const hasSavedOffset = Math.abs(dx) > 0.003 || Math.abs(dy) > 0.003;
+    // Record the painted origin at pointer-down. Selection and regrouping can otherwise move
+    // the pill under the farmer's finger, or make it jump when the drag is committed.
+    if (drag?.id === shape.id && drag.kind === kind) {
+      return {
+        dx: drag.originDx + (drag.moved ? labelDragDelta?.[0] ?? 0 : 0),
+        dy: drag.originDy + (drag.moved ? labelDragDelta?.[1] ?? 0 : 0),
+        pinned: true,
+      };
+    }
+    return { dx, dy, pinned: hasSavedOffset };
+  }
+
+  const tracedInteractive = tool === 'select' && !areaFeature && lockOwnerId === null;
+  const visibleTraces = refShown ? (tracedLayers ?? []).filter((layer) => !adoptedIds.has(layer.featureId)).map((layer) => {
+    const vegetableField = rivierView && layer.featureId === 'rivier-uitsig-outline-v01';
+    const [nx, ny] = ringCentroid(layer.points);
+    return {
+      layer,
+      isActive: tracedInteractive && activeTracedId === layer.featureId,
+      showLabel: activeLayers.labels && !(vegetableField && view.k > 2),
+      cx: nx * imgW,
+      cy: ny * imgH,
+      labelY: ny * imgH - (vegetableField ? worldPx(26) : 0),
+      scale: rivierView ? worldPx(1.25) : chrome(1),
+      text: rivierView && layer.featureId.startsWith('rivier-uitsig-outline-') ? layer.name.split(' · ')[0] : layer.name,
+    };
+  }) : [];
+  const visibleZones = state.zones.filter((zone) => (
+    (zone.feature ? activeLayers[groundFeatureLayer(zone.feature)] : activeLayers.zones) &&
+    plantingPresentation(plantingSublayerForZone(zone)).visible &&
+    layerElementPresentation(layerElementKeyForZone(zone)).visible
+  )).map((zone) => {
+    const points = effectiveShapePoints(zone, 'zone');
+    const centroid = ringCentroid(points);
+    const practiceBank = rivierView && zone.id.startsWith('rivier-uitsig-bank-');
+    return {
+      zone, points, centroid, practiceBank,
+      showLabel: activeLayers.labels && state.step !== 'zones' && (!practiceBank || view.k > 2),
+      editing: !!zone.feature && editingLabelId === zone.id && editingLabelKind === 'zone',
+      scale: practiceBank ? worldPx(1.2) : chrome(1),
+      offset: labelOffset(zone, 'zone'),
+    };
+  });
+  const visibleLines = state.lines.flatMap((line) => {
+    const water = waterPresentation(waterInfrastructureForLine(line.kind));
+    if (!water.visible || !plantingPresentation(plantingSublayerForLine(line.kind)).visible ||
+      !layerElementPresentation(layerElementKeyForLine(line.kind)).visible ||
+      !anyLayerOn(activeLayers, lineLayerKeys(line.kind))) return [];
+    const points = effectiveShapePoints(line, 'line');
+    const mid = points[Math.floor(points.length / 2)] ?? points[0];
+    return [{ line, points, mid, water, offset: labelOffset(line, 'line') }];
+  });
+  const visibleItems = state.items.flatMap((item) => {
+    const def = ELEMENTS_BY_ID[item.defId];
+    const water = waterPresentation(waterInfrastructureForElement(item.defId));
+    if (!def || !water.visible || !plantingPresentation(plantingSublayerForElement(item.defId)).visible ||
+      !layerElementPresentation(layerElementKeyForItem(item.defId)).visible ||
+      !anyLayerOn(activeLayers, itemLayerKeys(item.defId))) return [];
+    const resize = item.id === dragResizeId.current ? resizePreview : null;
+    const wM = resize?.wM ?? item.wM ?? def.wM;
+    const hM = resize?.hM ?? item.hM ?? def.hM;
+    const wPx = wM / mPerPx;
+    const hPx = hM / mPerPx;
+    const [nx, ny] = effectiveItemPos(item);
+    const iconDiscR = chrome(clamp(6, Math.min(wPx, hPx) * 0.28, 11)) * mapTextScale;
+    return [{ item, def, water, wM, hM, wPx, hPx, cx: nx * imgW, cy: ny * imgH, iconDiscR, isResizingThis: !!resize }];
+  });
+
+  const PILL_FS = 9 * mapTextScale;
+  const PILL_PADX = 5 * mapTextScale;
+  const PILL_H = 16 * mapTextScale;
+  const PILL_MAX = 120 * mapTextScale;
+  const itemPills = new Map<string, { text: string; cx: number; cy: number; gap: number; iconR: number; opacity: number }>();
+  const linePills = new Map<string, { text: string; editing: boolean }>();
+  const labelInputs: CanvasLabelInput[] = [];
+
+  // A tank's name, the line feeding it, and nearby ground labels compete for the same space.
+  // Use one pass in SVG world units, with the same zoom compensation as the painted text.
+  if (activeLayers.labels) {
+    const itemText = (item: PlacedItem, name: string) => {
+      const label = item.label ?? name;
+      return item.note ? `${label} · ${item.note}` : label;
+    };
+    const itemGroups = groupSameLabelPills(visibleItems.flatMap(({ item, def, cx, cy, iconDiscR }) =>
+      (!item.fieldBlockId || selectedId === item.id) && [cx, cy, iconDiscR].every(Number.isFinite)
+        ? [{ id: item.id, cx, cy, text: itemText(item, def.name) }]
+        : [],
+    ));
+    for (const { item, water, cx, cy, iconDiscR } of visibleItems) {
+      const group = itemGroups.get(item.id);
+      if (!group && !activeLayers.symbols) continue;
+      const id = `item:${item.id}`;
+      const iconR = activeLayers.symbols ? iconDiscR : 0;
+      const gap = iconR + chrome(9);
+      const text = group?.text ?? '';
+      const iconStroke = Math.max(chrome(1), iconDiscR * 0.16);
+      labelInputs.push({
+        id, cx, cy, gap, iconR: activeLayers.symbols ? iconR + iconStroke / 2 : 0,
+        w: chrome(estimatePillWidth(text, PILL_FS, PILL_PADX, PILL_MAX)),
+        h: chrome(PILL_H), suppressPill: !group,
+      });
+      if (group) itemPills.set(id, { text, cx, cy, gap, iconR, opacity: water.opacity });
+    }
+
+    const lineGroupMembers: PillGroupInput[] = [];
+    for (const { line, mid, offset } of visibleLines) {
+      const selected = selectedId === line.id;
+      if (!mid || (line.fieldBlockId && !selected)) continue;
+      const editing = editingLabelId === line.id && editingLabelKind === 'line';
+      const text = line.name ?? LINE_KIND_LABEL[line.kind];
+      const dragging = dragLabel.current?.id === line.id && dragLabel.current.kind === 'line';
+      if (selected || selectedIds.includes(line.id) || editing || dragging) {
+        if (text) linePills.set(line.id, { text, editing });
+      } else if (text.trim()) {
+        const cx = mid[0] + offset.dx;
+        const cy = mid[1] + offset.dy;
+        if (Number.isFinite(cx) && Number.isFinite(cy)) {
+          lineGroupMembers.push({ id: line.id, text: text.trim(), cx, cy, pinned: offset.pinned });
+        }
+      }
+    }
+    for (const [id, group] of groupSameLabelPills(lineGroupMembers)) {
+      linePills.set(id, { text: group.text, editing: false });
+    }
+    for (const { line, mid, offset } of visibleLines) {
+      const pill = linePills.get(line.id);
+      if (!pill || !mid) continue;
+      labelInputs.push({
+        id: `line:${line.id}`, cx: (mid[0] + offset.dx) * imgW, cy: (mid[1] + offset.dy) * imgH,
+        gap: 0, iconR: 0, pinned: offset.pinned,
+        w: chrome(pill.editing ? 150 : estimatePillWidth(pill.text, 9.5, 8, 112)),
+        h: chrome(pill.editing ? (line.kind === 'swale' ? 68 : 30) : 22),
+      });
+    }
+    for (const { layer, isActive, showLabel, cx, labelY, scale, text } of visibleTraces) {
+      if (isActive || !showLabel) continue;
+      labelInputs.push({
+        id: `trace:${layer.featureId}`, cx, cy: labelY, gap: 0, iconR: 0,
+        w: scale * estimatePillWidth(text, 9, 7, 112), h: scale * 20,
+      });
+    }
+  }
+  for (const { zone, points, centroid, showLabel, editing, scale, offset } of visibleZones) {
+    if (points.length < 3) continue;
+    const id = `zone:${zone.id}`;
+    const [nx, ny] = centroid;
+    const cx = (nx + offset.dx) * imgW;
+    const cy = (ny + offset.dy) * imgH;
+    if (zone.feature && (showLabel || editing)) {
+      const text = zone.name ?? GROUND_FEATURES[zone.feature].label;
+      labelInputs.push({
+        id, cx, cy, gap: 0, iconR: 0, pinned: offset.pinned,
+        w: scale * (editing ? 150 : estimatePillWidth(text, 9.5, 8, 112)),
+        h: scale * (editing ? (zone.feature === 'terrace_bank' ? 86 : 59) : 22),
+      });
+    } else if (!zone.feature && activeLayers.symbols) {
+      const diameter = chrome(24.5 * mapTextScale);
+      labelInputs.push({ id, cx, cy, gap: 0, iconR: 0, w: diameter, h: diameter, pinned: offset.pinned });
+    }
+  }
+  const labelPositions = new Map(layoutCanvasLabels(labelInputs).map((label) => [label.id, label]));
+
   // touchAction 'none' whenever a two-finger pinch could occur (always, so the browser
   // never intercepts the gesture for native pinch-zoom/scroll) — panning/placing rely on
   // preventDefault + our own pointer handlers either way.
@@ -2540,29 +2600,14 @@ export default function DesignCanvas({
 
         {/* Traced layers — everything the farmer drew on the live map, shown here as
             dotted, colour-coded reference shapes. Tap one (in Select mode) to reveal
-            "Use in design", which adopts it into an editable shape — no redraw. Adopted
-            ones dim and drop the affordance so they can't be added twice. */}
+            "Use in design", which adopts it into an editable shape without redrawing it. */}
         {/* Hide a traced source once it's been ADOPTED into the design — the solid adopted shape
             IS that geometry now, so the dimmed dotted ghost + its second label were pure
             duplication (Rory: "duplications which I want to avoid"). Filter, don't dim. */}
-        {refShown && (tracedLayers ?? []).filter((layer) => !adoptedIds.has(layer.featureId)).map((layer) => {
-          const adopted = false;
-          // Also OFF while a ground-feature chip is armed: otherwise, with Lawn/Patio armed, a tap
-          // on the overlapping traced HOUSE would adopt it (adoptTracedLayer hardcodes roof/
-          // structure→house, ignoring areaFeature) — so "add a Lawn" silently became "House"
-          // (Rory). Disarm the chip to adopt intentionally.
-          // lockOwnerId: the traced layer is a THIRD channel with its own active id, so without
-          // this it would keep popping its "Use in design" card over a shape you are editing.
-          const interactive = tool === 'select' && !adopted && !areaFeature && lockOwnerId === null;
-          // Only reveal the adopt button in Select mode, so an armed draw tool can neither
-          // trigger adoption nor have the button overlap the drawing surface.
-          const isActive = activeTracedId === layer.featureId && interactive;
-          // Leave the two banks legible at farm scale and give them the focus when zoomed in.
-          const vegetableField = rivierView && layer.featureId === 'rivier-uitsig-outline-v01';
-          const centroid = ringCentroid(layer.points);
-          const cx = centroid[0] * imgW;
-          const cy = centroid[1] * imgH;
-          const labelY = vegetableField ? cy - worldPx(26) : cy;
+        {visibleTraces.map(({ layer, isActive, cx, cy, labelY, scale, text }) => {
+          const interactive = tracedInteractive;
+          const pillId = `trace:${layer.featureId}`;
+          const pill = labelPositions.get(pillId);
           const onTracedDown = (e: React.PointerEvent) => {
             if (!interactive) return;
             e.stopPropagation();
@@ -2575,7 +2620,7 @@ export default function DesignCanvas({
             onPointerDown: onTracedDown,
           };
           return (
-            <g key={`traced-${layer.featureId}`} opacity={(adopted ? 0.4 : 1) * refOpacityFactor}>
+            <g key={`traced-${layer.featureId}`} opacity={refOpacityFactor}>
               {layer.render === 'polygon' ? (
                 <>
                   <polygon
@@ -2625,15 +2670,17 @@ export default function DesignCanvas({
                   />
                 </>
               )}
-              {/* Name tag — sits at the centroid so the farmer can see what each traced
-                  shape is. When active, the tag is replaced by the "Use in design" button.
-                  Hidden when the Labels layer is off (declutter). */}
-              {!isActive && activeLayers.labels && !(vegetableField && view.k > 2) && (
-                <g transform={`translate(${cx.toFixed(1)},${labelY.toFixed(1)})`} pointerEvents="none">
-                  {/* Counter-scaled like the item pills: a name tag is chrome, not geometry, so
-                      it keeps one screen size at every zoom instead of ballooning with the map. */}
-                  <g transform={`scale(${(rivierView ? worldPx(1.25) : 1 / view.k).toFixed(3)})`}>
-                  <foreignObject x={-56} y={-10} width={112} height={20} style={{ overflow: 'visible' }}>
+              {pill && (
+                <g pointerEvents="none">
+                  {Math.abs(pill.y - labelY) > 0.01 && (() => {
+                    const anchor = layer.render === 'polygon'
+                      ? nearestPointOnRing(layer.points, [pill.x / imgW, pill.y / imgH])
+                      : [cx / imgW, cy / imgH];
+                    return <line data-canvas-leader={pillId} x1={anchor[0] * imgW} y1={anchor[1] * imgH} x2={pill.x} y2={pill.y}
+                      stroke={layer.color} strokeWidth={chrome(1.4)} strokeDasharray={chromeDash('2 2')} opacity={0.75} />;
+                  })()}
+                  <g transform={`translate(${pill.x.toFixed(1)},${pill.y.toFixed(1)}) scale(${scale.toFixed(3)})`}>
+                  <foreignObject data-canvas-label={pillId} x={-56} y={-10} width={112} height={20} style={{ overflow: 'visible' }}>
                     <div
                       style={{
                         fontSize: 9,
@@ -2644,19 +2691,17 @@ export default function DesignCanvas({
                         border: `1px solid ${layer.color}`,
                         borderRadius: 8,
                         padding: '1px 6px',
-                        // display:table shrink-wraps like inline-block but lets margin auto centre
-                        // the pill on the anchor — inline-block left-aligned short names inside the
-                        // 112px foreignObject, so the leader pointed at empty air beside the pill.
-                        display: 'table',
+                        // Centre the measured pill on its leader and contain long custom names.
+                        width: 'max-content',
                         margin: '0 auto',
                         maxWidth: 112,
+                        boxSizing: 'border-box',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      {adopted && <Check size={11} aria-hidden style={{ display: 'inline-block', verticalAlign: '-1px', marginRight: 3 }} />}
-                      {rivierView && layer.featureId.startsWith('rivier-uitsig-outline-') ? layer.name.split(' · ')[0] : layer.name}
+                      {text}
                     </div>
                   </foreignObject>
                   </g>
@@ -2712,18 +2757,9 @@ export default function DesignCanvas({
             the browser delivers the event to whatever is on top. Sorting only lifts the single
             selected shape to the end; every other keeps its order and the array is untouched —
             presentation, never saved geometry. */}
-        {[...state.zones]
-          .sort((a, b) => (a.id === selectedId ? 1 : 0) - (b.id === selectedId ? 1 : 0))
-          .map((z) => {
-            // AUTO-SEPARATED LABELS. Nested rings share a centroid almost exactly — a lawn drawn
-            // just inside the property boundary puts "Lawn" and "Property boundary" on top of each
-            // other, which is what Rory saw. layoutCanvasLabels (the engine already de-colliding
-            // the plant pills) pushes them apart; a farmer who drags a label still wins, because
-            // their labelDx/labelDy is applied on top of the auto position.
-            const auto = groundLabelOffsets.get(z.id) ?? 0;
-            if (z.feature ? !activeLayers[groundFeatureLayer(z.feature)] : !activeLayers.zones) return null;
-            if (!plantingPresentation(plantingSublayerForZone(z)).visible) return null;
-            if (!layerElementPresentation(layerElementKeyForZone(z)).visible) return null;
+        {visibleZones
+          .sort((a, b) => Number(a.zone.id === selectedId) - Number(b.zone.id === selectedId))
+          .map(({ zone: z, points: effectivePoints, centroid, practiceBank, showLabel: featureLabelsOn, editing, scale, offset }) => {
             // Not owned by the current wizard step (e.g. the boundary while on Zones) — still
             // rendered for context, but locked: dimmed, and its own hit-targets inert (see
             // ownedByCurrentStep + the startDrag* guards above). `interactive` additionally
@@ -2747,35 +2783,18 @@ export default function DesignCanvas({
             const isHighlighted = selectedIds.includes(z.id);
             const isDraggingVertexOfThisShape = dragVertex.current?.shapeId === z.id && dragVertex.current.kind === 'zone' && vertexPos;
             const isDraggingWholeShape = dragShape.current?.id === z.id && dragShape.current.kind === 'zone' && shapeDragDelta;
-            const groupOrigin = groupOrigins?.zoneOrigins.get(z.id);
-            const isGroupDraggingThis = groupOrigin && clampedGroupDelta;
-            const effectivePoints = isDraggingVertexOfThisShape
-              ? z.points.map((p, i) => (i === dragVertex.current!.index ? vertexPos! : p))
-              : isDraggingWholeShape
-              ? z.points.map(([x, y]) => [clamp01(x + shapeDragDelta![0]), clamp01(y + shapeDragDelta![1])] as [number, number])
-              : isGroupDraggingThis
-              ? groupOrigin.map(([x, y]) => [clamp01(x + clampedGroupDelta[0]), clamp01(y + clampedGroupDelta[1])] as [number, number])
-              : z.points;
-            const centroid = ringCentroid(effectivePoints);
             const onZonePointerDown = (e: React.PointerEvent) => startDragShape(e, z.id, 'zone');
-            // The name label can be dragged off the shape (labelDx/labelDy); show a live preview
-            // while dragging, and a thin leader back to the centroid once it's been moved.
-            const isDraggingThisLabel = dragLabel.current?.id === z.id && dragLabel.current?.moved && labelDragDelta;
-            const ldx = (z.labelDx ?? 0) + (isDraggingThisLabel ? labelDragDelta![0] : 0);
-            const ldy = (z.labelDy ?? 0) + (isDraggingThisLabel ? labelDragDelta![1] : 0);
-            const labelCx = centroid[0] + ldx;
-            const labelCy = centroid[1] + ldy + (labelMovedByUser(z) ? 0 : auto);
-            const labelMoved = Math.abs(ldx) > 0.003 || Math.abs(ldy) > 0.003 || Math.abs(auto) > 0.003;
-            // The leader lands on the ring's EDGE nearest the label, never its centroid — see
-            // nearestPointOnRing. A property boundary's centroid is the middle of the plot, i.e. the
-            // house, so a dragged boundary label pointed straight at the roof.
+            const pillId = `zone:${z.id}`;
+            const pill = labelPositions.get(pillId);
+            const naturalX = centroid[0] + offset.dx;
+            const naturalY = centroid[1] + offset.dy;
+            const labelCx = pill ? pill.x / imgW : naturalX;
+            const labelCy = pill ? pill.y / imgH : naturalY;
+            const labelMoved = Math.abs(offset.dx) > 0.003 || Math.abs(offset.dy) > 0.003 ||
+              (pill && Math.abs(pill.y - naturalY * imgH) > 0.01);
+            // A boundary or roof label points to its own edge, even if its centre sits on a house.
             const leaderAnchor = nearestPointOnRing(effectivePoints, [labelCx, labelCy]);
-            // Ground-feature word-pills (House/Lawn/Paving…) are useful context on most steps but
-            // buried the map in text on the Zones step ("words almost the whole screen"). Hide the
-            // WORDS there — the coloured fills still orient you — while keeping zone number badges.
-            const practiceBank = rivierView && z.id.startsWith('rivier-uitsig-bank-');
-            const featureLabelsOn = activeLayers.labels && state.step !== 'zones' && (!practiceBank || view.k > 2);
-            const labelVisible = feat ? featureLabelsOn : true;
+            const labelVisible = feat ? featureLabelsOn : activeLayers.symbols;
             return (
               <g key={z.id} opacity={owned || (practiceBank && state.step === 'review') ? 1 : LOCKED_OPACITY}>
                 {/* Invisible fat hit-stroke along the edge — thin/narrow beds have little
@@ -2829,6 +2848,7 @@ export default function DesignCanvas({
                 )}
                 {labelMoved && labelVisible && (
                   <line
+                    data-canvas-leader={pillId}
                     x1={(leaderAnchor[0] * imgW).toFixed(1)}
                     y1={(leaderAnchor[1] * imgH).toFixed(1)}
                     x2={(labelCx * imgW).toFixed(1)}
@@ -2842,15 +2862,15 @@ export default function DesignCanvas({
                 )}
                 <g
                   transform={`translate(${(labelCx * imgW).toFixed(1)},${(labelCy * imgH).toFixed(1)})`}
-                  onPointerDown={(e) => startDragLabel(e, z.id)}
+                  onPointerDown={(e) => startDragLabel(e, z.id, 'zone', [labelCx - centroid[0], labelCy - centroid[1]])}
                   style={{ cursor: interactive ? 'move' : 'default', pointerEvents: interactive ? 'auto' : 'none' }}
                 >
                   {/* Counter-scaled: the name pill, the editor and the zone badge are chrome, not
                       geometry — one screen size at every zoom. Drag/edit handlers live on the
                       OUTER group and work in world units, so behaviour is untouched. */}
-                  <g transform={`scale(${(practiceBank ? worldPx(1.2) : 1 / view.k).toFixed(3)})`}>
+                  <g transform={`scale(${scale.toFixed(3)})`}>
                   {feat ? (
-                    editingLabelId === z.id ? (
+                    editing ? (
                       (() => {
                         const isTerraceBank = z.feature === 'terrace_bank';
                         const rows = isTerraceBank ? 3 : 2;
@@ -2935,7 +2955,7 @@ export default function DesignCanvas({
                         );
                       })()
                     ) : featureLabelsOn ? (
-                    <foreignObject x={-56} y={-11} width={112} height={22} style={{ overflow: 'visible' }}>
+                    <foreignObject data-canvas-label={pillId} x={-56} y={-11} width={112} height={22} style={{ overflow: 'visible' }}>
                       <div
                         style={{
                           fontSize: 9.5,
@@ -2947,11 +2967,10 @@ export default function DesignCanvas({
                           border: `1px solid ${color}`,
                           borderRadius: 9,
                           padding: '1px 7px',
-                          // See the traced-layer pill above: table + auto margins centre the pill
-                          // on its anchor so the label leader actually meets it.
-                          display: 'table',
+                          width: 'max-content',
                           margin: '0 auto',
                           maxWidth: 112,
+                          boxSizing: 'border-box',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -3084,32 +3103,18 @@ export default function DesignCanvas({
             Selected renders last, as in the zones loop above. Lines are the worse case: they paint
             after EVERY zone unconditionally, so a fence or a path laid over a bed put its whole
             cased stroke on top of that bed's editing chrome. */}
-        {[...state.lines]
-          .sort((a, b) => (a.id === selectedId ? 1 : 0) - (b.id === selectedId ? 1 : 0))
-          .map((line) => {
-            const water = waterPresentation(waterInfrastructureForLine(line.kind));
-            if (!water.visible) return null;
-            if (!plantingPresentation(plantingSublayerForLine(line.kind)).visible) return null;
-            if (!layerElementPresentation(layerElementKeyForLine(line.kind)).visible) return null;
-            if (!anyLayerOn(activeLayers, lineLayerKeys(line.kind))) return null;
+        {visibleLines
+          .sort((a, b) => Number(a.line.id === selectedId) - Number(b.line.id === selectedId))
+          .map(({ line, points: effectivePoints, mid, water, offset }) => {
             const style = lineStroke(line.kind, earthworksOnly, line.widthM, mPerPx > 0 ? 1 / mPerPx : undefined);
             // See the zones loop above — same step-ownership lock (Rory's boundary-grab bug).
             const owned = ownedByCurrentStep(state.step, { kind: 'line', lineKind: line.kind });
             const interactive = tool === 'select' && owned && canMoveLine(line) && !lockedOut(line.id);
             const isSelected = selectedId === line.id;
             const isHighlighted = selectedIds.includes(line.id);
-            const isDraggingVertexOfThisShape = dragVertex.current?.shapeId === line.id && dragVertex.current.kind === 'line' && vertexPos;
-            const isDraggingWholeShape = dragShape.current?.id === line.id && dragShape.current.kind === 'line' && shapeDragDelta;
-            const groupOrigin = groupOrigins?.lineOrigins.get(line.id);
-            const isGroupDraggingThis = groupOrigin && clampedGroupDelta;
-            const effectivePoints = isDraggingVertexOfThisShape
-              ? line.points.map((p, i) => (i === dragVertex.current!.index ? vertexPos! : p))
-              : isDraggingWholeShape
-              ? line.points.map(([x, y]) => [clamp01(x + shapeDragDelta![0]), clamp01(y + shapeDragDelta![1])] as [number, number])
-              : isGroupDraggingThis
-              ? groupOrigin.map(([x, y]) => [clamp01(x + clampedGroupDelta[0]), clamp01(y + clampedGroupDelta[1])] as [number, number])
-              : line.points;
-            const mid = effectivePoints[Math.floor(effectivePoints.length / 2)] ?? effectivePoints[0];
+            const pillId = `line:${line.id}`;
+            const pill = labelPositions.get(pillId);
+            const linePill = linePills.get(line.id);
             return (
               <g key={line.id} opacity={(owned ? 1 : LOCKED_OPACITY) * water.opacity}>
                 {/* Invisible fat hit-stroke — thin visible lines are hard to tap precisely,
@@ -3158,30 +3163,17 @@ export default function DesignCanvas({
                 {isHighlighted && (
                   <polyline points={polylinePoints(effectivePoints, imgW, imgH)} fill="none" stroke={GOLD} strokeWidth={chrome(3)} strokeDasharray={chromeDash('4 3')} strokeLinecap="round" pointerEvents="none" />
                 )}
-                {/* Name-pill label at the line's midpoint (or wherever it's been dragged to) —
-                    the SAME pattern as the ground-feature label pill above, generalised to lines.
-                    No LineShape kind had an on-canvas label before this: "there's no label for
-                    swales" turned out to be true of every kind, not just swales. */}
-                {activeLayers.labels && mid && (!line.fieldBlockId || isSelected) && (() => {
-                  const isDraggingThisLabel =
-                    dragLabel.current?.id === line.id && dragLabel.current?.kind === 'line' && dragLabel.current?.moved && labelDragDelta;
-                  const ldx = (line.labelDx ?? 0) + (isDraggingThisLabel ? labelDragDelta![0] : 0);
-                  const ldy = (line.labelDy ?? 0) + (isDraggingThisLabel ? labelDragDelta![1] : 0);
-                  const labelCx = mid[0] + ldx;
-                  const labelCy = mid[1] + ldy;
-                  const labelMoved = Math.abs(ldx) > 0.003 || Math.abs(ldy) > 0.003;
-                  const isEditingThis = editingLabelId === line.id && editingLabelKind === 'line';
-                  // Grouped away? An exempt line (selected/highlighted/mid-rename) always keeps
-                  // its OWN plain-named pill; everyone else defers to lineLabelPlan — the
-                  // representative carries "Drip irrigation line ×7" and the rest draw nothing.
-                  const pillText = isSelected || isHighlighted || isEditingThis
-                    ? line.name ?? LINE_KIND_LABEL[line.kind]
-                    : lineLabelPlan.get(line.id);
-                  if (!pillText) return null;
+                {mid && pill && linePill && (() => {
+                  const labelCx = pill.x / imgW;
+                  const labelCy = pill.y / imgH;
+                  const labelMoved = Math.abs(offset.dx) > 0.003 || Math.abs(offset.dy) > 0.003 ||
+                    Math.abs(pill.y - (mid[1] + offset.dy) * imgH) > 0.01;
+                  const { text: pillText, editing: isEditingThis } = linePill;
                   return (
                     <>
                       {labelMoved && (
                         <line
+                          data-canvas-leader={pillId}
                           x1={(mid[0] * imgW).toFixed(1)}
                           y1={(mid[1] * imgH).toFixed(1)}
                           x2={(labelCx * imgW).toFixed(1)}
@@ -3195,7 +3187,7 @@ export default function DesignCanvas({
                       )}
                       <g
                         transform={`translate(${(labelCx * imgW).toFixed(1)},${(labelCy * imgH).toFixed(1)})`}
-                        onPointerDown={(e) => startDragLabel(e, line.id, 'line')}
+                        onPointerDown={(e) => startDragLabel(e, line.id, 'line', [labelCx - mid[0], labelCy - mid[1]])}
                         style={{ cursor: interactive ? 'move' : 'default', pointerEvents: interactive ? 'auto' : 'none' }}
                       >
                       {/* Counter-scaled — pill and editor are chrome, constant screen size. */}
@@ -3296,7 +3288,7 @@ export default function DesignCanvas({
                           </foreignObject>;
                           })()
                         ) : (
-                          <foreignObject x={-56} y={-11} width={112} height={22} style={{ overflow: 'visible' }}>
+                          <foreignObject data-canvas-label={pillId} x={-56} y={-11} width={112} height={22} style={{ overflow: 'visible' }}>
                             <div
                               style={{
                                 fontSize: 9.5,
@@ -3308,11 +3300,10 @@ export default function DesignCanvas({
                                 border: `1px solid ${style.stroke}`,
                                 borderRadius: 9,
                                 padding: '1px 7px',
-                                // See the traced-layer pill above: table + auto margins centre the
-                                // pill on its anchor so the label leader actually meets it.
-                                display: 'table',
+                                width: 'max-content',
                                 margin: '0 auto',
                                 maxWidth: 112,
+                                boxSizing: 'border-box',
                                 whiteSpace: 'nowrap',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
@@ -3615,49 +3606,13 @@ export default function DesignCanvas({
             neighbours and could not be grabbed. Reported live 2026-07-27. Sorting only lifts the
             single selected item to the end; every other item keeps its original paint order, and
             the array itself is untouched — this is presentation, never saved geometry. */}
-        {[...state.items]
-          .sort((a, b) => (a.id === selectedId ? 1 : 0) - (b.id === selectedId ? 1 : 0))
-          .map((item) => {
-          const def = ELEMENTS_BY_ID[item.defId];
-          if (!def) return null;
-          const water = waterPresentation(waterInfrastructureForElement(item.defId));
-          if (!water.visible) return null;
-          if (!plantingPresentation(plantingSublayerForElement(item.defId)).visible) return null;
-          if (!layerElementPresentation(layerElementKeyForItem(item.defId)).visible) return null;
-          if (!anyLayerOn(activeLayers, itemLayerKeys(item.defId))) return null;
-
-          const isResizingThis = item.id === dragResizeId.current && resizePreview;
-          const wM = isResizingThis ? resizePreview!.wM : item.wM ?? def.wM;
-          const hM = isResizingThis ? resizePreview!.hM : item.hM ?? def.hM;
-          // TRUE SCALE, ALWAYS. This used to be Math.max(wM / mPerPx, 6) — a floor on the drawn
-          // FOOTPRINT — and the rect below has called itself the "true-scale footprint" the whole
-          // time it was not one.
-          //
-          // The floor is invisible on a small plot and grows with the farm. A 0,52 m vetiver row
-          // computes to 5.6 canvas units on the demo (floored to 6: harmless), but to 1.9 on a farm
-          // three times the size, where it is still drawn at 6 — three times its saved width. The
-          // farmer then DRAFTS AGAINST THAT: lays out plots against a hedge the editor is drawing
-          // three times too fat, exports the sheet, and the sheet — which does draw true — looks
-          // wrong. Rory, twice, from opposite directions: "this is how wide the vetiver is and
-          // [this] is how wide you keep making it", then "it's not wide enough … it MUST be drawn
-          // to the same size I drafted it in the design studio." Both reports are the same bug, and
-          // it was never in the sheets.
-          //
-          // This is the rule the sheet code already states (see plantingFeaturePresentationDimensions
-          // and vetiverHedgeGeometry): a legibility floor may rescue a mark that is too small to
-          // SEE; it may never restate a width the farmer set. The editor is where that matters most,
-          // because it is the drawing being designed against.
-          //
-          // What the floor was really buying is a grab target — a 2-unit strip is not clickable — so
-          // that is what it now buys, invisibly, and nothing else. See hitW/hitH below.
-          const wPx = wM / mPerPx;
-          const hPx = hM / mPerPx;
+        {visibleItems
+          .sort((a, b) => Number(a.item.id === selectedId) - Number(b.item.id === selectedId))
+          .map(({ item, def, water, wM, hM, wPx, hPx, cx, cy, iconDiscR, isResizingThis }) => {
+          // Keep the grab target separate from the true measured footprint.
           const isGate = item.defId === 'gate';
           const hitW = Math.max(wPx, chrome(isGate ? 44 : MIN_ITEM_HIT_PX));
           const hitH = Math.max(hPx, chrome(isGate ? 44 : MIN_ITEM_HIT_PX));
-          const [px, py] = effectiveItemPos(item);
-          const cx = px * imgW;
-          const cy = py * imgH;
           const isSelected = selectedId === item.id;
           const isHighlighted = selectedIds.includes(item.id);
           // See the zones loop above — same step-ownership lock (Rory's boundary-grab bug).
@@ -3666,7 +3621,6 @@ export default function DesignCanvas({
           // The icon disc is a map SYMBOL, not geometry: chrome() holds it at one screen size at
           // every zoom (identical at k=1). Zoomed in it used to balloon with the footprint until
           // seven bed icons drowned the beds themselves (Rory: "maybe icons too?").
-          const iconDiscR = chrome(clamp(6, Math.min(wPx, hPx) * 0.28, 11)) * mapTextScale;
           const fontSize = iconDiscR * 1.05;
           const labelText = item.label ?? def.name;
           const labelFull = item.note ? `${labelText} · ${item.note}` : labelText;
@@ -3867,131 +3821,60 @@ export default function DesignCanvas({
           );
         })}
 
-        {/* ── Item label pills, laid out as ONE set ──────────────────────────────────────────
-            Drawn after every footprint so a pill is never buried under a neighbour's canopy, and
-            laid out through layoutCanvasLabels so pills that would overlap get pushed apart and
-            given a leader line home. This used to be a fixed offset inside the per-item loop, with
-            overlaps resolved by paint order alone: measured on a 7-plant guild at real spacing,
-            FOUR of seven pills sat closer to a neighbour's icon than to their own, which is why
-            the map appeared to name the wrong plant. */}
-        {activeLayers.labels && (() => {
-          // Every pill dimension scales together off the farmer's Size slider, so the text, its
-          // padding, its height and its wrap width stay in proportion — scaling the font alone
-          // would push type out of a fixed-height pill. The de-collision engine reads these same
-          // numbers, so bigger labels also claim more room and re-flow instead of overlapping.
-          const PILL_FS = 9 * mapTextScale, PILL_PADX = 5 * mapTextScale,
-                PILL_H = 16 * mapTextScale, PILL_MAX = 120 * mapTextScale;
-          const shown = state.items
-            .map((item) => {
-              // The named field is the readable overview. Hundreds of unique
-              // bed pills obscure its layout; selecting a bed reveals its name.
-              if (item.fieldBlockId && selectedId !== item.id) return null;
-              const def = ELEMENTS_BY_ID[item.defId];
-              if (!def) return null;
-              const water = waterPresentation(waterInfrastructureForElement(item.defId));
-              if (!water.visible) return null;
-              if (!plantingPresentation(plantingSublayerForElement(item.defId)).visible) return null;
-              if (!layerElementPresentation(layerElementKeyForItem(item.defId)).visible) return null;
-              if (!anyLayerOn(activeLayers, itemLayerKeys(item.defId))) return null;
-              const [nx, ny] = effectiveItemPos(item);
-              const isResizingThis = item.id === dragResizeId.current && resizePreview;
-              const wM = isResizingThis ? resizePreview!.wM : item.wM ?? def.wM;
-              const hM = isResizingThis ? resizePreview!.hM : item.hM ?? def.hM;
-              // True scale, as above — a label placed off a floored footprint sits away from the
-              // thing it names by exactly the amount the floor was lying by.
-              const wPx = wM / mPerPx;
-              const hPx = hM / mPerPx;
-              const text = item.note
-                ? `${item.label ?? def.name} · ${item.note}`
-                : item.label ?? def.name;
-              // Gap is measured off the ICON DISC, not the footprint. It used to be hPx/2 + 9 —
-              // half of THIS plant's own canopy — so a 9 m macadamia's pill sat ~29 units below its
-              // icon while a 2.5 m pawpaw's sat ~9 below, and pills from icons at different heights
-              // converged into one band while their icons stayed spread out.
-              const iconDiscR = activeLayers.symbols ? chrome(clamp(6, Math.min(wPx, hPx) * 0.28, 11)) * mapTextScale : 0;
-              return {
-                id: item.id,
-                cx: nx * imgW,
-                cy: ny * imgH,
-                gap: iconDiscR + chrome(9),
-                iconR: iconDiscR,
-                // Counter-scaled by view.k so a pill is a fixed SCREEN size: zooming in spreads the
-                // icons while the pills stay put, which is what makes a dense orchard readable.
-                w: estimatePillWidth(text, PILL_FS, PILL_PADX, PILL_MAX) / view.k,
-                h: PILL_H / view.k,
-                text,
-                opacity: water.opacity,
-              };
-            })
-            .filter((v): v is NonNullable<typeof v> => !!v && isUsableCanvasLabelInput(v));
-          if (!shown.length) return null;
-          // ONE pill per distinct label text (Rory: "if we have multip raised veg beds is to give
-          // one lable for them all"): seven identical "Vegetable Bed" pills collapse into a single
-          // "Vegetable Bed ×7" anchored on the most central bed. Every item keeps its icon; the
-          // suppressed members stay in the layout input so their discs remain obstacles no pill
-          // may land on. Custom names and notes differ textually, so they never merge.
-          const grouped = groupSameLabelPills(shown);
-          const inputs = shown.map((s) => {
-            const g = grouped.get(s.id);
-            if (!g) return { ...s, suppressPill: true };
-            return g.text === s.text
-              ? { ...s, suppressPill: false }
-              : { ...s, suppressPill: false, text: g.text, w: estimatePillWidth(g.text, PILL_FS, PILL_PADX, PILL_MAX) / view.k };
-          });
-          const pillOwners = inputs.filter((s) => !s.suppressPill);
-          if (!pillOwners.length) return null;
-          const laid = layoutCanvasLabels(inputs);
-          return (
-            <g pointerEvents="none">
-              {laid.map((pos, i) => {
-                const s = pillOwners[i];
-                return (
-                  <g key={s.id} opacity={s.opacity}>
-                    {/* Leader only when de-collision actually moved the pill — an un-moved pill is
-                        already unambiguous, and a line to every pill is just more clutter. */}
-                    {pos.moved && (
-                      <line
-                        x1={s.cx}
-                        y1={s.cy + s.gap}
-                        x2={pos.x}
-                        y2={pos.y}
-                        stroke="rgba(244,237,216,0.55)"
-                        strokeWidth={1 / view.k}
-                      />
-                    )}
-                    <g transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}) scale(${(1 / view.k).toFixed(3)})`}>
-                      <foreignObject x={-PILL_MAX / 2} y={-PILL_H / 2} width={PILL_MAX} height={PILL_H} style={{ overflow: 'visible' }}>
-                        {/* Flex-centred: the pill is an inline-block that shrinks to its text, so in
-                            a fixed-width box it used to sit hard LEFT, pulling a short name toward
-                            whichever neighbour was on that side. */}
-                        <div style={{ display: 'flex', justifyContent: 'center', width: PILL_MAX }}>
-                          <div
-                            style={{
-                              fontSize: PILL_FS,
-                              lineHeight: '14px',
-                              textAlign: 'center',
-                              color: '#F4EDD8',
-                              background: 'rgba(32,25,15,0.74)',
-                              borderRadius: 8,
-                              padding: `1px ${PILL_PADX}px`,
-                              display: 'inline-block',
-                              maxWidth: PILL_MAX,
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {s.text}
-                          </div>
+        {/* Item pills paint above the footprints; their layout already includes the other labels. */}
+        {!!itemPills.size && (
+          <g pointerEvents="none">
+            {[...itemPills].map(([id, s]) => {
+              const pos = labelPositions.get(id);
+              if (!pos) return null;
+              return (
+                <g key={id} opacity={s.opacity}>
+                  {/* Leader only when de-collision actually moved the pill — an un-moved pill is
+                      already unambiguous, and a line to every pill is just more clutter. */}
+                  {Math.abs(pos.y - s.cy - s.gap) > 0.01 && (
+                    <line
+                      data-canvas-leader={id}
+                      x1={s.cx}
+                      y1={s.cy + s.iconR}
+                      x2={pos.x}
+                      y2={pos.y}
+                      stroke="rgba(244,237,216,0.55)"
+                      strokeWidth={1 / view.k}
+                    />
+                  )}
+                  <g transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}) scale(${(1 / view.k).toFixed(3)})`}>
+                    <foreignObject data-canvas-label={id} x={-PILL_MAX / 2} y={-PILL_H / 2} width={PILL_MAX} height={PILL_H} style={{ overflow: 'visible' }}>
+                      {/* Flex-centred: the pill is an inline-block that shrinks to its text, so in
+                          a fixed-width box it used to sit hard LEFT, pulling a short name toward
+                          whichever neighbour was on that side. */}
+                      <div style={{ display: 'flex', justifyContent: 'center', width: PILL_MAX }}>
+                        <div
+                          style={{
+                            fontSize: PILL_FS,
+                            lineHeight: `${14 * mapTextScale}px`,
+                            textAlign: 'center',
+                            color: '#F4EDD8',
+                            background: 'rgba(32,25,15,0.74)',
+                            borderRadius: 8,
+                            padding: `${mapTextScale}px ${PILL_PADX}px`,
+                            display: 'inline-block',
+                            maxWidth: PILL_MAX,
+                            boxSizing: 'border-box',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {s.text}
                         </div>
-                      </foreignObject>
-                    </g>
+                      </div>
+                    </foreignObject>
                   </g>
-                );
-              })}
-            </g>
-          );
-        })()}
+                </g>
+              );
+            })}
+          </g>
+        )}
 
         {/* AI auto-detect ghosts — 'pending' suggestions rendered as dashed outlines.
             pointerEvents none throughout so they never block placing/drawing/selecting. */}

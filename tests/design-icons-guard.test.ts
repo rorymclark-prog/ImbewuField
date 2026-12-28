@@ -59,10 +59,15 @@ test('DesignPalette.tsx and DesignWizard.tsx render no emoji as UI icons', () =>
 });
 
 test('DesignCanvas.tsx renders no emoji as interactive UI-chrome icons', () => {
-  // w16 code-11: the adopted-layer pill's '✓' glyph is now a Lucide <Check aria-hidden />, so the
-  // canvas has no allow-listed emoji line left.
+  // Adopted sources are filtered out before painting. The old check pinned a dead
+  // branch guarded by a constant false, so it could not catch a second, overlapping
+  // label. Guard that exclusion and the Lucide tick the grower can actually see.
   const src = readFileSync('components/design/DesignCanvas.tsx', 'utf8');
-  assert.match(src, /adopted && <Check /, 'the adopted-layer pill must draw its tick with Lucide Check');
+  assert.match(src, /const visibleTraces = [^;]*!adoptedIds\.has\(layer\.featureId\)/,
+    'an adopted feature must not also show its old reference label');
+  assert.match(src, /\{visibleTraces\.map\(/, 'paint only the filtered references');
+  assert.match(src, /effectiveWindNote && <Check [^>]*aria-hidden/,
+    'the local wind confirmation must use a decorative Lucide tick');
   const offences = emojiLines('components/design/DesignCanvas.tsx');
   assert.deepEqual(
     offences, [],

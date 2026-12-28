@@ -37,6 +37,8 @@ export interface CanvasLabelInput {
    *  out by the caller: dropping it from the input would drop its disc from the obstacle set, and
    *  a surviving pill could then be pushed squarely onto the unlabeled item's icon. */
   suppressPill?: boolean;
+  /** A farmer placed this label here. Automatic labels route around it regardless of sort order. */
+  pinned?: boolean;
 }
 
 export interface CanvasLabelOut {
@@ -63,7 +65,7 @@ const GAP_Y = 2;
 const LEADER_AFTER = 3;
 
 /**
- * Push overlapping label pills apart, downward, and report which ones moved.
+ * Push automatic label pills downward to clear other pills and visible icon discs.
  *
  * Sweep order is by natural y (then x, so the result cannot depend on the order the farmer
  * happened to place things in — two identical designs must draw identically). Each pill is placed
@@ -76,21 +78,26 @@ export function layoutCanvasLabels(inputs: CanvasLabelInput[]): CanvasLabelOut[]
   // Suppressed entries never place a pill (and never appear in the output), but they stay in
   // `natural` above so their icon discs still seed the obstacle set below.
   const order = [...natural]
-    .filter((i) => !i.suppressPill)
+    .filter((i) => !i.suppressPill && !i.pinned)
     .sort((a, b) => a.y - b.y || a.cx - b.cx || (a.id < b.id ? -1 : 1));
 
   // Seed the occupied set with every icon disc, so pills route AROUND plants rather than over
   // them. A pill's own disc is skipped — a pill must be free to sit at its natural gap, which by
   // construction clears its own icon.
-  const discs = natural.map((i) => ({
+  const discs = natural.filter((i) => i.iconR > 0).map((i) => ({
     id: i.id,
     x0: i.cx - i.iconR,
     x1: i.cx + i.iconR,
     y0: i.cy - i.iconR,
     y1: i.cy + i.iconR,
   }));
-  const placed: Array<{ id?: string; x0: number; x1: number; y0: number; y1: number }> = [];
+  const placed: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
   const out = new Map<string, CanvasLabelOut>();
+  for (const p of natural) {
+    if (!p.pinned || p.suppressPill) continue;
+    placed.push({ x0: p.cx - p.w / 2, x1: p.cx + p.w / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2 });
+    out.set(p.id, { id: p.id, x: p.cx, y: p.y, moved: false });
+  }
 
   for (const p of order) {
     const half = p.w / 2;
@@ -123,6 +130,8 @@ export interface PillGroupInput {
   /** Anchor centre, same units as the layout engine. */
   cx: number;
   cy: number;
+  /** Prefer an existing farmer-placed anchor over an automatic representative. */
+  pinned?: boolean;
 }
 
 /**
@@ -139,7 +148,8 @@ export interface PillGroupInput {
  * The returned map holds the pill each id should draw; an id absent from the map draws NO pill
  * (pass it to layoutCanvasLabels with suppressPill so its icon disc stays an obstacle). The
  * representative is the member nearest the group's spatial centre — the most honest single anchor
- * for a leader line, and deterministic: distance ties keep the earliest member in caller order,
+ * for a leader line. A farmer's existing placement takes priority, and distance ties keep the
+ * earliest eligible member in caller order,
  * so two identical designs pick the same pill. Grouping is by EXACT text: a custom-named item
  * ("Mielie bed") or one with a note never merges into the generic group. Empty texts pass
  * through one-to-one — an empty pill is the caller's existing behaviour, not this function's
@@ -165,9 +175,11 @@ export function groupSameLabelPills(pills: PillGroupInput[]): Map<string, { text
     }
     const cx = members.reduce((s, m) => s + m.cx, 0) / members.length;
     const cy = members.reduce((s, m) => s + m.cy, 0) / members.length;
-    let rep = members[0];
+    const pinned = members.filter((member) => member.pinned);
+    const eligible = pinned.length ? pinned : members;
+    let rep = eligible[0];
     let best = Infinity;
-    for (const m of members) {
+    for (const m of eligible) {
       const d = (m.cx - cx) ** 2 + (m.cy - cy) ** 2;
       if (d < best) {
         best = d;
