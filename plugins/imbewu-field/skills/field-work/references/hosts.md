@@ -35,6 +35,12 @@ Then authenticate through Claude Code's supported MCP account flow. This package
 does not claim that Claude Desktop, Claude Code, ChatGPT and Codex share identical
 file pickers, app views, account-linking controls or extension support.
 
+For a ChatGPT attachment use import_chat_file when the host supplies the
+file input. This one action retrieves and verifies the chat copy without a
+local helper. Compare with a separately known hash to verify the original.
+Host size limits and support for file inputs vary. When the user specifies
+MCP only, report unsupported transfers without switching methods.
+
 The remote server cannot read a desktop file path. A local assistant with explicit
 file permission can transfer the selected original using the bundled helper.
 A cloud assistant can transfer a supported source download through its own
@@ -43,6 +49,7 @@ provides neither bytes nor a transfer mechanism, report that limitation instead
 of importing a text reference and calling it the original attachment.
 
 Official references:
+- https://developers.openai.com/plugins/reference#define-file-inputs
 - https://developers.openai.com/plugins/build/auth
 - https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization
 - https://code.claude.com/docs/en/mcp
