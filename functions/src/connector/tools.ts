@@ -268,7 +268,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   registerSiteAtlas(tool,store);
   registerTrainingCohort(tool,store);
   registerQuestionnaireSummary(tool,store);
-  registerDesign(tool,store,appOrigin);
+  registerDesign(tool,store,appOrigin,media);
   registerSurvey(tool,store);
   registerFieldReview(tool,store,media);
   if (context.operator) {

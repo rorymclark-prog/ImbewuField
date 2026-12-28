@@ -70,7 +70,7 @@ function period(from:string, through:string) {
     return Date.parse(value) >= Date.parse(from) && Date.parse(value) <= Date.parse(through);
   };
 }
-async function siteData(store:ConnectorStorage, c:Context, id:string) {
+export async function siteData(store:ConnectorStorage, c:Context, id:string) {
   const current = await store.requireSite(c,id);
   const read = async (name:string) => (await store.map(c.grant.uid,name).get()).data();
   const [places,surveys,canvas] = await Promise.all([read('places'), read('surveys'), read('design_canvas')]);

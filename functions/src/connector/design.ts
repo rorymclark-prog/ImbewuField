@@ -3,6 +3,8 @@ import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
 } from '../../../lib/design-elements';
+import type { ConnectorMedia } from './media';
+import { exportMap, mapInput } from './map-sheet';
 import { exportDrawing } from './design-drawing';
 import { positionPicker } from './position-picker';
 import { alignSketch } from './sketch-alignment';
@@ -326,7 +328,7 @@ export function designPositions(raw: unknown, siteId: string, offset: number, li
   };
 }
 
-export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string) {
+export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string, media: ConnectorMedia) {
   const load = async (c: Context, id: string) => {
     const site = await store.requireSite(c, id);
     const raw = (await store.map(c.grant.uid, 'design_canvas').get()).data()?.designCanvasJson;
@@ -444,14 +446,16 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
 
   tool(
     'export_design_drawing',
-    'Export a private standalone SVG of the saved drawing on a blank, photo or satellite base. Uses drawing coordinates, with no background image, GPS or measured scale. Choose picker to mark a destination for an eligible item in a local HTML file. The picker cannot save or approve changes.',
+    'Export a saved design. Default SVG uses drawing coordinates without imagery. Picker marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
     'field:read',
-    { ...selected, expectedRevision: revision, format: z.enum(['svg', 'picker']).default('svg') },
+    { ...selected, expectedRevision: revision, format: z.enum(['svg', 'picker', 'map']).default('svg'), ...mapInput },
     false,
     async (a, c) => {
-      const { state } = await load(c, a.siteId);
+      const { site, state } = await load(c, a.siteId);
       if (!state || content(state) !== a.expectedRevision)
         fail('Read the current Studio design before exporting.', 409);
+      if (a.format === 'map') return exportMap(store, media, c, site.name, state, satellite(state), a);
+      if (a.sheet || a.registrationId || a.rainfall) fail('Choose format map for map options.', 422);
       const drawing = exportDrawing(state);
       const common = { revision: a.expectedRevision, coordinateSpace: 'drawing', counts: drawing.counts };
       if (a.format === 'picker') {
