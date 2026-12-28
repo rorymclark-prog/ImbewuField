@@ -16,13 +16,14 @@ type Props = PhotoSession & { frame: StudioFrame; layer: SVGGElement | null };
 export default function PhotoHistory(props: Props) {
   const [open, setOpen] = useState(!!props.requested);
   return open ? <Viewer {...props} close={() => setOpen(false)} /> : (
-    <button type="button" lang="en" style={{ ...dock, padding: '7px 14px', minHeight: 40 }}
+    <button type="button" lang="en" style={{ ...dock, top: 72, bottom: 'auto', left: 'auto', right: 62, transform: 'none',
+        padding: '7px 12px', minHeight: 44 }}
       onClick={() => setOpen(true)}>Photo history</button>
   );
 }
 
 const dock = {
-  position: 'absolute', bottom: 'calc(12px + env(safe-area-inset-bottom))',
+  position: 'absolute', bottom: 'calc(12px + max(var(--map-bottom-inset, 0px), env(safe-area-inset-bottom)))',
   left: '50%', transform: 'translateX(-50%)', zIndex: 3, borderRadius: 16,
   background: '#173927', color: '#fffdf5', border: '1px solid #ffffff60',
   boxShadow: '0 2px 9px #0004', fontSize: 14, fontWeight: 600, cursor: 'pointer',

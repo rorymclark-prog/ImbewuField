@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: '3ec04e5e9', changes: [
+    'Keep the full map width when you work beside your assistant in a narrow window.',
+    'Retry a satellite image that did not load without changing the design.',
+    'Updated the photo tools after ChatGPT rejected their format.',
+  ] },
   { when: '28 December 2026', sha: '0273de5cf', changes: [
     'If satellite images fail to load, the studio tries a second source when available.',
     'Choose whether to share a forecast or daily handover with your assistant.',

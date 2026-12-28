@@ -629,7 +629,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       registrationId: revision.describe('ID returned by list_photo_registrations for this site and frame.'),
       anchors: z.array(z.object({
         itemId: z.string().min(1).max(160),
-        pixel: z.tuple([z.number().finite().nonnegative(),z.number().finite().nonnegative()])
+        pixel: z.array(z.number().finite().nonnegative()).length(2)
           .describe('Observed [x, y] centre on the full original image, in pixels from its top left.'),
       }).strict()).length(2),
     }

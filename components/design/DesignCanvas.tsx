@@ -4653,7 +4653,7 @@ export default function DesignCanvas({
       <div
         style={{
           position: 'absolute',
-          bottom: 'calc(56px + env(safe-area-inset-bottom))',
+          bottom: 'max(calc(56px + env(safe-area-inset-bottom)), calc(var(--map-bottom-inset, 0px) + 10px))',
           right: 12,
           display: 'flex',
           flexDirection: 'column',

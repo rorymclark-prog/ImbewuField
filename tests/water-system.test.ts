@@ -82,8 +82,18 @@ test('Water sheet and Tank Calculator coefficients derive from one reviewed sour
   const waterSource = readFileSync(new URL('../lib/water-system.ts', import.meta.url), 'utf8');
   const tankSource = readFileSync(new URL('../lib/tank-sizing.ts', import.meta.url), 'utf8');
 
-  assert.match(waterSource, /from '@\/lib\/roof-runoff'/);
-  assert.match(tankSource, /from '@\/lib\/roof-runoff'/);
+  // The Functions copy needs a relative path, while the app can use its @ alias.
+  // Check that both the coefficient and the calculation come from the same
+  // reviewed module. Importing an unrelated symbol from it isn't enough.
+  for (const [source, coefficient] of [
+    [waterSource, 'WATER_SHEET_ROOF_RUNOFF_COEFFICIENT'],
+    [tankSource, 'TANK_CALCULATOR_ROOF_RUNOFF_COEFFICIENT'],
+  ] as const) {
+    const names = [...source.matchAll(/^import\s*\{([^{}]*)\}\s*from\s*['"](?:@\/lib\/|\.\/)roof-runoff['"]/gm)]
+      .flatMap(match => match[1].split(',').map(name => name.trim()));
+    assert.ok(names.includes(coefficient), coefficient + ' must come from lib/roof-runoff');
+    assert.ok(names.includes('roofHarvestLitres'), 'the reviewed harvest calculation must be shared');
+  }
   assert.doesNotMatch(waterSource, /const\s+\w*RUNOFF\w*\s*=\s*0\.\d+/);
   assert.doesNotMatch(tankSource, /const\s+\w*RUNOFF\w*\s*=\s*0\.\d+/);
   assert.equal(WATER_SHEET_ROOF_RUNOFF_COEFFICIENT, ROOF_RUNOFF_COEFFICIENTS.waterSheet);

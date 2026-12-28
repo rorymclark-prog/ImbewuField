@@ -136,7 +136,7 @@ import { loadSiteElements, type SiteElementType } from '@/lib/site-elements';
 import type { LineShape } from '@/lib/design-canvas';
 import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
-import { fetchStudioBasemap } from '@/lib/basemap-imagery';
+import { ESRI_PROVIDER, fetchStudioBasemap, satelliteProvider } from '@/lib/basemap-imagery';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
 import DesignPalette, {
   type PlantingSublayerVisibility,
@@ -719,6 +719,8 @@ function DesignStudioInner() {
   // when the satellite fetch resolves either way, and on a photo farm only when the first BAKE
   // resolves — the bake is the peak allocation and it only starts after both downloads land.
   const [baseHeavyDone, setBaseHeavyDone] = useState(false);
+  const [satelliteFailed, setSatelliteFailed] = useState(false);
+  const [imageRetry, setImageRetry] = useState(0);
   useEffect(() => {
     // THE PAGE SURVIVED. The streak is retired — which is also what lets safe mode switch itself
     // off again once the farmer's phone can cope.
@@ -1191,7 +1193,7 @@ function DesignStudioInner() {
   // is the farmer's own tap on the existing "Show steps" control in the slim bar. Auto-restoring
   // when the gesture ends would flicker the chrome mid-drawing, which is the one thing the spec
   // for this explicitly rules out.
-  const isPhone = usePhoneViewport();
+  const isPhone = usePhoneViewport('studio');
   const [desktopPanelLayout, setDesktopPanelLayout] = useState<DesktopPanelLayout>(DEFAULT_DESKTOP_PANEL_LAYOUT);
   const [workspaceMode, setWorkspaceMode] = useState<DesignWorkspaceMode>(DEFAULT_DESIGN_WORKSPACE_MODE);
   const rivierMap = rivierPractice && canvasState?.siteId === RIVIER_UITSIG_SITE_ID;
@@ -1421,7 +1423,8 @@ function DesignStudioInner() {
     // clears/refetches the (large, flicker-prone) satellite image when the frame actually
     // moved — not on every DESIGN_CANVAS_CHANGED_EVENT (e.g. a farmer dragging an item).
     let previousRegistration: string | null = null;
-    let lastFetchedFrame: { centerLng: number; centerLat: number; zoom: number } | null = null;
+    let lastFetchedFrame: Pick<CanvasFrame, 'centerLng' | 'centerLat' | 'zoom' | 'imgW' | 'imgH'> | null = null;
+    let previousMode: ReturnType<typeof designBaseMode> | undefined;
 
     const refresh = (evt?: Event) => {
       // Ignore change events this page itself caused (its own saveCanvasState calls) —
@@ -1615,12 +1618,17 @@ function DesignStudioInner() {
       const switched = previousRegistration !== registration;
       previousRegistration = registration;
       const frameMoved =
-        switched || !lastFetchedFrame ||
+        switched || previousMode !== savedBaseMode || !lastFetchedFrame ||
+        lastFetchedFrame.imgW !== frameNoImg.imgW || lastFetchedFrame.imgH !== frameNoImg.imgH ||
         lastFetchedFrame.centerLng !== frameNoImg.centerLng ||
         lastFetchedFrame.centerLat !== frameNoImg.centerLat ||
         lastFetchedFrame.zoom !== frameNoImg.zoom;
 
-      if (frameMoved) baseRequestRef.current++;
+      previousMode = savedBaseMode;
+      if (frameMoved) {
+        baseRequestRef.current++;
+        setSatelliteFailed(false);
+      }
       if (frameMoved && (switched || registration)) {
         loadedCustomBaseUrlRef.current = null;
         customBaseSourceRef.current = null;
@@ -1645,12 +1653,12 @@ function DesignStudioInner() {
       // Rivier's synthetic anchor gives the traced rings a shared frame. Querying
       // imagery at that point would show unrelated land under the practice beds.
       if (safeMode.active || practiceBlankBase) {
-        lastFetchedFrame = { centerLng: frameNoImg.centerLng, centerLat: frameNoImg.centerLat, zoom: frameNoImg.zoom };
+        lastFetchedFrame = frameNoImg;
         const metres = activeBaseMPerPx(savedForBase, withScale(frameNoImg).mPerPx);
         setFrame({ ...frameNoImg, mPerPx: metres, satDataUrl: null, underlayDataUrl: null });
         setBaseHeavyDone(true); // nothing heavy runs on a safe load — start the settle clock now
       } else if (frameMoved) {
-        lastFetchedFrame = { centerLng: frameNoImg.centerLng, centerLat: frameNoImg.centerLat, zoom: frameNoImg.zoom };
+        lastFetchedFrame = frameNoImg;
         if (savedBaseMode === 'blank') {
           // Blank is the printed-plan ground: no satellite or drone pixels, but the exact m/px
           // the farmer was using stays with the drawing. Never let this branch fall through to a
@@ -1668,6 +1676,11 @@ function DesignStudioInner() {
           }));
           loadCustomBase(frameNoImg);
           loadUnderlay(frameNoImg);
+        } else if (!url && satelliteProvider() !== ESRI_PROVIDER) {
+          // Local-only installs may have no imagery provider. No download is in progress,
+          // so the crash guard can start its settle timer immediately.
+          setFrame(withScale({ ...frameNoImg, satDataUrl: null }));
+          setBaseHeavyDone(true);
         } else {
           setFrame(withScale({ ...frameNoImg, satDataUrl: null }));
           noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite image');
@@ -1675,7 +1688,7 @@ function DesignStudioInner() {
             .then(({ dataUrl, attribution }) => {
               if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl, satAttribution: attribution }));
             })
-            .catch(() => { if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: null })); })
+            .catch(() => { if (baseRequestRef.current === generation) setSatelliteFailed(true); })
             .finally(() => { if (baseRequestRef.current === generation) setBaseHeavyDone(true); });
         }
       } else {
@@ -1778,7 +1791,7 @@ function DesignStudioInner() {
       window.removeEventListener(DESIGN_CANVAS_CHANGED_EVENT, refresh);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasSite, lat, lon, siteId, readBackground, readSatellite]);
+  }, [hasSite, lat, lon, siteId, readBackground, readSatellite, imageRetry]);
 
   // Cloud sync for this site's canvas state — a SEPARATE effect (own deps, own lifecycle)
   // from the frame/refresh effect above, so a sync hiccup can never affect satellite fitting
@@ -2201,12 +2214,13 @@ function DesignStudioInner() {
     const revertMPerPx = scaledMPerPx(freshFrame.mPerPx, canvasState?.scaleFactor);
     setFrame((prev) => (prev ? { ...prev, mPerPx: revertMPerPx, satDataUrl: null, underlayDataUrl: null,
       satAttribution: undefined, underlayAttribution: undefined } : prev));
+    setSatelliteFailed(false);
     readSatellite(freshFrame, satUrl)
       .then(({ dataUrl, attribution }) => {
         if (baseRequestRef.current !== token) return;
         setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: attribution, mPerPx: revertMPerPx } : prev));
       })
-      .catch(() => {});
+      .catch(() => { if (baseRequestRef.current === token) setSatelliteFailed(true); });
   }, [handleChange, layers, lat, lon, canvasState?.scaleFactor, readSatellite]);
 
   // Blank is not an empty canvas. It is the same design on the paper ground used by the printed
@@ -3496,7 +3510,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       {/* The complete, clickable step rail below replaces the old desktop wizard card. On a
           phone the familiar compact wizard remains available above the sheet. */}
       {canvasState && canvasState.step !== 'glossy' && !phoneRivierOverview && (
-        <div style={isPhone ? undefined : { display: 'none' }}>
+        <details style={isPhone ? undefined : { display: 'none' }}>
+          <summary style={{ cursor: 'pointer', color: GREEN, padding: '10px 16px', fontSize: 14, fontWeight: 700 }}>
+            {tr('Step guide', 'Umhlahlandlela wezinyathelo')}
+          </summary>
           <DesignWizard
             step={canvasState.step}
             setStep={setStep}
@@ -3506,7 +3523,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               house: refLayers.house.length > 2,
             }}
           />
-        </div>
+        </details>
       )}
       {detectError && (
         <div
@@ -3608,6 +3625,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           flex: 1,
           position: 'relative',
           minHeight: canvasState?.step === 'glossy' ? 'calc(100dvh - 132px)' : '45dvh',
+          // Keep the map controls above the actual palette, including after a split resize.
+          ...(isPhone && advisorVisibleRegion ? { '--map-bottom-inset': advisorVisibleRegion.bottomInset + 'px' } : {}),
           marginLeft: isPhone || canvasState?.step === 'glossy' ? 0 : elementsReservedPx,
           marginRight: isPhone || canvasState?.step === 'glossy' ? 0 : layersReservedPx,
         }}
@@ -3849,6 +3868,15 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           </div>
         )}
 
+        {satelliteFailed && !safeMode.active && !rivierPractice && canvasState && canvasState.step !== 'glossy'
+          && designBaseMode(canvasState) === 'satellite' && !frame?.satDataUrl && (
+          <button type="button" onClick={() => setImageRetry(n => n + 1)}
+            style={{ position: 'absolute', top: isPhone ? 10 : 62, left: '50%', transform: 'translateX(-50%)',
+              maxWidth: 'calc(100% - 120px)', zIndex: 5, border: '1px solid #d5c6a9', borderRadius: 12,
+              minHeight: 44, padding: '7px 12px', background: '#fffdf5', color: '#173927', fontSize: 13, cursor: 'pointer' }}>
+            Satellite image unavailable. <strong>Try again</strong>
+          </button>
+        )}
         {/* The phone palette is fixed to the viewport, outside the canvas flex flow.
             Reserve its measured overlap only for this advice overlay, never for plan geometry. */}
         {!rivierPractice && bottomShow.advisor && canvasState && canvasState.step !== 'glossy' && (
