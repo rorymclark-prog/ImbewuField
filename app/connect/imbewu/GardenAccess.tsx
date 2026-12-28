@@ -17,6 +17,7 @@ export type Connection = {
   revoked: boolean;
   createdAt?: number;
   gardenEditingPaused?: boolean;
+  directDesignEdits?: boolean;
   restoresSelection?: boolean;
   upgradeUntil?: number;
 };
@@ -322,6 +323,45 @@ function FullGardenSwitch({
   );
 }
 
+function DirectDesignSwitch({ connection: c, busy, save }: {
+  connection: Connection;
+  busy: boolean;
+  save: Save;
+}) {
+  const hint = useId();
+  const on = c.directDesignEdits === true;
+  return (
+    <div className="space-y-2 rounded-xl border border-[#bcae91] bg-white/70 p-3">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-describedby={hint}
+        disabled={busy}
+        className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg text-left font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f4d2b]"
+        onClick={() => void save('garden-access', {
+          id: c.id,
+          expectedRevision: c.accessRevision ?? 0,
+          action: on ? 'direct-off' : 'direct-on',
+        })}
+      >
+        Save requested design changes
+        <span aria-hidden="true" className="flex shrink-0 items-center gap-2 text-sm">
+          {on ? 'On' : 'Off'}
+          <span className={'flex h-7 w-12 items-center rounded-full p-1 ' +
+            (on ? 'justify-end bg-[#1f4d2b]' : 'justify-start bg-[#696960]')}>
+            <span className="h-5 w-5 rounded-full bg-white shadow-sm" />
+          </span>
+        </span>
+      </button>
+      <p id={hint} className="text-sm">
+        Let this assistant save your requested additions and moves of planned items on gardens this connection can access without asking again.
+        {' '}Existing features and boundaries stay protected. Your assistant host may still ask. You can turn this off at any time.
+      </p>
+    </div>
+  );
+}
+
 export function ConnectionPanel({
   account,
   busy,
@@ -386,6 +426,9 @@ export function ConnectionPanel({
                 {gardens} · expires {new Date(c.expiresAt).toLocaleDateString('en-ZA')}
               </p>
               <FullGardenSwitch connection={c} approved={full} busy={busy} save={save} />
+              {c.scopes.includes('field:design') && !c.gardenEditingPaused && (
+                <DirectDesignSwitch connection={c} busy={busy} save={save} />
+              )}
               <p className="text-sm font-semibold">
                 {c.gardenEditingPaused
                   ? 'Garden editing paused'

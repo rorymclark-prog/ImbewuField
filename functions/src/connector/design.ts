@@ -2,6 +2,8 @@ import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
 } from '../../../lib/design-elements';
+import { exportDrawing } from './design-drawing';
+import { positionPicker } from './position-picker';
 import { alignSketch } from './sketch-alignment';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
@@ -266,6 +268,48 @@ function spatial(state: Canvas) {
   return makeMercatorUnprojector(f.centerLng, f.centerLat, f.zoom, f.imgW, f.imgH);
 }
 
+function isMoveableTree(row: Row) {
+  return row.defId === 'tree_other' || availableTrees.some(id => id === row.defId);
+}
+
+function moveBlockReason(row: Row) {
+  if (row.status === 'existing') return 'existing_feature';
+  if (row.status !== 'proposed') return 'requires_proposed_status';
+  if (row.fieldBlockId !== undefined) return 'field_block';
+  if (!fraction.safeParse(row.x).success || !fraction.safeParse(row.y).success) return 'invalid_position';
+  if (!isMoveableTree(row) && (row.speciesId !== undefined || !infrastructure.some(id => id === row.defId)))
+    return 'unsupported_item';
+  return null;
+}
+
+export function positionFor(row: Row) {
+  const defId = typeof row.defId === 'string' ? row.defId : null;
+  const card = defId && Object.hasOwn(ELEMENTS_BY_ID, defId) ? ELEMENTS_BY_ID[defId] : undefined;
+  const reason = moveBlockReason(row);
+  return {
+    itemId: row.id,
+    label: (typeof row.label === 'string' ? row.label.trim().slice(0, 160) : '') || card?.name || 'Uncatalogued item',
+    defId,
+    x: row.x,
+    y: row.y,
+    status: row.status === 'existing' || row.status === 'proposed' ? row.status : 'unknown',
+    eligibleForMove: reason === null,
+    reason,
+  };
+}
+
+export function designPositions(raw: unknown, siteId: string, offset: number, limit: number) {
+  const state = readAll(raw ?? '{}')[siteId];
+  if (!state) fail('This site has no saved canvas design.', 404);
+  frameFor(state, siteId);
+  return {
+    revision: content(state),
+    baseMode: state.baseMode ?? (state.useCustomBase ? 'photo' : 'satellite'),
+    features: state.items.slice(offset, offset + limit).map(positionFor),
+    nextOffset: offset + limit < state.items.length ? offset + limit : null,
+  };
+}
+
 export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string) {
   const load = async (c: Context, id: string) => {
     const site = await store.requireSite(c, id);
@@ -377,6 +421,27 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     }
   );
 
+  tool(
+    'export_design_drawing',
+    'Export a private standalone SVG of the saved drawing on a blank, photo or satellite base. Uses drawing coordinates, with no background image, GPS or measured scale. Choose picker to mark a destination for an eligible item in a local HTML file. The picker cannot save or approve changes.',
+    'field:read',
+    { ...selected, expectedRevision: revision, format: z.enum(['svg', 'picker']).default('svg') },
+    false,
+    async (a, c) => {
+      const { state } = await load(c, a.siteId);
+      if (!state || content(state) !== a.expectedRevision)
+        fail('Read the current Studio design before exporting.', 409);
+      const drawing = exportDrawing(state);
+      const common = { revision: a.expectedRevision, coordinateSpace: 'drawing', counts: drawing.counts };
+      if (a.format === 'picker') {
+        const choices = state.items.map(positionFor).filter(item => item.eligibleForMove);
+        return { ...common, saved: false, mime: 'text/html;charset=utf-8', filename: 'choose-position.html',
+          html: positionPicker(drawing, choices, a.expectedRevision) };
+      }
+      return { ...common, mime: 'image/svg+xml', svg: drawing.svg };
+    }
+  );
+
   const change = (name: string, description: string, schema: z.ZodRawShape) => {
     edit(tool, store, name, description, 'field:design', schema, async (a, c, tx) => {
       const uid = c.grant.uid;
@@ -454,22 +519,14 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       for (const move of a.moves ?? []) {
         const candidates = state.items.filter((row) => row.id === move.itemId);
         const row = candidates[0];
-        const tree = row?.defId === 'tree_other' || availableTrees.some(id => id === row?.defId);
-        if (
-          seen.has(move.itemId) ||
-          candidates.length !== 1 ||
-          row.status !== 'proposed' ||
-          row.fieldBlockId !== undefined ||
-          !fraction.safeParse(row.x).success || !fraction.safeParse(row.y).success ||
-          (!tree && (row.speciesId !== undefined || !infrastructure.some(id => id === row.defId)))
-        )
+        if (seen.has(move.itemId) || candidates.length !== 1 || moveBlockReason(row))
           fail('Only standalone proposed infrastructure or planned trees may move.');
         seen.add(row.id);
         const [x, y] = convert(state, move.at);
         if (x === row.x && y === row.y) fail('The proposed position is unchanged.');
         changed.push({ id: row.id, defId: row.defId, before: { x: row.x, y: row.y }, after: { x, y }, sourceNote: a.source });
         // A move changes the centre, never the tree identity or original evidence.
-        Object.assign(row, tree ? { x, y } : { x, y, sourceNote: a.source });
+        Object.assign(row, isMoveableTree(row) ? { x, y } : { x, y, sourceNote: a.source });
       }
       if (a.anchors && (!old || !satellite(state) || state.rev !== 1))
         fail('Only the first unscaled satellite sketch can be aligned.', 409);

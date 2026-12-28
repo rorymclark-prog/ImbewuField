@@ -53,6 +53,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     const connections = history.docs.filter(d=>(d.data().orgId??null)===(profile.org_id??null)).map(d => ({
       id:d.id, clientName:d.data().clientName, scopes:d.data().scopes, siteIds:d.data().siteIds,
       createdAt:d.data().createdAt, gardenEditingPaused:d.data().gardenEditingPaused===true,
+      directDesignEdits:d.data().directDesignEdits===true,
       restoresSelection:!!d.data().previousSelection, upgradeUntil:d.data().upgradeUntil??0,
       accessMode:d.data().accessMode??'selected', projectId:d.data().projectId??null,accessRevision:d.data().accessRevision??0, expiresAt: d.data().expiresAt, revoked: d.data().revoked }));
     res.json({ profile: { id: user.uid, name: profile.full_name ?? null, role: profile.role, organizationId: profile.org_id ?? null }, sites: await store.sites(user.uid), connections,

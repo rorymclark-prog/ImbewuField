@@ -34,12 +34,13 @@ const accessForm = z
 const switchForm = accessForm
   .pick({ id: true, expectedRevision: true })
   .extend({
-    action: z.enum(['enable', 'pause', 'cancel']),
+    action: z.enum(['enable', 'pause', 'cancel', 'direct-on', 'direct-off']),
   })
   .strict();
 type Selection = { accessMode: 'selected' | 'project'; projectId: string | null; siteIds: string[] };
 export type GardenAccess = {
   gardenEditingPaused?: boolean;
+  directDesignEdits?: boolean;
   previousSelection?: Selection | null;
   upgradeUntil?: number;
   challengeRequested?: boolean;
@@ -161,6 +162,7 @@ export async function changeGardens(store: ConnectorStorage, uid: string, body: 
     const update = {
       ...gardens,
       accessRevision: input.expectedRevision + 1,
+      directDesignEdits: false,
       previousSelection: null,
       upgradeUntil: 0,
       challengeRequested: false,
@@ -206,7 +208,15 @@ export async function switchGardenAccess(store: ConnectorStorage, uid: string, b
   const input = result.data;
   return store.db.runTransaction(async (tx) => {
     const { grant, ref } = await currentConnection(store, tx, uid, input);
-    const change = { accessRevision: input.expectedRevision + 1, upgradeUntil: 0, challengeRequested: false };
+    const accessRevision = input.expectedRevision + 1;
+    if (input.action === 'direct-on' || input.action === 'direct-off') {
+      const directDesignEdits = input.action === 'direct-on';
+      if (directDesignEdits && !activeScopes(grant).includes('field:design'))
+        fail('Enable garden editing for this connection before allowing direct design edits.', 403);
+      tx.update(ref, { accessRevision, directDesignEdits });
+      return { status: input.action };
+    }
+    const change = { accessRevision, upgradeUntil: 0, challengeRequested: false };
     const approved = GARDEN_SCOPES.every((s) => grant.scopes.includes(s));
     if (input.action === 'cancel') {
       tx.update(ref, change);
@@ -214,7 +224,12 @@ export async function switchGardenAccess(store: ConnectorStorage, uid: string, b
     }
     if (input.action === 'enable' && !approved) {
       // One challenge on the next assistant request, never a repeated login loop.
-      tx.update(ref, { ...change, upgradeUntil: Date.now() + 10 * 60_000, challengeRequested: true });
+      tx.update(ref, {
+        ...change,
+        directDesignEdits: false,
+        upgradeUntil: Date.now() + 10 * 60_000,
+        challengeRequested: true,
+      });
       return { status: 'approval' };
     }
     if (input.action === 'pause') {
@@ -225,6 +240,7 @@ export async function switchGardenAccess(store: ConnectorStorage, uid: string, b
         ...grant.previousSelection,
         previousSelection: null,
         gardenEditingPaused: true,
+        directDesignEdits: false,
       });
       return { status: 'paused' };
     }
@@ -240,6 +256,7 @@ export async function switchGardenAccess(store: ConnectorStorage, uid: string, b
       ...change,
       previousSelection,
       gardenEditingPaused: false,
+      directDesignEdits: false,
       accessMode: 'all',
       siteIds: [],
       projectId: null,

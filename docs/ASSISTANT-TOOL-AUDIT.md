@@ -1,6 +1,13 @@
 # ImbewuField assistant coverage
 
-Version 1.3.5 has 54 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.3.6 has 56 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+
+## Check a task before asking for access
+
+Run `get_tool_coverage` with the host's actual ImbewuField tool names. Pick a
+task from `workflowNames` and pass it as `workflow`, or request `all`. Each
+step reports the grant and host checks separately. A device-only task points
+to its app page. Site, role, publication and approval checks still apply.
 
 ## What the connector can do
 
@@ -16,6 +23,7 @@ Version 1.3.5 has 54 customer tools and 2 restricted operator tools. An installe
 | Field visit | `prepare_site_visit`, `get_site_conditions` | Prepare a checklist from missing evidence and read available observations. No forecasts or calendar entries. |
 | Studio and 3D | `get_design`, `get_design_inventory`, `compare_garden_layouts`, `update_feature` | Inventory map symbols and compare proposed positions. Compare in Studio or separately preview eligible proposed moves below. Label and status edits leave geometry alone. |
 | Map coordinates | `get_design_catalogue`, `project_site_points`, `export_design_geojson` | Check allowed features, translate coordinates on the satellite frame and export private geometry in pages. Symbols use centre points. |
+| Private exports | `export_design_drawing`, `export_record_summary`, `get_funder_report` | Request a private SVG of a saved drawing even on a blank or photo base. Use the records permission for a synced personal CSV across gardens. An eligible funder may request format `html` for a printable draft of published aggregates. All three exports stay private. |
 | Editable designs | `create_design`, `draw_boundary`, `add_design_features`, `move_proposed_items` | Save a first plan, add confirmed corners and mark existing or proposed infrastructure, areas and lines. Add reviewed trees alongside a proposed windbreak. Only standalone proposed infrastructure or planned trees may move. No invented measurements, legal parcel changes or species edits. |
 | Tour planning | `prepare_tour_stops` | Order up to 60 stops by saved feature ID. For a chapter with 1–12 stops, pass `animatedPlan: true` to receive a private animated plan in `animation.svg`. Save that text as an SVG and open it in a browser. Recorded features and proposals stay distinct. No sound, video, 3D rendering or publishing. |
 | Reports and rendering | `prepare_site_report`, `get_ai_map_access`, `list_render_jobs`, `get_render_job` | Prepare a private factual brief and follow existing jobs. In the brief, `design` counts symbols and `featureSummary` includes the areas and lines too. Check `surveyReview` for pending fields when survey access is enabled. No paid job, exported document or verified finished map is implied. |
@@ -25,6 +33,36 @@ Version 1.3.5 has 54 customer tools and 2 restricted operator tools. An installe
 | Learning | `get_my_learning` | Own module progress and due dates only. No grading or mentor notes. |
 | Programme and funder | `get_organization_production`, `get_funder_report` | The current grant, role and publication controls apply. Funder reports contain published production-area aggregates only. |
 | Restricted operations | `get_platform_health`, `set_ai_map_kill_switch` | Requires the platform owner claim and a separately requested permission. Excluded from ordinary discovery. |
+
+## Choosing a destination
+
+Use the `positions` section of `get_design` for a page of saved centres. The
+item's eligibility and the chat's edit permission are independent. If the
+destination needs pointing out, request `export_design_drawing` with format
+`picker`. Save the returned HTML as a private file and open it in a browser.
+Selecting a planned item and clicking the drawing or using the arrow keys
+produces a preview request in drawing coordinates. The file has no connection
+to the account. Check the site, revision and item again in MCP before
+comparing the proposed move and obtaining approval.
+
+## Spoken or typed requests
+
+For a precise relative move, use the saved item and anchor IDs. For example,
+“halfway towards the tank” maps to `toward: {itemId, percentages: [50]}`
+with the tank as `anchorId`. `compare_garden_layouts` computes the candidate
+centre and changes nothing. Ambiguous landmarks still need clarification.
+
+**Save requested design changes** is an independent, default-off preference
+for one connection. Only a signed-in owner can switch it on for an active
+design grant. It applies to all gardens accessible through that connection,
+including future members of a selected project. Changing the selection,
+pausing or enabling garden access clears it. It cannot grant permissions or
+override the host. A fresh integer `get_connection.directDesignRevision`
+allows an explicit instruction to be saved with `apply: true`, a retry key
+and the current design revision. Only `move_proposed_items` and proposed
+features in `add_design_features` accept it. The transaction verifies the
+preference, access revision, site and drawing again. Confirm the result by
+reading the saved items. All other changes retain their previous checks.
 
 ## Applying changes
 
@@ -36,7 +74,7 @@ For a limited connection, turning the switch on asks the assistant for a fresh a
 
 In Assistant connections, **Change gardens** changes which sites the connection can access. It preserves permissions and expiry. A project is a private group of gardens maintained by the owner. It does not expose a colleague’s sites or grant organisation access. Check `get_connection` and `list_sites` after changes. The first eight characters of the connection reference identify the row in the app.
 
-Designs and surveys are limited to authorised sites. Personal harvests are account-wide. Show the exact preview to the user. On approval, repeat the same arguments and retry key with the preview ID and `apply=true`. Read the result back. A changed map or survey needs a fresh review.
+Designs and surveys are limited to authorised sites. Personal harvests are account-wide. Outside the direct design option, show the exact preview to the user. On approval, repeat the same arguments and retry key with the preview ID and `apply=true`. Read the result back. A changed map or survey needs a fresh review.
 
 ## Work still handled in the app
 
@@ -63,7 +101,7 @@ A draft can guide a visit. Only the submitted survey supplies report facts.
 
 ## How to verify
 
-1. Build the Functions package and run `node --test functions/copilot-test.cjs functions/garden-options-test.cjs`. These use the real MCP client and isolated data.
+1. Build the Functions package and run `node --test functions/copilot-test.cjs functions/garden-options-test.cjs functions/connector-funder-export-test.cjs`. These use the real MCP client and isolated data.
 2. Run `functions/connector-dev.cjs` and `functions/connector-test.cjs` inside a disposable local Auth, Firestore and Storage emulator suite with an authorised test JPEG. The test clears its local assistant fixtures. It checks each advertised tool through MCP, reads the saved plan with Studio and compares its geometry with the export. No production credentials are needed.
 3. Verify live discovery and the signed-in host separately. A published endpoint alone cannot show whether a particular chat has refreshed its tools or consent.
 4. For a real market garden, identify the authorised photo set, retain uncertain or missing fields, check the candidate pin with the grower and show the draft. Never create a live site or transaction just to test a connection.

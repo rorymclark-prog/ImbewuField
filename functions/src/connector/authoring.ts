@@ -53,17 +53,33 @@ export function edit(
   schema: z.ZodRawShape,
   run: (a: any, c: Context, tx: Transaction) => Promise<object>
 ) {
+  // A grower can opt in for their design proposals. Other operations retain
+  // their ordinary preview contract, including all work on recorded features.
+  const routine = scope === 'field:design' && (operation === 'add_design_features' || operation === 'move_proposed_items');
+  const approval = routine ? {
+    ...decision,
+    apply: z.boolean().default(false).describe('Save only an approved preview or an explicit instruction covered by directDesignRevision.'),
+    directDesignRevision: z.number().int().nonnegative().safe().optional()
+      .describe('Only for an unambiguous owner request to add or move proposals. Use the current non-null get_connection.directDesignRevision with apply=true and omit previewId.'),
+  } : decision;
   tool(
     operation,
-    description + ' Preview first. For an approved save repeat the same inputs with previewId and apply=true.',
+    description + ' Preview first. For an approved save repeat the same inputs with previewId and apply=true.' +
+      (routine ? ' With direct design edits on, a specific request for proposed items can be saved in one call.' : ''),
     scope,
-    { ...schema, ...decision },
+    { ...schema, ...approval },
     true,
     async (args, c) => {
       const { apply, previewId, ...input } = args;
       const change = { operation, input, grant: hash(c.grantId), owner: c.grant.uid };
       const token = digest(change);
-      if (apply && previewId !== token) fail('Preview this exact change first.', 409);
+      const direct = routine && input.directDesignRevision !== undefined;
+      if (direct) {
+        if (!apply || previewId !== undefined) fail('Use a direct save or a preview, never both.');
+        if (operation === 'add_design_features' &&
+            [...input.items, ...input.lines, ...input.zones].some(row => row.status !== 'proposed'))
+          fail('Direct saves are only for proposals. Review recorded features first.', 409);
+      } else if (apply && previewId !== token) fail('Preview this exact change first.', 409);
       if (input.siteId) await store.requireSite(c, input.siteId);
       const execute = async (tx: Transaction) => {
         const grant = (await tx.get(store.ref('grants', c.grantId))).data();
@@ -77,6 +93,11 @@ export function edit(
           !c.grant.scopes.includes(scope)
         )
           fail('Reconnect and select this operation and site.', 403);
+        // Match the exact owner's current preference inside the same transaction
+        // as the edit, including when a switch is turned off and on again.
+        if (direct && (grant.directDesignEdits !== true || grant.gardenEditingPaused ||
+            grant.accessRevision !== input.directDesignRevision))
+          fail('Check this connection again. Direct design saves are off or access changed.', 409);
         if (input.siteId) await checkGarden(store,grant as Grant,input.siteId,tx);
         const result = await run(args, c, tx);
         return apply
