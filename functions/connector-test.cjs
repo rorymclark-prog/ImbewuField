@@ -94,6 +94,16 @@ async function tool(client, name, args = {}, expectError = false) {
     await db.doc(`production_sites/${org}/sites/published`).set({ ...common, code: 'published', name: 'Named synthetic garden', published: true });
     await db.doc(`production_sites/${org}/sites/private`).set({ ...common, code: 'private', name: 'Private synthetic garden', published: false });
   }
+  if (process.argv.includes('--world')) {
+    const actor = await seed('connector-global','farmer','org-a');
+    const scopes = ['field:create','field:write','field:design','field:survey'];
+    const c = await connect(await oauth(actor, null, [], scopes, {mode:'all'}));
+    try {
+      await require('./connector-world-test.cjs')({c,tool});
+      console.log(JSON.stringify({checks, tools:exercised.size, fixture:'global', outcome:'passed'}));
+    } finally { await c.close(); }
+    return;
+  }
   // The full OAuth suite consumes the SDK's sign-in window. Run this extra
   // role in a separate disposable emulator, keeping every normal sign-in check.
   if (process.argv.includes('--mentor')) {

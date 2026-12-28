@@ -224,6 +224,55 @@ test('the bundled photo helper passes only the JPEG metadata segment through the
   await denied('inspect_site_photo',{assetId:'other',jpegExifBase64});
 });
 
+
+// Each case contains only synthetic EXIF, so these checks cannot disclose a grower's photo.
+function photoLocationFixture({lat=[30,30,0],lon=[29,15,0],latRef='N',lonRef='W',gps=true}={}) {
+  const tif=Buffer.alloc(240);
+  tif.write('II');tif.writeUInt16LE(42,2);tif.writeUInt32LE(8,4);
+  function entry(at,tag,type,count,value){
+    tif.writeUInt16LE(tag,at);tif.writeUInt16LE(type,at+2);tif.writeUInt32LE(count,at+4);tif.writeUInt32LE(value,at+8);
+  }
+  tif.writeUInt16LE(2,8);
+  entry(10,gps?0x8825:0xffff,4,1,38);
+  const privateText='PRIVATE CAMERA COMMENT';
+  entry(22,0x010e,2,privateText.length+1,180);
+  tif.write(privateText,180);
+  tif.writeUInt16LE(4,38);
+  entry(40,latRef===null?0xffff:1,2,2,latRef===null?0:latRef.charCodeAt(0));
+  entry(52,2,5,3,92);
+  entry(64,lonRef===null?0xffff:3,2,2,lonRef===null?0:lonRef.charCodeAt(0));
+  entry(76,4,5,3,116);
+  [...lat,...lon].forEach((value,i)=>{tif.writeUInt32LE(value,92+i*8);tif.writeUInt32LE(1,96+i*8);});
+  const prefix=Buffer.from('ffd8ffe10000457869660000','hex');
+  prefix.writeUInt16BE(tif.length+8,4);
+  return Buffer.concat([prefix,tif,Buffer.from('ffd9','hex')]).toString('base64');
+}
+
+test('photo metadata preserves worldwide hemispheres and legitimate zero coordinates without inventing a garden pin',async t=>{
+  const {call,docs}=await start(t,['field:read']);
+  const before=structuredClone(docs);
+  const fixtureTags=await require('exifr').parse(Buffer.from(photoLocationFixture(),'base64'));
+  assert.equal(fixtureTags.ImageDescription,'PRIVATE CAMERA COMMENT','privacy check contains actual parsable identifying metadata');
+  const cases=[
+    ['north and west',{}, {lat:30.5,lon:-29.25}],
+    ['equator',{lat:[0,0,0]}, {lat:0,lon:-29.25}],
+    ['prime meridian',{lon:[0,0,0],lonRef:'E'}, {lat:30.5,lon:0}],
+    ['zero placeholder',{lat:[0,0,0],lon:[0,0,0],lonRef:'E'},null],
+    ['no GPS',{gps:false},null],
+    ['missing latitude hemisphere',{latRef:null},null],
+    ['missing longitude hemisphere',{lonRef:null},null],
+  ];
+  for(const [name,input,camera] of cases){
+    const result=await call('inspect_site_photo',{jpegExifBase64:photoLocationFixture(input)});
+    assert.deepEqual(result.camera,camera,name);
+    assert.equal(result.saved,false,name);
+    assert.match(result.limitation,/camera may be outside the garden/i,name);
+    assert.deepEqual(Object.keys(result).sort(),['camera','captureLocal','limitation','saved','source','utcOffset'].sort(),name);
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE CAMERA COMMENT|ImageDescription/,name);
+    assert.deepEqual(docs,before,`${name} must not create or move a site pin`);
+  }
+});
+
 const siteKey='user_map_data/owner/data/';
 const designInput={siteId:oldSite,expectedRevision:'new',source:'Synthetic test trace',retryKey:'new-test-design'};
 const corners=[{x:0.1,y:0.1},{x:0.9,y:0.1},{x:0.9,y:0.9},{x:0.1,y:0.9}];
@@ -361,4 +410,16 @@ test('a damaged stored design cannot be silently replaced or exported as mislead
     frame:{centerLat:-30,centerLng:30,zoom:17,imgW:960,imgH:640,mPerPx:1}};
   docs.set(ref,{designCanvasJson:JSON.stringify({[oldSite]:state})});
   await denied('export_design_geojson',{siteId:oldSite,expectedRevision:hash(JSON.stringify(state))});
+});
+
+test('a biome name shared across continents cannot select South African climate guidance for a foreign garden', async t => {
+  const { call, docs, ctx } = await start(t, ['field:read']);
+  const siteId = 'site:1.23456,36.12345';
+  docs.get(siteKey + 'places').places.push({ id: 'foreign', name: 'Test site', lat: 1.23456, lon: 36.12345, biome: 'Savanna' });
+  ctx.grant.siteIds.push(siteId);
+  const local = await call('get_design_catalogue', {siteId});
+  assert.equal(local.biome, 'Savanna');
+  assert.equal(local.climates, null);
+  assert.match(local.plantingNote, /unfiltered.*South African catalogue.*local/i);
+  assert.deepEqual(local.trees, (await call('get_design_catalogue', {})).trees);
 });
