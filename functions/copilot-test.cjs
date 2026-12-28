@@ -89,7 +89,8 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
-    'field:design':['set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // Both create expiring review requests. Neither is a read, even though no drawing changes.
+    'field:design':['request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],

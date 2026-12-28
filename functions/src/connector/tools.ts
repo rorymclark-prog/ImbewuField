@@ -18,6 +18,7 @@ import { CONNECTOR_VERSION,GARDEN_SCOPES } from './policy';
 import { designPositions, positionFor, registerDesign } from './design';
 import { registerSurvey } from './survey';
 import { registerFieldReview } from './field-review';
+import { registerCropProposals } from './crop-proposals';
 import { registerStudioMaps } from './studio-maps';
 import { registerCopilot } from './copilot';
 import { compareLayouts, readComparison, reviewContent, MAX_REVIEW_LENGTH, REVIEW_PREFIX } from '../../../lib/garden-options';
@@ -78,7 +79,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
         c.grant = { ...c.grant, scopes: c.grant.scopes.filter(s => context.grant.scopes.includes(s)) };
         if (c.grant.gardenEditingPaused && scope !== 'field:read' && GARDEN_SCOPES.includes(scope))
           return { isError: true, content: [{ type: 'text', text: `Garden editing is off. The owner can turn it on for this connection at ${access(c).manageAccessUrl}` }] };
-        if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action. Check this connection at ${access(c).manageAccessUrl}` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(GARDEN_SCOPES.includes(scope)?GARDEN_SCOPES:[scope])])].join(' ')}"`] } };
+        if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action. Check this connection at ${access(c).manageAccessUrl}` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(scope !== 'field:survey' && GARDEN_SCOPES.includes(scope) ? GARDEN_SCOPES : [scope])])].join(' ')}"`] } };
         return out(await run(args, c));
       } catch (e) {
         const status = (e as { status?: number }).status ?? 503;
@@ -282,6 +283,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   registerQuestionnaireSummary(tool,store);
   registerDesign(tool,store,appOrigin,media);
   registerStudioMaps(tool,store,appOrigin);
+  registerCropProposals(tool,store,appOrigin);
   registerSurvey(tool,store);
   registerFieldReview(tool,store,media);
   if (context.operator) {

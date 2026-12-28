@@ -61,7 +61,7 @@ function nonStepRevision(state: Entry) {
   return hash(JSON.stringify(content));
 }
 
-async function currentDesign(store: ConnectorStorage, tx: Transaction, uid: string, siteId: string) {
+export async function currentDesign(store: ConnectorStorage, tx: Transaction, uid: string, siteId: string) {
   const raw = (await tx.get(store.map(uid, 'design_canvas'))).data()?.designCanvasJson;
   if (!rawJsonIsLossless(raw)) fail('Synchronise the saved design in Studio before continuing.', 409);
   const designs: unknown = JSON.parse(raw);

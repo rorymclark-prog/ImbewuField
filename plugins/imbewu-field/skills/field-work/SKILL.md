@@ -261,7 +261,70 @@ Its copied coordinates are a request for a preview only. Verify the selected
 site, fresh revision, item ID and centre. Reject stale or ambiguous selections.
 A picker selection alone never authorises a move. Never infer GPS from a tap.
 
+## Propose annual sowings for a saved garden
+
+Use `get_planting_calendar` with the exact selected site. If its country
+is unconfirmed, give the grower the returned plannerUrl to confirm their
+country in Crop Planner. Never infer confirmation from GPS or a historical
+report. Check the calendar the grower uses on that device. A general
+reference cannot unlock a site without supported local planning.
+
+With design access use `get_design` and its current revision, then
+`prepare_crop_proposal` with that expectedRevision, calendar, retryKey and
+rows. Use one annual sowing per bed. Each row needs an exact saved bedId,
+verified cropKey, confirmed sowMonth (January is 1) and areaFraction.
+Use a whole share for a staple plot. Do not turn historic crop records into
+a repeating schedule or infer timing, yield or bed allocation.
+Show the grower the returned private plannerUrl. The signed-in owner
+reviews and saves the proposal on the device holding their plan.
+Check `get_crop_proposal_status` on this connection with siteId and
+requestId. Only a saved result confirms device storage. A saved proposal
+does not share the book. Request a separate owner-shared snapshot to read
+the new plan with `get_shared_crop_plan`.
+
+## Survey access for selected gardens
+
+If `get_site_survey` reports canEdit false, show the owner the exact
+manageAccessUrl from `get_connection`. For a selected-gardens connection
+the owner can choose Allow survey changes, reconnect and review those
+same gardens. If the host starts a new connection, have the owner check
+the selected gardens and permissions on its consent page. Never expand
+permissions for the owner. Check the new connection before writing.
+Save only confirmed facts in a draft. Leave unknown fields unanswered.
+
 ## Private exports
+
+- For maps inside Design Studio, check the host has `request_studio_maps`
+  and `get_studio_map_status`. With design access and a request from the
+  grower, use the selected siteId, the current `get_design` revision as
+  expectedRevision and a fresh retryKey. Reuse that key for retries.
+  Show the returned studioUrl unchanged as a private link. Opening it once
+  in the signed-in browser with the matching drawing starts the free exact
+  maps and stores them in that browser's Saved maps gallery. A sheet may
+  be skipped when its layer is empty. Do not invent features to fill it.
+  Check `get_studio_map_status` with siteId and requestId. Only report the
+  device-confirmed number saved, distinguishing partial and failed runs.
+  A pending or claimed request is not a saved map. If expired, check the
+  design again before requesting another link. Never start a paid render
+  in place of exact maps. If the tools are absent, explain that limitation.
+- If the live schema offers format `map`, request a private JPEG with the same
+  siteId and expectedRevision, one sheet per call. The choices are `site`,
+  `sector`, `zones`, `water`, `earthworks`, `planting`, `structures`, `whole`,
+  `phasing` (proposals without a construction sequence) and `opportunities`
+  (water and growing areas). Check the image block and key. Count features
+  from the whole sheet or inventory, since the same feature can appear in
+  several views. Keep historical features distinct from present conditions.
+  For an approximate overlay, select a same-site registrationId from
+  `list_photo_registrations` using the requested historical photo. Verify
+  landmarks visually. Overlays and sector directions require an unscaled
+  satellite frame. Do not change the working base to get a picture.
+  Regional wind arrows are estimates. Sector rainfall can come from shared
+  evidence. Supply `rainfall` only for an explicitly sourced series with all
+  twelve monthlyMm values in January to December order and its source label.
+  Identify any external series. Leave missing climate data open.
+  A private JPEG does not start a paid Studio job or save a PDF. If the
+  host lacks this format, say so. Never pass off a locally made map as
+  a hosted result.
 
 - `export_design_drawing` accepts the current siteId and expectedRevision from
   `get_design`. Save the SVG unchanged. It shows the drawing on any valid

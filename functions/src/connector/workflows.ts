@@ -52,6 +52,8 @@ const workflows = {
     'Choose a summary, printable HTML or CSV. Use publishedOnly to review the published figures. Organisation role, membership, grants and publication controls still apply.'),
   funder: task('/funder', 'get_funder_report get_organization_production prepare_programme_report get_assessment_summary', 'Requires an eligible funder and active grants. Only published aggregates and shared indicators may appear.'),
   operator: task('/account', 'get_platform_health set_ai_map_kill_switch', 'Requires the verified platform operator.'),
+  'crop-proposal': task('/facilitator/crops', 'get_design get_planting_calendar prepare_crop_proposal get_crop_proposal_status',
+    'Send proposed annual sowings to the device holding the plan. The grower checks the beds and saves in Crop Planner. Confirm the site country and calendar first. No access to the private crop book.'),
   'crop-plan': task('/facilitator/crops', 'get_shared_crop_plan', 'Read an owner-shared dated plan. Plan sowings and change bed allocations on the device holding the crop plan. Choose the supported site and calendar basis first.'),
   calendar: task('/calendar', 'get_planting_calendar', 'Choose a supported reference context and sowing calendar. Read seasonal planting guidance in the app.'),
   tasks: task('/cropplan', 'get_shared_crop_plan', 'Review the shared work schedule when available. Check planned jobs and mark or reopen checklist items on the device holding the crop plan. A completed checklist is not an observed harvest.'),

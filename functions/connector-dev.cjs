@@ -1,5 +1,14 @@
 // Starts the real connector HTTP handler against local emulators, without running render triggers.
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST || !process.env.FIREBASE_STORAGE_EMULATOR_HOST) throw Error('All three emulators are required.');
+// The isolated HTTP test cannot receive an actual private attachment from ChatGPT.
+// Substitute one exact file at the transport boundary, leaving all import checks intact.
+const fetchOriginal = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  if (String(input) === 'https://files.openai.com/synthetic-emulator-pdf') {
+    return new Response('%PDF-1.4\n% Synthetic MCP import\n%%EOF', {headers:{'Content-Type':'application/pdf'}});
+  }
+  return fetchOriginal(input, init);
+};
 const { initializeApp } = require('firebase-admin/app');
 initializeApp({ projectId: 'fieldproof-sa', storageBucket: 'fieldproof-sa.appspot.com' });
 const { createConnectorApp } = require('./lib/functions/src/connector/http.js');

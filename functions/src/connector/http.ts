@@ -1,6 +1,7 @@
+import { handleCropProposals } from './crop-proposals';
 import { handleStudioMaps } from './studio-maps';
 import { deviceShare } from './device-share';
-import { changeGardens,listProjects,saveProject,switchGardenAccess,takeGardenChallenge } from './garden-access';
+import { changeGardens,listProjects,listSurveyRenewals,saveProject,switchGardenAccess,takeGardenChallenge } from './garden-access';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { getAuth } from 'firebase-admin/auth';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -46,6 +47,10 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     if (!raw) fail('Sign in to ImbewuField.', 401);
     try { return await getAuth().verifyIdToken(raw[1], true); } catch { return fail('Sign in again to ImbewuField.', 401); }
   }
+  app.post('/crop-proposals', asyncRoute(async (req, res) => {
+    const user = await signedIn(req);
+    res.json(await handleCropProposals(store, user.uid, req.body));
+  }));
   app.post('/studio-maps', asyncRoute(async (req, res) => {
     const user = await signedIn(req);
     res.json(await handleStudioMaps(store, user.uid, req.body));
@@ -61,6 +66,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
       createdAt:d.data().createdAt, gardenEditingPaused:d.data().gardenEditingPaused===true,
       directDesignEdits:d.data().directDesignEdits===true,
       restoresSelection:!!d.data().previousSelection, upgradeUntil:d.data().upgradeUntil??0,
+      upgradeKind:d.data().upgradeKind??null,
       accessMode:d.data().accessMode??'selected', projectId:d.data().projectId??null,accessRevision:d.data().accessRevision??0, expiresAt: d.data().expiresAt, revoked: d.data().revoked }));
     res.json({ profile: { id: user.uid, name: profile.full_name ?? null, role: profile.role, organizationId: profile.org_id ?? null }, sites: await store.sites(user.uid), connections,
       projects:await listProjects(store,{uid:user.uid,orgId:profile.org_id??null}),gardenScopes:GARDEN_SCOPES });
@@ -83,15 +89,16 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     res.json(await changeGardens(store,user.uid,req.body));
   }));
   app.get('/consent', asyncRoute(async (req, res) => {
-    await signedIn(req);
+    const user = await signedIn(req);
     const r = await store.get('requests', identifier(req.query.request));
     if (!r || r.used || r.expiresAt <= Date.now()) fail('This request expired. Start connecting again.', 410);
-    res.json({ clientName: r.clientName, callbackHost: new URL(r.redirectUri).host, scopes: r.scopes.map((id: keyof typeof SCOPES) => ({ id, description: SCOPES[id], optional: OPTIONAL_SCOPES.includes(id) })), expiresAt: r.expiresAt });
+    const surveyRenewals = await listSurveyRenewals(store, user.uid, r.clientId, r.scopes);
+    res.json({ clientName: r.clientName, callbackHost: new URL(r.redirectUri).host, scopes: r.scopes.map((id: keyof typeof SCOPES) => ({ id, description: SCOPES[id], optional: OPTIONAL_SCOPES.includes(id) })), expiresAt: r.expiresAt, surveyRenewals });
   }));
   app.post('/consent', asyncRoute(async (req, res) => {
     const user = await signedIn(req);
     if (typeof req.body?.approved !== 'boolean' || !Array.isArray(req.body?.siteIds) || !req.body.siteIds.every((v: unknown) => typeof v === 'string')) fail('Choose sites and a connection decision.');
-    res.json({ redirect: await provider.consent(identifier(req.body.request), user.uid, req.body.siteIds, req.body.approved, req.body.optionalScopes, req.body.access) });
+    res.json({ redirect: await provider.consent(identifier(req.body.request), user.uid, req.body.siteIds, req.body.approved, req.body.optionalScopes, req.body.access, req.body.surveyRenewal) });
   }));
   app.get('/site-assets', asyncRoute(async (req, res) => {
     const user = await signedIn(req), site = identifier(req.query.site);
@@ -148,7 +155,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     if (hash(bytes) !== metadata.sha256) fail('Original file verification failed.', 422);
     res.send(bytes);
   }));
-  const challenge = (error: string) => `Bearer resource_metadata="${options.issuer}/resource-metadata", error="${error}", error_description="Connect or reconnect ImbewuField", scope="${GARDEN_SCOPES.join(' ')}"`;
+  const challenge = (error: string, requested = GARDEN_SCOPES) => `Bearer resource_metadata="${options.issuer}/resource-metadata", error="${error}", error_description="Connect or reconnect ImbewuField", scope="${requested.join(' ')}"`;
   app.all('/mcp', asyncRoute(async (req, res) => {
     if (req.method === 'DELETE') { res.status(405).end(); return; }
     if (req.method === 'GET') { res.set('WWW-Authenticate', challenge('invalid_token')); res.status(req.get('authorization') ? 405 : 401).end(); return; }
@@ -163,14 +170,20 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
         c = { ...c, grant: { ...c.grant, scopes: c.grant.scopes.filter(scope=>info.scopes.includes(scope)) } };
       } catch { res.set('WWW-Authenticate', challenge('invalid_token')); res.status(401).json({ error: 'Connect or reconnect ImbewuField.' }); return; }
     }
-    if (c && req.body?.method === 'tools/call' && await takeGardenChallenge(store, c.grantId, c.grant)) {
-      const header = challenge('insufficient_scope');
-      res.set('WWW-Authenticate',header);
-      res.status(403).json({ jsonrpc:'2.0', id:req.body.id??null, error:{
-        code:-32003, message:'Full garden access requested. Reconnect and choose Allow full garden access.',
-        data:{ _meta:{ 'mcp/www_authenticate':[header] } }
-      }});
-      return;
+    if (c && req.body?.method === 'tools/call') {
+      const approval = await takeGardenChallenge(store, c.grantId, c.grant);
+      if (approval) {
+        const survey = approval === 'survey';
+        const header = challenge('insufficient_scope', survey ? [...new Set([...c.grant.scopes, 'field:survey'])] : GARDEN_SCOPES);
+        const message = survey
+          ? 'Survey access requested. Reconnect, review your selected gardens and approve survey access.'
+          : 'Full garden access requested. Reconnect and choose Allow full garden access.';
+        res.set('WWW-Authenticate',header);
+        res.status(403).json({ jsonrpc:'2.0', id:req.body.id??null, error:{
+          code:-32003, message, data:{ _meta:{ 'mcp/www_authenticate':[header] } }
+        }});
+        return;
+      }
     }
     if (!c && req.body?.method === 'tools/call') {
       res.json({ jsonrpc: '2.0', id: req.body.id ?? null, result: { isError: true, content: [{ type: 'text', text: 'Connect ImbewuField to use account tools.' }], _meta: { 'mcp/www_authenticate': [challenge('invalid_token')] } } }); return;

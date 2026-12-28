@@ -2,64 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { z } = require('zod');
 
-class MemoryFirestore {
-  constructor() {
-    this.documents = new Map();
-    this.nextId = 0;
-    this.pending = Promise.resolve();
-  }
-
-  collection(path) {
-    return { doc: (id = 'auto-' + this.nextId++) => this.doc(`${path}/${id}`) };
-  }
-
-  doc(path) {
-    const id = path.split('/').at(-1);
-    return {
-      path,
-      id,
-      get: async () => this.snapshot(path),
-      set: async value => this.documents.set(path, structuredClone(value)),
-      update: async fields => this.update(path, fields),
-    };
-  }
-
-  snapshot(path) {
-    const value = this.documents.get(path);
-    return { exists: value !== undefined, data: () => structuredClone(value) };
-  }
-
-  update(path, fields) {
-    assert.ok(this.documents.has(path), `Missing document ${path}`);
-    this.documents.set(path, { ...this.documents.get(path), ...structuredClone(fields) });
-  }
-
-  runTransaction(work) {
-    // Serialize transactions like a retry after a competing claim commits.
-    const result = this.pending.then(async () => {
-      const commits = [];
-      const read = ref => {
-        assert.equal(commits.length, 0, 'Firestore transactions must read before writing');
-        return this.snapshot(ref.path);
-      };
-      const value = await work({
-        get: async ref => read(ref),
-        getAll: async (...refs) => refs.filter(ref => ref.path).map(read),
-        create: (ref, fields) => commits.push(() => {
-          assert.ok(!this.documents.has(ref.path), 'Duplicate document ' + ref.path);
-          this.documents.set(ref.path, structuredClone(fields));
-        }),
-        set: (ref, fields) => commits.push(() => this.documents.set(ref.path, structuredClone(fields))),
-        update: (ref, fields) => commits.push(() => this.update(ref.path, fields)),
-      });
-      for (const commit of commits) commit();
-      return value;
-    });
-    this.pending = result.catch(() => {});
-    return result;
-  }
-}
-
+const { MemoryFirestore } = require('./test-memory-firestore.cjs');
 const { createHash } = require('node:crypto');
 const { ConnectorStorage } = require('./lib/functions/src/connector/storage.js');
 const { handleStudioMaps, registerStudioMaps } = require('./lib/functions/src/connector/studio-maps.js');

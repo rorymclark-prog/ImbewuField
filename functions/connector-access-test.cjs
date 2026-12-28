@@ -586,6 +586,10 @@ module.exports = async function accessTests({
     assert.equal((await tool(c,'get_design',{siteId})).baseMode,'satellite');
     assert.deepEqual(await geometryCopy(),geometryBefore);
     ok(true,'registered aerial and satellite use the same metre scale and leave every stored feature unchanged');
+    await require('./connector-survey-renewal-test.cjs')({
+      user, otherUser: users['connector-ngo'], source: readonly, otherClientId: full.clientId,
+      viewer, viewerId, siteId, otherSiteId: fixture.siteA, request, connect, tool, ok,
+    });
   } finally {
     await c.close();
     await viewer.close();
