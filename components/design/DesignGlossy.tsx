@@ -191,6 +191,7 @@ import {
   paperSheetCanvas,
   styleSheetLegendWidth,
 } from '@/lib/reference-presentation';
+import { canonicalJson } from '@/lib/shape-sync/protocol';
 import { activeAccountUid } from '@/lib/account-local-storage';
 import { editSheetPins, loadSheetMetas, loadSheetImage, loadSheetComparison, patchSheetThumb, saveSheet, deleteSheet, clearSheets, type SheetProvider, type SheetResultKind } from '@/lib/sheet-store';
 import { backfillThumbnails } from '@/lib/gallery-thumbnails';
@@ -13602,6 +13603,7 @@ export default function DesignGlossy({
       image: string,
       provenance: Partial<Pick<GalleryItem, 'resultKind' | 'provider' | 'model' | 'geometryLock' | 'showcase' | 'underlay' | 'jobId' | 'attemptId' | 'designRevision' | 'validationStatus' | 'rawOutputPath'>> & { siteId?: string } = {},
       originalPlan?: ComparisonSource,
+      writes?: Promise<boolean>[],
     ) => {
       const targetSiteId = provenance.siteId ?? state.siteId;
       // GalleryItem & {image: string}: fresh renders are the one case that always carries the
@@ -13636,6 +13638,8 @@ export default function DesignGlossy({
           setStorageWarning(ok ? null : `Couldn't save “${label}” to this device (storage full or unavailable) — download it before you close this tab.`);
           return ok;
         });
+      // Only a completed IndexedDB transaction counts in a device receipt.
+      writes?.push(persisted);
       void makeGalleryThumbnail(image).then(async thumb => {
         if (!thumb) return;
         setGallery(prev => gallerySiteIdRef.current === targetSiteId
@@ -14298,19 +14302,20 @@ export default function DesignGlossy({
   // Implementation & phasing sheet, dropping them all into the gallery ready to view or Print.
   // The illustrated AI Styles stay per-sheet (slow / experimental); the exact set IS the reliable
   // "all at once".
-  const generateAllSheets = useCallback(async () => {
+  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]}) => {
     setLoading('exact');
     setError(null);
     setNotice(null);
     let made = 0;
     const step = (label: string, image: string, cacheKey: string) => {
+      if (request && !request.current()) throw new Error('The active drawing changed. Request fresh maps.');
       try { saveGlossy(state.siteId, cacheKey, { image, provider: 'exact', at: new Date().toISOString() }); } catch { /* cache full — gallery still holds it */ }
       pushGallery(`${label} · Design Map`, image, {
         resultKind: 'exact',
         provider: 'exact',
         geometryLock: true,
         showcase: false,
-      });
+      }, undefined, request?.writes);
       made += 1;
       setNotice(formatDesignTranslation(t('designGlossyGeneratingProgress'), {
         count: made,
@@ -14351,12 +14356,83 @@ export default function DesignGlossy({
       setNotice(formatDesignTranslation(t('designGlossyDoneExact'), { count: made }));
       setGalleryViewId(null);
       setGalleryOpen(true);
+      return true;
     } catch (err) {
       setError(userFacingMessage(err, t('designGlossyRenderFailed'), t));
+      return false;
     } finally {
       setLoading(null);
     }
   }, [state, frame, refLayers, site, placeName, pushGallery, exactFinishes, labelMode, t]);
+
+  // A connector request can only invoke the free exact renderer. The URL is a
+  // locator, not authority. Studio proves the loaded drawing and account to the
+  // server before doing work, and the server permits just one device to claim it.
+  const startedMaps = useRef('');
+  const activeStudio = useRef({ state, loading, queueJobId, uid: renderUser?.uid });
+  activeStudio.current = { state, loading, queueJobId, uid: renderUser?.uid };
+  const studioMounted = useRef(false);
+  useEffect(() => {
+    studioMounted.current = true;
+    return () => { studioMounted.current = false; };
+  }, []);
+  useEffect(() => {
+    const requestId = /^#studioMaps=([0-9a-f]{64})$/.exec(window.location.hash)?.[1];
+    if (!requestId || startedMaps.current === requestId || state.step !== 'glossy' ||
+        !renderUser || isSampleMode() || renderUser.uid !== activeAccountUid() ||
+        loading || queueJobId || gallerySiteId !== state.siteId || galleryLoadedSiteId !== state.siteId) return;
+    const { siteId } = state;
+    const owner = renderUser.uid;
+    const stillHere = () => studioMounted.current && activeAccountUid() === owner &&
+      activeStudio.current.uid === owner && gallerySiteIdRef.current === siteId && !isSampleMode();
+    const snapshot = (s: DesignCanvasState) => canonicalJson([s.frame, s.items, s.lines, s.zones, {
+      baseMode: s.baseMode, customBase: s.customBase, useCustomBase: s.useCustomBase,
+      scaleFactor: s.scaleFactor, blankMPerPx: s.blankMPerPx,
+    }]);
+    const initial = snapshot(state);
+    const current = () => stillHere() && activeStudio.current.state.siteId === siteId &&
+      snapshot(activeStudio.current.state) === initial;
+    const send = async (payload: Record<string, unknown>) => {
+      const token = await renderUser.getIdToken();
+      if (!stillHere()) throw new Error('The active garden changed.');
+      const response = await fetch('/api/assistant/studio-maps', {
+        method: 'POST', cache: 'no-store', redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, siteId, ...payload }),
+      });
+      if (!response.ok) throw new Error('Request unavailable.');
+      return response.json();
+    };
+    startedMaps.current = requestId;
+    void (async () => {
+      let claimId: string;
+      try {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(initial));
+        const geometryHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+        if (!current()) throw new Error('Drawing changed.');
+        const claim = await send({ action: 'claim', geometryHash });
+        if (typeof claim?.claimId !== 'string' || !claim.claimId) throw new Error('Missing receipt.');
+        claimId = claim.claimId;
+        if (stillHere() && window.location.hash === '#studioMaps=' + requestId)
+          window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      } catch {
+        if (stillHere()) setError('Could not open this map request. Check the signed-in garden and saved drawing, then request a fresh link in chat.');
+        return;
+      }
+      const writes: Promise<boolean>[] = [];
+      const available = current() && !activeStudio.current.loading && !activeStudio.current.queueJobId;
+      const complete = available && await generateAllSheets({ current, writes });
+      if (!available && stillHere()) setError('The drawing changed or another render started. Request fresh maps in chat.');
+      const saved = (await Promise.allSettled(writes)).filter(r => r.status === 'fulfilled' && r.value).length;
+      const rendered = writes.length;
+      const status = !saved ? 'failed' : complete && saved === rendered ? 'saved' : 'partial';
+      try {
+        await send({ action: 'finish', claimId, status, saved, rendered });
+      } catch {
+        if (stillHere()) setNotice('Studio saved ' + saved + ' of ' + rendered + ' maps on this device. The assistant could not confirm the result.');
+      }
+    })();
+  }, [state, renderUser, loading, queueJobId, gallerySiteId, galleryLoadedSiteId, generateAllSheets]);
 
   // "Generate ALL sheets in this style" — the AI counterpart Rory asked for ("generating all
   // images at once was best · gpt gave the best results"). Runs the full boundary-locked producer
@@ -16656,6 +16732,8 @@ export default function DesignGlossy({
     // A refusal recorded by ANY earlier mount (or the page load before the crash-reload) keeps
     // its banner standing — the component showing it remounts on every Studio step change.
     if (readResumeGaveUp(state.siteId)) setResumeGaveUp(t('designGlossyResumeGaveUp'));
+    // A one-shot request for free sheets must never resume an old AI job.
+    if (/^#studioMaps=[0-9a-f]{64}$/.test(window.location.hash)) return;
     const stored = readPersistedJobId(state.siteId);
     if (!stored) return;
     if (!resumeAttemptChargedThisPageLoad.has(state.siteId)) {
@@ -17688,7 +17766,7 @@ export default function DesignGlossy({
               </div>)}
               <button
                 type="button"
-                onClick={generateAllSheets}
+                onClick={() => void generateAllSheets()}
                 disabled={loading !== null}
                 style={{ width: '100%', minHeight: 42, padding: '9px 12px', borderRadius: 11, border: `1px solid ${GREEN}`, background: PAPER, color: GREEN, fontWeight: 800, cursor: loading !== null ? 'default' : 'pointer' }}
               >

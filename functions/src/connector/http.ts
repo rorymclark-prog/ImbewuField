@@ -1,3 +1,4 @@
+import { handleStudioMaps } from './studio-maps';
 import { deviceShare } from './device-share';
 import { changeGardens,listProjects,saveProject,switchGardenAccess,takeGardenChallenge } from './garden-access';
 import express, { type Request, type Response, type NextFunction } from 'express';
@@ -45,6 +46,10 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     if (!raw) fail('Sign in to ImbewuField.', 401);
     try { return await getAuth().verifyIdToken(raw[1], true); } catch { return fail('Sign in again to ImbewuField.', 401); }
   }
+  app.post('/studio-maps', asyncRoute(async (req, res) => {
+    const user = await signedIn(req);
+    res.json(await handleStudioMaps(store, user.uid, req.body));
+  }));
   app.get('/account', asyncRoute(async (req, res) => {
     const user = await signedIn(req);
     const profile = (await store.db.doc(`profiles/${user.uid}`).get()).data();

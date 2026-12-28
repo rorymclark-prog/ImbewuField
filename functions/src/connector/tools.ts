@@ -18,6 +18,7 @@ import { CONNECTOR_VERSION,GARDEN_SCOPES } from './policy';
 import { designPositions, positionFor, registerDesign } from './design';
 import { registerSurvey } from './survey';
 import { registerFieldReview } from './field-review';
+import { registerStudioMaps } from './studio-maps';
 import { registerCopilot } from './copilot';
 import { compareLayouts, readComparison, reviewContent, MAX_REVIEW_LENGTH, REVIEW_PREFIX } from '../../../lib/garden-options';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -269,6 +270,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   registerTrainingCohort(tool,store);
   registerQuestionnaireSummary(tool,store);
   registerDesign(tool,store,appOrigin,media);
+  registerStudioMaps(tool,store,appOrigin);
   registerSurvey(tool,store);
   registerFieldReview(tool,store,media);
   if (context.operator) {
