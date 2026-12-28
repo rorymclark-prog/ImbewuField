@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: '4aa0ab626', changes: [
+    'Open a link from chat to draw free exact maps and save them in this browser.',
+  ] },
   { when: '28 December 2026', sha: '6c0409214', changes: [
     'Tank, bed and irrigation labels now move apart on crowded maps.',
   ] },
