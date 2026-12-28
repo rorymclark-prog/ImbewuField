@@ -3,6 +3,7 @@
     "module": "commonjs",
     "target": "es2021",
     "moduleResolution": "node",
+    "paths": { "@noble/hashes/*": ["./node_modules/@noble/hashes/*"] },
     "outDir": "lib",
     "rootDir": "..",
     "sourceMap": true,
