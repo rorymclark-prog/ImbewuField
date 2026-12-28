@@ -41,6 +41,41 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: 'b0e0f5acd', changes: [
+    'Undo and Redo start fresh when an assistant or another device changes your drawing.',
+  ] },
+  { when: '28 December 2026', sha: '3ec04e5e9', changes: [
+    'Keep the full map width when you work beside your assistant in a narrow window.',
+    'Retry a satellite image that did not load without changing the design.',
+    'Updated the photo tools after ChatGPT rejected their format.',
+  ] },
+  { when: '28 December 2026', sha: '0273de5cf', changes: [
+    'If satellite images fail to load, the studio tries a second source when available.',
+    'Choose whether to share a forecast or daily handover with your assistant.',
+    'Review a private financial copy separately in My Records.',
+  ] },
+  { when: '28 December 2026', sha: '96b9e9abe', changes: [
+    'Use a reviewed aerial photo as the background or switch back to satellite.',
+    'Mark new corners for a planned path or area on a private drawing.',
+    'Share weekly buyer plans without buyer names. Print a programme report.',
+  ] },
+  { when: '28 December 2026', sha: 'cbaabea78', changes: [
+    'Review a proposed route or planting area with your assistant before saving its new shape.',
+    'Print a monthly summary of synced spending, sales and harvests.',
+    'Choose whether to include nursery, produce and stock tables in a shared plan.',
+    'NGO staff can check how many growers shared records without seeing their names.',
+  ] },
+  { when: '28 December 2026', sha: 'c3e269bd9', changes: [
+    'Mentors can save a new team visit. Staff can check questionnaire totals.',
+    'Compare a saved climate record in the Atlas or try a watershed lesson with your assistant.',
+    'Choose one assistant and preview a crop plan or selected journal entries before sharing.',
+    'Ask for a spreadsheet. Withdraw the shared copy in Assistant connections.',
+  ] },
+  { when: '28 December 2026', sha: '2f69b07f4', changes: [
+    'Ask your assistant to compare seasonal sun, wind and rainwater storage for a saved garden.',
+    'Check planting months and dated crop prices from the South African reference.',
+    'Choose whether your assistant can read training totals, targets and assessment summaries.',
+  ] },
   { when: '28 December 2026', sha: '17c48f9c4', changes: [
     'Choose which saved site report to share with your assistant or stop sharing it.',
     'Ask a compatible assistant to show a preview of a site photo.',

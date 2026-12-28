@@ -10,7 +10,7 @@
 //
 // Pure, no DOM; lib/ never imports components/ (same rule as lib/sector.ts).
 
-import { aspectLabel } from '@/lib/biome';
+import { aspectLabel } from './biome';
 
 /** Mean obliquity of the ecliptic, epoch 2026 (Meeus, Astronomical Algorithms 2e, ch.22). */
 export const OBLIQUITY_DEG = 23.4359;

@@ -1,3 +1,4 @@
+import { deviceShare } from './device-share';
 import { changeGardens,listProjects,saveProject,switchGardenAccess,takeGardenChallenge } from './garden-access';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { getAuth } from 'firebase-admin/auth';
@@ -58,6 +59,11 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
       accessMode:d.data().accessMode??'selected', projectId:d.data().projectId??null,accessRevision:d.data().accessRevision??0, expiresAt: d.data().expiresAt, revoked: d.data().revoked }));
     res.json({ profile: { id: user.uid, name: profile.full_name ?? null, role: profile.role, organizationId: profile.org_id ?? null }, sites: await store.sites(user.uid), connections,
       projects:await listProjects(store,{uid:user.uid,orgId:profile.org_id??null}),gardenScopes:GARDEN_SCOPES });
+  }));
+  app.post('/device-share',asyncRoute(async(req,res)=>{
+    const user=await signedIn(req);
+    res.set('Cache-Control','private, no-store');
+    res.json(await deviceShare(store,user.uid,req.body));
   }));
   app.post('/garden-project',asyncRoute(async(req,res)=>{
     const user=await signedIn(req);

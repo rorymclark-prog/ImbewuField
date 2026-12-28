@@ -3,7 +3,10 @@
     "module": "commonjs",
     "target": "es2021",
     "moduleResolution": "node",
-    "paths": { "@noble/hashes/*": ["./node_modules/@noble/hashes/*"] },
+    "paths": {
+      "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
+      "@/lib/db/types": ["./src/connector/course-progress-fields.d.ts"]
+    },
     "outDir": "lib",
     "rootDir": "..",
     "sourceMap": true,

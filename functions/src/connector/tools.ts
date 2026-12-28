@@ -1,3 +1,16 @@
+import { registerNetworkSummary } from './network-summary';
+import { registerFieldVisitWrite } from './record-field-visit';
+import { registerVisitLookup } from './visit-lookup';
+import { registerWatershedLesson } from './watershed-lesson';
+import { registerSiteAtlas } from './site-atlas';
+import { registerTrainingCohort } from './training-cohort';
+import { registerQuestionnaireSummary } from './questionnaire-summary';
+import { registerDeviceShares } from './device-share';
+import { registerCountryReference } from './country-reference';
+import { programmeInput, programmeReport } from './programme-report';
+import { assessmentSummary, assessmentSummaryInput } from './assessment-summary';
+import { registerPlanningReference } from './planning-reference';
+import { productionCoveragePeriods } from './programme-trends';
 import { AttachmentPreview, attachmentPreview } from './attachment-preview';
 import { workflowGuide, workflowKeys } from './workflows';
 import { visibleGardens } from './garden-access';
@@ -199,7 +212,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     assetId: z.string().max(128), preview:z.boolean().optional(),
   }, false, async ({assetId,preview},c) => preview ? attachmentPreview(store,media,c,assetId) : media.download(c,assetId));
   const registrations = new ConnectorRegistrations(store, media, new URL(issuer).origin);
-  tool('prepare_photo_registration', 'Save a historical-photo registration draft using 3–20 observed matching landmarks. Source and target are image pixels, never invented metres. Original bytes are retained; the saved design and current map base are unchanged. The draft includes fit error and an app preview; it does not certify a survey or generate an AI map.', 'field:write', { siteId: sid, assetId: z.string().max(128), controls: z.array(z.object({ source: z.tuple([z.number(), z.number()]), target: z.tuple([z.number(), z.number()]) }).strict()).min(3).max(20), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), note: z.string().min(10).max(1500), retryKey: retry }, true, async (a, c) => registrations.prepare(c, a));
+  tool('prepare_photo_registration', 'Save a historical-photo registration draft using 3–20 observed matching landmarks. Source and target are image pixels, never invented metres. Original bytes are retained; the saved design and current map base are unchanged. The draft includes fit error and an app preview; it does not certify a survey or generate an AI map.', 'field:write', { siteId: sid, assetId: z.string().max(128), controls: z.array(z.object({ source: z.array(z.number()).length(2), target: z.array(z.number()).length(2) }).strict()).min(3).max(20), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), note: z.string().min(10).max(1500), retryKey: retry }, true, async (a, c) => registrations.prepare(c, a));
   tool('list_photo_registrations', 'Read the selected site’s persisted historical photo registration drafts, matching controls, fit errors and limits. These are evidence drafts, not generated map sheets.', 'field:read', { siteId: sid }, false, async ({ siteId }, c) => registrations.list(c, siteId));
   tool('list_render_jobs', 'Read background map generation status for the selected site. complete means the worker finished; raw outputs still need the app’s finishing and visual review. This action never queues or bills a render.', 'field:read', { siteId: sid, cursor: z.string().default('') }, false, async ({ siteId, cursor }, c) => {
     await store.requireSite(c, siteId);
@@ -217,9 +230,11 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     const user = await getAuth().getUser(c.grant.uid);
     return { access: decideManagedAiRenderAccess((await loadAiMapContext(store.db, user)).policy), generation: 'Use the existing Site design → Glossy flow; this connector does not bypass its paid-generation gates.' };
   });
-  tool('get_organization_production', 'Read recorded production areas for an authorised organisation or prepare a private HTML or CSV report. Funders receive published aggregates only. Staff can request publishedOnly to check the public figures.', 'field:org', {
-    organizationId: z.string().max(128), format: z.enum(['summary','html','csv']).default('summary'), publishedOnly: z.boolean().default(false),
-  }, false, ({ organizationId, format, publishedOnly }, c) => productionReport(store, c, organizationId, format, publishedOnly));
+  tool('get_organization_production', 'Read recorded production areas for an authorised organisation or prepare a private HTML or CSV report. Funders receive published aggregates only. Staff can request publishedOnly. In a summary use periods for coverage of latest observations, never a growth trend.', 'field:org', {
+    organizationId: z.string().max(128), format: z.enum(['summary','html','csv']).default('summary'), publishedOnly: z.boolean().default(false), periods: productionCoveragePeriods.optional(),
+  }, false, ({ organizationId, format, publishedOnly, periods }, c) => productionReport(store, c, organizationId, format, publishedOnly, periods));
+  tool('prepare_programme_report', 'Current permitted programme training totals and milestone progress up to asOf. Funders see published aggregates and indicators only. Mentors see their own training and organisation indicators. Choose HTML or CSV for a private draft.', 'field:programme', programmeInput, false, (args,c)=>programmeReport(store,c,args));
+  tool('get_assessment_summary', 'List permitted assessments or select an assessmentId for aggregate results. Provide compareId for compatible measures. No participant records or response text.', 'field:assessments', assessmentSummaryInput, false, (args,c)=>assessmentSummary(store,c,args));
   tool('prepare_field_visit_report', 'Summarise field visits, coverage, focus areas and follow-up actions in an inclusive date range. Current mentor team or authorised organisation managers only. No names, notes or photos. Choose html for a private printable draft.', 'field:visits', {
     from: z.iso.date().optional(), through: z.iso.date().optional(), format: z.enum(['summary','html']).default('summary'),
   }, false, (options, c) => visitReport(store, c, options));
@@ -243,6 +258,16 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     };
   });
   registerCopilot(tool, store, media, appOrigin);
+  registerPlanningReference(tool, store, appOrigin);
+  registerCountryReference(tool, store, appOrigin);
+  registerDeviceShares(tool,store);
+  registerNetworkSummary(tool,store);
+  registerFieldVisitWrite(tool,store);
+  registerVisitLookup(tool,store);
+  registerWatershedLesson(tool,store);
+  registerSiteAtlas(tool,store);
+  registerTrainingCohort(tool,store);
+  registerQuestionnaireSummary(tool,store);
   registerDesign(tool,store,appOrigin);
   registerSurvey(tool,store);
   registerFieldReview(tool,store,media);

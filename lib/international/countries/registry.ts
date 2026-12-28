@@ -1,6 +1,5 @@
 import { unknown, type CountryProfile, type CountrySource, type EvidenceCategory, type Known } from './types';
-import { WORLDVEG_KENYA_CABBAGE_SOURCE } from '../providers/worldveg-kenya-cabbage';
-import { WORLDVEG_KENYA_COWPEA_SOURCE } from '../providers/worldveg-kenya-cowpea';
+import { WORLDVEG_KENYA_CABBAGE_SOURCE, WORLDVEG_KENYA_COWPEA_SOURCE } from '../providers/worldveg-kenya-sources';
 
 const DATE = '2026-11-01';
 const unreviewed = () => ({ status: 'not-reviewed' as const, regionId: null, reviewedOn: null, validThrough: null, sourceIds: [], reviewer: null });

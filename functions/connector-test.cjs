@@ -95,6 +95,33 @@ async function tool(client, name, args = {}, expectError = false) {
     await db.doc(`production_sites/${org}/sites/private`).set({ ...common, code: 'private', name: 'Private synthetic garden', published: false });
   }
   // One MCP server per suite keeps the SDK's real token rate limit in force.
+  if (process.argv.includes('--field-write')) {
+    await require('./connector-field-write-flow.cjs')({ seed, oauth, connect, tool, db });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated mentor visits', outcome:'passed'}));
+    return;
+  }
+  if (process.argv.includes('--education')) {
+    await require('./connector-cohort-flow.cjs')({ seed, oauth, connect, tool, db });
+    await require('./connector-questionnaire-flow.cjs')({ seed, oauth, connect, tool, db });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated education records', outcome:'passed'}));
+    return;
+  }
+  if (process.argv.includes('--network')) {
+    await require('./connector-network-flow.cjs')({ seed, oauth, connect, tool, db });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated network coverage', outcome:'passed'}));
+    return;
+  }
+  if (process.argv.includes('--devices')) {
+    await require('./connector-device-flow.cjs')({ request, oauth, connect, tool, ok, db, users, fixture });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated device snapshot sharing', outcome:'passed'}));
+    return;
+  }
+  if (process.argv.includes('--programmes')) {
+    await require('./connector-programme-flow.cjs')({ seed, oauth, connect, tool, db });
+    await require('./connector-assessment-flow.cjs')({ seed, oauth, connect, tool, db });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated programme evidence', outcome:'passed'}));
+    return;
+  }
   if (process.argv.includes('--reports')) {
     await require('./connector-production-report-test.cjs')({ seed, oauth, connect, tool, db });
     await require('./connector-visit-flow.cjs')({ seed, oauth, connect, tool, db });
@@ -140,11 +167,37 @@ async function tool(client, name, args = {}, expectError = false) {
     ok(identity.title === 'ImbewuField', 'assistants receive the app display name instead of deriving it from the machine ID');
     ok(identity.websiteUrl === 'http://127.0.0.1:4246/connect/imbewu' && identity.icons.some(icon => icon.src === 'http://127.0.0.1:4246/icon-512.png' && icon.mimeType === 'image/png' && icon.sizes.includes('512x512')), 'assistants receive the app connection page and its published square mark');
     const list = await client.listTools(); ok(list.tools.length >= 14 && list.tools.every(t => t._meta.securitySchemes?.length), 'discoverable scoped schemas');
+    // ChatGPT rejects the entire catalogue if one pixel pair has Draft 7 tuple-style items.
+    // Test the advertised schemas, since the SDK can accept tuples the host cannot import.
+    for (const t of list.tools) {
+      JSON.stringify(t.inputSchema, (key, value) => {
+        if (key === 'items') assert.ok(!Array.isArray(value), t.name + ' must use one items schema');
+        return value;
+      });
+    }
+    const registrationSchema = list.tools.find(t => t.name === 'prepare_photo_registration').inputSchema;
+    const alignmentSchema = list.tools.find(t => t.name === 'align_illustrative_design').inputSchema;
+    const landmarkSchema = registrationSchema.properties.controls.items.properties;
+    for (const point of [landmarkSchema.source, landmarkSchema.target, alignmentSchema.properties.anchors.items.properties.pixel]) {
+      assert.equal(point.items.type, 'number');
+      assert.equal(point.minItems, 2);
+      assert.equal(point.maxItems, 2);
+    }
+    assert.equal(alignmentSchema.properties.anchors.items.properties.pixel.items.minimum, 0);
     ok(!list.tools.some(t => t.name === 'set_ai_map_kill_switch'), 'ordinary account has no operator tools');
     const profile = await tool(client, 'get_profile'); ok(profile.id === 'connector-a', 'stable identity');
     const sites = await tool(client, 'list_sites'); ok(sites.sites.length === 1 && sites.sites[0].id === fixture.siteA, 'only consented site appears');
     await tool(client, 'get_site', { siteId: fixture.siteB }, true);
     const site = await tool(client, 'get_site', { siteId: fixture.siteA });
+    await require('./connector-analysis-flow.cjs')({tool, client, fixture});
+    await require('./connector-planning-flow.cjs')({tool, client, fixture});
+    await require('./connector-atlas-flow.cjs')({tool, client, fixture, db});
+    await require('./connector-watershed-flow.cjs')({tool, client, fixture});
+    await require('./connector-country-flow.cjs')({tool, client, fixture});
+    for (const name of ['get_shared_crop_plan', 'get_shared_journal', 'get_shared_handover', 'get_shared_forecast']) {
+      const copy = await tool(client, name, { siteId: fixture.siteA });
+      ok(copy.status === 'unavailable' && !Object.hasOwn(copy, 'sections'), name + ' requires an explicit owner-shared copy');
+    }
     ok(site.site.name === 'Synthetic demonstration site', 'actual saved place returned');
     const summary = await tool(client, 'get_design', { siteId: fixture.siteA });
     const permissions = await tool(client,'get_connection');
@@ -238,7 +291,7 @@ async function tool(client, name, args = {}, expectError = false) {
   } finally { await client.close(); }
   for (const who of ['connector-ngo', 'connector-funder']) {
     const tokens = who === 'connector-ngo'
-      ? await oauth(users[who], 'field:read field:write field:org field:visits', [fixture.siteA], ['field:write','field:org','field:visits'])
+      ? await oauth(users[who], 'field:read field:write field:org field:visits field:programme field:assessments field:questionnaires field:network', [fixture.siteA], ['field:write','field:org','field:visits','field:programme','field:assessments','field:questionnaires','field:network'])
       : await oauth(users[who]);
     const c = await connect(tokens);
     try {
@@ -253,6 +306,10 @@ async function tool(client, name, args = {}, expectError = false) {
       }
       if (who !== 'connector-funder') await tool(c,'get_funder_report',{format:'html'},true);
       if (who === 'connector-ngo') {
+        await tool(c,'prepare_programme_report',{organizationId:'org-a'});
+        await tool(c,'get_network_summary',{});
+        await tool(c,'get_organisation_questionnaire_summary',{});
+        await tool(c,'get_assessment_summary',{organizationId:'org-a'});
         const visits = await tool(c,'prepare_field_visit_report',{});
         ok(visits.counts.visits===0 && visits.counts.assignedParticipants===0, 'an empty team reports no recorded visits');
       } else {
@@ -276,6 +333,9 @@ async function tool(client, name, args = {}, expectError = false) {
     const reconnected = await connect(await oauth(users['connector-a'],'field:read',[place.siteId]));
     try {
       ok((await tool(reconnected,'get_site',{siteId:place.siteId})).place.name===brief.name,'new grant reads the selected new site');
+      await require('./connector-farm-report-flow.cjs')({
+        user: users['connector-a'], otherUser: users['connector-b'], client:copilot, deniedClient:reconnected, tool, ok, db
+      });
       await require('./connector-record-export-test.cjs')({
         user: users['connector-a'], otherUser: users['connector-b'], client:copilot, deniedClient:reconnected, tool, ok, db
       });
@@ -333,13 +393,25 @@ async function tool(client, name, args = {}, expectError = false) {
   const account = await request('/account', null, users['connector-a'].idToken);
   const connection = account.value.connections.find(c => !c.revoked);
   const nativeDisconnect = await request('/disconnect', { id: connection.id }, users['connector-a'].idToken); ok(nativeDisconnect.res.status === 200, 'native account can disconnect own grant');
-  const standalone = await seed('connector-studio', 'farmer', 'org-a');
+  // A mentor with read-only garden access can also discuss their assigned
+  // team. Share one login to keep the suite under the SDK token rate limit.
+  const standalone = await seed('connector-studio', 'mentor', 'org-course');
+  const learner = await seed('connector-course-learner', 'student', 'org-course');
+  await db.doc('field_teams/org-course/mentors/'+standalone.id).set({mentorId:standalone.id, farmerIds:[learner.id]});
   const studioRef=db.doc('user_map_data/connector-studio/data/design_canvas');
   const studioDesign=JSON.parse((await studioRef.get()).data().designCanvasJson);
   studioDesign[fixture.siteA].items[0].status='proposed';
   await studioRef.set({designCanvasJson:JSON.stringify(studioDesign)});
-  const studioClient=await connect(await oauth(standalone, 'field:read'));
+  const studioClient=await connect(await oauth(standalone, 'field:read field:cohort field:visit-write', [fixture.siteA], ['field:cohort','field:visit-write']));
   try {
+    await tool(studioClient,'get_training_cohort_summary',{});
+    const match = await tool(studioClient,'find_visit_participant',{name:'Synthetic connector-course-learner'});
+    const input = {participantRef:match.participantRef,retryKey:randomBytes(20).toString('hex'),
+      visit:{date:'2026-01-03',observations:'Synthetic observation from the assigned mentor.'}};
+    const review = await tool(studioClient,'prepare_field_visit',input);
+    ok(review.status==='preview','mentor can preview a new visit without writing it');
+    const saved = await tool(studioClient,'record_field_visit',{...input,confirmed:true,reviewToken:review.reviewToken});
+    ok(saved.status==='recorded','confirmed mentor visit is recorded for the assigned participant');
     const plan=await tool(studioClient,'get_design',{siteId:fixture.siteA});
     await require('./connector-drawing-test.cjs')({tool,ok,studioClient,fixture,studioRef,studioDesign,plan});
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});

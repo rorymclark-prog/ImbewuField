@@ -1,3 +1,4 @@
+import { selectRegisteredBase } from './registered-base';
 import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
@@ -148,6 +149,7 @@ type Canvas = {
   rev?: number;
   baseMode?: string;
   useCustomBase?: boolean;
+  customBase?: Parameters<typeof selectRegisteredBase>[3]['customBase'];
   updatedAt: string;
   step: string;
   items: Row[];
@@ -248,6 +250,18 @@ function trace(state: Canvas, points: InputPoint[], closed: boolean) {
   if (Math.abs(twiceArea) < 1e-12) fail('The area collapses to a line.');
   return ring;
 }
+// Generated paths and measured levels belong to the original geometry.
+// Refuse unknown constraints rather than silently detaching them on a redraw.
+function redrawable(state: Canvas, row: Row, area: boolean) {
+  const keys = new Set(['id','status','name','labelDx','labelDy','points','sourceNote',
+    ...(area ? ['zone','feature'] : ['kind','widthM'])]);
+  if (row.status !== 'proposed' || !Object.keys(row).every(key => keys.has(key))) return false;
+  if (!area) return lines.includes(row.kind);
+  return (row.feature === undefined || areas.includes(row.feature)) &&
+    !state.lines.some(line => line.fieldBlockId === row.id) &&
+    !state.items.some(item => item.fieldBlockId === row.id);
+}
+
 function contains(ring: Pair[], p: Pair) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -442,8 +456,12 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       const common = { revision: a.expectedRevision, coordinateSpace: 'drawing', counts: drawing.counts };
       if (a.format === 'picker') {
         const choices = state.items.map(positionFor).filter(item => item.eligibleForMove);
+        const traces = (['lines','zones'] as const).flatMap(section => state[section]
+          .filter(row => redrawable(state,row,section==='zones') && /^[a-zA-Z0-9_-]{1,160}$/.test(row.id))
+          .map(row => ({section,featureId:row.id,points:row.points,
+            label:String(row.name || row.kind || row.feature || 'Area').replace(/_/g,' ').slice(0,120)})));
         return { ...common, saved: false, mime: 'text/html;charset=utf-8', filename: 'choose-position.html',
-          html: positionPicker(drawing, choices, a.expectedRevision) };
+          html: positionPicker(drawing, choices, a.expectedRevision, {traces}) };
       }
       return { ...common, mime: 'image/svg+xml', svg: drawing.svg };
     }
@@ -535,6 +553,25 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         // A move changes the centre, never the tree identity or original evidence.
         Object.assign(row, isMoveableTree(row) ? { x, y } : { x, y, sourceNote: a.source });
       }
+      for (const edit of a.traces ?? []) {
+        const closed = edit.section === 'zones';
+        const row = (closed ? state.zones : state.lines).find(feature => feature.id === edit.featureId);
+        if (!row || seen.has(row.id) || !redrawable(state,row,closed))
+          fail('Choose standalone proposed paths or areas once each. Keep boundaries, measurements and field blocks in Studio.',409);
+        if (closed && edit.points.length < 3) fail('An area needs at least three corners.');
+        const replacement = trace(state,edit.points,closed);
+        if (!closed && new Set(replacement.map(pair => JSON.stringify(pair))).size !== replacement.length)
+          fail('Use distinct route vertices.');
+        if (JSON.stringify(row.points) === JSON.stringify(replacement)) fail('The proposed trace is unchanged.');
+        seen.add(row.id);
+        changed.push({id:row.id,section:edit.section,before:row.points,after:replacement,reason:a.source});
+        // Preserve the original feature identity, measurements, name and evidence.
+        row.points = replacement;
+      }
+      if (a.background) {
+        const selected = await selectRegisteredBase(store,tx,uid,state,a.background);
+        changed.push({...selected,geometryChanged:false,metresPerPixel:frame.mPerPx});
+      }
       if (a.anchors && (!old || !satellite(state) || state.rev !== 1))
         fail('Only the first unscaled satellite sketch can be aligned.', 409);
       const alignment = a.anchors ? await alignSketch(store, tx, uid, state, a, changed) : undefined;
@@ -547,6 +584,8 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         changes: changed,
         created: !old,
         existingGeometryMoved: !!alignment,
+        ...(a.background?.mode === 'registered_photo' ? { reviewUrl: studioUrl + '&flight=' + a.background.registrationId } : {}),
+        ...(a.traces && a.includeDrawing && !a.apply ? { drawing: exportDrawing(state).svg } : {}),
         ...(alignment ? { alignment } : {}),
         studioBoundaryOnly: true,
       };
@@ -590,10 +629,25 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       registrationId: revision.describe('ID returned by list_photo_registrations for this site and frame.'),
       anchors: z.array(z.object({
         itemId: z.string().min(1).max(160),
-        pixel: z.tuple([z.number().finite().nonnegative(),z.number().finite().nonnegative()])
+        pixel: z.array(z.number().finite().nonnegative()).length(2)
           .describe('Observed [x, y] centre on the full original image, in pixels from its top left.'),
       }).strict()).length(2),
     }
+  );
+  change(
+    'set_design_background',
+    'Switch between a reviewed full-frame registered aerial and satellite in Studio. Use list_photo_registrations for the matching ID and source checksum. Inspect the preview link with the grower before saving. Keeps the stored satellite scale and all geometry. Cannot replace a manually calibrated or adjusted photo.',
+    { ...invariant, background:z.discriminatedUnion('mode',[
+      z.object({mode:z.literal('satellite')}).strict(),
+      z.object({mode:z.literal('registered_photo'),registrationId:revision,sourceSha256:revision}).strict(),
+    ]) }
+  );
+  change(
+    'reshape_proposed_features',
+    'Preview replacement vertices for standalone proposed lines and areas using ordered drawing or geographic points. Keeps original IDs, widths, labels and status. Excludes boundaries, measured levels and generated field blocks. Include the optional SVG to inspect the proposed layout.',
+    { ...invariant, includeDrawing:z.boolean().default(false),
+      traces:z.array(z.object({ section:z.enum(['lines','zones']), featureId:z.string().min(1).max(160),
+        points:z.array(point).min(2).max(200) }).strict()).min(1).max(12) }
   );
   change(
     'move_proposed_items',

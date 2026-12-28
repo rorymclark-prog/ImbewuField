@@ -46,14 +46,8 @@ import type {
   NetworkFarmerSummary,
 } from './network';
 
-/** One independently grantable slice of a farmer's record. */
-export type ConsentScope =
-  | 'production'
-  | 'sales'
-  | 'expenses'
-  | 'training'
-  | 'surveys'
-  | 'location';
+import { hasConsent, type ConsentScope, type FarmerConsent } from './farmer-consent-fields';
+export { hasConsent, type ConsentScope, type FarmerConsent } from './farmer-consent-fields';
 
 export interface ConsentScopeInfo {
   id: ConsentScope;
@@ -86,30 +80,9 @@ export const CONSENT_SCOPES: readonly ConsentScopeInfo[] = [
   { id: 'location', label: 'Where your farm is', detail: 'Your exact plot location. With this off, only the district is shown.', labelZuDraft: 'Lapho ipulazi lakho likhona', detailZuDraft: 'Indawo eqondile yensimu yakho. Uma lokhu kuvaliwe, kuboniswa isifunda kuphela.' },
 ] as const;
 
-export interface FarmerConsent {
-  /** Firebase Auth uid. Also the document id — /farmer_consents/{uid}. */
-  uid: string;
-  /** The org the consent is granted TO. Pinned to the farmer's own org by the rules. */
-  org_id: string | null;
-  scopes: Partial<Record<ConsentScope, boolean>>;
-  /** ISO. First time any scope was granted. */
-  granted_at: string | null;
-  /** ISO. Set => every scope is withdrawn, whatever `scopes` still says. */
-  revoked_at: string | null;
-  /** ISO. Rules require this on every write. */
-  updated_at: string;
-}
-
 /** A fresh record granting nothing. What a farmer starts with. */
 export function emptyConsent(uid: string, orgId: string | null, now: string): FarmerConsent {
   return { uid, org_id: orgId, scopes: {}, granted_at: null, revoked_at: null, updated_at: now };
-}
-
-/** True only if this exact scope is granted and the record is live. Fails closed. */
-export function hasConsent(consent: FarmerConsent | null | undefined, scope: ConsentScope): boolean {
-  if (!consent) return false;
-  if (consent.revoked_at) return false;
-  return consent.scopes?.[scope] === true;
 }
 
 export function grantedScopes(consent: FarmerConsent | null | undefined): ConsentScope[] {

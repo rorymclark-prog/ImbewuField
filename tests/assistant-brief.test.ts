@@ -51,13 +51,18 @@ test('site reports separate missing evidence, existing features and proposals',(
 });
 test('a new tool without an audit entry and a skill instruction cannot silently disappear from the workflow',()=>{
   const read=(name:string)=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
-  const code=['tools','copilot','design','survey','field-review'].map(part=>read('functions/src/connector/'+part+'.ts')).join('\n');
+  const code=['tools','copilot','design','survey','field-review','planning-reference','country-reference','training-cohort','questionnaire-summary','device-share','site-atlas','watershed-lesson','record-field-visit','visit-lookup','network-summary','farm-report'].map(part=>read('functions/src/connector/'+part+'.ts')).join('\n');
   const names=[...code.matchAll(/(?:\btool|registerTool|\bchange)\(\s*'([a-z_]+)'/g)].map(m=>m[1]);
+  // The shared-copy readers register through a wrapper. Check every kind, including the original two.
+  for(const [,name] of code.matchAll(/\breader\('([a-z_]+)'/g)) names.push(name);
+  for(const name of ['get_shared_crop_plan','get_shared_journal','get_shared_handover','get_shared_forecast'])
+    assert(names.includes(name),name);
   // The authoring wrapper binds a site, a permission and a checked preview.
   for(const match of code.matchAll(/\bedit\(\s*tool,\s*store,\s*(?:publish\s*\?\s*'([a-z_]+)'\s*:\s*)?'([a-z_]+)'/g)) {
     if(match[1]) names.push(match[1]);
     names.push(match[2]);
   }
+  assert(names.includes('reshape_proposed_features'));
   assert(names.includes('create_design') && names.includes('record_harvest') && names.includes('submit_site_survey'));
   assert(names.includes('create_site') && names.includes('get_profile'));
   const audit=read('docs/ASSISTANT-TOOL-AUDIT.md');

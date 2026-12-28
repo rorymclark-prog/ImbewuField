@@ -48,7 +48,14 @@ module.exports = async function accessTests({
     assert.equal(action('move_proposed_items').state, 'needs-permission');
     assert.equal(action('get_design').state, 'scope-and-host-present');
     assert.equal(guide.workflows.find(g => g.task === 'access').appUrl, viewerAccess.manageAccessUrl);
-    assert.ok(guide.workflows.find(g => g.task === 'journal').appOnly);
+    // Owners can share a dated copy. The device book still needs the app.
+    for (const [task, name] of [['journal','get_shared_journal'],['crop-plan','get_shared_crop_plan']]) {
+      const row = guide.workflows.find(g=>g.task===task);
+      assert.equal(row.appOnly,false);
+      assert.deepEqual(row.steps,[{name,scope:'field:read',hostVisible:true,state:'scope-and-host-present'}]);
+      assert.match(row.limit,/device/);
+    }
+    assert.ok(guide.workflows.find(g=>g.task==='exchange').appOnly);
     assert.equal(guide.workflows.some(g => g.task === 'operator'), false);
     const noHost = await tool(c, 'get_tool_coverage', {workflow:'move-tree'});
     assert.deepEqual(noHost.workflows.map(g => g.task), ['move-tree']);
@@ -539,6 +546,46 @@ module.exports = async function accessTests({
     assert.equal((await tool(c,'get_design',{siteId})).revision,group.revision);
     assert.equal((await tool(c,'get_connection')).directDesignRevision,null);
     ok(true,'an owner can opt into requested design changes only, batch one windbreak and stop access without reauthorising the account');
+
+    const backgroundTool = 'set_design_background';
+    const switchPhoto = {siteId,expectedRevision:group.revision,source:'Reviewed the fixture landmarks and selected this original',
+      retryKey:'select-original-photo',background:{mode:'registered_photo',registrationId:reg.id,sourceSha256:checksum(bytes)}};
+    await tool(viewer,backgroundTool,switchPhoto,true);
+    const geometryCopy = async () => Promise.all(['items','zones','lines'].map(async section =>
+      (await tool(c,'get_design',{siteId,section})).features));
+    const geometryBefore = await geometryCopy();
+    const photoPreview = await tool(c,backgroundTool,switchPhoto);
+    assert.ok(photoPreview.reviewUrl.endsWith('&flight='+reg.id));
+    assert.equal((await tool(c,'get_design',{siteId})).revision,group.revision);
+    await tool(c,backgroundTool,{...switchPhoto,apply:true,directDesignRevision:17},true);
+    await tool(c,backgroundTool,{...switchPhoto,background:{...switchPhoto.background,sourceSha256:'0'.repeat(64)}},true);
+    const activation = {...switchPhoto,apply:true,previewId:photoPreview.previewId};
+    const active = await tool(c,backgroundTool,activation);
+    assert.deepEqual(await tool(c,backgroundTool,activation),active);
+    const currentBackground = await tool(c,'get_design',{siteId});
+    assert.equal(currentBackground.baseMode,'photo');
+    assert.equal(currentBackground.customBase.mPerPx,beforeFit.frame.mPerPx);
+    assert.equal(currentBackground.customBase.url,undefined);
+    if (process.env.CONNECTOR_PREVIEW_DIR && process.env.FIRESTORE_EMULATOR_HOST) {
+      const fixtureRequest = async path => {
+        const response = await fetch('http://127.0.0.1:5101/'+path+'?site='+encodeURIComponent(siteId),{headers:{Authorization:'Bearer '+user.idToken}});
+        assert.ok(response.ok);
+        return response.json();
+      };
+      const history=await fixtureRequest('site-registrations'),assets=await fixtureRequest('site-assets');
+      const picker=await tool(c,'export_design_drawing',{siteId,expectedRevision:active.revision,format:'picker'});
+      const save = (name,body) => require('node:fs').writeFileSync(require('node:path').join(process.env.CONNECTOR_PREVIEW_DIR,name),body);
+      save('photo-proof.json',JSON.stringify({siteId,history,assets,id:reg.id}));
+      save('picker.html',picker.html);
+    }
+    assert.deepEqual(await geometryCopy(),geometryBefore);
+    await tool(c,'export_design_geojson',{siteId,expectedRevision:active.revision},true);
+    const back = {...switchPhoto,background:{mode:'satellite'},expectedRevision:active.revision,retryKey:'switch-back-satellite'};
+    const check = await tool(c,backgroundTool,back);
+    await tool(c,backgroundTool,{...back,apply:true,previewId:check.previewId});
+    assert.equal((await tool(c,'get_design',{siteId})).baseMode,'satellite');
+    assert.deepEqual(await geometryCopy(),geometryBefore);
+    ok(true,'registered aerial and satellite use the same metre scale and leave every stored feature unchanged');
   } finally {
     await c.close();
     await viewer.close();

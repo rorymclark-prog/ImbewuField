@@ -23,7 +23,10 @@ export class ConnectorRegistrations {
       let fit;
       try { fit = fitPhotoRegistration(input.controls, dimensions.width!, dimensions.height!, state.frame.imgW, state.frame.imgH); } catch (e) { fail((e as Error).message); }
       const registration = { id, uid: c.grant.uid, siteId: input.siteId, assetId: input.assetId, sourceWidth: dimensions.width, sourceHeight: dimensions.height, targetFrame: state.frame, frameFingerprint: hash(JSON.stringify(state.frame)), sourceSha256: asset.sha256, ...fit, note: input.note, status: 'needs-visual-review', purpose: 'historical-site-evidence', createdAt: new Date().toISOString(), limitation: 'Approximate image registration only. No survey accuracy, camera date, terrain correction or unphotographed ground is inferred. This draft does not replace the current map base or change saved geometry.' };
-      tx.set(this.store.ref('registrations', id), registration);
+      // A design may still reference this ID long after its retry receipt expires.
+      const ref = this.store.ref('registrations', id);
+      if ((await tx.get(ref)).exists) fail('That registration already exists. Use a fresh key for a new flight.',409);
+      tx.create(ref, registration);
       return { ...registration, uid: undefined, reviewUrl: `${this.appOrigin}/connect/imbewu?site=${encodeURIComponent(input.siteId)}`, next: 'Inspect the registered original and saved feature outlines in ImbewuField. It remains a historical evidence draft; current map generation uses the app’s existing baseline implementation.' };
     });
   }

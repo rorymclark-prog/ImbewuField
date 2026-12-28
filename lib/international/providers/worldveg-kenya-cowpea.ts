@@ -1,19 +1,7 @@
-import { WORLDVEG_KENYA_CABBAGE_SOURCE } from './worldveg-kenya-cabbage';
-import type { CountrySource } from '../countries/types';
+import { WORLDVEG_KENYA_COWPEA_SOURCE } from './worldveg-kenya-sources';
 import type { ProvisionalEvidenceContext, ProvisionalFieldCandidate } from '../provisional-crop-planning';
 
-/** Original 24-1077 PDF page26, printed page22, read on 12 November 2026.
- * Seed count is not a final stand, and a spacing range is not a chosen density. */
-export const WORLDVEG_KENYA_COWPEA_SOURCE: CountrySource = {
-  ...WORLDVEG_KENYA_CABBAGE_SOURCE,
-  id: 'worldveg-ke-24-1077-cowpea',
-  coverage: 'Kenya field manual; cowpea-leaf production section. No individual farm or variety suitability was established.',
-  units: { status: 'known', value: 'Direct-sowing method; row and in-row spacing ranges in cm, conditional on growth habit.' },
-  attribution: 'Rapando N, Pawera L, Barare M, Wangungu C, Ramasamy S. 2024. Agroecological vegetable production. A field manual for Kenya. World Vegetable Center. Publication 24-1077, pp21–22. Planning interpretation by ImbewuField; original source unchanged.',
-  verifiedClaim: 'The cowpea-leaf section describes direct sowing and distinguishes spacing for spreading versus erect/semi-erect varieties.',
-  missingDataBehavior: 'No density, yield or calendar is supplied. Seeds per hill do not establish final surviving plants per station.',
-  limitations: 'Conditional method and spacing reference only. Growth habit and leaf-production purpose are grower-supplied, not verified variety identity or suitability. No numeric planner defaults, local agronomy review or planting permission is established.',
-};
+export { WORLDVEG_KENYA_COWPEA_SOURCE };
 
 export type CowpeaReferenceConditions = {
   purpose: '' | 'leaves' | 'pods-or-grain';

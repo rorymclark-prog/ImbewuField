@@ -23,6 +23,19 @@ export class ConnectorStorage {
     if ((profile.org_id ?? null) !== grant.orgId) fail('Organisation membership changed. Reconnect ImbewuField.', 401);
     return { grant: { ...grant, scopes: activeScopes(grant) }, grantId, profile, operator: user.customClaims?.aiMapMaster === true };
   }
+  // Read the permission and the records it protects at the same instant.
+  async reportProfile(tx: Transaction, c: Context, scope: string) {
+    const { uid, orgId, clientId } = c.grant;
+    const [grant, profile] = await tx.getAll(this.ref('grants', c.grantId), this.db.collection('profiles').doc(uid),
+      { fieldMask: ['uid', 'orgId', 'scopes', 'revoked', 'expiresAt', 'clientId', 'gardenEditingPaused', 'role', 'org_id'] });
+    const current = grant.data() as Grant | undefined;
+    if (!current || current.revoked || !(current.expiresAt > Date.now()) || current.uid !== uid ||
+        current.orgId !== orgId || current.clientId !== clientId || !activeScopes(current).includes(scope))
+      fail('This report permission changed. Reconnect ImbewuField.', 403);
+    const data = profile.data();
+    if (!data || (data.org_id ?? null) !== orgId) fail('Organisation membership changed. Reconnect ImbewuField.', 403);
+    return data;
+  }
   async sites(uid: string, tx?: Transaction) {
     const read = (name:string) => tx ? tx.get(this.map(uid,name)) : this.map(uid,name).get();
     const [places, canvas] = await Promise.all([read('places'), read('design_canvas')]);

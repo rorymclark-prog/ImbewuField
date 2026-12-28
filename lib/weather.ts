@@ -38,6 +38,77 @@ export interface WeatherForecast {
   daily: DailyForecast[];
 }
 
+type DisplayDay = Omit<DailyForecast, 'precipMm' | 'windMaxKph' | 'weatherCode'> & {
+  precipMm: number | null;
+  weatherCode: number | null;
+};
+export interface DisplayWeatherForecast {
+  retrievedAt: string;
+  providerLocalTime: string | null;
+  providerTimeZone: string | null;
+  current: { tempC: number | null; weatherCode: number | null; windKph: number | null };
+  daily: DisplayDay[];
+}
+
+// Keep the app's original return contract. The display and sharing paths need
+// the same source receipt, since the older shape cannot distinguish substituted
+// zeroes from observed zeroes. Do not fetch a second time to build a share.
+const displayReceipts = new WeakMap<WeatherForecast, DisplayWeatherForecast>();
+export function displayedWeatherForecast(forecast: WeatherForecast): DisplayWeatherForecast | null {
+  return displayReceipts.get(forecast) ?? null;
+}
+
+export function weatherForecastDay(forecast: DisplayWeatherForecast): DisplayDay | null {
+  const date = forecast.providerLocalTime?.slice(0, 10);
+  return forecast.daily.find(day => day.date === date) ?? null;
+}
+
+function providerNumber(value: unknown, min = -Infinity, max = Infinity) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
+
+function providerCode(value: unknown) {
+  const code = providerNumber(value, 0, 99);
+  return Number.isInteger(code) ? code : null;
+}
+
+function validForecastDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function displayForecastReceipt(cw: Record<string, unknown>, daily: Record<string, unknown>, timeZone: unknown): DisplayWeatherForecast {
+  function at(key: string, index: number) {
+    const values = daily[key];
+    return Array.isArray(values) ? values[index] : null;
+  }
+  const dates = Array.isArray(daily.time) ? daily.time.slice(0, 7) : [];
+  const seen = new Set<string>();
+  const series = dates.flatMap((date, index): DisplayDay[] => {
+    const tMinC = providerNumber(at('temperature_2m_min', index));
+    const tMaxC = providerNumber(at('temperature_2m_max', index));
+    if (!validForecastDate(date) || seen.has(date) || tMinC === null || tMaxC === null || tMinC > tMaxC) return [];
+    seen.add(date);
+    const precipMm = providerNumber(at('precipitation_sum', index), 0);
+    return [{ date, tMinC, tMaxC, precipMm, weatherCode: providerCode(at('weathercode', index)),
+      precipProbability: providerNumber(at('precipitation_probability_max', index), 0, 100),
+      et0Mm: providerNumber(at('et0_fao_evapotranspiration', index), 0),
+      frostWarning: tMinC <= FROST_TMIN_C, heatWarning: tMaxC >= HEAT_TMAX_C,
+      heavyRainWarning: precipMm !== null && precipMm >= HEAVY_RAIN_MM,
+    }];
+  });
+  const time = cw.time;
+  const localTime = typeof time === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)
+    && validForecastDate(time.slice(0, 10)) ? time : null;
+  const zone = typeof timeZone === 'string' && /^[A-Za-z][A-Za-z0-9_+/-]{0,63}$/.test(timeZone) ? timeZone : null;
+  return {
+    retrievedAt: new Date().toISOString(), providerLocalTime: localTime, providerTimeZone: zone,
+    current: { tempC: providerNumber(cw.temperature), weatherCode: providerCode(cw.weathercode), windKph: providerNumber(cw.windspeed, 0) },
+    daily: series,
+  };
+}
+
 const FROST_TMIN_C = 2;
 const HEAT_TMAX_C = 35;
 const HEAVY_RAIN_MM = 25;
@@ -115,7 +186,7 @@ async function fetchWeatherForecastUncached(lat: number, lon: number): Promise<W
 
     if (daily.length === 0) return null;
 
-    return {
+    const forecast = {
       current: {
         tempC: cw.temperature,
         weatherCode: cw.weathercode,
@@ -123,6 +194,8 @@ async function fetchWeatherForecastUncached(lat: number, lon: number): Promise<W
       },
       daily,
     };
+    displayReceipts.set(forecast, displayForecastReceipt(cw, d, json.timezone));
+    return forecast;
   } catch {
     return null;
   }

@@ -41,6 +41,15 @@ module.exports = async function connectorProductionReportTest({ seed, oauth, con
     const external = await login(funder);
     const extension = await login(mentor);
     const reader = await login(funder, 'field:read');
+    const periods = {earlier:{from:'2026-01-01',through:'2026-01-05'},later:{from:'2026-01-06',through:'2026-01-07'}};
+    const byPeriod = (client, options={}, denied=false) => tool(client,'get_organization_production',{organizationId:orgId,periods,...options},denied);
+    assert.equal((await byPeriod(internal)).coverage.earlier.recordedArea.combinedM2,52);
+    const publicCounts = (await byPeriod(external)).coverage;
+    assert.equal(publicCounts.earlier.sites,1);
+    assert.equal(publicCounts.later.sites,0);
+    assert.equal('recordedArea' in publicCounts.earlier,false);
+    await byPeriod(external,{format:'csv'},true);
+    await byPeriod(internal,{periods:{...periods,later:periods.earlier}},true);
     const result = await report(internal);
     assert.equal(result.organizationId, orgId);
     assert.equal(result.canManage, true);

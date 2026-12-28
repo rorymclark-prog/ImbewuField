@@ -47,7 +47,8 @@ async function start(t,scopes=scopeList,role='farmer') {
   }
   const store=new ConnectorStorage({doc:ref,collection,runTransaction:async run=>{
     const writes=[];
-    const result=await run({get:async r=>{assert.equal(writes.length,0);return snapshot(r.key);},
+    const result=await run({get:async r=>{assert.equal(writes.length,0);return r.get();},
+      getAll:async (...refs)=>{assert.equal(writes.length,0);return Promise.all(refs.filter(r=>r.key).map(r=>r.get()));},
       create:(r,value)=>{assert(!docs.has(r.key));writes.push([r.key,value]);},
       delete:r=>writes.push([r.key,undefined]),
       set:(r,value,opts)=>writes.push([r.key,opts?.merge?{...docs.get(r.key),...value}:value])});
@@ -76,9 +77,16 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     'field:write':['update_site_notes','update_feature','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes'],
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
-    'field:design':['create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // Redrawing proposed traces is a separate write even when a design already exists.
+    'field:design':['set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // A confirmed visit now writes to the team register. Reporting access
+    // must never authorise that write, matching a name or previewing a visit.
+    'field:visit-write':['record_field_visit'],
     'field:survey':['save_survey_draft','submit_site_survey','discard_survey_draft'],
   };
+  for(const name of ['find_visit_participant','prepare_field_visit']) {
+    assert.deepEqual(list.find(action=>action.name===name)._meta.securitySchemes[0].scopes,['field:visit-write']);
+  }
   assert.deepEqual(list.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name).sort(),Object.values(writers).flat().sort());
   for(const tool of list) {
     assert(!tool._meta.securitySchemes.some(x=>x.scopes.includes('field:operator')));
@@ -179,20 +187,27 @@ test('report, site water evidence, inventory and learning respect their differen
 });
 
 test('funder portfolio only reports published production totals for enabled grants, never descriptions, individual sites or disabled programmes',async t=>{
-  const {docs,call}=await start(t,['field:read','field:org'],'funder');
+  const {docs,call,denied}=await start(t,['field:read','field:org'],'funder');
   for(const id of ['allowed','disabled','unrelated']) {
-    docs.set('grants/'+id,{funder_org_id:id==='unrelated'?'elsewhere':'group',ngo_org_id:id});
+    // A grant only exists at the canonical pair in the app. A stale alias cannot restore access.
+    docs.set('grants/group_'+id,{funder_org_id:id==='unrelated'?'elsewhere':'group',ngo_org_id:id});
     docs.set('organization_controls/'+id,{funderAccess:id!=='disabled'});
     for (const published of [true,false]) {
       const code=published?'visible':'hidden';
       docs.set('production_sites/'+id+'/sites/'+code,{code,published,name:'Secret Garden',observedOn:'2025-11-03',vegetableM2:published?4:800,stapleM2:3,boundaryM2:null,evidence:'private evidence',updatedAt:'2025-11-03'});
     }
   }
+  docs.set('grants/alias',{funder_org_id:'group',ngo_org_id:'unrelated'});
   const report=await call('get_funder_report');
   assert.equal(report.programmes.length,1);
   assert.equal(report.programmes[0].organizationId,'allowed');
   assert.equal(report.programmes[0].summary.combinedM2,7);
   assert.doesNotMatch(JSON.stringify(report),/Secret|private|hidden|disabled|unrelated/);
+  await denied('get_organization_production',{organizationId:'unrelated'});
+  // start() simulates an already-authenticated caller. Revocation after discovery must still win.
+  docs.delete('assistant_grants/'+hash('g'));
+  await denied('get_funder_report');
+  await denied('get_organization_production',{organizationId:'allowed'});
 });
 
 function jpeg() {

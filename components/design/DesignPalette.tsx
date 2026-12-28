@@ -851,7 +851,7 @@ export default function DesignPalette({
     onBottomStopChange(want ? 'full' : 'bar');
   }, [sheetOpen, onBottomStopChange]);
   const sheetDragRef = useRef<{ startY: number; pointerId: number } | null>(null);
-  const isPhone = usePhoneViewport();
+  const isPhone = usePhoneViewport('studio');
   const desktopElementsWidth = desktopPanelLayout?.elements ?? 304;
   const desktopLayersWidth = desktopPanelLayout?.layers ?? 304;
   const compactDesktopLayerPanel = desktopAside && !isPhone;

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 
-export const CONNECTOR_VERSION = '1.3.7';
+export const CONNECTOR_VERSION = '1.4.4';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence and render progress',
   'field:write': 'Edit site notes and existing feature labels/status, and attach original files',
@@ -8,10 +8,16 @@ export const SCOPES = {
   'field:survey': 'Prepare, discard and submit surveys on selected sites',
   'field:harvest': 'Add confirmed personal harvests to My records across your account',
   'field:create': 'Create private gardens. Your choice of garden access determines which ones the assistant can use.',
-  'field:records': 'Read summaries of your own synced expenses, sales records and harvests across ALL your sites',
+  'field:records': 'Read your synced expense, sales and harvest summaries across ALL sites and any financial copy you share with this connection',
   'field:costs': 'Add confirmed costs to your personal records. This does not make payments.',
   'field:learning': 'Read your own learning progress and assignments',
+  'field:network': 'Read consent and record coverage for my NGO portfolio in grouped counts, without grower details',
   'field:org': 'Read permitted organisation production observations and summaries',
+  'field:programme': 'Read authorised programme training totals and milestone progress, without registers, photos or evidence notes',
+  'field:cohort': 'Read totals for the learners assigned to me as a mentor, without a list of names, answers or contact details',
+  'field:questionnaires': 'Read questionnaire titles and submission counts for my organisation, without responses or participant details',
+  'field:assessments': 'Read permitted programme assessment summaries without individual answers or participant details',
+  'field:visit-write': 'Match a participant by name in my assigned team and record a new visit with my supplied observations and follow-up. No roster or photos',
   'field:visits': 'Read visit and follow-up totals for my assigned team or the organisation I manage, without names, notes or photos',
   'field:operator': 'Read platform health and manage the AI map kill switch (platform owner only)',
 } as const;

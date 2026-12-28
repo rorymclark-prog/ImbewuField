@@ -33,6 +33,7 @@ export interface CanvasFrame extends StudioFrame {
   satDataUrl: string | null; // inlined base image — the SATELLITE, or the farmer's photo when one
   // is in use. Everything downstream (sheets, AI composites, exports) reads this one field, which
   // is why the custom base is swapped INTO it rather than carried beside it.
+  satAttribution?: string;
   /**
    * The true satellite tile, kept alongside satDataUrl ONLY while a custom base is in use, so the
    * Design Studio can paint the farmer's photo over the satellite and let them line the two up.
@@ -40,6 +41,7 @@ export interface CanvasFrame extends StudioFrame {
    * or composite changes behaviour because it exists.
    */
   underlayDataUrl?: string | null;
+  underlayAttribution?: string;
 }
 
 /**
@@ -456,7 +458,7 @@ export function basePhotoControls(
 
 export interface DesignCanvasState {
   siteId: string;
-  frame: Omit<CanvasFrame, 'satDataUrl'>;
+  frame: Omit<CanvasFrame, 'satDataUrl' | 'satAttribution' | 'underlayAttribution'>;
   items: PlacedItem[];
   zones: ZoneShape[];
   lines: LineShape[];
@@ -541,6 +543,24 @@ export function revOf(state: Pick<DesignCanvasState, 'rev'> | null | undefined):
     && state.rev >= 0
     ? state.rev
     : 0;
+}
+
+/**
+ * Studio stores whole drawings for undo and redo. After adopting an edit from
+ * another tab, device or assistant, replaying either stack would replace that
+ * edit with the old drawing and publish it as a new revision. Switching wizard
+ * steps keeps both version fields unchanged and must preserve local history.
+ */
+export function reconcileCanvasHistory(
+  previous: DesignCanvasState | null,
+  incoming: DesignCanvasState,
+  undo: DesignCanvasState[],
+  redo: DesignCanvasState[],
+): void {
+  if (previous?.siteId === incoming.siteId && revOf(previous) === revOf(incoming)
+    && previous.updatedAt === incoming.updatedAt) return;
+  undo.length = 0;
+  redo.length = 0;
 }
 
 /** How much design a state actually holds. Single source of truth for the "is there anything to

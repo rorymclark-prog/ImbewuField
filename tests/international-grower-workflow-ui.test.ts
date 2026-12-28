@@ -27,14 +27,20 @@ import type { BuyerSaleRead } from '../lib/db/cycle-harvest.ts';
 import { projectHarvestAllocations } from '../lib/international/harvest-allocations.ts';
 import { SAMPLE_MODE_EVENT } from '../lib/sample-mode.ts';
 
+// Daily handover and the planner now import the sharing control. Load its
+// real TSX in these signed-out fixtures so a broken named import still fails.
+const shareUrl = new URL('../components/assistant/AssistantDeviceShare.tsx', import.meta.url).href;
 const hooks = registerHooks({ resolve(specifier, context, next) {
+  if (context.parentURL === shareUrl && specifier === '@/lib/auth') return {
+    shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent('export const useAuth = () => ({user:null,loading:false});'),
+  };
   if (specifier === './auth' && context.parentURL?.endsWith('/lib/use-role-navigation.ts')) return {
     shortCircuit: true, url: 'data:text/javascript,export%20function%20useAuth()%7Breturn%20%7Brole:null%7D%7D',
   };
   return next(specifier, context);
 }, load(url, context, next) {
   if (url.endsWith('/RivierSeason.module.css')) return { format: 'module', shortCircuit: true, source: 'export default {}' };
-  if (/\/components\/crops\/(GrowerAutoPlanPanel|GreenHorizonProductionPlan|RivierSeason|GrowerWeeklyProduction|GrowerWeeklyRecords|GrowerDailyHandover|BuyerFulfilmentPanel)\.tsx$/.test(url)) return { format: 'module', shortCircuit: true,
+  if (url === shareUrl || /\/components\/crops\/(GrowerAutoPlanPanel|GreenHorizonProductionPlan|RivierSeason|GrowerWeeklyProduction|GrowerWeeklyRecords|GrowerDailyHandover|BuyerFulfilmentPanel)\.tsx$/.test(url)) return { format: 'module', shortCircuit: true,
     source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX,
     } }).outputText };
