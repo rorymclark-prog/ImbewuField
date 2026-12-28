@@ -79,7 +79,7 @@ header{border-top:.35rem solid #30704a}h1,h2,p{margin:0 0 .65rem}
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.88rem}
 th,td{border-bottom:1px solid #dae4dc;padding:.45rem;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}
 th{background:#edf5ee;overflow-wrap:normal}footer{color:#536b5b}
-td:nth-child(3),th:last-child{white-space:nowrap}
+td:nth-child(3),th:last-child,td:last-child{white-space:nowrap}
 @media screen and (max-width:52rem){
   body{padding:1rem .75rem}header,section{padding:1rem}
   h1{font-size:1.55rem}.metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}

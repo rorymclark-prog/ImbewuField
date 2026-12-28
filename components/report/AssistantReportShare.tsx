@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { numberLabel } from '@/lib/format-figures';
 import type { SavedPlace } from '@/lib/saved-places';
 import type { SavedReport } from '@/lib/saved-reports';
 import { designSiteIdFromLocation } from '@/lib/design-studio';
@@ -135,7 +136,7 @@ function ReportShare({ uid, place, reports, lang }: Props) {
           {t('Review and remove names, contacts, locations and anything private before sharing.', 'Buyekeza bese ususa amagama, imininingwane yokuxhumana, izindawo nanoma yini eyimfihlo ngaphambi kokwabelana.')}
           {selected && selected.report.length > SHARE_TEXT_LIMIT && <span>{t('Only the first 48,000 characters were copied into this editor. Edit the text you want to share.', 'Izinhlamvu zokuqala ezingu-48 000 kuphela zikopishelwe lapha. Hlela umbhalo ofuna ukuwabelana.')}</span>}
           <textarea value={excerpt} maxLength={SHARE_TEXT_LIMIT} disabled={pending} onChange={event => setExcerpt(event.target.value)} rows={10} style={{ ...control, width: '100%', boxSizing: 'border-box', resize: 'vertical' }} />
-          <span>{excerpt.length.toLocaleString()} / 48 000 {t('characters', 'izinhlamvu')}</span>
+          <span>{numberLabel(excerpt.length)} / {numberLabel(SHARE_TEXT_LIMIT)} {t('characters', 'izinhlamvu')}</span>
         </label>}
         <button type="button" disabled={!loaded || pending || !selected || (includeText && !excerpt.trim())} style={{ ...control, background: '#1f4d2b', color: '#fffefa' }} onClick={save}>
           {share ? t('Replace shared report', 'Shintsha umbiko owabiwe') : t('Share this report', 'Yabelana ngalo mbiko')}
