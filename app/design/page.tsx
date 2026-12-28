@@ -53,6 +53,7 @@ import {
   projectorForFrame,
   saveCanvasNavigation,
   preserveCanvasNavigation,
+  reconcileCanvasHistory,
   saveCanvasState,
   CanvasSaveError,
   migrateStateToFrame,
@@ -1735,6 +1736,7 @@ function DesignStudioInner() {
       setCanvasState((prev) => {
         const existing = loadCanvasState(siteId);
         if (existing) {
+          reconcileCanvasHistory(prev, existing, undoStack.current, redoStack.current);
           const base = practiceBase(existing);
           const migrated = migrateStateToFrame(base, frameNoImg, project);
           // resolveBaseLayers reads migrated.zones — the Studio's own ZoneShape rings, already
@@ -1761,6 +1763,7 @@ function DesignStudioInner() {
         }
 
         const fresh = practiceBase(freshState(siteId, frameNoImg));
+        reconcileCanvasHistory(prev, fresh, undoStack.current, redoStack.current);
         const siteElements = loadSiteElements(siteId);
         const items: PlacedItem[] = [];
         for (const el of siteElements) {
@@ -1839,6 +1842,7 @@ function DesignStudioInner() {
           // is what stops a slow reconcile from clobbering edits the farmer made while it was in
           // flight (those carry a higher rev and win here).
           if (pickWinner(prev, winner) !== winner) return prev;
+          reconcileCanvasHistory(prev, winner, undoStack.current, redoStack.current);
           // The winner was fitted to whatever frame its own device computed. Re-normalise it into
           // the frame THIS page is rendering, or the geometry lands in the wrong place. No-ops
           // (returns `winner` unchanged) when the frames match, which is the common case.

@@ -545,6 +545,24 @@ export function revOf(state: Pick<DesignCanvasState, 'rev'> | null | undefined):
     : 0;
 }
 
+/**
+ * Studio stores whole drawings for undo and redo. After adopting an edit from
+ * another tab, device or assistant, replaying either stack would replace that
+ * edit with the old drawing and publish it as a new revision. Switching wizard
+ * steps keeps both version fields unchanged and must preserve local history.
+ */
+export function reconcileCanvasHistory(
+  previous: DesignCanvasState | null,
+  incoming: DesignCanvasState,
+  undo: DesignCanvasState[],
+  redo: DesignCanvasState[],
+): void {
+  if (previous?.siteId === incoming.siteId && revOf(previous) === revOf(incoming)
+    && previous.updatedAt === incoming.updatedAt) return;
+  undo.length = 0;
+  redo.length = 0;
+}
+
 /** How much design a state actually holds. Single source of truth for the "is there anything to
  *  lose here?" question, which BOTH the cloud winner rule (lib/design-canvas-sync.ts) and the
  *  auto-persist guard (app/design/page.tsx) hang off — they must never disagree about what counts
