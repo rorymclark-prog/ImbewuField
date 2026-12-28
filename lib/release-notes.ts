@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '28 December 2026', sha: '910895926', changes: [
+    'Review proposed sowings from chat and save them in Crop Planner.',
+    'Allow survey changes for just the gardens you have selected.',
+  ] },
   { when: '28 December 2026', sha: '4aa0ab626', changes: [
     'Open a link from chat to draw free exact maps and save them in this browser.',
   ] },
