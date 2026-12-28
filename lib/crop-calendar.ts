@@ -1,4 +1,4 @@
-import { cropByKey, type RainPattern } from '@/lib/crop-catalog';
+import { cropByKey, type RainPattern } from './crop-catalog';
 
 export type PlantMark = 'B' | '';
 

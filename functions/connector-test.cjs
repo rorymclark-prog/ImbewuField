@@ -95,6 +95,12 @@ async function tool(client, name, args = {}, expectError = false) {
     await db.doc(`production_sites/${org}/sites/private`).set({ ...common, code: 'private', name: 'Private synthetic garden', published: false });
   }
   // One MCP server per suite keeps the SDK's real token rate limit in force.
+  if (process.argv.includes('--programmes')) {
+    await require('./connector-programme-flow.cjs')({ seed, oauth, connect, tool, db });
+    await require('./connector-assessment-flow.cjs')({ seed, oauth, connect, tool, db });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated programme evidence', outcome:'passed'}));
+    return;
+  }
   if (process.argv.includes('--reports')) {
     await require('./connector-production-report-test.cjs')({ seed, oauth, connect, tool, db });
     await require('./connector-visit-flow.cjs')({ seed, oauth, connect, tool, db });
@@ -145,6 +151,9 @@ async function tool(client, name, args = {}, expectError = false) {
     const sites = await tool(client, 'list_sites'); ok(sites.sites.length === 1 && sites.sites[0].id === fixture.siteA, 'only consented site appears');
     await tool(client, 'get_site', { siteId: fixture.siteB }, true);
     const site = await tool(client, 'get_site', { siteId: fixture.siteA });
+    await require('./connector-analysis-flow.cjs')({tool, client, fixture});
+    await require('./connector-planning-flow.cjs')({tool, client, fixture});
+    await require('./connector-country-flow.cjs')({tool, client, fixture});
     ok(site.site.name === 'Synthetic demonstration site', 'actual saved place returned');
     const summary = await tool(client, 'get_design', { siteId: fixture.siteA });
     const permissions = await tool(client,'get_connection');
@@ -238,7 +247,7 @@ async function tool(client, name, args = {}, expectError = false) {
   } finally { await client.close(); }
   for (const who of ['connector-ngo', 'connector-funder']) {
     const tokens = who === 'connector-ngo'
-      ? await oauth(users[who], 'field:read field:write field:org field:visits', [fixture.siteA], ['field:write','field:org','field:visits'])
+      ? await oauth(users[who], 'field:read field:write field:org field:visits field:programme field:assessments', [fixture.siteA], ['field:write','field:org','field:visits','field:programme','field:assessments'])
       : await oauth(users[who]);
     const c = await connect(tokens);
     try {
@@ -253,6 +262,8 @@ async function tool(client, name, args = {}, expectError = false) {
       }
       if (who !== 'connector-funder') await tool(c,'get_funder_report',{format:'html'},true);
       if (who === 'connector-ngo') {
+        await tool(c,'prepare_programme_report',{organizationId:'org-a'});
+        await tool(c,'get_assessment_summary',{organizationId:'org-a'});
         const visits = await tool(c,'prepare_field_visit_report',{});
         ok(visits.counts.visits===0 && visits.counts.assignedParticipants===0, 'an empty team reports no recorded visits');
       } else {

@@ -21,13 +21,13 @@
 //          arrow source. A circular mean of a bimodal (two-lobed) wind rose points into the gap
 //          between the lobes — a direction the wind never blows from.
 
-import { deriveSolar, type SolarModel } from '@/lib/solar';
-import { resolveRegion, type NamedWindSector, type Provenance } from '@/lib/regional-wind';
-import { aspectLabel } from '@/lib/biome';
-import type { LocationData } from '@/lib/types';
+import { deriveSolar, type SolarModel } from './solar';
+import { resolveRegion, type NamedWindSector, type Provenance } from './regional-wind';
+import { aspectLabel } from './biome';
+import type { LocationData } from './types';
 
-export type { Provenance } from '@/lib/regional-wind';
-export type { NamedWindSector, NamedWindId, RegionalFireSector } from '@/lib/regional-wind';
+export type { Provenance } from './regional-wind';
+export type { NamedWindSector, NamedWindId, RegionalFireSector } from './regional-wind';
 
 /** The site context the sector needs. A superset of PhasingSite ({biome?, rainfallMm?}) so the
  *  widened DesignGlossyProps['site'] stays assignable to buildPhasePlan. All fields optional — the

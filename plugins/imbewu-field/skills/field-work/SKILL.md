@@ -81,6 +81,30 @@ Avoid requesting records that are unrelated to the decision.
   materially change the answer. A discussion alone never authorises a save.
   Use the funder workflow for published aggregates, never private site reports.
 
+## Use the app's calculations
+
+Check discovery first. For a selected garden, use `get_site_analysis` for
+seasonal sun paths, local and regional wind, soil evidence and terrain. Keep
+the source, limits and date with each figure. To compare tank options, use
+`estimate_site_water_harvest`. Quote roof area in m², demand in litres per day
+and rain in mm. Compare like scenarios. Use either an annual figure or twelve
+monthly values from January to December. Only the monthly model supports a
+seasonal storage estimate. A demand shortfall cannot be solved by a larger
+tank alone. Distinguish the calculator's runoff assumptions from the water sheet.
+
+Use `get_planting_calendar` with the authorised site and the grower's selected
+calendar. Confirm the local frost regime. Keep unavailable planning on hold.
+Use the general South African reference only when asked for that reference.
+A catalogue window does not verify a planting date, crop variety or yield.
+`get_crop_reference_prices` returns dated South African reference prices.
+Retain confidence, date and price basis. Never call them live buyer quotes.
+
+Use `get_country_reference` to list the available country dossiers, then choose
+a current confirmed site or an explicitly requested country. Report the source
+dates and gaps. `get_project_workflow` lists the reference templates. Use the
+exact templateId for steps and evidence requirements. Templates do not create
+a project or establish local suitability.
+
 ## Talk through a design or carry out a request
 
 Treat spoken and typed instructions alike. A question or a request to compare
@@ -352,6 +376,24 @@ its current gate; use the existing app flow for paid generation.
 Request a summary, printable HTML or CSV. Staff can ask for publishedOnly to
 review the figures that a funder could see. Funders receive published aggregates
 only. Never infer wider access from a name. Keep internal observations private.
+
+For observation coverage, request two ordered, non-overlapping date windows
+with periods.earlier and periods.later, each with inclusive from and through
+dates. Use summary format. Each garden has one current observation. Never
+infer a trend by subtracting the two figures.
+
+For training and indicators, use `prepare_programme_report` with separate
+field:programme permission and the authorised organizationId. Set asOf for a
+dated view. CSV is a private draft. Attendance can include repeat visits.
+Use current targets and the latest observation by the cutoff. An empty
+actual is unknown. A mentor's own sessions may have narrower coverage than
+the organisation's milestones. Funders can only see published evidence.
+
+For field:assessments use `get_assessment_summary`. List available assessments
+first. Select the current assessmentId and, for compatible measures, the
+earlier compareId. Respect consent and suppression. Never reconstruct hidden
+cells. State the reporting group and whether the comparison uses matched
+responses. Results alone cannot establish impact.
 
 For extension staff and NGO managers, `prepare_field_visit_report` requires
 separate `field:visits` consent. Give inclusive dates where known. Use the

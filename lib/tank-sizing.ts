@@ -20,7 +20,7 @@
 import {
   TANK_CALCULATOR_ROOF_RUNOFF_COEFFICIENT,
   roofHarvestLitres,
-} from '@/lib/roof-runoff';
+} from './roof-runoff';
 
 export interface TankSizingInput {
   /** 12 monthly rainfall totals in mm, indexed Jan(0)..Dec(11) — from LocationData.rainfall.monthly. */

@@ -1,6 +1,6 @@
 # ImbewuField assistant coverage
 
-Version 1.3.7 has 57 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.4.0 has 65 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## Ask for advice about one garden
 
@@ -56,7 +56,12 @@ to its app page. Site, role, publication and approval checks still apply.
 | Harvest and sale | `record_harvest`, `prepare_sale` | Save a confirmed personal harvest once without assigning a garden or crop cycle. A sale stays a draft until entered in the invoice book. |
 | Learning | `get_my_learning` | Own module progress and due dates only. No grading or mentor notes. |
 | Field team totals | `prepare_field_visit_report` | Separate `field:visits` opt-in for assigned mentors and authorised people managers. Inclusive visit dates and current follow-up status. Aggregate summary or printable HTML only. |
-| Programme and funder | `get_organization_production`, `get_funder_report` | The current grant, role and publication controls apply. Funder reports contain published production-area aggregates only. |
+| Programme and funder | `get_organization_production`, `get_funder_report` | The current grant, role and publication controls apply. Current observation windows describe coverage only. Funder reports contain published production-area aggregates only. |
+| Site decisions | `get_site_analysis`, `estimate_site_water_harvest` | Read site sectors and evidence, compare annual roof catch and seasonal storage scenarios. Requires selected garden access. No live forecast. |
+| Planting and prices | `get_planting_calendar`, `get_crop_reference_prices` | Grower-selected South African reference, calendar windows and dated prices. Does not read device overrides or save a sowing. |
+| Country and project references | `get_country_reference`, `get_project_workflow` | Recorded dossier sources, limitations, and grower-led project templates. These do not create projects or confirm a farm location. |
+| Programme delivery | `prepare_programme_report` | Separate field:programme opt-in. Current role, training access and funder publication controls. Training counts, milestone summary or private CSV. |
+| Assessment results | `get_assessment_summary` | Separate field:assessments opt-in. Select eligible assessments, compare compatible periods, honour withdrawal and suppress small published groups. No individual answers. |
 | Restricted operations | `get_platform_health`, `set_ai_map_kill_switch` | Requires the platform owner claim and a separately requested permission. Excluded from ordinary discovery. |
 
 ## Choosing a destination

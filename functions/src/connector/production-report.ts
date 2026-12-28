@@ -1,3 +1,4 @@
+import { programmeProductionCoverage, type ProductionCoveragePeriods } from './programme-trends';
 import { southAfricanTodayISODate } from '../../../lib/field-teams';
 import { decideNetworkAccess, type CallerProfile } from '../../../lib/network-access';
 import { productionAreaAccess, productionAreaSummary, validProductionSite, type ProductionSite } from '../../../lib/production-sites';
@@ -22,7 +23,7 @@ function escapeHtml(text: string | number) {
   })[character]!);
 }
 
-function csvCell(value: string | number | null) {
+export function csvCell(value: string | number | null) {
   const text = value === null ? '' : String(value);
   // A quoted cell can still execute as a formula in a spreadsheet.
   const formula = /^[\s\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]*[=+@-]/u;
@@ -100,7 +101,8 @@ ${sites.length ? `<div class="scroll"><table><thead><tr>${headers}</tr></thead><
 </section><footer>Review the scope and measurements before sharing this private draft.</footer></main></body></html>`;
 }
 
-export async function productionReport(store: ConnectorStorage, c: Context, organizationId: string, format: Format, publishedOnly = false) {
+export async function productionReport(store: ConnectorStorage, c: Context, organizationId: string, format: Format, publishedOnly = false, periods?: ProductionCoveragePeriods) {
+  if (periods && format !== 'summary') fail('Request a summary to review observation periods.');
   identifier(organizationId);
   let profile: CallerProfile = { id: c.grant.uid, role: c.profile.role, org_id: c.grant.orgId };
   if (profile.role === 'funder' && profile.org_id) {
@@ -124,7 +126,9 @@ export async function productionReport(store: ConnectorStorage, c: Context, orga
   const rows = await productionRows(store, organizationId, policy.publishedOnly);
   const summary = productionAreaSummary(rows, policy.publishedOnly);
   const sites = policy.publishedOnly ? null : rows.map(selectedSite);
-  if (format === 'summary') return { organizationId, summary, ...(sites ? { sites, canManage: policy.manage } : {}) };
+  if (format === 'summary') return { organizationId, summary,
+    ...(periods ? {coverage:programmeProductionCoverage(rows, periods, policy.publishedOnly)} : {}),
+    ...(sites ? { sites, canManage: policy.manage } : {}) };
   const draft = format === 'csv' ? asCsv(summary, sites) : sites ? internalHtml(summary, sites) : funderBrief({ programmes: [{ summary }] });
   if (Buffer.byteLength(draft) > exportByteLimit) fail('This production report is too large to export here. Use the organisation’s reports workspace.', 422);
   return format === 'csv'

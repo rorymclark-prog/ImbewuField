@@ -1,3 +1,4 @@
+import { registerSiteAnalysis } from './site-analysis';
 import { productionRows } from './production-report';
 import { siteObservations } from './site-observations';
 import { reportPage, sharedReport } from './shared-report';
@@ -60,6 +61,7 @@ async function reviewedBrief(store: ConnectorStorage, c: Context, siteId: string
 }
 
 export function registerCopilot(tool:Tool,store:ConnectorStorage,media:ConnectorMedia,origin:string) {
+  registerSiteAnalysis(tool, store, siteData);
   tool('inspect_site_photo','Read EXIF camera GPS and capture time from a selected original assetId OR a JPEG metadata segment produced by photo-metadata.mjs. No URL, file search, upload to storage, feature recognition or site creation.', 'field:read', {
     assetId:z.string().min(1).max(160).optional(),
     jpegExifBase64:z.string().min(1).max(88000).regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),

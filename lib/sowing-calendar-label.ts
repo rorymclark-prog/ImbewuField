@@ -7,17 +7,12 @@
 // screen, export and note goes through here so they cannot drift apart again
 // (2026-11-10 accuracy audit, CP-073/CP-074/CP-078).
 
-import type { RainPattern } from '@/lib/crop-catalog';
-import { LATE_FROST_COLDEST_MONTH_C, type RainSeason } from '@/lib/koppen-global';
-import type { SiteClimate, CalendarBasis, SiteClimateMissingReason } from '@/lib/site-climate';
+import type { RainPattern } from './crop-catalog';
+import { LATE_FROST_COLDEST_MONTH_C, type RainSeason } from './koppen-global';
+import type { SiteClimate, CalendarBasis, SiteClimateMissingReason } from './site-climate';
 
-/** Short name of the sowing calendar (a frost regime, not rain timing). */
-export const SOWING_CALENDAR_LABEL: Record<RainPattern, string> = {
-  summer: 'Winter frost',
-  'mild-frost': 'Light frost at most',
-  'all-year': 'Hot area, no frost',
-  winter: 'Winter rainfall',
-};
+import { SOWING_CALENDAR_LABEL } from './sowing-calendar-options';
+export { SOWING_CALENDAR_LABEL, SOWING_CALENDAR_OPTIONS } from './sowing-calendar-options';
 
 /**
  * isiZulu names for the same four calendars. Unreviewed drafts: three are taken from
@@ -46,18 +41,6 @@ export function sowingCalendarLabel(pattern: RainPattern, rainSeason?: RainSeaso
   if (pattern === 'winter' || !rainSeason) return base;
   return `${base} · ${RAIN_SEASON_LABEL[rainSeason]}`;
 }
-
-/**
- * The calendars a grower can pick from, in the order they are offered: coldest first,
- * the Cape's winter-rain calendar last. `where` names places a grower can recognise
- * their own area in; it is a reading aid, not a rule about who may choose what.
- */
-export const SOWING_CALENDAR_OPTIONS: readonly { value: RainPattern; label: string; where: string }[] = [
-  { value: 'summer', label: SOWING_CALENDAR_LABEL.summer, where: 'Highveld, Midlands, Karoo' },
-  { value: 'mild-frost', label: SOWING_CALENDAR_LABEL['mild-frost'], where: 'warm areas and mild coasts' },
-  { value: 'all-year', label: SOWING_CALENDAR_LABEL['all-year'], where: 'Lowveld, Limpopo valley, KZN coast' },
-  { value: 'winter', label: SOWING_CALENDAR_LABEL.winter, where: 'Western Cape' },
-];
 
 /** "Hot area, no frost (Lowveld, Limpopo valley, KZN coast)" — one option's text. */
 export function sowingCalendarOptionText(option: { label: string; where: string }): string {
