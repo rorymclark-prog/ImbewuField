@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   ARCGIS_API_KEY,
+  retryComparisonTile,
   ESRI_MAX_NATIVE_ZOOM,
   esriTileUrl,
   fetchEsriBasemapDataUrl,
@@ -271,4 +272,20 @@ test('Studio falls back once when every Esri tile fails and a Mapbox URL is conf
   assert.equal(loadCount, expectedTiles);
   assert.equal(toDataURL.mock.callCount(), 1, 'strict consumers must reject incomplete imagery before encoding');
   assert.equal(fetchMapbox.mock.callCount(), 1, 'strict consumers keep their existing provider policy');
+});
+
+test('a failed satellite comparison retries outside cache and reports the cause without disclosing a signed URL', async t => {
+  const url = 'https://example.invalid/?token=test-only';
+  const fetch = t.mock.method(globalThis, 'fetch', async (_: unknown, init?: RequestInit) => {
+    assert.equal(init?.cache, 'reload');
+    assert.equal(init?.credentials, 'omit');
+    return new Response('fixture', { headers: { 'Content-Type': 'image/jpeg' } });
+  });
+  assert.equal(await (await retryComparisonTile(url)).text(), 'fixture');
+  for (const [status, code, cause] of [[200, 498, /denied/], [403, 403, /denied/], [429, 429, /limit/], [404, 404, /no image/]] as const) {
+    fetch.mock.mockImplementation(async () => Response.json({ error: { code, message: url } }, { status }));
+    await assert.rejects(retryComparisonTile(url), (e: Error) => cause.test(e.message) && !e.message.includes('test-only'));
+  }
+  fetch.mock.mockImplementation(async () => { throw new Error(url); });
+  await assert.rejects(retryComparisonTile(url), (e: Error) => /reach Esri/.test(e.message) && !e.message.includes('test-only'));
 });

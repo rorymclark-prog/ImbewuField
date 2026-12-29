@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { basemapAttribution, ESRI_ATTRIBUTION, fetchBasemapForFrame, type BasemapProvider } from '@/lib/basemap-imagery';
+import { ComparisonTileError, basemapAttribution, ESRI_ATTRIBUTION, fetchBasemapForFrame, type BasemapProvider } from '@/lib/basemap-imagery';
 import { buildSatelliteUrl, fetchImageAsDataUrl } from '@/lib/design-canvas';
 import { frameKey } from '@/lib/studio-photo-history';
 import type { StudioFrame } from '@/lib/studio-projection';
@@ -46,14 +46,15 @@ export function useStudioComparison(
     try {
       const { centerLng, centerLat, zoom, imgW, imgH } = frame;
       const data = provider === 'esri'
-        ? await fetchBasemapForFrame(frame, '', fetchImageAsDataUrl, true)
+        ? await fetchBasemapForFrame(frame, '', fetchImageAsDataUrl, 'comparison')
         : await fetchImageAsDataUrl(buildSatelliteUrl(centerLng, centerLat, zoom, imgW, imgH, token));
       if (!data) throw Error();
       if (request.current === generation) setAlternate({ key, provider, data,
         credit: provider === 'esri' ? ESRI_ATTRIBUTION : mapboxCredit });
       return request.current === generation;
-    } catch {
-      if (request.current === generation) setError(names[provider] + ' could not load this view. Try again later.');
+    } catch (error) {
+      if (request.current === generation) setError(error instanceof ComparisonTileError
+        ? error.message : names[provider] + ' could not load this view. Try again later.');
       return false;
     } finally {
       if (request.current === generation) setBusy(false);

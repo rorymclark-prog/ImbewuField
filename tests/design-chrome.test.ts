@@ -25,6 +25,8 @@ import {
   elementPanelColumns,
   reservedDesktopPanelSpace,
   restoreDesignWorkspaceMode,
+  visiblePanelMode,
+  DESIGN_WORKSPACE_MODES,
   restoreDesktopPanelLayout,
 } from '../lib/design-panel-layout';
 
@@ -214,6 +216,18 @@ test('the balanced dock is the safe default and only docks reserve map gutters',
   assert.equal(reservedDesktopPanelSpace('docked', 304), 328);
   assert.equal(reservedDesktopPanelSpace('floating', 304), 0);
   assert.equal(reservedDesktopPanelSpace('tray', 304), 0);
+});
+
+test('hiding the tools reclaims both dock gutters and preserves the chosen layout for reopening', () => {
+  for (const mode of DESIGN_WORKSPACE_MODES) {
+    for (const width of [150, 320]) {
+      const folded = visiblePanelMode(mode, bottomVisibility('hidden').tools);
+      assert.equal(reservedDesktopPanelSpace(folded, width), 0);
+      const reopened = visiblePanelMode(mode, bottomVisibility('bar').tools);
+      assert.equal(reopened, mode);
+      assert.equal(reservedDesktopPanelSpace(reopened, width), mode === 'docked' ? width + 24 : 0);
+    }
+  }
 });
 
 test('desktop panel layout restores only valid persisted widths', () => {

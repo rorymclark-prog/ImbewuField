@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import ts from 'typescript';
+
+import * as legendLayout from '@/lib/sheet-legend-layout';
 
 import {
   COMPOSED_SHEET_ASPECT_MARGIN,
@@ -428,4 +431,93 @@ test('Reference Blueprint gives a soft aerial roof a definite traced plan silhou
     'the Reference Blueprint roof is too transparent to resolve a blurred aerial tile');
   assert.ok(Number(tone[1]) < 1,
     'the Reference Blueprint roof must retain some real source texture');
+});
+
+test('a short exact Sector sheet paints every key and every provenance note inside the legend frame', async () => {
+  const map = { width: 1920, height: 1280 };
+  const frame = { imgW: 960, imgH: 640, mPerPx: 0.2467116546579947, satDataUrl: 'photo' };
+  const rows = [
+    'Summer sun — ESE → N → WSW',
+    'Winter sun — ENE → N → WNW',
+    'Regional summer cooling wind — NE ᴬ',
+    'Regional cold front — driving rain — SW ᴬ',
+    'Regional berg wind — NW ᴬ',
+    'Regional fire approach (NW) ᴬ',
+    'Driveway access — dust & noise — NE',
+    'Regional DEM contour — 5 m overview',
+    'Terrace fall (from your entered levels)',
+    'Cold-air drainage (inferred)',
+    'Site boundary',
+  ].map((text, index) => ({ swatch: '#446677', text: `${index + 1}. ${text}` }));
+  const notes = [
+    'PROPERTY-SPECIFIC EVIDENCE — latitude sun path, terrain fall, traced driveway access, coordinate climate grid.',
+    'ᴬ REGIONAL SECTOR ASSUMPTIONS — wind, berg and fire directions are the documented regional pattern for coastal KwaZulu-Natal, not measurements at this site. Confirm local wind, fire and runoff directions by on-site observation before siting windbreaks or firebreaks. Sun path is computed from latitude. Bearings are TRUE north.',
+    'COORDINATE CLIMATE GRID — summer mean FROM NE; winter mean FROM SW. This is coarse climatology for these coordinates, not an on-site wind observation.',
+    'REGIONAL DEM CONTOURS — Mapbox Terrain-RGB overview, not a ground survey. Local horizontal/vertical accuracy and height datum are unverified; no excavation set-out. The separate five-point SRTM slope is indicative.',
+  ].join(' ');
+  const placement = calculateSheetLegendPlacement(calculateStyleSheetSize(map.width, map.height));
+  const panel = legendLayout.sheetLegendPanelMetrics(placement.legendWidth, map.height);
+  const left = placement.legendX + panel.contentLeft;
+  const right = placement.legendX + panel.contentRight;
+  const painted: { text: string; size: number; left: number; right: number; top: number; bottom: number; band: 'header' | 'rows' | 'footer' }[] = [];
+  const symbols: { text: string; x: number; y: number; end: number }[] = [];
+  let offsetX = 0;
+  let offsetY = 0;
+  let clipped = false;
+  let rowBand: [number, number] | undefined;
+  let mapPaint: number[] | undefined;
+  const stack: { offsetX: number; offsetY: number; clipped: boolean }[] = [];
+  const ctx = {
+    font: '', textBaseline: '',
+    fontSize() { return Number(this.font.match(/(\d+)px/)?.[1]); },
+    measureText(text: string) { return { width: [...text].length * this.fontSize() * .63 }; },
+    fillText(text: string, x: number, y: number) {
+      const size = this.fontSize();
+      const top = offsetY + y - (this.textBaseline === 'middle' ? size / 2 : size);
+      painted.push({ text, size, left: offsetX + x, right: offsetX + x + this.measureText(text).width,
+        top, bottom: top + size, band: clipped ? 'rows' : rowBand ? 'footer' : 'header' });
+    },
+    drawImage(_image: unknown, x: number, y: number, ...dimensions: number[]) { mapPaint = [x, y, ...dimensions]; },
+    fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    rect(_x: number, y: number, _w: number, h: number) { rowBand = [y, y + h]; },
+    clip() { clipped = true; },
+    save() { stack.push({ offsetX, offsetY, clipped }); },
+    restore() { ({ offsetX, offsetY, clipped } = stack.pop()!); },
+    translate(x: number, y: number) { offsetX += x; offsetY += y; },
+  };
+  const canvas = { width: 0, height: 0, getContext: () => ctx };
+  const dependencies = {
+    ...legendLayout, calculateStyleSheetSize, calculateSheetLegendPlacement,
+    PAPER: '#fff', REFERENCE_LABEL_FONT: 'sans-serif', SHEET_BODY_FONT: 'sans-serif',
+    document: { createElement: () => canvas }, loadImage: () => map, basemapAttribution: () => '',
+    releaseCanvas() {},
+    drawSheetLegendPanel: () => panel, releaseImageSource() {}, preloadReferenceArtworkUrls() {},
+    drawStyleLegendSymbol(_ctx: unknown, row: typeof rows[number], x: number, y: number, width: number) {
+      symbols.push({ text: row.text, x: offsetX + x, y: offsetY + y, end: offsetX + x + width });
+    },
+    roundRectPath() {}, drawBlueprintScaleBar() {}, drawSheetNorthArrow() {}, finishClassicSheet() {},
+    padToPaperSheet: () => 'finished', UserFacingError: Error,
+  };
+  const compose = functionBody('async function composeStyleSheet(', '\n// extendProtectMaskToStyleSheet');
+  const js = ts.transpileModule(compose, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const render = new Function(...Object.keys(dependencies), `${js}; return composeStyleSheet;`)(...Object.values(dependencies));
+  const result = await render('map', {}, frame, {}, 'all', 'Synthetic farm',
+    'Property evidence: latitude sun path, terrain fall, traced driveway access, coordinate climate grid',
+    'Sector analysis', false, true, {
+      sheetNumber: '02', legendRows: rows, footerHeading: 'NOTES & PROVENANCE', footerBox: true,
+      footerText: notes,
+    });
+
+  assert.equal(result, 'finished');
+  assert.deepEqual(mapPaint, [placement.mapX, 0], 'the layout must preserve map position and scale');
+  assert.ok(rowBand);
+  assert.deepEqual(symbols.map(symbol => symbol.text), rows.map(row => row.text));
+  assert.ok(symbols.every(symbol => symbol.x >= left && symbol.end <= right && symbol.y >= rowBand![0] && symbol.y <= rowBand![1]));
+  const keyText = painted.filter(glyph => glyph.band === 'rows');
+  assert.equal(keyText.map(glyph => glyph.text).join(' '), rows.map(row => row.text).join(' '));
+  assert.ok(keyText.every(glyph => glyph.size >= 9 && glyph.top >= rowBand![0] && glyph.bottom <= rowBand![1]));
+  const footer = painted.filter(glyph => glyph.band === 'footer');
+  assert.equal(footer.map(glyph => glyph.text).join(' '), `NOTES & PROVENANCE ${notes}`);
+  assert.ok(footer.every(glyph => glyph.size >= 12 && glyph.top >= rowBand![1] && glyph.bottom <= panel.contentBottom));
+  assert.ok(painted.every(glyph => glyph.left >= left && glyph.right <= right), 'no wording extends outside the panel');
 });
