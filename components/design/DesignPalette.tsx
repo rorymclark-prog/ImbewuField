@@ -1693,7 +1693,7 @@ export default function DesignPalette({
                       key={label}
                       type="button"
                       onClick={() => {
-                        analysis?.change({...analysis.view,sector:val,water:val,shade:val});
+                        analysis?.change({...analysis.view,sector:val,water:val,shade:val,contours:val});
                         setActiveLayers(LAYER_TOGGLES.reduce((acc, lt) => ({ ...acc, [lt.key]: val }), { ...activeLayers }));
                       }}
                       style={{
@@ -1731,7 +1731,7 @@ export default function DesignPalette({
                   <span>{t('designPaletteLayerColumn')}</span>
                 </div>
                 {LAYER_TOGGLES.map((lt) => {
-                  if (analysis && lt.key === "sector") return null;
+                  if (analysis && (lt.key === "sector" || lt.key === "contours")) return null;
                   const on = activeLayers[lt.key];
                   const selection = layerSelection.counts[lt.key];
                   const allSelected = selection.total > 0 && selection.selected === selection.total;

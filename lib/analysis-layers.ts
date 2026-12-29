@@ -2,8 +2,8 @@ import type { SectorModel } from './sector';
 import type { SunPath } from './solar';
 import type { AnalysisLayer } from '../functions/src/connector/map-sketch-notes';
 
-export const layerNames = ['sector', 'water', 'shade'] as const;
-export type AnalysisView = Record<AnalysisLayer, boolean> & {
+export const layerNames = ['sector', 'water', 'shade', 'contours'] as const;
+export type AnalysisView = Record<AnalysisLayer | 'contours', boolean> & {
   season:'summer' | 'winter' | 'equinox';
   height:string;
   opacity:number;
@@ -11,7 +11,7 @@ export type AnalysisView = Record<AnalysisLayer, boolean> & {
 
 export function analysisView(query: string | null): AnalysisView {
   const keys = new Set(query?.split(','));
-  return { sector:keys.has('sector'), water:keys.has('water'), shade:keys.has('shade'),
+  return { sector:keys.has('sector'), water:keys.has('water'), shade:keys.has('shade'), contours:keys.has('contours'),
     season:'winter', height:'', opacity:90 };
 }
 

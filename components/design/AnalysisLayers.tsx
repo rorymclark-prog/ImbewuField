@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { layerNames, noonOffset, type AnalysisView } from '@/lib/analysis-layers';
 import { analysisMark, readMapSketchNotes } from '@/lib/map-sketch';
 import { designBaseMode, ringAreaOf, type DesignCanvasState } from '@/lib/design-canvas';
 import { ELEMENTS_BY_ID } from '@/lib/design-elements';
 import { authoritativeHouseFootprints, sameFootprint } from '@/lib/house-footprints';
+import { computeContourLines, contourExtent } from '@/lib/contours';
+import { CONTOUR_CASING, CONTOUR_CASING_EXTRA, CONTOUR_CORE, CONTOUR_CORE_MAJOR } from '@/lib/contour-cartography';
 import type { SectorModel } from '@/lib/sector';
 import { deriveSolar, isValidEarthLatitude } from '@/lib/solar';
 
@@ -22,12 +24,13 @@ function tracedRoofs({state,w,h,mPerPx,house=[]}:RoofFrame) {
 
 export interface AnalysisControls {
   roofFrame?: RoofFrame;
+  terrainNote?: string;
   view: AnalysisView;
   change: (view:AnalysisView) => void;
   lat: number;
 }
 
-export function AnalysisSwitches({view,change,lat,roofFrame}:AnalysisControls) {
+export function AnalysisSwitches({view,change,lat,roofFrame,terrainNote}:AnalysisControls) {
   const [previous, remember] = useState<AnalysisView>();
   const update = (patch:Partial<AnalysisView>) => { remember(view); change({...view,...patch}); };
   const solar = isValidEarthLatitude(lat) ? deriveSolar(lat) : null;
@@ -37,11 +40,11 @@ export function AnalysisSwitches({view,change,lat,roofFrame}:AnalysisControls) {
   return <section aria-label="Site analysis" style={{width:'100%',flex:'0 0 100%',boxSizing:'border-box',padding:10,
     background:'#f1f5ed',color:'#19382f',borderRadius:12,fontSize:13,lineHeight:1.45}}>
     <strong>Site analysis</strong>
-    <div style={{display:'flex',gap:4,margin:'6px 0',flexWrap:'wrap'}}>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:4,margin:'6px 0'}}>
       {layerNames.map(key=><button type="button" key={key} aria-pressed={view[key]}
         onClick={()=>update({[key]:!view[key]})} style={{flex:1,minHeight:42,padding:'4px 7px',border:'1px solid #296350',
           borderRadius:9,background:view[key]?'#174b39':'white',color:view[key]?'white':'#153e30',fontWeight:700,fontSize:13}}>
-        {view[key]?'✓ ':''}{{sector:'Sector',water:'Water',shade:'Shade'}[key]}
+        {view[key]?'✓ ':''}{{sector:'Sector',water:'Water',shade:'Shade',contours:'Contours'}[key]}
       </button>)}
     </div>
     {any && <>
@@ -49,6 +52,7 @@ export function AnalysisSwitches({view,change,lat,roofFrame}:AnalysisControls) {
         <input style={{flex:1,width:70,minWidth:50}} type="range" min={10} max={100} value={view.opacity}
           onChange={e=>update({opacity:Number(e.target.value)})}/>{view.opacity}%
       </label>
+      {view.contours && <div>{terrainNote ?? 'Modelled contour direction only. Check levels on site.'}</div>}
       {view.sector && <div>Wind and fire are estimates. Check local conditions.</div>}
       {view.water && <div>
         {roofs.length ? <>Roof footprints (approx.)<div style={{overflowWrap:'anywhere',fontWeight:600}}>
@@ -69,7 +73,7 @@ export function AnalysisSwitches({view,change,lat,roofFrame}:AnalysisControls) {
       <div>Use Pen to mark a check. A ? marks a question. Dashed outlines show proposals.</div>
     </>}
     <div style={{display:'flex',gap:12}}>
-      {any && <button type="button" style={{minHeight:36,color:'inherit',textDecoration:'underline'}} onClick={()=>update({sector:false,water:false,shade:false})}>Hide analysis</button>}
+      {any && <button type="button" style={{minHeight:36,color:'inherit',textDecoration:'underline'}} onClick={()=>update({sector:false,water:false,shade:false,contours:false})}>Hide analysis</button>}
       {previous && <button type="button" style={{minHeight:36,color:'inherit',textDecoration:'underline'}} onClick={()=>update(previous)}>Previous view</button>}
     </div>
   </section>;
@@ -137,5 +141,58 @@ export function AnalysisInk({state,view,model,w,h,mPerPx,house}:RoofFrame & {
         {label(Math.max(pad,Math.min(w-pad,x*w)),Math.max(15*scale,y*h-6*scale),short)}
       </g>;
     })}
+  </g>;
+}
+
+export function studioContours(state:DesignCanvasState,boundary:Pair[],slope:number|undefined,
+  aspect:number|undefined,mPerPx:number,w:number,h:number) {
+  const ring=contourExtent(boundary,state.lines);
+  const northUp=designBaseMode(state)==='satellite';
+  const data=computeContourLines(slope ?? NaN, aspect ?? NaN, northUp ? ring : [],mPerPx,w,h);
+  const note=!northUp ? 'Use a north-up satellite base for contour guides.'
+    : !ring.length ? 'Contours need a boundary or one closed recorded fence.'
+    : data.status==='unavailable' ? 'Contours need site elevation, direction and map scale.'
+    : data.tooFlat ? 'Slope estimate too flat for contour guides. Check levels on site.'
+    : 'Modelled contours · '+data.intervalM+' m vertical interval · verify levels on site';
+  return {...data,ring,note};
+}
+
+export function ContourInk({guide:contours,state,imgW,imgH,opacity}:{
+  guide:ReturnType<typeof studioContours>;state:DesignCanvasState;imgW:number;imgH:number;opacity:number;
+}) {
+  const id=useId();
+  if (!contours.lines.length) return null;
+  const pixels=(ring:Pair[])=>ring.map(([x,y])=>x*imgW+','+y*imgH).join(' ');
+  // A regional slope cannot describe a graded platform or the ground under a roof.
+  return <g pointerEvents="none" opacity={opacity/100}>
+    <defs><mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={imgW} height={imgH}>
+      <polygon fill="white" points={pixels(contours.ring)}/>
+      {state.zones.filter(z=>z.feature==='house'||z.feature==='patio').map(z=>
+        <polygon key={z.id} fill="black" points={pixels(z.points)}/>)}
+    </mask></defs>
+    <g mask={'url(#'+id+')'}>
+            {/* Drawn as a CASED line — dark casing first, bright core over it. The old single
+                #8B5A2B stroke measured 1.00:1 against red-brown South African soil: not subtle,
+                literally the same brightness as the ground. No flat colour can fix that (farm
+                imagery runs from canopy shadow to bright roof, so something always matches);
+                the casing is what guarantees the line survives whatever it crosses. Full audit
+                in lib/contour-cartography.ts. */}
+            {([CONTOUR_CASING, CONTOUR_CORE] as const).map((stroke, pass) =>
+              contours.lines.map((ln, i) => (
+                <line
+                  key={`${pass}-${i}`}
+                  x1={ln.a[0] * imgW}
+                  y1={ln.a[1] * imgH}
+                  x2={ln.b[0] * imgW}
+                  y2={ln.b[1] * imgH}
+                  stroke={pass === 1 && ln.elevM === 0 ? CONTOUR_CORE_MAJOR : stroke}
+                  strokeWidth={(ln.elevM === 0 ? 2 : 1.2) + (pass === 0 ? CONTOUR_CASING_EXTRA : 0)}
+                  strokeOpacity={pass === 0 ? 0.5 : 0.95}
+                  strokeLinecap="round"
+                  strokeDasharray={ln.elevM === 0 ? undefined : '5 4'}
+                />
+              )),
+            )}
+    </g>
   </g>;
 }

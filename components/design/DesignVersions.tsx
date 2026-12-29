@@ -1,6 +1,7 @@
 'use client';
 import { AnalysisSwitches, type AnalysisControls } from './AnalysisLayers';
-import { AnalysisInk } from './AnalysisLayers';
+import { largestStudioRing } from '@/lib/base-layers';
+import { AnalysisInk, ContourInk, studioContours } from './AnalysisLayers';
 import SectorOverlay from './SectorOverlay';
 import { deriveSectorModel, type SectorSite } from '@/lib/sector';
 import { activeBaseMPerPx, scaledMPerPx } from '@/lib/design-canvas';
@@ -68,11 +69,15 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
   }
   const plan = view?.plan ?? state;
   const model = analysis ? deriveSectorModel(context,analysis.lat,lon) : null;
-  const boundary = plan.zones.find(z=>z.feature==='boundary')?.points ?? [];
+  const boundary = largestStudioRing(plan,'boundary') ?? [];
   const {imgW, imgH} = plan.frame;
   const shown = analysis?.view;
   const roofFrame = {state:plan,w:imgW,h:imgH,mPerPx:activeBaseMPerPx(plan,scaledMPerPx(plan.frame.mPerPx,plan.scaleFactor))};
-  const overlay = shown && model && (shown.sector || shown.water || shown.shade) ? <>
+  const elevation=context?.elevation;
+  const guide=studioContours(plan,boundary,elevation?.slopeDeg,
+    elevation?.directionConfidence==='unconfirmed' ? undefined : elevation?.aspectDeg,roofFrame.mPerPx,imgW,imgH);
+  const overlay = shown && model && (shown.sector || shown.water || shown.shade || shown.contours) ? <>
+    {shown.contours && <ContourInk guide={guide} state={plan} imgW={imgW} imgH={imgH} opacity={shown.opacity}/>}
     {(shown.sector || shown.water) && <g opacity={shown.opacity/100}>
       <SectorOverlay showSector={shown.sector} showWater={shown.water} model={model} boundary={boundary} imgW={imgW} imgH={imgH}/></g>}
     <AnalysisInk {...roofFrame} view={shown} model={model}/>
@@ -117,7 +122,7 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
       </div>
       <div className={styles.details}>
         <h3>Compare layouts</h3>
-        {analysis && <AnalysisSwitches {...analysis} roofFrame={roofFrame} />}
+        {analysis && <AnalysisSwitches {...analysis} terrainNote={guide.note} roofFrame={roofFrame} />}
         <p>{view ? 'Preview only. Photos and crop records stay with the garden.' : 'Select a saved drawing to preview it.'}</p>
         <div className={styles.versionsList}>
           <button aria-pressed={!view} disabled={busy} onClick={() => {setView(undefined);setConfirm(undefined);setWarning('');setNotice('');}}>

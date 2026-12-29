@@ -355,7 +355,7 @@ const ELEMENT_LAYER_KEYS = ['water', 'earthworks', 'zones', 'planting', 'structu
 // Element layers are always set; the context layers `sector`/`references` are only present in the
 // return when a step actively FORCES them (today just the Sector step). Steps that omit them
 // leave `a.sector`/`a.references` untouched through the spread in setStep — the same "preserve what
-// the farmer toggled" rule contours already follow (see page.tsx guided-mode reset).
+// the farmer toggled" rule used in the guided-mode reset.
 type StepFocus = Record<(typeof ELEMENT_LAYER_KEYS)[number], boolean> & Partial<Record<'sector' | 'references', boolean>>;
 // PLACE-THEN-VANISH GUARD. An element with `alsoSteps` is OFFERED on a step outside its own
 // category — Banana Circle is category 'earthworks' but alsoSteps: ['planting'], so it appears in
@@ -1353,13 +1353,20 @@ function DesignStudioInner() {
   useEffect(() => {
     const next = analysisView(analysisQuery);
     setAnalysis(next);
-    if (analysisQuery !== null) setActiveLayers(prev => ({ ...prev, sector:next.sector }));
+    if (analysisQuery !== null) setActiveLayers(prev => ({ ...prev, sector:next.sector, contours:next.contours }));
   }, [analysisQuery, siteId, user?.uid]);
+  // A step change sets a starting view. A grower's manual switch then wins
+  // until they navigate again. A link can explicitly request any combination.
+  const terrainStep = canvasState?.step;
+  useEffect(() => {
+    if (rivierPractice || analysisQuery !== null || !terrainStep) return;
+    setActiveLayers(prev => ({...prev, contours:terrainStep==='water' || terrainStep==='earthworks'}));
+  },[terrainStep,siteId,rivierPractice,analysisQuery]);
   const analysisControls = !rivierPractice && hasSite ? {
-    lat, view:{...analysis, sector:activeLayers.sector},
+    lat, view:{...analysis, sector:activeLayers.sector, contours:activeLayers.contours},
     change:(view:AnalysisView) => {
       setAnalysis(view);
-      setActiveLayers(prev => ({ ...prev, sector:view.sector }));
+      setActiveLayers(prev => ({ ...prev, sector:view.sector, contours:view.contours }));
     },
   } : undefined;
 
@@ -3106,10 +3113,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
     setSelectedIds([]);
     // AUTO-FOCUS the step's own layer (Rory: "when we move to a layer, switch that layer on and
     // the others off"). Only the ELEMENT layers are focused; context layers (references, ground/
-    // Existing, labels, contours) are left exactly as the farmer set them — you always need the
+    // Existing, labels) are left exactly as the farmer set them — you always need the
     // satellite + existing site to place against. Fires once per explicit step tap (not on
     // re-render or remote sync), so a manual toggle mid-step is never stomped until the next tap.
-    setActiveLayers((a) => ({ ...a, ...applyStepFocus(step) }));
+    setActiveLayers((a) => ({ ...a, ...applyStepFocus(step), contours:step==='water' || step==='earthworks' }));
     // Water's detailed switches are for explaining an already-dense drawing, never a way to
     // strand the next thing a farmer places. Returning to the Water step restores every
     // sublayer before its placement tools are offered.

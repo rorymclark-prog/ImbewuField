@@ -58,7 +58,7 @@ export function analysisMark(note: MapSketchNote) {
   return { id:note.id, layer:layerForTopic(topic), topic, shape, label:match[3].trim(), points:note.points };
 }
 
-export function analysisLink(origin: string, place: {lat:number; lon:number}, layers: AnalysisLayer[], versionId?: string) {
+export function analysisLink(origin: string, place: {lat:number; lon:number}, layers: (AnalysisLayer|'contours')[], versionId?: string) {
   const url = new URL('/design', origin);
   url.searchParams.set('lat', String(place.lat));
   url.searchParams.set('lon', String(place.lon));

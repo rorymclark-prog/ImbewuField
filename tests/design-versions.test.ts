@@ -263,3 +263,32 @@ test('regional directions outrank conflicting means and seasonal shadow offsets 
   assert.ok(noonOffset(deriveSectorModel(null,42,10).solar.winter,'2',0.2)!<0);
   assert.equal(noonOffset(model.solar.summer,'2',0),null);
 });
+
+import { contourExtent, computeContourLines } from '../lib/contours.ts';
+
+test('closed fence runs can clip a terrain guide without moving a corner or becoming a property boundary',()=>{
+  type Point=[number,number];
+  const fence=(...points:Point[])=>({kind:'fence',status:'existing',points});
+  const runs=[fence([0,0],[1,0]),fence([0,1],[1,1]),fence([1,1],[1,0]),fence([0,1],[0,0])];
+  const before=structuredClone(runs);
+  const ring=contourExtent([],runs);
+  assert.deepEqual(ring,[[0,0],[1,0],[1,1],[0,1]]);
+  assert.ok(computeContourLines(4,36,ring,0.2,960,640).lines.length>0);
+  assert.deepEqual(contourExtent([],runs.slice(1)),[]);
+  assert.deepEqual(contourExtent([],[...runs.slice(1),{...runs[0],status:'proposed'}]),[]);
+  assert.deepEqual(contourExtent([],[...runs,fence([0,1],[1,0])]),[]);
+  assert.deepEqual(contourExtent([],[...runs.slice(1),fence([0,0],[1,0.00001])]),[]);
+  assert.deepEqual(contourExtent(ring.slice(0,3),runs),ring.slice(0,3));
+  assert.deepEqual(runs,before);
+});
+
+test('contours can be requested on their own or with any set of analysis layers',()=>{
+  for(let mask=0;mask<16;mask++){
+    const layers=layerNames.filter((_,index)=>mask & (1<<index));
+    const link=new URL(analysisLink('https://example.org',{lat:-28,lon:30},layers,entry.id));
+    const view=analysisView(link.searchParams.get('analysis'));
+    assert.deepEqual(layerNames.filter(k=>view[k]),layers);
+    assert.equal(view.contours,layers.includes('contours'));
+  }
+  assert.equal(analysisView('contours').water,false);
+});

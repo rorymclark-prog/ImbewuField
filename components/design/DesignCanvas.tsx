@@ -40,8 +40,8 @@ import {
 // that places an item, so it's loaded there via a dynamic import instead of shipping in the
 // initial bundle. See DesignPalette.tsx for the matching fix on the picker side.
 import type { DesignLayerType } from '@/lib/design-studio';
-import { computeContourLines } from '@/lib/contours';
-import { CONTOUR_CASING, CONTOUR_CASING_EXTRA, CONTOUR_CORE, CONTOUR_CORE_MAJOR } from '@/lib/contour-cartography';
+import { ContourInk, studioContours } from './AnalysisLayers';
+import { CONTOUR_CASING } from '@/lib/contour-cartography';
 import { deriveSectorModel, type SectorSite } from '@/lib/sector';
 import { isValidEarthLatitude } from '@/lib/solar';
 import { effectivePrevailingWind, regionalPrevailingPick } from '@/lib/local-wind';
@@ -1964,11 +1964,9 @@ export default function DesignCanvas({
   // and only used when the Contours layer is on. Missing data is distinct from genuinely flat
   // ground so the UI never labels an unanalysed site as flat.
   const contours = useMemo(
-    () =>
-      slopeDeg != null && aspectDeg != null && refLayers.boundary.length >= 3
-        ? computeContourLines(slopeDeg, aspectDeg, refLayers.boundary, mPerPx, imgW, imgH)
-        : { lines: [], intervalM: 0, tooFlat: false, status: 'unavailable' as const },
-    [slopeDeg, aspectDeg, refLayers.boundary, mPerPx, imgW, imgH],
+    () => studioContours(state,refLayers.boundary,slopeDeg,
+      sectorSite?.elevation?.directionConfidence==='unconfirmed' ? undefined : aspectDeg,mPerPx,imgW,imgH),
+    [state,refLayers.boundary,slopeDeg,aspectDeg,sectorSite,mPerPx,imgW,imgH],
   );
 
   // Sector energies model — pure derivation from the site's real slope + climate (lib/sector).
@@ -2484,12 +2482,6 @@ export default function DesignCanvas({
               <line x1={0} y1={0} x2={0} y2={8} stroke={c} strokeWidth={2.5} strokeOpacity={0.55} />
             </pattern>
           ))}
-          {/* Clip contour lines to the property so they don't spill onto neighbours' land. */}
-          {refLayers.boundary.length >= 3 && (
-            <clipPath id="contour-clip">
-              <polygon points={ringToPx(refLayers.boundary, imgW, imgH)} />
-            </clipPath>
-          )}
         </defs>
         <g transform={worldTransform}>
         {/* Satellite underlay */}
@@ -2537,34 +2529,8 @@ export default function DesignCanvas({
           />
         ))}
 
-        {/* Contour guide lines — approximate, on-contour direction from slope+aspect. Clipped to
-            the property. Off by default; toggled via the Contours layer. */}
-        {activeLayers.contours && contours.lines.length > 0 && (
-          <g clipPath="url(#contour-clip)" pointerEvents="none">
-            {/* Drawn as a CASED line — dark casing first, bright core over it. The old single
-                #8B5A2B stroke measured 1.00:1 against red-brown South African soil: not subtle,
-                literally the same brightness as the ground. No flat colour can fix that (farm
-                imagery runs from canopy shadow to bright roof, so something always matches);
-                the casing is what guarantees the line survives whatever it crosses. Full audit
-                in lib/contour-cartography.ts. */}
-            {([CONTOUR_CASING, CONTOUR_CORE] as const).map((stroke, pass) =>
-              contours.lines.map((ln, i) => (
-                <line
-                  key={`${pass}-${i}`}
-                  x1={ln.a[0] * imgW}
-                  y1={ln.a[1] * imgH}
-                  x2={ln.b[0] * imgW}
-                  y2={ln.b[1] * imgH}
-                  stroke={pass === 1 && ln.elevM === 0 ? CONTOUR_CORE_MAJOR : stroke}
-                  strokeWidth={(ln.elevM === 0 ? 2 : 1.2) + (pass === 0 ? CONTOUR_CASING_EXTRA : 0)}
-                  strokeOpacity={pass === 0 ? 0.5 : 0.95}
-                  strokeLinecap="round"
-                  strokeDasharray={ln.elevM === 0 ? undefined : '5 4'}
-                />
-              )),
-            )}
-          </g>
-        )}
+        {activeLayers.contours && <ContourInk guide={contours} state={state} imgW={imgW} imgH={imgH}
+          opacity={analysis?.opacity ?? 100} />}
 
         {/* Sector energies — sun path (across the north in the SH), summer/winter wind, dry-season
             fire wedge, downhill water-flow arrow, frost pocket. Deterministic (lib/sector), light
@@ -4227,7 +4193,7 @@ export default function DesignCanvas({
 
       {/* Contours note — top-centre. Shown only when the layer is on so the farmer knows the
           lines are a slope-based guide (and why they're absent on flat ground). */}
-      {activeLayers.contours && contours.status !== 'unavailable' && (
+      {activeLayers.contours && (
         <div
           style={{
             position: 'absolute',
@@ -4245,9 +4211,7 @@ export default function DesignCanvas({
             pointerEvents: 'none',
           }}
         >
-          {contours.tooFlat
-            ? t('designCanvasFlatContours')
-            : formatDesignTranslation(t('designCanvasContourInterval'), { interval: contours.intervalM })}
+          {contours.note}
         </div>
       )}
 
