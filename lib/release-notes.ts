@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '29f7b3a91', changes: [
+    'Use the satellite button to switch between maps and dated drone photos.',
+  ] },
   { when: '28 December 2026', sha: '4073c9421', changes: [
     'Keep your drone photo on the map when you close the controls.',
     'Compare satellite sources in Photo history where available.',
