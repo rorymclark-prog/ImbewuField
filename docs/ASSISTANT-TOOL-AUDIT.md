@@ -1,6 +1,6 @@
 # ImbewuField assistant coverage
 
-Version 1.4.7 has 87 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.5.1 has 89 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## Choose the right imagery and report
 
@@ -235,6 +235,15 @@ to its app page. Site, role, publication and approval checks still apply.
 | Programme delivery | `prepare_programme_report` | Separate field:programme opt-in. Current role, training access and funder publication controls. Training counts, milestone summary or private CSV. |
 | Assessment results | `get_assessment_summary` | Separate field:assessments opt-in. Select eligible assessments, compare compatible periods, honour withdrawal and suppress small published groups. No individual answers. |
 | Restricted operations | `get_platform_health`, `set_ai_map_kill_switch` | Requires the platform owner claim and a separately requested permission. Excluded from ordinary discovery. |
+
+## Discuss a Pen mark
+
+Use the drawing summary's `fieldGuide.forMapNotes` to read positions on the
+same working or named drawing. Match the mark number to its ID. Check
+`mapSketchContext` against lines, zones and items on the same revision.
+A nearest symbol can be far away. A trace along a pipe does not establish a
+connection. Ask the grower what the mark means. If notes have not synced,
+say so. Never treat a mark as a surveyed feature or as permission to edit.
 
 ## Choosing a destination
 
