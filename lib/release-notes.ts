@@ -42,10 +42,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '29 December 2026', sha: '8ed123d8f', changes: [
-    'Open your garden in 3D and switch between maps. Check possible water flow against the ground.',
+    'Switch maps in 3D. Check possible water flow on the ground.',
   ] },
   { when: '29 December 2026', sha: '0a3f91623', changes: [
-    'In Layers, turn on Water to record each roof, gutter, downpipe, tank and overflow. Keep earlier observations separate from repairs and plans.',
+    'In Layers, turn on Water to record roofs, gutters, downpipes, tanks and overflow.',
   ] },
   { when: '29 December 2026', sha: '2a63cfa9d', changes: [
     'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',
