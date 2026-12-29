@@ -10,10 +10,11 @@ const KEY = 'imbewu_sim_site';
 
 export const simulateHref = (map?: string) => (map ? `/design/simulate?map=${encodeURIComponent(map)}` : '/design/simulate');
 
-export function setSimulationSite(siteId: string): void {
+export function setSimulationSite(siteId: string): boolean {
   try {
     window.sessionStorage.setItem(activeAccountLocalStorageKey(KEY), JSON.stringify({ siteId, sample: isSampleMode() }));
-  } catch { /* the simulator falls back to the last saved site */ }
+    return getSimulationSite() === siteId;
+  } catch { return false; }
 }
 
 export function getSimulationSite(): string | null {

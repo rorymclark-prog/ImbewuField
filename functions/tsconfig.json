@@ -3,6 +3,11 @@
     "module": "commonjs",
     "target": "es2021",
     "moduleResolution": "node",
+    "paths": {
+      "firebase-admin/firestore": ["./node_modules/firebase-admin/lib/firestore"],
+      "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
+      "@/lib/db/types": ["./src/connector/course-progress-fields.d.ts"]
+    },
     "outDir": "lib",
     "rootDir": "..",
     "sourceMap": true,
@@ -10,7 +15,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "noImplicitReturns": true,
-    "lib": ["es2021"]
+    "lib": ["es2021", "es2022.object"]
   },
   "compileOnSave": true,
   "include": ["src"]

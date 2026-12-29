@@ -23,6 +23,11 @@ import { useDialogFocus } from '@/lib/use-dialog-focus';
 import { useEscapeClose } from '@/lib/use-escape-close';
 import LessonLink from '@/components/design/LessonLink';
 import CropPlanExportCard from '@/components/crops/CropPlanExportCard';
+import { AssistantDeviceShare } from '@/components/assistant/AssistantDeviceShare';
+import AssistantCropProposalReview, { type CropProposalOperation } from '@/components/crops/AssistantCropProposalReview';
+import { ASSISTANT_CROP_EXTRAS, captureAssistantCropSnapshot, type AssistantCropExtra } from '@/lib/assistant-crop-snapshot';
+import { prepareAssistantCropProposal, readCropProposalDrawing, type AssistantCropProposal } from '@/lib/assistant-crop-proposal';
+import type { DeviceSnapshot } from '@/lib/assistant-device-share';
 import ProductionAvailabilityGraphs from '@/components/crops/ProductionAvailabilityGraphs';
 import ProductionRecordsEditor from '@/components/crops/ProductionRecordsEditor';
 import HarvestTargetsPanel from '@/components/crops/HarvestTargetsPanel';
@@ -48,7 +53,7 @@ import GrowerCycleIntent from '@/components/crops/GrowerCycleIntent';
 import { prepareGrowerWorkflowAcceptance } from '@/lib/international/grower-workflow';
 import { activeAccountLocalStorageKey, activeAccountUid } from '@/lib/account-local-storage';
 import { getFirebase, isBackendConfigured } from '@/lib/firebase/init';
-import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/lib/sample-mode';
+import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode, SAMPLE_MODE_EVENT } from '@/lib/sample-mode';
 import { buildGreenHorizonLettuceTarget, buildGreenHorizonPlanningDraft, buildGreenHorizonWeeklyPracticeDraft } from '@/lib/green-horizon-demo';
 import { buildRivierUitsigPlanningDraft } from '@/lib/rivier-uitsig-demo';
 import { RIVIER_UITSIG_SITE_ID } from '@/lib/rivier-uitsig-layout';
@@ -65,7 +70,7 @@ import CropIcon from '@/components/CropIcon';
 import MiniPlanPlate from '@/components/MiniPlanPlate';
 import { planValue } from '@/lib/plan-value';
 import { miniPlanFromCanvas, miniPlanFromFacilitator, type MiniPlan } from '@/lib/mini-plan';
-import { loadCanvasState, DESIGN_CANVAS_CHANGED_EVENT } from '@/lib/design-canvas';
+import { loadCanvasState, readCanvasSourceReceipt, DESIGN_CANVAS_CHANGED_EVENT } from '@/lib/design-canvas';
 import { bananaCirclesIn, buildTreeAvailability, confirmedTreeMonths, formatMonthSpan, formatRange, isHouseholdFoodHarvest, loadTreeSeasonChoices, placedTreeGroups, saveTreeSeasonChoices, sourcedSeasonMonths, treePickingByMonth, treePickingPhrase, unidentifiedPlantGroups, type PlacedTreeGroup, type TreeAvailabilityItem, type TreePickingLine, type TreeSeasonChoices, type UnidentifiedPlantGroup } from '@/lib/perennial-harvest';
 import { DEFAULT_INCLUDE_PERENNIALS, loadIncludePerennials, saveIncludePerennials } from '@/lib/produce-scope';
 import { ANIMAL_ENTERPRISES, ANIMAL_LABEL, animalReferenceQualifier, formatAmountRange, DEFAULT_INCLUDE_ANIMALS, PRODUCT_LABEL, buildAnimalAvailability, loadAnimalSeasonChoices, loadEnterpriseChoices, loadIncludeAnimals, placedAnimalGroups, poultryGuidance, saveAnimalSeasonChoices, saveEnterpriseChoices, saveIncludeAnimals, sourcedProductMonths, type AnimalAvailabilityItem, type AnimalKind, type AnimalSeasonChoices, type HousingKind, type PlacedAnimalGroup } from '@/lib/animal-enterprises';
@@ -89,7 +94,7 @@ import { animalLineText, animalsNotShownNote, calendarProduceByMonth, flowRecord
 import { buildYearOfFood, suggestGapFills, type GapFillSuggestion } from '@/lib/year-of-food';
 import { climateGateFrom } from '@/lib/crop-climate-gate';
 import { bedsFromDesignCanvas, canvasSiteIdForPlace, studioPlanChoices, type StudioPlanChoice } from '@/lib/design-beds-bridge';
-import { loadPlaces, resolveMainSite, type SavedPlace } from '@/lib/saved-places';
+import { loadPlaces, readPlacesForPhaseObservation, resolveMainSite, type SavedPlace } from '@/lib/saved-places';
 import { currentPlanningSupport, resolvePlanningSupport } from '@/lib/international/planning-support';
 import { resolveWorkspacePlanningReference, replaceWorkspacePlanningReference, sanitiseWorkspacePlanningReferences, workspacePlanningIdForDesign, type WorkspacePlanningReference } from '@/lib/international/workspace-context';
 import WorkspaceReferencePanel from '@/components/international/countries/WorkspaceReferencePanel';
@@ -152,6 +157,54 @@ const ALL_GROUPS: FoodGroup[] = ['leafy_green', 'legume', 'root_tuber', 'allium'
 // ordinary controls. Only pass interface labels through this helper; keep the
 // source-backed farming copy in its original English until it is reviewed.
 const cropUi = (lang: string, english: string, isiZulu: string) => lang === 'zu' ? isiZulu : english;
+
+function CropShareSelection({ lang, siteId, placeId, siteName, allowNursery, allowProjection, allowBuyerPlan, capture }: {
+  lang: string; siteId: string; placeId: string; siteName: string;
+  allowNursery: boolean; allowProjection: boolean; allowBuyerPlan: boolean;
+  capture: (sections: readonly AssistantCropExtra[]) => DeviceSnapshot | null;
+}) {
+  const [picked, setPicked] = useState<readonly AssistantCropExtra[]>([]);
+  const current = useRef(picked);
+  const active = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const labels = {
+    nursery: cropUi(lang, 'Nursery batches and seed quantities', 'Amaqoqo enkulisa nezibalo zembewu'),
+    produce: cropUi(lang, 'Monthly produce records', 'Amarekhodi omkhiqizo wenyanga'),
+    stock: cropUi(lang, 'Preserved food stock', 'Ukudla okulondoloziwe'),
+    projection: cropUi(lang, 'Production projection', 'Isilinganiso sokukhiqiza'),
+    buyer: cropUi(lang, 'Buyer demand and plans', 'Izidingo zabathengi nezinhlelo'),
+  };
+  const options = ASSISTANT_CROP_EXTRAS.filter(option => option === 'nursery' ? allowNursery
+    : option === 'projection' ? allowProjection : option === 'buyer' ? allowBuyerPlan : true);
+  return (
+    <>
+      <details className="mb-2 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] px-3" data-crop-share-extras>
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
+          {cropUi(lang, 'Optional sections for assistant sharing', 'Izigaba ongakhetha ukwabelana ngazo nomsizi')}
+        </summary>
+        <fieldset className="pb-2">
+          <legend className="text-sm">
+            {cropUi(lang, 'Choose extra tables for the garden copy before previewing.', 'Khetha amathebula engeziwe ale ngadi ngaphambi kokubuka ikhophi.')}
+          </legend>
+          {options.map(option => (
+            <label key={option} className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" value={option} className="h-5 w-5 shrink-0" checked={picked.includes(option)}
+                onChange={event => {
+                  const checked = event.target.checked;
+                  const next = options.filter(key => key === option ? checked : current.current.includes(key));
+                  current.current = next;
+                  setPicked(next);
+                }} />
+              <span>{labels[option]}</span>
+            </label>
+          ))}
+        </fieldset>
+      </details>
+      <AssistantDeviceShare key={picked.join(',')} kind="crop" siteId={siteId} placeId={placeId} siteName={siteName}
+        capture={() => active.current && current.current === picked ? capture(picked) : null} />
+    </>
+  );
+}
 
 // The rolling timeline shows this many months ahead from today (column 0),
 // scrollable. TWO FULL YEARS as of 2026-08-05 (Rory: "the last month i feel
@@ -1144,6 +1197,7 @@ function FacilitatorCropsPageInner() {
   // designs); with 0 or 1, behaviour is unchanged (straight to the device's
   // local design, same as before this feature existed).
   const [myDesignsList, setMyDesignsList] = useState<Design[] | null>(null);
+  const proposalCloudDesignOwner = useRef<string | null>(null);
   const [chosenDesignId, setChosenDesignId] = useState<string | null>(null);
   // Which map a saved crop mix belongs to: the Design Studio site, or the chosen facilitator design.
   const mixSiteKey = canvasSite ?? (chosenDesignId ? `design:${chosenDesignId}` : null);
@@ -1331,7 +1385,10 @@ function FacilitatorCropsPageInner() {
     setPriceOverrides(loadCropPriceOverrides());
     setCashflowSettings(loadCashflowSettings());
     setMounted(true);
-    myDesigns().then(setMyDesignsList).catch(() => setMyDesignsList([]));
+    myDesigns().then(rows => {
+      if (plannerActorIsCurrent(owner, sample)) proposalCloudDesignOwner.current = owner;
+      setMyDesignsList(rows);
+    }).catch(() => setMyDesignsList([]));
     try {
       setStudioChoices(studioPlanChoices(loadPlaces(), loadCanvasState));
     } catch { /* corrupt cache — the cloud rows still render */ }
@@ -1392,6 +1449,7 @@ function FacilitatorCropsPageInner() {
     const base = planWriteBase.current;
     if (!base || !cropPlanWriteAdmissionMatches(base.admission, base.planKey, base.token)) { setPlanSaveConflict(true); return; }
     saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
       if (!base || planWriteBase.current !== base || !plannerActorIsCurrent(base.owner, base.sample)) return;
       // Local edits cannot re-authorise a stale book: compare the loaded/saved
       // base, not whatever happens to be stored when a later timer is queued.
@@ -1413,7 +1471,15 @@ function FacilitatorCropsPageInner() {
   function refreshAdmittedStoredPlan() {
     const base = planWriteBase.current;
     if (!plan || !base) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+    // Switching tabs and unrelated storage events also trigger this check.
+    // Leave the pending edit with its original timer only while that same
+    // account, editing lease and saved book still authorise the write.
+    if (saveTimer.current && JSON.stringify(plan) !== base.planKey
+      && plannerActorIsCurrent(base.owner, base.sample)
+      && cropPlanWriteAdmissionMatches(base.admission, base.planKey, base.token)
+      && base.token !== null && cropPlanWriteToken() === base.token
+      && planWriteBase.current === base) return;
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     // A newly acquired lease can refresh a clean view. It cannot turn edits
     // based on an older or unreadable book into authorised current records.
     if (!plannerActorIsCurrent(base.owner, base.sample) || !cropPlanWriteCandidateIsLossless(plan)
@@ -1443,7 +1509,15 @@ function FacilitatorCropsPageInner() {
   }
   useEffect(() => {
     const changed = () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+      // A revoked lease must cancel the old callback synchronously, even
+      // if another tab releases its lock before React gets to render.
+      const base = planWriteBase.current;
+      if (saveTimer.current && (!base || !plannerActorIsCurrent(base.owner, base.sample)
+        || !cropPlanWriteAdmissionMatches(base.admission, base.planKey, base.token)
+        || base.token === null || cropPlanWriteToken() !== base.token)) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
       setPlanStorageRevision(value => value + 1);
     };
     const events = [CROP_PLAN_CHANGED_EVENT, CROP_PLAN_STORAGE_EVENT, 'storage', 'focus'];
@@ -2617,6 +2691,125 @@ function FacilitatorCropsPageInner() {
   [pickerBedId, plantings, editingPlantingId]);
 
   const loading = design === undefined || plan === null || !mounted;
+  const proposalPlanner = useRef({ plan, pattern, canJudgeSavedSowings, planSaveConflict });
+  proposalPlanner.current = { plan, pattern, canJudgeSavedSowings, planSaveConflict };
+  const proposalSampleRevision = useRef(0);
+  useEffect(() => {
+    const change = () => { proposalSampleRevision.current += 1; };
+    window.addEventListener(SAMPLE_MODE_EVENT, change);
+    return () => window.removeEventListener(SAMPLE_MODE_EVENT, change);
+  }, []);
+
+  function prepareCropProposal(proposal: AssistantCropProposal, owner: string): CropProposalOperation {
+    const base = planWriteBase.current;
+    if (!plan || !base || loading || planSaveFailed || planSaveConflict || base.sample || base.owner !== owner
+      || growerOwner !== owner || growerSample || !growerActorIsCurrent()) {
+      return { error: 'Open the signed-in garden in a tab that can save to Crop Planner, then try again.' };
+    }
+    if (canvasSiteParam !== proposal.siteId || !currentPlanningScopeAllowed()) {
+      return { error: 'This proposal needs its saved garden and a confirmed South African planning basis.' };
+    }
+    if (!canJudgeSavedSowings || pattern !== proposal.calendar) {
+      return { error: 'This proposal needs the same supported sowing calendar as your planner. Check the calendar for this garden and ask your assistant to update the proposal if needed.' };
+    }
+    const planKey = JSON.stringify(plan);
+    if (base.planKey !== planKey || !cropPlanWriteAdmissionMatches(base.admission, planKey, base.token)
+      || base.token === null || cropPlanWriteToken() !== base.token) {
+      return { error: 'A plan edit or storage check is still pending. Check that your current plan is saved before trying again.' };
+    }
+
+    const findSite = () => readPlacesForPhaseObservation().find(place => canvasSiteIdForPlace(place) === proposal.siteId);
+    const site = findSite();
+    const targetIds = new Set(proposal.rows.map(row => row.bedId));
+    const drawing = readCropProposalDrawing(proposal.siteId, owner, targetIds);
+    if (!drawing || !site || site.name !== proposal.siteName || JSON.stringify(drawing.beds) !== JSON.stringify(beds)
+      || proposalCloudDesignOwner.current !== owner || !myDesignsList || myDesignsList.some(row => row.owner_id === owner
+        && computeDesignBeds(designStateFromCloudRow(row)).some(bed => targetIds.has(bed.id)))) {
+      return { error: 'The proposed beds could not be matched to the saved drawing on this device. Open this garden in Design Studio and check the beds.' };
+    }
+    if (proposal.rows.some(row => legacyAddBlocked(row.bedId))) {
+      return { error: 'Crop Planner needs to review saved grower records before it can add these plantings.' };
+    }
+    const reviewTime = new Date();
+    const sampleRevision = proposalSampleRevision.current;
+    const prepared = prepareAssistantCropProposal(proposal, plan, beds, reviewTime);
+    if (prepared.status === 'held') {
+      const reason = {
+        bed: 'At least one planting needs a different growing area or bed share.',
+        calendar: 'At least one sowing month is outside the verified window for this calendar.',
+        overlap: 'At least one planting would overlap saved crops and exceed the space in its bed.',
+        duplicate: 'At least one of these plantings is already in your plan.',
+        unverified: 'At least one crop or saved planting needs its timing or bed share checked.',
+      }[prepared.reason];
+      return { error: reason };
+    }
+    if (!cropPlanWriteCandidateIsLossless(prepared.book)) {
+      return { error: 'Crop Planner could not preserve every saved record in this plan. Review the saved plan first.' };
+    }
+    const isCurrent = () => {
+      const now = new Date();
+      const live = proposalPlanner.current;
+      if (now.getTime() >= proposal.expiresAt || now.getFullYear() !== reviewTime.getFullYear()
+        || now.getMonth() !== reviewTime.getMonth() || proposalSampleRevision.current !== sampleRevision
+        || live.plan !== plan || live.planSaveConflict
+        || !live.canJudgeSavedSowings || live.pattern !== proposal.calendar
+        || !growerActorIsCurrent() || planWriteBase.current !== base || !currentPlanningScopeAllowed()
+        || !cropPlanWriteAdmissionMatches(base.admission, planKey, base.token) || cropPlanWriteToken() !== base.token) return false;
+      const currentSite = findSite();
+      const currentDrawing = readCanvasSourceReceipt(proposal.siteId, { requireLosslessJson: true });
+      const calendar = sowingCalendarInUse({ chosen: sowingCalendarChoiceFor(plan, proposal.siteId), site: siteClimate,
+        observedFrost: loadSurvey(proposal.siteId)?.productionConditions?.frost, reference: mapPattern });
+      return currentSite?.id === site.id && currentSite.name === proposal.siteName
+        && currentDrawing.status === 'ready' && currentDrawing.ownerUid === owner
+        && !currentDrawing.sample && currentDrawing.revision === drawing.revision
+        && calendar.pattern === proposal.calendar && calendarCanJudgeSavedSowings(calendar.basis, true);
+    };
+    return {
+      geometry: drawing.geometry, isCurrent,
+      commit: () => {
+        if (!isCurrent() || readCropProposalDrawing(proposal.siteId, owner, targetIds)?.revision !== drawing.revision) return false;
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        const receipt = saveCropPlanWithReceipt({ ...prepared.book, updatedAt: Date.now() }, { writeIsCurrent: isCurrent });
+        setPlanSaveFailed(!receipt.saved);
+        if (!receipt.saved) return false;
+        const confirmed = loadCropPlanWithWriteAdmission();
+        const confirmedKey = JSON.stringify(confirmed.book);
+        if (confirmed.token === receipt.token && cropPlanWriteAdmissionMatches(confirmed.admission, confirmedKey, receipt.token)
+          && growerActorIsCurrent() && planWriteBase.current === base) {
+          pushPlanHistory();
+          planWriteBase.current = { ...base, token: confirmed.token, admission: confirmed.admission, planKey: confirmedKey };
+          setPlan(confirmed.book);
+        } else setPlanSaveConflict(true);
+        return true;
+      },
+    };
+  }
+
+  const cropSharePlaces = canvasSite ? countryPlaces.filter(place => canvasSiteIdForPlace(place) === canvasSite) : [];
+  const cropSharePlace = cropSharePlaces.length === 1 ? cropSharePlaces[0] : null;
+  const cropShareNursery = allowCataloguePlanning && !hasOwnRecords && beds.length > 0;
+  const cropShareProjection = allowCataloguePlanning && !hasOwnRecords && (beds.length > 0 || includeTrees && canvasTrees.length > 0);
+  const cropShareBuyerPlan = !!canvasSite && plan?.harvestTargets?.some(target => target.siteId === canvasSite) === true;
+  const cropDeviceShare = !loading && canvasSite && cropSharePlace && growerOwner && !growerSample && (
+    <CropShareSelection key={JSON.stringify([growerOwner, canvasSite, cropSharePlace.id, lang, cropShareNursery, cropShareProjection, cropShareBuyerPlan])}
+      lang={lang} siteId={canvasSite} placeId={cropSharePlace.id} siteName={cropSharePlace.name}
+      allowNursery={cropShareNursery} allowProjection={cropShareProjection} allowBuyerPlan={cropShareBuyerPlan}
+      capture={additionalSections => {
+        const receipt = readCurrentGrowerBook();
+        if (receipt.status !== 'ready' || planSaveFailed || !myDesignsList) return null;
+        const otherDesignBedIds = myDesignsList.filter(row => row.owner_id === growerOwner)
+          .flatMap(row => computeDesignBeds(designStateFromCloudRow(row)).map(bed => bed.id));
+        return captureAssistantCropSnapshot({
+          owner: growerOwner, siteId: canvasSite, placeId: cropSharePlace.id, siteName: cropSharePlace.name,
+          planToken: receipt.token, renderedBeds: beds, otherDesignBedIds, startMonth: currentMonth, startYear: currentYear,
+          calendar: allowCataloguePlanning ? exportMeta.siteLine : null,
+          planningFingerprint: planningSupport.fingerprint, allowSchedule: !hasOwnRecords,
+          additionalSections,
+          projectionBasis: { includeTrees, trees: includeTrees ? canvasTrees : [], choices: includeTrees ? treeSeasons : {} },
+          isCurrent: () => receipt.isCurrent?.() === true && planningScopeRef.current.key === planningScopeKey,
+        });
+      }} />
+  );
   const greenHorizonProduction = getSampleWorkspace() === 'green-horizon'
     && productionSiteId === buildGreenHorizonLettuceTarget().siteId
     ? <GreenHorizonProductionPlan siteId={productionSiteId} beds={beds} plan={plan} source={selectedGrowerSource}
@@ -2895,9 +3088,10 @@ function FacilitatorCropsPageInner() {
       )}
 
       {rivierUitsigPractice
-        ? <details className="flex-shrink-0 px-3 text-xs md:px-5"><summary className="cursor-pointer py-1">Practice workspace · Site updates</summary><SavedSiteUpdates onPlaces={refreshCountryPlaces} /></details>
-        : <SavedSiteUpdates onPlaces={refreshCountryPlaces} />}
+        ? <details className="flex-shrink-0 px-3 text-xs md:px-5"><summary className="cursor-pointer py-1">Practice workspace · Site updates</summary><SavedSiteUpdates cropPlanner onPlaces={refreshCountryPlaces} /></details>
+        : <SavedSiteUpdates cropPlanner onPlaces={refreshCountryPlaces} />}
       {countrySaveNotice?.siteId === surveySiteId && <p role={countrySaveNotice.rejected ? 'alert' : 'status'} className="flex-shrink-0 px-3 py-2 font-sans text-sm md:px-5">{countrySaveNotice.message}</p>}
+      <AssistantCropProposalReview siteId={canonicalCoordinateSiteId(canvasSiteParam)} beds={beds} prepare={prepareCropProposal} />
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
           <span className="font-display text-sm" style={{ color: 'var(--text-muted)' }}>{cropUi(lang, 'Loading production plan…', 'Kulayishwa uhlelo lokukhiqiza…')}</span>
@@ -2982,6 +3176,7 @@ function FacilitatorCropsPageInner() {
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full px-3 md:px-5 py-4" style={{ maxWidth: PAGE_MAX_WIDTH }}>
             <CropPlanStorageNotice />
+            {cropDeviceShare}
             {greenHorizonProduction}
             {rivierUitsigProduction}
             {surveySiteId ? <SiteCountryPanel key={planningScopeKey} resolution={siteCountry} onSaved={refreshCountryPlaces} onDelivery={receiveCountrySaveNotice} />
@@ -3001,6 +3196,7 @@ function FacilitatorCropsPageInner() {
       ) : beds.length === 0 && canvasTrees.length === 0 && unidentifiedPlants.length === 0 && canvasAnimals.length === 0 ? (
         <div className="flex-1 overflow-y-auto"><div className="mx-auto w-full px-3 md:px-5 py-4" style={{ maxWidth: PAGE_MAX_WIDTH }}>
           <CropPlanStorageNotice />
+          {cropDeviceShare}
           {greenHorizonProduction}
           {rivierUitsigProduction}
           {growerPlanningPanel}<EmptyState onVirtual={() => setUseVirtual(true)} designHref={designHref} />
@@ -3009,6 +3205,7 @@ function FacilitatorCropsPageInner() {
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full px-3 md:px-5 py-4" style={{ maxWidth: PAGE_MAX_WIDTH }}>
             <CropPlanStorageNotice />
+            {cropDeviceShare}
             {greenHorizonProduction}
             {rivierUitsigProduction}
             {growerPlanningPanel}

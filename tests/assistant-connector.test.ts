@@ -1,6 +1,16 @@
+import type { CourseProgress as DatabaseRow } from '../lib/db/types';
+import type { CourseProgress as MentorProgress } from '../functions/src/connector/course-progress-fields';
+
+type SameProjection<A extends B, B> = A;
+type MentorFields = Pick<DatabaseRow, keyof MentorProgress>;
+export type MentorProjectionContract = [
+  SameProjection<MentorFields, MentorProgress>, SameProjection<MentorProgress, MentorFields>
+];
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { studioPhotos, verifiedOriginal, type PhotoDraft } from '../lib/studio-photo-history.ts';
 import { fitPhotoRegistration } from '../lib/assistant-registration.ts';
 import { originalType, assertSite, safeRedirect, provenance, scopes } from '../functions/src/connector/policy.ts';
 import { createRequire } from 'node:module';
@@ -83,4 +93,49 @@ test('assistant sign-in, site choice and connections share a keyboard-scrollable
   for (const label of ['Continue with Google', 'Choose sites', 'Allow selected access', 'Cancel connection', 'Site originals']) {
     assert.ok(main[2].includes(label), label);
   }
+});
+
+test('Studio history accepts only this garden, verified original and saved satellite frame', () => {
+  const frame = { centerLng: 30, centerLat: -26, zoom: 18, imgW: 960, imgH: 640, mPerPx: .25 };
+  const original = { siteId: 'garden', id: 'one', name: 'Before', sha256:'b'.repeat(64), size: 3, mime:'image/jpeg' };
+  const draft: PhotoDraft = {
+    id: 'a'.repeat(64), assetId: original.id, siteId: original.siteId, purpose:'historical-site-evidence',
+    sourceSha256: original.sha256, sourceWidth: 100, sourceHeight: 100, targetFrame: frame,
+    status: 'needs-visual-review', note: 'Example only',
+    ...fitPhotoRegistration([{source:[0,0],target:[10,20]},{source:[100,0],target:[210,20]},
+      {source:[0,100],target:[10,220]}],100,100,960,640),
+  };
+  const before = structuredClone(draft);
+  assert.equal(studioPhotos('garden', frame, [draft], [original]).length, 1);
+  for (const change of [{siteId:'neighbour'}, {sourceSha256:'c'.repeat(64)}, {assetId:'other'}, {sourceWidth:0},
+    {targetFrame:{...frame,centerLng:29}}, {targetFrame:{...frame,zoom:19}}, {targetFrame:{...frame,mPerPx:.24}},
+    {matrix:[1,1,1,1,0,0]}, {matrix:[1,0,0,1,NaN,0]}]) {
+    assert.equal(studioPhotos('garden',frame,[{...draft, ...change} as PhotoDraft],[original]).length,0);
+  }
+  for (const change of [{siteId:'neighbour'}, {mime:'image/svg+xml'}]) {
+    assert.equal(studioPhotos('garden',frame,[draft],[{...original,...change}]).length,0);
+  }
+  assert.deepEqual(draft,before);
+});
+
+test('same size replacement bytes cannot enter the photo preview', async (t) => {
+  const asset = { id:'one', size:3, sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' };
+  let body = 'abc';
+  t.mock.method(globalThis,'fetch',async () => new Response(body));
+  assert.equal(await (await verifiedOriginal(asset,'fixture')).text(),'abc');
+  body = 'abd';
+  await assert.rejects(verifiedOriginal(asset,'fixture'), /verification failed/);
+});
+
+import { coversStudioFrame, registeredBaseId } from '../lib/assistant-registration.ts';
+
+test('a registered working photo must cover the whole frame without mirroring or fabricating a missing strip', () => {
+  const view={imgW:960,imgH:640};
+  assert.ok(coversStudioFrame([0.24,0,0,640/3000,0,0],4000,3000,view));
+  assert.ok(coversStudioFrame([0,1,-1,0,960,0],640,960,view));
+  for (const bad of [[1,0,0,1,1,0], [1,0.2,0,1,0,0], [-1,0,0,1,960,0], [1,0,0,0,0,0], [Infinity,0,0,1,0,0]])
+    assert.equal(coversStudioFrame(bad,960,640,view),false);
+  const id = 'a'.repeat(64);
+  assert.equal(registeredBaseId('imbewu-registration:'+id), id);
+  assert.equal(registeredBaseId('imbewu-registration:'+id+'?download=1'),null);
 });

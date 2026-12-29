@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mapKeys } from '../lib/sim/map-colors.ts';
 import { buildDemoSimulation } from '../lib/sim/demo.ts';
 import { mapFacts, middaySun, MAP_STRINGS, monthForMap, pointInRing } from '../lib/sim/map-facts.ts';
 import { buildProfile, heightAt } from '../lib/sim/profile.ts';
@@ -42,6 +43,16 @@ test('zones list what stands inside them', () => {
   assert.match(f.text, /Zone 1.*10000 m².*Inside it: /);
   assert.ok(pointInRing(0, 0, zoned.effortZones[0].ring));
   assert.ok(!pointInRing(60, 0, zoned.effortZones[0].ring));
+});
+
+test('the water map never presents a fallback slope as a tank outlet', () => {
+  const reported: SimScene = { ...scene, slopeBasis: 'site-report', slopePct: 5 };
+  const arrows = (s: SimScene) => mapKeys('water', s).filter(k => k.shape === 'arrow').map(k => k.label);
+  assert.deepEqual(arrows(reported), ['Possible downhill flow']);
+  assert.deepEqual(arrows({ ...reported, slopePct: 0 }), []);
+  assert.deepEqual(arrows({ ...reported, slopeBasis: 'example-assumption' }), []);
+  assert.deepEqual(arrows({ ...reported, directionUnconfirmed: true }), []);
+  assert.match(mapFacts('water', reported, plan, view).text, /simulated/);
 });
 
 test('water counts only stated tank sizes and names its roof assumption', () => {

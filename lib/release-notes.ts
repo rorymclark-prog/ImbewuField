@@ -41,6 +41,165 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '8ed123d8f', changes: [
+    'Open your garden in 3D and switch between maps. Check possible water flow against the ground.',
+  ] },
+  { when: '29 December 2026', sha: '0a3f91623', changes: [
+    'In Layers, turn on Water to record each roof, gutter, downpipe, tank and overflow. Keep earlier observations separate from repairs and plans.',
+  ] },
+  { when: '29 December 2026', sha: '2a63cfa9d', changes: [
+    'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',
+  ] },
+  { when: '29 December 2026', sha: '9b661919f', changes: [
+    'See who gets your copy, even on a small screen or in dark mode.',
+    'Wide tables show each value with its heading on your phone.',
+  ] },
+  { when: '29 December 2026', sha: 'aeb11cca2', changes: [
+    'Reopen your crop plan even when some crops did not fit.',
+  ] },
+  { when: '29 December 2026', sha: 'a4e7a5043', changes: [
+    'Find Photos and Hide or Show on the left edge of your Studio map.',
+    'Ask ChatGPT to preview a driveway or path from a saved Pen mark.',
+  ] },
+  { when: '29 December 2026', sha: '4cf0b344c', changes: [
+    'Ask your assistant to compare saved designs over the same drone photo.',
+  ] },
+  { when: '29 December 2026', sha: 'e369df18c', changes: [
+    'Ask your assistant which drawn lines and areas your Pen mark touches.',
+  ] },
+  { when: '29 December 2026', sha: 'a1ce91607', changes: [
+    'Update notices wait until you close Map notes so you can draw and type.',
+  ] },
+  { when: '29 December 2026', sha: '2ac5c8774', changes: [
+    'When panels float, find Pen beside the garden name to draw a map note.',
+  ] },
+  { when: '29 December 2026', sha: '516a4c519', changes: [
+    'Ask your assistant to compare layouts and suggest a field test for your garden.',
+  ] },
+  { when: '29 December 2026', sha: '8df9f1a5b', changes: [
+    'Design Studio buttons, steps and Layers are easier to read in dark mode.',
+  ] },
+  { when: '29 December 2026', sha: '8da070069', changes: [
+    'In Simple, open Layers or hide panels to see more of your map.',
+    'Check beds, drip lines and paths with your connected assistant.',
+    'Share map estimates from Reports. Retry Esri without losing the map.',
+  ] },
+  { when: '29 December 2026', sha: 'cbd887f01', changes: [
+    'Use Pen to mark a line for discussion. Type or dictate a map note.',
+    'Hide panels for a wider view. Satellite comparisons can retry missing tiles.',
+    'Long Sector notes leave room for the full map key.',
+  ] },
+  { when: '29 December 2026', sha: '3d0f9e506', changes: [
+    'Save and compare named drawings in Versions. Restore keeps a backup.',
+  ] },
+  { when: '29 December 2026', sha: '29f7b3a91', changes: [
+    'Use the satellite button to switch between maps and dated drone photos.',
+  ] },
+  { when: '29 December 2026', sha: '100a92341', changes: [
+    'Share soil and climate estimates from your map without creating a report.',
+  ] },
+  { when: '28 December 2026', sha: '4073c9421', changes: [
+    'Keep your drone photo on the map when you close the controls.',
+    'Compare satellite sources in Photo history where available.',
+    'Google sign-in problems now have their own message.',
+  ] },
+  { when: '28 December 2026', sha: '910895926', changes: [
+    'Review proposed sowings from chat and save them in Crop Planner.',
+    'Allow survey changes for just the gardens you have selected.',
+  ] },
+  { when: '28 December 2026', sha: '4aa0ab626', changes: [
+    'Open a link from chat to draw free exact maps and save them in this browser.',
+  ] },
+  { when: '28 December 2026', sha: '6c0409214', changes: [
+    'Tank, bed and irrigation labels now move apart on crowded maps.',
+  ] },
+  { when: '28 December 2026', sha: 'b0e0f5acd', changes: [
+    'Undo and Redo start fresh when an assistant or another device changes your drawing.',
+  ] },
+  { when: '28 December 2026', sha: '3ec04e5e9', changes: [
+    'Keep the full map width when you work beside your assistant in a narrow window.',
+    'Retry a satellite image that did not load without changing the design.',
+    'Updated the photo tools after ChatGPT rejected their format.',
+  ] },
+  { when: '28 December 2026', sha: '0273de5cf', changes: [
+    'If satellite images fail to load, the studio tries a second source when available.',
+    'Choose whether to share a forecast or daily handover with your assistant.',
+    'Review a private financial copy separately in My Records.',
+  ] },
+  { when: '28 December 2026', sha: '96b9e9abe', changes: [
+    'Use a reviewed aerial photo as the background or switch back to satellite.',
+    'Mark new corners for a planned path or area on a private drawing.',
+    'Share weekly buyer plans without buyer names. Print a programme report.',
+  ] },
+  { when: '28 December 2026', sha: 'cbaabea78', changes: [
+    'Review a proposed route or planting area with your assistant before saving its new shape.',
+    'Print a monthly summary of synced spending, sales and harvests.',
+    'Choose whether to include nursery, produce and stock tables in a shared plan.',
+    'NGO staff can check how many growers shared records without seeing their names.',
+  ] },
+  { when: '28 December 2026', sha: 'c3e269bd9', changes: [
+    'Mentors can save a new team visit. Staff can check questionnaire totals.',
+    'Compare a saved climate record in the Atlas or try a watershed lesson with your assistant.',
+    'Choose one assistant and preview a crop plan or selected journal entries before sharing.',
+    'Ask for a spreadsheet. Withdraw the shared copy in Assistant connections.',
+  ] },
+  { when: '28 December 2026', sha: '2f69b07f4', changes: [
+    'Ask your assistant to compare seasonal sun, wind and rainwater storage for a saved garden.',
+    'Check planting months and dated crop prices from the South African reference.',
+    'Choose whether your assistant can read training totals, targets and assessment summaries.',
+  ] },
+  { when: '28 December 2026', sha: '17c48f9c4', changes: [
+    'Choose which saved site report to share with your assistant or stop sharing it.',
+    'Ask a compatible assistant to show a preview of a site photo.',
+    'With permission, ask for a field visit summary or a production area report.',
+  ] },
+  { when: '27 December 2026', sha: '0763325d6', changes: [
+    'Choose whether your assistant can save the planned changes you ask for.',
+    'Ask for a drawing or move a planned tree towards a landmark.',
+    'Download your records summary or a funder draft with the right access.',
+  ] },
+  { when: '27 December 2026', sha: '69be2f914', changes: [
+    'Ask your assistant to show a windbreak or move a planned tree before you save.',
+    'Ask for a link to the right access switch when you have several assistants.',
+  ] },
+  { when: '27 December 2026', sha: '65c4ccafa', changes: [
+    'Open Site originals to add photos and PDFs from a phone or computer.',
+    'Check the garden name on the Save button before adding your files.',
+  ] },
+  { when: '27 December 2026', sha: 'da30af766', changes: [
+    'Ask your assistant to line up a first sketch with a drone photo.',
+    'Check the proposed positions and change of scale before you save.',
+  ] },
+  { when: '27 December 2026', sha: '580e2d6ac', changes: [
+    'In Design Studio, open Photo history to compare a drone photo with your plan.',
+    'Fade the photo to see the map. Your saved shapes stay in place.',
+  ] },
+  { when: '27 December 2026', sha: '0241cd0a7', changes: [
+    'Your assistant can check for missing tools after you sign in.',
+    'Ask your assistant for an animated plan of up to 12 stops.',
+    'Garden reports count areas and paths. Visits flag answers still in draft.',
+  ] },
+  { when: '27 December 2026', sha: 'de94ae9fb', changes: [
+    'Turn Full garden access on or off in Assistant connections.',
+    'If your assistant needs permission, the switch shows you how to approve it.',
+  ] },
+  { when: '27 December 2026', sha: '65f01747d', changes: [
+    'Give your assistant access to all your gardens, including new ones, in one step.',
+    'Choose a few gardens or a project instead. Change the list without reconnecting.',
+    'Your financial records stay private unless you choose to share them.',
+  ] },
+  { when: '27 December 2026', sha: 'ebe4570a9', changes: [
+    'Choose whether your assistant can help with surveys, designs or harvest records.',
+    'Review a survey draft before adding it to your garden.',
+    'Check your assistant’s plan and proposed changes in Design Studio.',
+  ] },
+  { when: '26 December 2026', sha: '3c24d3831', changes: [
+    'Choose whether your assistant can add places and costs or read your records.',
+    'Open a garden comparison link to see up to three layouts beside your original plan.',
+    'Look closer in 3D, then apply one option in Design Studio or leave your plan as it is.',
+    'Vetiver banks now follow the row you drew and show as grass in 3D.',
+    'Try the 3D walk through the Ubhejane sample garden.',
+  ] },
   { when: '19 December 2026', sha: 'b81efdd4f', changes: [
     'Delete a duplicate harvest in My records; a harvest linked to a crop cycle stays safe.',
     'Plan vs actual opens in the Green Horizon practice garden once South Africa is confirmed.',

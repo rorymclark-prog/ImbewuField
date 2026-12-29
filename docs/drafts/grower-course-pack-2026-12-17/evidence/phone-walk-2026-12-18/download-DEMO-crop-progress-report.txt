@@ -1,0 +1,41 @@
+DEMO · Lettuce progress report
+ImbewuField · One saved crop cycle
+DEMO · Lettuce progress report
+A1 · Salad greens
+Demonstration only.
+The plan and observations are examples.
+Saved site measurement
+Bed area used in the plan:
+19.2 m²
+. From the saved design.
+Planned work
+Saved estimates. Dates use the UTC calendar. End and next-entry boundaries do not record an activity.
+Activity or boundary
+Planned date
+Field entry
+2026-10-01
+First pick
+2026-11-02
+Picking ends before
+2026-11-05
+Field-clear boundary
+2026-11-06
+Next field-entry boundary
+2026-11-10
+Recorded work
+Grower-entered notes linked to this crop cycle.
+No journal observations matched the current plan. Recorded work is unknown.
+Actual harvest
+These picking dates were confirmed by the grower. Quantities come from linked harvest records.
+Harvest date
+Recorded quantity
+Harvest record
+2026-11-02
+6 kg
+green-horizon-example-harvest
+Planning evidence and limits
+Establishment method: Direct sowing · Grower estimate.
+Nursery duration: unknown.
+Field entry to first pick: 32 days · Grower estimate.
+A reviewed regional source is unavailable in this report.
+Costs and water use are unknown in this report.

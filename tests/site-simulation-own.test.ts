@@ -112,3 +112,22 @@ describe('the simulation of a saved design', () => {
     assert.deepEqual(tracedShapesFromMap(null, design(), -29.12345, 30.54321).shapes, []);
   });
 });
+
+import { setSimulationSite, getSimulationSite } from '../lib/sim/own-link.ts';
+it('a blocked or stale tab selection must not send the grower to a different garden',()=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'window');
+  let saved:string|null=null;
+  const sessionStorage={getItem:()=>saved,setItem:(_key:string,value:string)=>{saved=value;}};
+  try {
+    Object.defineProperty(globalThis,'window',{configurable:true,value:{sessionStorage}});
+    assert.equal(setSimulationSite('garden-one'),true);
+    assert.equal(getSimulationSite(),'garden-one');
+    sessionStorage.setItem=()=>{};
+    assert.equal(setSimulationSite('garden-two'),false);
+    sessionStorage.setItem=()=>{throw Error('Storage unavailable');};
+    assert.equal(setSimulationSite('garden-three'),false);
+  } finally {
+    if (original) Object.defineProperty(globalThis,'window',original);
+    else Reflect.deleteProperty(globalThis,'window');
+  }
+});

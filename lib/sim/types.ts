@@ -39,7 +39,7 @@ export interface SimScene {
   siteId: string; name: string; latDeg: number;
   widthM: number; depthM: number;
   /** Plane through the site. aspectDeg = the way the ground faces (downhill), true bearing. */
-  slopePct: number; aspectDeg: number; slopeBasis: Basis;
+  slopePct: number; aspectDeg: number; slopeBasis: Basis; directionUnconfirmed?: boolean;
   objects: SimObject[];
   effortZones: SimZone[];
   contours?: SimContours;

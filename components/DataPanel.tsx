@@ -538,6 +538,8 @@ export default function DataPanel({ data, loading, coords, mapCapture, siteData,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePlaceId, coords?.lat, coords?.lon, placesTick]);
   const displayName = currentPlace?.name ?? placeName;
+  const weatherSharePlace = activePlaceId ? currentPlace
+    : savedPlacesList.find(place => place.lat === coords?.lat && place.lon === coords?.lon);
 
   // Report header collapses to a slim row once the farmer scrolls into the content,
   // freeing space for what they came for. Reset to expanded when the site changes.
@@ -973,7 +975,7 @@ export default function DataPanel({ data, loading, coords, mapCapture, siteData,
             )}
 
             {/* Live forecast — only for a saved site; the home hub carries weather until then */}
-            {isSaved && coords && <WeatherWidget lat={coords.lat} lon={coords.lon} />}
+            {isSaved && coords && <WeatherWidget lat={coords.lat} lon={coords.lon} sharePlace={weatherSharePlace} />}
 
             {/* Measured land / water — scoped to THIS site (near-coords polygons only),
                 shown once a boundary is actually traced here — never another farm's parcels. */}

@@ -1,9 +1,10 @@
+import { activeScopes, checkGarden, type GardenAccess } from './garden-access';
 import { getFirestore, type Firestore, type Transaction, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
-import { fail, hash, secret, siteId, parseStore, assertSite, identifier } from './policy';
+import { fail, hash, secret, siteId, parseStore, identifier } from './policy';
 
-export type Grant = { uid: string; clientId: string; scopes: string[]; siteIds: string[]; orgId: string | null; createdAt: number; expiresAt: number; revoked: boolean };
+export type Grant = GardenAccess & { uid: string; clientId: string; scopes: string[]; orgId: string | null; createdAt: number; expiresAt: number; revoked: boolean };
 export type Context = { grant: Grant; grantId: string; profile: Record<string, any>; operator: boolean };
 export class ConnectorStorage {
   constructor(readonly db: Firestore = getFirestore()) {}
@@ -20,10 +21,24 @@ export class ConnectorStorage {
     if (!profile) fail('Complete your ImbewuField account profile before connecting.', 403);
     // A connection cannot follow a person into a different tenant without fresh consent.
     if ((profile.org_id ?? null) !== grant.orgId) fail('Organisation membership changed. Reconnect ImbewuField.', 401);
-    return { grant, grantId, profile, operator: user.customClaims?.aiMapMaster === true };
+    return { grant: { ...grant, scopes: activeScopes(grant) }, grantId, profile, operator: user.customClaims?.aiMapMaster === true };
   }
-  async sites(uid: string) {
-    const [places, canvas] = await Promise.all([this.map(uid, 'places').get(), this.map(uid, 'design_canvas').get()]);
+  // Read the permission and the records it protects at the same instant.
+  async reportProfile(tx: Transaction, c: Context, scope: string) {
+    const { uid, orgId, clientId } = c.grant;
+    const [grant, profile] = await tx.getAll(this.ref('grants', c.grantId), this.db.collection('profiles').doc(uid),
+      { fieldMask: ['uid', 'orgId', 'scopes', 'revoked', 'expiresAt', 'clientId', 'gardenEditingPaused', 'role', 'org_id'] });
+    const current = grant.data() as Grant | undefined;
+    if (!current || current.revoked || !(current.expiresAt > Date.now()) || current.uid !== uid ||
+        current.orgId !== orgId || current.clientId !== clientId || !activeScopes(current).includes(scope))
+      fail('This report permission changed. Reconnect ImbewuField.', 403);
+    const data = profile.data();
+    if (!data || (data.org_id ?? null) !== orgId) fail('Organisation membership changed. Reconnect ImbewuField.', 403);
+    return data;
+  }
+  async sites(uid: string, tx?: Transaction) {
+    const read = (name:string) => tx ? tx.get(this.map(uid,name)) : this.map(uid,name).get();
+    const [places, canvas] = await Promise.all([read('places'), read('design_canvas')]);
     const rows: Record<string, { id: string; name: string; lat: number; lon: number; placeId: string | null; hasDesign: boolean }> = {};
     const store = parseStore(canvas.data()?.designCanvasJson);
     for (const p of places.data()?.places ?? []) {
@@ -39,18 +54,30 @@ export class ConnectorStorage {
     return Object.values(rows);
   }
   async requireSite(c: Context, id: string) {
-    assertSite(c.grant, id);
+    await checkGarden(this,c.grant,id);
     const site = (await this.sites(c.grant.uid)).find(s => s.id === id);
     if (!site) fail('Site no longer exists in this account.', 404);
     return site;
   }
-  async once(c: Context, key: string, operation: string, input: object, run: (tx: Transaction) => Promise<object>) {
+  async checkSiteWrite(c: Context, tx: Transaction, siteId: string) {
+    const grant=(await tx.get(this.ref('grants',c.grantId))).data() as Grant|undefined;
+    if(!grant||grant.revoked||grant.expiresAt<=Date.now()||grant.uid!==c.grant.uid
+        ||grant.orgId!==c.grant.orgId||!activeScopes(grant as Grant).includes('field:write')||!c.grant.scopes.includes('field:write'))
+      fail('Review the connection before editing.',403);
+    await checkGarden(this,grant,siteId,tx);
+  }
+  async once(c: Context, key: string, operation: string, input: object, run: (tx: Transaction) => Promise<object>,
+    checkReplay?: (tx: Transaction, result: object) => Promise<void>) {
     identifier(key);
     const ref = this.ref('receipts', `${c.grant.uid}:${operation}:${key}`);
     const fingerprint = hash(JSON.stringify(input));
     return this.db.runTransaction(async tx => {
       const old = (await tx.get(ref)).data();
-      if (old) { if (old.fingerprint !== fingerprint) fail('This retry key was already used for a different request.', 409); return old.result as object; }
+      if (old) {
+        if (old.fingerprint !== fingerprint) fail('This retry key was already used for a different request.', 409);
+        if (checkReplay) await checkReplay(tx, old.result as object);
+        return old.result as object;
+      }
       const currentGrant = (await tx.get(this.ref('grants', c.grantId))).data();
       const currentProfile = (await tx.get(this.db.doc(`profiles/${c.grant.uid}`))).data();
       if (!currentProfile || (currentProfile.org_id ?? null) !== c.grant.orgId) fail('Organisation membership changed. Reconnect.', 401);

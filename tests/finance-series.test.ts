@@ -205,3 +205,48 @@ test('finance series: the x-axis is never built from created_at', () => {
   const code = src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!code.includes('created_at'), 'bucket by logged_at / sold_at / spent_at / paidAt only');
 });
+
+test('finance share uses saved assumptions and never fills in a catalogue price', async () => {
+  const { savedPriceAssumptions } = await import('../lib/assistant-finance-snapshot.ts');
+  const { ASSISTANT_FINANCE_PRICES, isFinanceSnapshot } = await import('../lib/assistant-finance-contract.ts');
+  assert.equal(savedPriceAssumptions({}), null);
+  const section = savedPriceAssumptions({
+    tomatoes: { retailPerKg: 12, wholesalePerKg: 9, confidence: 'estimated', pricedAt: '2026-03-01' },
+    unknown: { retailPerKg: 200, wholesalePerKg: 100, confidence: 'estimated' },
+  });
+  assert.deepEqual(section?.rows, [['tomatoes', 12, 9]]);
+  assert.ok(isFinanceSnapshot({ sections: [section!], limits: [ASSISTANT_FINANCE_PRICES.limit] }));
+  assert.ok(!isFinanceSnapshot({ sections: [{ ...section!, rows: [['tomatoes', 12, 9, 'Private note']] }], limits: [ASSISTANT_FINANCE_PRICES.limit] }));
+});
+
+test('finance share counts a paid invoice once and leaves unrecorded figures unknown', async () => {
+  const { recordedCashFlow } = await import('../lib/assistant-finance-snapshot.ts');
+  const { ASSISTANT_FINANCE_CASH, isFinanceSnapshot } = await import('../lib/assistant-finance-contract.ts');
+  const when = '2026-08-02T10:00:00';
+  const paid = invoice('invoice-private', 500, when, [{ desc: 'Swiss chard', qty: 20, unit: 'kg', price: 25 }]);
+  const linked = sale('sale-private', 20, 500, when, { invoice_id: paid.id, invoice_line: 0 });
+  const costs = [cost('cost-private', 0, when), cost('july-cost', 30, '2026-07-19T10:00:00')];
+  const section = recordedCashFlow([linked], costs, [paid], NOW);
+  assert.deepEqual(section?.rows.at(-1), ['2026-08', 500, 0, 500]);
+  assert.deepEqual(section?.rows.at(-2), ['2026-07', null, 30, null]);
+  assert.deepEqual(section?.rows.at(-3), ['2026-06', null, null, null]);
+  assert.doesNotMatch(JSON.stringify(section), /invoice-private|sale-private|cost-private|Swiss chard|Shop/);
+  assert.ok(isFinanceSnapshot({ sections: [section!], limits: [ASSISTANT_FINANCE_CASH.limit] }));
+  assert.ok(!isFinanceSnapshot({ sections: [{ ...section!, rows: [['2026-08', 500, 0, 499]] }], limits: [ASSISTANT_FINANCE_CASH.limit] }));
+  assert.ok(!isFinanceSnapshot({ sections: [{ ...section!, columns: ['Month', 'Location', 'Out', 'Net'] }], limits: [ASSISTANT_FINANCE_CASH.limit] }));
+});
+
+test('finance share withholds unreviewable currencies, missing local invoices, duplicates and invalid dates', async () => {
+  const { recordedCashFlow } = await import('../lib/assistant-finance-snapshot.ts');
+  const when = '2026-08-02T10:00:00';
+  const paid = invoice('invoice', 500, when, [{ desc: 'Swiss chard', qty: 20, unit: 'kg', price: 25 }]);
+  const linked = sale('linked', 20, 500, when, { invoice_id: paid.id });
+  const standalone = sale('standalone', 20, 500, when);
+  const costs = [cost('cost', 50, when)];
+  assert.equal(recordedCashFlow([linked], costs, [], NOW), null);
+  assert.equal(recordedCashFlow([standalone], costs, [paid], NOW), null);
+  assert.equal(recordedCashFlow([{ ...standalone, currency: 'USD' }], costs, [], NOW), null);
+  assert.equal(recordedCashFlow([{ ...standalone, sold_at: '2026-07-32T10:00:00' }], costs, [], NOW), null);
+  assert.equal(recordedCashFlow([], costs, [{ ...paid, paidAt: '2026-06-31T10:00:00' }], NOW), null);
+  assert.equal(recordedCashFlow([], [], [], NOW), null);
+});

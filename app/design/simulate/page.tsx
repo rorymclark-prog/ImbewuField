@@ -19,17 +19,22 @@ type Design = ReturnType<typeof loadOwnDesign>;
 
 export default function SimulateDesignPage() {
   const { user, loading } = useAuth();
+  // The scene and its contour request belong to one account. A switch
+  // must discard both before the next account can paint its own design.
+  if (loading) return <p role="status">Opening your design…</p>;
+  return <SavedSimulation key={user?.uid ?? 'guest'} />;
+}
+
+function SavedSimulation() {
   // undefined while reading, null when there is no saved design.
   const [loaded, setLoaded] = useState<{ design: Design; maps: SimMapId[] } | undefined>();
   const [contours, setContours] = useState<SimContours>();
 
   useEffect(() => {
-    if (loading) return;
-    setContours(undefined);
     let design: Design = null;
     try { design = loadOwnDesign(); } catch (error) { console.warn('The saved design could not be read', error); }
     setLoaded({ design, maps: initialMapsFromParam(new URLSearchParams(window.location.search).get('map')) });
-  }, [loading, user?.uid]);
+  }, []);
 
   const design = loaded?.design && !isEmptyDesign(loaded.design.state) ? loaded.design : null;
   const built = useMemo(() => (design ? buildOwnSimulation(design) : null), [design]);

@@ -21,15 +21,17 @@ import styles from '@/components/MelDashboard.module.css';
 import { APP_LANGS, useLanguage } from '@/lib/i18n';
 import LanguageDraftNote from '@/components/LanguageDraftNote';
 
+const AssistantReportShare = dynamic(() => import('@/components/report/AssistantReportShare'), { ssr: false });
 const ReportView = dynamic(() => import('@/components/ReportView'), { ssr: false });
 
 export default function ReportsPage() {
   const { user, loading } = useAuth();
   const { navigationRole, sample } = useRoleNavigation();
-  return <ReportSites key={`${user?.uid ?? 'guest'}:${navigationRole}:${sample}`} loading={loading} signedIn={!!user} allowed={canSeeWorkspaceLink(navigationRole, '/reports')} />;
+  return <ReportSites key={`${user?.uid ?? 'guest'}:${navigationRole}:${sample}`} loading={loading} uid={user?.uid} allowed={canSeeWorkspaceLink(navigationRole, '/reports')} />;
 }
 
-function ReportSites({ loading, signedIn, allowed }: { loading: boolean; signedIn: boolean; allowed: boolean }) {
+function ReportSites({ loading, uid, allowed }: { loading: boolean; uid?: string; allowed: boolean }) {
+  const signedIn = !!uid;
   const { t, lang } = useLanguage();
   const router = useRouter();
   const [places, setPlaces] = useState<SavedPlace[]>([]);
@@ -99,6 +101,7 @@ function ReportSites({ loading, signedIn, allowed }: { loading: boolean; signedI
         <p>{latest ? t(choice.reports.length === 1 ? 'reportsOneSavedReportLatest' : 'reportsManySavedReportsLatest').replace('{count}', String(choice.reports.length)).replace('{date}', new Date(latest.savedAt).toLocaleDateString(dateLocale)) : t('reportsReadyForFirstReport')}</p>
         <Link href={href} aria-label={t('reportsOpenWorkspaceForSite').replace('{site}', place.name || t('reportsSavedSiteFallback'))} style={{display:'inline-flex',minHeight:44,alignItems:'center',gap:8,fontWeight:600}}><FileText size={18}/>{t('reportsOpenGenerateReport')}<ArrowRight size={16}/></Link>
         {latest&&<p><button disabled={opening} onClick={()=>void openSaved(latest)}>{opening ? t('reportsOpening') : t('reportsReadLatest')}</button></p>}
+        {uid && !sample && <AssistantReportShare key={place.id} uid={uid} place={place} reports={choice.reports} lang={lang} />}
       </article>; })}</div></>}
       {view==='reports'&&<><p>{t('reportsEarlierReportsDescription')}</p>{!reports.length&&<p>{t('reportsNoSavedReports')}</p>}{choices.filter(c=>c.reports.length).map(choice=><section className={styles.card} style={{marginBottom:16}} key={choice.siteId}><h3>{choice.place?.name??t('reportsUnlinkedSiteHeading')}</h3>{!choice.place&&<p>{t('reportsRemovedPinNote')}</p>}{choice.reports.map(report=><p key={report.id}><button disabled={opening} onClick={()=>void openSaved(report)}>{report.name} · {report.settings?.purpose ? `${siteReportPurposeLabel(report.settings.purpose, lang)} · ` : ''}{reportOriginLabel(report.origin, lang)} · {new Date(report.savedAt).toLocaleString(dateLocale)}</button></p>)}</section>)}</>}
     </>}

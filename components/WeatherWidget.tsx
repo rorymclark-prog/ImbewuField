@@ -1,12 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Wind, Snowflake, Flame, CloudRain, Droplets } from 'lucide-react';
-import { fetchWeatherForecast, describeWeatherCode, type WeatherForecast } from '@/lib/weather';
+import { displayedWeatherForecast, fetchWeatherForecast, describeWeatherCode, weatherForecastDay, type DisplayWeatherForecast } from '@/lib/weather';
 import { getElementArt2 } from '@/lib/element-art-2';
 import { useLanguage } from '@/lib/i18n';
 import IsiZuluDraftSource from './IsiZuluDraftSource';
 import { fillWeather, weatherDayKey, weatherDescKey, weatherEnglish, weatherText } from '@/lib/weather-copy';
+import { AssistantDeviceShare } from '@/components/assistant/AssistantDeviceShare';
+import { buildAssistantWeatherSnapshot, weatherRainLabel, weatherShareSite, weatherWholeNumber, type WeatherSharePlace } from '@/lib/assistant-weather-snapshot';
+import { useAuth } from '@/lib/auth';
+import { activeAccountUid } from '@/lib/account-local-storage';
+import { getFirebase } from '@/lib/firebase/init';
+import { readPlacesForPhaseObservation } from '@/lib/saved-places';
+import { isSampleMode } from '@/lib/sample-mode';
 
 interface Props {
   lat: number;
@@ -18,6 +25,7 @@ interface Props {
    * that content following it.
    */
   context?: 'home' | 'report';
+  sharePlace?: WeatherSharePlace | null;
 }
 
 // "2026-07-16" -> weekday index — parsed as a plain calendar date (no time component)
@@ -28,33 +36,53 @@ function weekdayOf(isoDate: string): number {
 }
 
 // The label for one forecast day in `lang` (isiZulu draft or English); index 0 is "Today".
-function dayLabel(lang: string, isoDate: string, index: number): string {
-  return weatherText(lang, weatherDayKey(weekdayOf(isoDate), index === 0));
+function dayLabel(lang: string, isoDate: string, isToday: boolean): string {
+  return weatherText(lang, weatherDayKey(weekdayOf(isoDate), isToday));
 }
 
-export default function WeatherWidget({ lat, lon, compact = false, context = 'report' }: Props) {
+export default function WeatherWidget({ lat, lon, compact = false, context = 'report', sharePlace }: Props) {
   const { lang } = useLanguage();
-  const [forecast, setForecast] = useState<WeatherForecast | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
+  const { user, loading } = useAuth();
+  const owner = !loading ? user?.uid : undefined;
+  const [response, setResponse] = useState<{ lat: number; lon: number; owner: string | null; forecast: DisplayWeatherForecast | null } | null>(null);
+  const currentResponse = response && response.lat === lat && response.lon === lon ? response : null;
+  const forecast = currentResponse?.forecast?.daily.length ? currentResponse.forecast : null;
+  const shareSiteId = weatherShareSite(sharePlace, lat, lon);
+  const live = useRef({ response, owner, sharePlace, shareSiteId, compact });
+  useLayoutEffect(() => {
+    live.current = { response, owner, sharePlace, shareSiteId, compact };
+  }, [response, owner, sharePlace, shareSiteId, compact]);
 
   useEffect(() => {
     let cancelled = false;
-    setStatus('loading');
+    const requestOwner = activeAccountUid();
+    setResponse(null);
     fetchWeatherForecast(lat, lon).then((result) => {
       if (cancelled) return;
-      if (result) {
-        setForecast(result);
-        setStatus('ok');
-      } else {
-        setStatus('error');
-      }
+      setResponse({ lat, lon, owner: requestOwner, forecast: result ? displayedWeatherForecast(result) : null });
     });
     return () => {
       cancelled = true;
     };
   }, [lat, lon]);
 
-  if (status === 'error') {
+  const canCapture = !!(owner && currentResponse?.owner === owner && forecast);
+  const sharing = shareSiteId && sharePlace && owner && (
+    <AssistantDeviceShare kind="forecast" siteId={shareSiteId} placeId={sharePlace.id} siteName={sharePlace.name}
+      withdrawOnly={!canCapture} capture={() => {
+        const mounted = live.current;
+        if (!canCapture || !forecast || isSampleMode() || activeAccountUid() !== owner
+          || getFirebase()?.auth.currentUser?.uid !== owner || mounted.owner !== owner
+          || mounted.response !== currentResponse || mounted.shareSiteId !== shareSiteId
+          || mounted.sharePlace?.id !== sharePlace.id || mounted.sharePlace?.name !== sharePlace.name
+          || mounted.compact !== compact) return null;
+        const saved = readPlacesForPhaseObservation().find(place => place.id === sharePlace.id);
+        if (saved?.name !== sharePlace.name || weatherShareSite(saved, lat, lon) !== shareSiteId) return null;
+        return buildAssistantWeatherSnapshot(forecast, compact);
+      }} />
+  );
+
+  if (currentResponse && !forecast) {
     const english = context === 'home'
       ? 'Weather is not available right now.'
       : 'Weather unavailable right now — showing site climate data below instead.';
@@ -62,16 +90,16 @@ export default function WeatherWidget({ lat, lon, compact = false, context = 're
       ? 'Isimo sezulu asitholakali okwamanje.'
       : 'Isimo sezulu asitholakali okwamanje — imininingwane yesimo sezulu yendawo iboniswa ngezansi.';
     return (
-      <div
+      <div className="space-y-2"><div
         className="font-sans rounded-2xl px-3.5 py-2.5"
         style={{ background: 'var(--bg-1)', border: '1px solid var(--border)', fontSize: 12, color: 'var(--text-muted)' }}
       >
         <IsiZuluDraftSource lang={lang} zulu={zulu} english={english} />
-      </div>
+      </div>{sharing}</div>
     );
   }
 
-  if (status === 'loading' || !forecast) {
+  if (!forecast) {
     return (
       <div
         className="rounded-2xl px-3.5 py-3 animate-pulse"
@@ -81,10 +109,11 @@ export default function WeatherWidget({ lat, lon, compact = false, context = 're
   }
 
   const { current, daily } = forecast;
-  const currentDesc = describeWeatherCode(current.weatherCode);
-  const today = daily[0];
+  const currentDesc = current.weatherCode === null ? null : describeWeatherCode(current.weatherCode);
+  const today = weatherForecastDay(forecast);
   const zu = lang === 'zu';
-  const daysIn = (l: string, list: typeof daily) => list.map((d) => dayLabel(l, d.date, daily.indexOf(d))).join(', ');
+  const daysIn = (l: string, list: typeof daily) => list.map((d) => dayLabel(l, d.date, d === today)).join(', ');
+  const unavailable = zu ? 'Ayitholakali' : 'Unavailable';
   const hazardText = (key: string, list: typeof daily) => ({
     text: fillWeather(weatherText(lang, key), { days: daysIn(lang, list) }),
     english: fillWeather(weatherEnglish(key), { days: daysIn('en', list) }),
@@ -123,7 +152,7 @@ export default function WeatherWidget({ lat, lon, compact = false, context = 're
       {/* Current conditions + today's irrigation hint */}
       <div className="rounded-2xl overflow-hidden" style={{ background: 'var(--bg-1)', border: '1px solid var(--border)' }}>
         <div className="flex items-center gap-2.5 px-3.5 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
-          {getElementArt2(currentDesc.key) ? (
+          {currentDesc && (getElementArt2(currentDesc.key) ? (
             <img
               src={getElementArt2(currentDesc.key)}
               alt=""
@@ -132,20 +161,21 @@ export default function WeatherWidget({ lat, lon, compact = false, context = 're
             />
           ) : (
             <span style={{ fontSize: compact ? 26 : 30, lineHeight: 1 }}>{currentDesc.icon}</span>
-          )}
+          ))}
           <div className="flex-1 min-w-0">
             <div className="font-display font-bold" style={{ fontSize: compact ? 16 : 18, color: 'var(--text-primary)', lineHeight: 1.1 }}>
-              {Math.round(current.tempC)}°C
+              {current.tempC === null ? <span aria-label={unavailable}>—</span> : `${weatherWholeNumber(current.tempC)}°C`}
             </div>
-            <div className="font-sans" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{zu ? <DescLabel lang={lang} label={currentDesc.label} /> : currentDesc.label}</div>
+            <div className="font-sans" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{currentDesc === null
+              ? unavailable : zu ? <DescLabel lang={lang} label={currentDesc.label} /> : currentDesc.label}</div>
           </div>
           <div className="flex items-center gap-1 flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
             <Wind size={14} />
-            <span className="font-sans" style={{ fontSize: 12 }}>{Math.round(current.windKph)} km/h</span>
+            <span className="font-sans" style={{ fontSize: 12 }}>{current.windKph === null ? unavailable : `${weatherWholeNumber(current.windKph)} km/h`}</span>
           </div>
         </div>
 
-        {today.et0Mm !== null && (
+        {today && today.et0Mm !== null && (
           <div className="flex items-center gap-2 px-3.5 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
             <Droplets size={14} style={{ color: 'var(--blue)', flexShrink: 0 }} />
             <span className="font-sans" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
@@ -165,25 +195,29 @@ export default function WeatherWidget({ lat, lon, compact = false, context = 're
         {/* Forecast strip — full 7 days, or first 4 in compact mode */}
         <div className="flex overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
           {stripDays.map((d, i) => {
-            const desc = describeWeatherCode(d.weatherCode);
+            const desc = d.weatherCode === null ? null : describeWeatherCode(d.weatherCode);
+            const rain = weatherRainLabel(d.precipMm);
+            const hasRain = d.precipMm !== null && d.precipMm > 0;
             return (
               <div
                 key={d.date}
                 className="flex flex-col items-center flex-shrink-0 px-2 py-2"
                 style={{ minWidth: 58, borderRight: i < stripDays.length - 1 ? '1px solid var(--border)' : 'none' }}
               >
-                <div className="font-sans font-medium" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{dayLabel(lang, d.date, i)}</div>
-                {getElementArt2(desc.key) ? (
+                <div className="font-sans font-medium" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{dayLabel(lang, d.date, d === today)}</div>
+                {desc ? (getElementArt2(desc.key) ? (
                   <img src={getElementArt2(desc.key)} alt="" aria-hidden style={{ width: 23, height: 23, margin: '1px 0' }} />
                 ) : (
                   <div style={{ fontSize: 23, lineHeight: 1.2 }}>{desc.icon}</div>
-                )}
+                )) : <span aria-label={unavailable} style={{ minHeight: 25 }}>—</span>}
                 <div className="font-display" style={{ fontSize: 13, color: 'var(--text-primary)' }}>
-                  <span className="font-semibold">{Math.round(d.tMaxC)}°</span>
-                  <span style={{ color: 'var(--text-muted)' }}> {Math.round(d.tMinC)}°</span>
+                  <span className="font-semibold">{weatherWholeNumber(d.tMaxC)}°</span>
+                  <span style={{ color: 'var(--text-muted)' }}> {weatherWholeNumber(d.tMinC)}°</span>
                 </div>
-                <div className="font-sans" style={{ fontSize: 12, color: d.precipMm > 0 ? 'var(--blue)' : 'var(--text-muted)', marginTop: 2 }}>
-                  {d.precipMm > 0 ? `${d.precipMm.toFixed(0)}mm` : (
+                <div className="font-sans" style={{ fontSize: 12, color: hasRain ? 'var(--blue)' : 'var(--text-muted)', marginTop: 2 }}>
+                  {hasRain ? `${rain}mm` : d.precipMm === null ? (
+                    <span aria-label={unavailable}>—</span>
+                  ) : (
                     <>
                       <span aria-hidden>—</span>
                       <span className="sr-only" lang={zu ? 'zu' : undefined}>{weatherText(lang, 'weatherNoRain')}</span>
@@ -201,6 +235,7 @@ export default function WeatherWidget({ lat, lon, compact = false, context = 're
           </p>
         )}
       </div>
+      {sharing}
     </div>
   );
 }

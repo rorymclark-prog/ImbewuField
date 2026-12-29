@@ -51,6 +51,12 @@ export function restoreDesignWorkspaceMode(raw: string | null): DesignWorkspaceM
     : DEFAULT_DESIGN_WORKSPACE_MODE;
 }
 
+/** A folded palette occupies no map space. Never write this temporary override
+ * to storage, so a custom dock and its widths come back on the next tap. */
+export function visiblePanelMode(mode: DesignWorkspaceMode, toolsVisible: boolean): DesignWorkspaceMode {
+  return toolsVisible ? mode : 'floating';
+}
+
 /** Card columns are a consequence of usable width, never a separately saved preference. */
 export function elementPanelColumns(width: number): 1 | 2 | 3 {
   if (width >= 292) return 3;

@@ -70,6 +70,11 @@ export function sortOf(o: SimObject): MapSort {
   return 'other';
 }
 
+// A fallback tilt makes the model readable but cannot tell a grower where water goes.
+export function showDownhillGuide(scene: SimScene): boolean {
+  return scene.slopePct > 0 && scene.slopeBasis !== 'example-assumption' && !scene.directionUnconfirmed;
+}
+
 export function mapKeys(map: SimMapId, scene: SimScene): MapKey[] {
   const out: MapKey[] = [];
   const add = (when: boolean, color: string, label: string, shape: MapKey['shape']) => { if (when) out.push({ color, label, shape }); };
@@ -77,7 +82,7 @@ export function mapKeys(map: SimMapId, scene: SimScene): MapKey[] {
   const has = (...sorts: MapSort[]) => on.some((o) => sorts.includes(sortOf(o)));
   if (map === 'base') {
     add(scene.slopePct > 0 || !!scene.contours, INK.contour, scene.contours ? 'Contour lines' : 'Contour lines (from the slope)', 'line');
-    add(scene.slopePct > 0, INK.fall, 'Way the ground falls', 'arrow');
+    add(showDownhillGuide(scene), INK.fall, 'Way the ground falls', 'arrow');
     add(scene.objects.some((o) => o.kind === 'boundary'), INK.boundary, 'Plot boundary', 'line');
     add(scene.objects.some((o) => o.existing && o.kind !== 'boundary'), INK.existing, 'Already there', 'line');
     add(true, INK.section, 'Side profile A to B', 'dash');
@@ -101,11 +106,11 @@ export function mapKeys(map: SimMapId, scene: SimScene): MapKey[] {
     add(has('drip'), INK.drip, 'Drip line', 'dash');
     add(has('swale'), INK.swale, 'Swale', 'fill');
     add(has('tap'), INK.tap, 'Tap', 'dot');
-    add(has('storage', 'swale', 'pond'), INK.overflow, 'Overflow, downhill', 'arrow');
+    add(showDownhillGuide(scene) && has('storage', 'swale', 'pond'), INK.overflow, 'Possible downhill flow', 'arrow');
   } else if (map === 'earthworks') {
     add(has('swale', 'basin', 'pond'), INK.dug, 'Dug ground', 'fill');
     add(has('swale', 'basin', 'berm', 'terrace'), INK.raised, 'Raised ground', 'fill');
-    add(has('swale') && scene.slopePct > 0, INK.runoff, 'Run-off', 'arrow');
+    add(has('swale') && showDownhillGuide(scene), INK.runoff, 'Possible run-off', 'arrow');
   } else if (map === 'planting') {
     add(has('fruit'), INK.fruit, 'Fruit and nut trees', 'fill');
     add(has('indigenous'), INK.indigenous, 'Indigenous fruit', 'fill');

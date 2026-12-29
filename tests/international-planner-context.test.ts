@@ -38,8 +38,16 @@ export const CropPlanStorageNotice = Boundary;
 `);
 // Keep the real page, its state/mutation handlers, country form, storage and hold
 // view. Stub independent UI widgets and geometry/network inputs, never the policy.
+// Daily handover and the planner now import the sharing control. Load its
+// real TSX in these signed-out fixtures so a broken named import still fails.
+const shareUrl = new URL('../components/assistant/AssistantDeviceShare.tsx', import.meta.url).href;
+const proposalUrl = new URL('../components/crops/AssistantCropProposalReview.tsx', import.meta.url).href;
+const canvasUrl = new URL('../lib/design-canvas.ts', import.meta.url).href;
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
+    if ((context.parentURL === shareUrl || context.parentURL === proposalUrl) && specifier === '@/lib/auth') {
+      return { url: moduleUrl('export const useAuth = () => ({user:null,loading:false});'), shortCircuit: true };
+    }
     if (specifier === './firebase/init' && /\/lib\/(?:saved-places|account-local-storage|user-sync)\.ts/.test(context.parentURL ?? '')) {
       return { url: moduleUrl('export const getFirebase = () => null; export const isBackendConfigured = () => false;'), shortCircuit: true };
     }
@@ -53,6 +61,9 @@ const hooks = registerHooks({
     if (context.parentURL === workflowHookUrl && specifier === '@/lib/db/queries') {
       return { url: moduleUrl('export const myDesigns = async () => [];'), shortCircuit: true };
     }
+    if (context.parentURL === proposalUrl && specifier === '@/lib/firebase/init') {
+      return { url: moduleUrl('export const getFirebase = () => null;'), shortCircuit: true };
+    }
     if (context.parentURL === routeUrl) {
       if (specifier === '@/lib/firebase/init') return { url: moduleUrl('export const getFirebase = () => null; export const isBackendConfigured = () => false;'), shortCircuit: true };
       if (specifier === 'next/navigation') return { url: moduleUrl('export const useSearchParams = () => globalThis.__internationalPlannerContext.query;'), shortCircuit: true };
@@ -60,7 +71,13 @@ const hooks = registerHooks({
       if (specifier === '@/lib/app-level') return { url: moduleUrl("export const useAppLevel = () => 'simple';"), shortCircuit: true };
       if (specifier === '@/components/BackControl') return { url: moduleUrl('export const useRegisterBackControl = () => {};'), shortCircuit: true };
       if (specifier === '@/lib/db/queries') return { url: moduleUrl('export const myDesigns = async () => [];'), shortCircuit: true };
-      if (specifier === '@/lib/design-canvas') return { url: moduleUrl("export const loadCanvasState = () => ({items:[]}); export const DESIGN_CANVAS_CHANGED_EVENT = 'fixture-canvas-changed';"), shortCircuit: true };
+      // Keep synthetic beds, but let proposal review check the real account-bound
+      // drawing receipt. A made-up receipt could authorise a stale plan in this test.
+      if (specifier === '@/lib/design-canvas') return { url: moduleUrl(`
+        export { readCanvasSourceReceipt } from ${JSON.stringify(canvasUrl)};
+        export const loadCanvasState = () => ({items:[]});
+        export const DESIGN_CANVAS_CHANGED_EVENT = 'fixture-canvas-changed';
+      `), shortCircuit: true };
       if (specifier === '@/lib/design-beds-bridge') return { url: moduleUrl(`
         export const bedsFromDesignCanvas = () => structuredClone(globalThis.__internationalPlannerContext.beds);
         export const canvasSiteIdForPlace = () => ${JSON.stringify(siteId)};
@@ -83,6 +100,8 @@ const hooks = registerHooks({
         export const sowingCalendarInUse = (input) => ({ pattern: input.chosen ?? input.reference, basis: input.chosen ? 'grower-choice' : 'reference', automatic: input.reference });
       `), shortCircuit: true };
       if (specifier.startsWith('@/components/') && specifier !== '@/components/crops/useGrowerWorkflow'
+        && specifier !== '@/components/assistant/AssistantDeviceShare'
+        && specifier !== '@/components/crops/AssistantCropProposalReview'
         && !specifier.startsWith('@/components/international/') && !specifier.endsWith('.format')) {
         return { url: boundary(specifier), shortCircuit: true };
       }
@@ -139,7 +158,11 @@ async function mount(countryCode?: string, options: {
 } = {}) {
   const originals = new Map(['self', 'window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'setTimeout', 'clearTimeout'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const localStorage = new MemoryStorage(), sessionStorage = new MemoryStorage();
-  const browser = Object.assign(new EventTarget(), { localStorage, sessionStorage, innerHeight: 844, innerWidth: 390 });
+  const browser = Object.assign(new EventTarget(), {
+    localStorage, sessionStorage, innerHeight: 844, innerWidth: 390,
+    // These are normal planner visits with no private proposal in the URL.
+    location: new URL('/facilitator/crops?' + query, 'https://fixture.invalid'),
+  });
   const document = Object.assign(new EventTarget(), { body: { style: { overflow: '' } } });
   const timers = new Map<number, { callback: () => void; delay: number }>();
   let timerId = 0;
@@ -718,4 +741,27 @@ test('a local record edit cannot bless stale assumptions merely by queueing a ne
       'the unsaved observation remains visible for recovery');
     assert.match(screen.text(), /The saved plan changed or could not be checked/);
   } finally { await screen.dispose(); }
+});
+
+test('switching tabs or unrelated storage activity during debounce preserves the queued edit only while the saved book is unchanged', async () => {
+  for (const external of [false, true]) {
+    const screen = await mount('KE', { auto: false });
+    try {
+      const editor = screen.boundaries('ProductionRecordsEditor')[0].props['data-props'];
+      const product = editor.products.find((item: { iconKey: string }) => item.iconKey === `crop:${crop.key}`);
+      await act(async () => editor.onProductionRecordsChange([{ id: 'pending', siteId, sourceIconKey: product.iconKey,
+        label: product.label, date: { year: 2026, month: 11 }, quantity: 0, unit: 'kg', status: 'actual', provenance: 'fictional-example' }]));
+      const newer = { ...fixturePlan, updatedAt: 300, plantings: [] };
+      if (external) screen.replaceSavedRaw(JSON.stringify(newer));
+      await act(async () => { window.dispatchEvent(new Event('storage')); window.dispatchEvent(new Event('focus')); });
+      await screen.flushSave();
+      if (external) {
+        assert.match(screen.text(), /The saved plan changed or could not be checked/);
+        assert.deepEqual(JSON.parse(screen.savedRaw()), newer);
+      } else {
+        assert.equal(JSON.parse(screen.savedRaw()).productionRecords?.[0]?.id, 'pending');
+        assert.doesNotMatch(screen.text(), /The saved plan changed or could not be checked/);
+      }
+    } finally { await screen.dispose(); }
+  }
 });

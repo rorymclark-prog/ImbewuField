@@ -97,7 +97,14 @@ export function mat(x: number, y: number, z: number, sx = 1, sy = sx, sz = sx, r
 export class Pool {
   mesh: InstancedMesh | null = null;
   private cap = 0;
-  constructor(private parent: Object3D, private geo: BufferGeometry, private material: Material, private shadow: boolean) {}
+  // Explicit fields keep the actual renderer importable in Node's strip-only tests.
+  private readonly parent: Object3D;
+  private readonly geo: BufferGeometry;
+  private readonly material: Material;
+  private readonly shadow: boolean;
+  constructor(parent: Object3D, geo: BufferGeometry, material: Material, shadow: boolean) {
+    this.parent = parent; this.geo = geo; this.material = material; this.shadow = shadow;
+  }
   fill(list: Inst[]) {
     if (list.length > this.cap) {
       this.drop();

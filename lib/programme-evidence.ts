@@ -107,19 +107,11 @@ export function validDonorIndicator(value: unknown): value is DonorIndicator {
 export function cleanDonorIndicator(d: DonorIndicator): DonorIndicator {
   return { funder:d.funder.trim(), agreement:d.agreement.trim(), code:d.code.trim(), periodStart:d.periodStart, periodEnd:d.periodEnd, population:d.population.trim(), disaggregation:d.disaggregation.trim(), frequency:d.frequency.trim(), basis:d.basis };
 }
-export function milestoneAt(m: ProgrammeMilestone, date: string) {
-  const observation=m.observations.filter(o=>o.date<=date).sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
-  const actual=observation?.actual ?? null;
-  return { actual, percent: actual===null || m.target===null ? null : actual/m.target*100, remaining: actual===null || m.target===null ? null : Math.max(0,m.target-actual), status: m.target===null ? (actual===null ? 'Awaiting evidence' : 'Reported · no target') : actual!==null && actual>=m.target ? 'Target met' : m.due<date ? 'Overdue' : 'In progress', evidence: observation?.evidence ?? 'No observation by this date', observedOn: observation?.date ?? null };
-}
+export { milestoneAt, trainingTotals } from './programme-totals';
 /** Never send attendee names, private next steps, staff IDs or precise venue coordinates to a funder. */
 export function publishedTraining(r: TrainingRecord): TrainingRecord {
   const photos=sharedTrainingPhotos(r.photos);
   return { id:r.id, project:r.project, title:r.title, date:r.date, venue:r.venue, latitude:null, longitude:null, facilitator:'', ownerId:'', attendance:[], presentCount:r.presentCount, registeredCount:r.registeredCount, report:r.report, nextSteps:'', assessmentId:'', published:true, photos, photoCount:(r as TrainingRecord & {sharedPhotoCount?:number}).sharedPhotoCount ?? photos.length, updatedAt:r.updatedAt,feedbackSummary:trainingFeedbackSummary(r,true) };
-}
-export function trainingTotals(sessions: TrainingRecord[], asOf: string, deduplicated = true) {
-  const records=sessions.filter(s=>s.date<=asOf);
-  return { sessions:records.length, attendances:records.reduce((n,s)=>n+s.presentCount,0), uniqueParticipants:deduplicated ? new Set(records.flatMap(s=>s.attendance.filter(a=>a.present).map(a=>a.id))).size : null };
 }
 export function freshEvidenceData(): EvidenceData {
   const attendance:Attendance[]=[

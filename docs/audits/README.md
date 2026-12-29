@@ -1,5 +1,11 @@
 # ImbewuField audit archive
 
+- [27 December 2026 — Garden originals on phones and computers](2026-12-27/garden-device-import.md) covers uploads, retries, the assistant and the Studio photo comparison.
+
+- [27 December 2026 — First sketch alignment](2026-12-27/first-sketch-alignment.md) checks private photo alignment, independent site ownership and resuming in a fresh session.
+
+- [27 December 2026 — Studio photo history](2026-12-27/studio-photo-history.md) records private photo verification, map alignment and phone checks.
+
 - [27 November 2026 — Correction pins and design changes](2026-11-27/saved-illustration-review.md)
 
 - [26 November 2026 — Classic illustration finishes](2026-11-26/classic-map-media.md) covers the style picker, paper defaults and monochrome print checks.
@@ -393,9 +399,21 @@ or main. Local Downloads packs remain dated reading snapshots.
 
 ## Assistant connector: start here
 
+[Full garden access switch — 27 December 2026](2026-12-27/assistant-access-switch-codex.md) covers an owner pausing or requesting garden editing.
+
+[Garden access — 27 December 2026](2026-12-27/assistant-garden-access-codex.md) covers consent, project membership and future gardens.
+
+[Assistant tool coverage and garden authoring — 27 December 2026](2026-12-27/assistant-tools-codex.md) covers the 55 actions, permission checks and local phone evidence.
+
 [ImbewuField connector implementation and verification — 3 November 2026](2026-11-03/assistant-connector-codex.md). Native linking and production deployment are separate gates from the verified emulator and browser journey.
 
 ## Date index
+
+- [MCP garden workflow — 27 December 2026](2026-12-27/connector-garden-check.md).
+
+- [Full garden access switch — 27 December 2026](2026-12-27/assistant-access-switch-codex.md).
+- [Assistant garden access — 27 December 2026](2026-12-27/assistant-garden-access-codex.md).
+- [Assistant tool coverage and garden authoring — 27 December 2026](2026-12-27/assistant-tools-codex.md).
 
 - [Market garden crop plan and assistant connections — 16 December 2026](2026-12-16/market-garden-crop-plan.md).
 

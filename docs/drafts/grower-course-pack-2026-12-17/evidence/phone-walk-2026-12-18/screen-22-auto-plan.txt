@@ -1,0 +1,310 @@
+Tour
+Production plan
+Plants and housing from your map
+Vegetables and staples · Fruit, nuts & berries · Animal products. Housing is listed. Use the site survey for animal numbers and care checks.
+Country details are available from this device. Live account updates are unavailable.
+Green Horizon production plan
+
+Fictional example for the mapped beds. Dates and quantities are planning estimates.
+
+Buyer target · 8 kg/week of Lettuce from 2 Nov 2026 to before 9 Nov 2026. Review confirmed deliveries by week below.
+
+A1 · Salad greens
+
+19.2 m²
+
+Lettuce
+
+Saved plan as accepted · field entry 1 Oct 2026 · picking 2 Nov 2026 – 4 Nov 2026
+
+Estimated 11.52 kg for the whole cycle.
+
+A2 · Roots
+
+19.2 m²
+
+Carrots
+
+Saved sowing month · October. Picking dates and yield are unknown.
+
+B1 · Leafy greens
+
+19.2 m²
+
+Swiss chard (spinach)
+
+Worked example · field entry 8 Oct 2026 · pick 9 Nov 2026 – 11 Nov 2026
+
+Estimated 11.52 kg for the cycle. Review before saving.
+
+Weekly production and buyer orders
+Open daily harvest and buyer handover
+
+Planned quantities come from saved entries for each period. Picking dates and whole-cycle estimates remain separate.
+
+Sowing and first-pick dates
+Weekly veg boxes (practice) · Lettuce
+2 Nov 2026 – 8 Nov 2026
+
+Requested 8 kg
+
+Planned quantity unknown
+
+Quantity gap unknown
+
+4 days outside the dated picking windows
+
+A1 · Salad greens · 2 Nov 2026 – 4 Nov 2026 · accepted plan
+A1 · Salad greens
+Occupied in saved plan
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+Market stall (practice) · Swiss chard (spinach)
+9 Nov 2026 – 15 Nov 2026
+
+Requested 12 bunches
+
+Planned 12 bunches (practice entry)
+
+No gap in the entered plan
+
+4 days outside the dated picking windows
+
+B1 · Leafy greens · 9 Nov 2026 – 11 Nov 2026 · worked example
+A1 · Salad greens
+Occupied in saved plan
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+16 Nov 2026 – 22 Nov 2026
+
+Requested 12 bunches
+
+Planned 0 bunches (practice entry)
+
+Planning gap of 12 bunches
+
+No picking dates established
+
+A1 · Salad greens
+Availability unknown
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+23 Nov 2026 – 29 Nov 2026
+
+Requested 12 bunches
+
+Planned quantity unknown
+
+Quantity gap unknown
+
+No picking dates established
+
+A1 · Salad greens
+Availability unknown
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Available in example
+Community kitchen (practice) · Carrots
+2 Nov 2026 – 8 Nov 2026
+
+Requested 6 bunches
+
+Planned quantity unknown
+
+Quantity gap unknown
+
+No picking dates established
+
+A1 · Salad greens
+Occupied in saved plan
+A2 · Roots
+Availability unknown
+B1 · Leafy greens
+Occupied in worked plan
+See sowing and picking tasks
+Linked harvests
+
+No linked harvests were found. Link a picked record to a dated cycle in the Task Planner.
+
+Recorded practice sales
+2026-11-02 · Lettuce · 4 kg · Weekly veg boxes (practice)
+
+Review buyer deliveries in the fulfilment panel.
+
+View sales in Records
+Buyer fulfilment
+
+Fictional delivery and allocation records for practice.
+
+Weekly order review
+Packing and handover sheet
+Buyer order
+Weekly veg boxes (practice) · Lettuce
+Market stall (practice) · Swiss chard (spinach)
+Community kitchen (practice) · Carrots
+Order week
+2026-11-02
+Ordered
+8 kg
+Planned
+Unknown
+Harvested in this garden
+Unknown
+Allocated to this order
+Unknown
+Recorded delivery
+3 kg
+
+Delivery completeness is unknown. Sale dates and picking dates are shown with their original records.
+
+Delivery · 2026-11-02 · 3 kg · Checked
+
+Edit buyer entry
+Remove buyer entry
+Check harvest and sales
+Entry type
+Delivery against a recorded sale
+Allocate linked harvest
+Checked record
+Choose a checked record
+Weekly veg boxes (practice) · 2026-11-02 · 4 kg · green-horizon-example-sale
+Actual handover date
+Entry quantity
+Save buyer entry
+Download weekly work and buyer summary
+Review the practice crop cycle
+Site country and region
+
+Confirm the country for this saved mapped site. Existing plans and measured maps stay saved.
+
+Confirm country details
+Site country
+Choose country
+South Africa
+Kenya
+United Kingdom
+United States
+Brazil
+Other country
+Jurisdiction reference (optional)
+Agricultural region reference (optional)
+
+Country, language, currency and measurement units are separate choices. These details do not select a planting calendar or approve farming advice. They travel with a site if you explicitly share that site.
+
+I confirm these details describe this mapped site.
+Save country details
+Confirm the site country for regional references
+
+The South African catalogue planner’s automatic calendars, forecasts and PDF/calendar instructions are unavailable for this planning basis. Confirming a country does not approve local farming advice.
+
+Provisional previews below can calculate supported partial counts and dates using applicable regional evidence and your estimates. Missing values stay unknown. You can download a printable preview and separately save a profile for review; neither action establishes local planting suitability or permission to grow a crop.
+
+Your saved sowing entries and mapped measurements remain stored. You can review those entries, keep actual production records and manage your own nursery equipment below. The catalogue nursery forecast is unavailable here. For a saved measured growing space, use Automatic plan from your estimates to review proposed seedling requirements from your own dates and inputs.
+
+Review international evidence and readiness
+
+Saved sowing entries · 2
+Saved own dated records
+
+These records remain saved. Catalogue dates, quantities and complete food or free-land coverage are withheld for them. Legacy controls cannot edit or clear them.
+
+Lettuce · Own estimates: field entry 2026-10-01; next field entry 2026-11-10. Planned, not an observation.
+
+Planning purpose: buyer target.
+
+Open Task Planner
+Harvest targets · 3 Your buyer-demand records
+Provisional crop preview
+Your growing estimates
+Automatic plan from your estimates
+
+Match your saved buyer targets to whole beds or field plots using your own growing estimates. This does not choose a local crop calendar or promise weekly deliveries.
+
+Green Horizon Market Garden. Areas come from the saved design; check them against your ground measurements.
+
+Check saved design
+
+Check the saved design, then load the fictional lettuce estimate and proposed dates for bed A1. Confirm its availability and the planning assumptions before reviewing the cycle.
+
+Load practice inputsLoad staggered practice inputs
+Buyer targets and priority
+
+Save buyer targets and growing estimates above first. Select each target and its matching estimate profile. Earlier targets have priority.
+
+Include Lettuce: 2026-11-02 to before 2026-11-09 (UTC, exclusive)
+Growing estimate for this target
+Choose your saved estimate
+Saved estimate 1
+Include Swiss chard (spinach): 2026-11-09 to before 2026-11-30 (UTC, exclusive)
+Include Carrots: 2026-11-02 to before 2026-11-09 (UTC, exclusive)
+Household and trial growing (no buyer)
+
+Plan your own food or a trial on the same measured beds with your own growing estimates. Enter the gross harvest weight this plan should cover across the whole harvest window. Choose kilograms or pounds independently of country or language. Blank means not entered; 0 means a known zero.
+
+This is not a nutrition or food-security assessment, a sale, or evidence that a crop or trial is suitable or safe.
+
+Add household demand
+Add trial demand
+Demand priority
+
+Earlier demands are planned first and keep their beds; later demands use what remains.
+
+1. Buyer target · Lettuce
+Earlier
+Later
+First planning date (UTC)
+Planning ends before (UTC)
+Search work limit
+
+The search work limit is a software budget of 1–10,000 checks. Reaching it leaves the result unknown; it does not prove there is no space.
+
+Your available growing space
+
+Nothing is assumed free. Enter each available interval. Known existing occupations are checked separately and cannot be overridden here. End dates are exclusive: the end day is outside that interval. Gaps are unavailable. Adjacent intervals stay separate; a crop cycle must fit within one interval.
+
+I confirm availability for A1 · Salad greens · 19.2 m² · growing space 1, interval 1
+Available from — A1 · Salad greens, growing space 1, interval 1
+Available until (exclusive) — A1 · Salad greens, growing space 1, interval 1
+Remove interval
+Add availability interval
+I confirm availability for A2 · Roots · 19.2 m² · growing space 2, interval 1
+Available from — A2 · Roots, growing space 2, interval 1
+Available until (exclusive) — A2 · Roots, growing space 2, interval 1
+Remove interval
+Add availability interval
+I confirm availability for B1 · Leafy greens · 19.2 m² · growing space 3, interval 1
+Available from — B1 · Leafy greens, growing space 3, interval 1
+Available until (exclusive) — B1 · Leafy greens, growing space 3, interval 1
+Remove interval
+Add availability interval
+I supply these planning dates and availability as my estimates.
+Review automatic crop plan
+
+DEMO — 1 planned crop cycles saved in the example workspace. No sowing, harvest, stock or sales have been recorded. Nursery resource availability remains a separate check. Open dated work in the Task Planner.
+
+Saved planned nursery batches
+
+Check the saved plan to review nursery batches or open the separate field seed worksheet for accepted cycles without nursery raising. Field seed sourcing does not require a nursery batch, nursery equipment or a nursery review horizon. References do not record actual sowing, available seeds or live nursery stock.
+
+DEMO — references stay in this sample session.
+
+Check saved nursery batches
+
+Check the current saved plan to load eligible planned nursery batches.
+
+Nursery plannerThis site’s trays and growing surface
+
+Use your own records or a locally checked estimate. Missing amounts stay unknown. Eggs, litres and kg are kept separate.
+
+Record expected or actual production 0 records
+Record food kept in store 0 records
+Lima, your planting helper
+Ask for help
+Photo

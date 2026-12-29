@@ -185,7 +185,7 @@ const BUILDERS: Record<SimMapId, Builder> = {
         `Assumes ${n(WATER_SHEET_ROOF_RUNOFF_COEFFICIENT * 100)}% of the rain on the roof is caught. Flat floor area is used as roof area.`));
     }
     return {
-      title: 'Water map', text: 'Where water is caught, stored and sent. Run the irrigation to follow it through the pipes.', facts,
+      title: 'Water map', text: 'Flow is simulated. Check pipe directions and tank overflow routes on site.', facts,
       ...(!items.some(o => o.kind !== 'house') ? { empty: 'No tanks, pipes or drip lines are on this design yet. Add them in the design studio, Water step.' } : {}),
     };
   },

@@ -1,5 +1,7 @@
 'use client';
 
+import { GOOGLE_SIGN_IN_FAILURE } from '@/lib/auth-error-copy';
+
 import {
   createContext,
   useContext,
@@ -513,7 +515,11 @@ function friendlyAuthError(err: unknown, method: 'google' | 'password' = 'passwo
     'auth/user-disabled':                            'This account has been disabled.',
     'auth/user-not-found':                           'No account found with that email.',
     'auth/wrong-password':                           'Incorrect password — try again.',
-    'auth/invalid-credential':                       'Email or password is incorrect.',
+    // Firebase also uses invalid-credential for an invalid identity provider response.
+    // The grower never entered an ImbewuField password in the Google popup.
+    'auth/invalid-credential': method === 'google'
+      ? GOOGLE_SIGN_IN_FAILURE.en
+      : 'Email or password is incorrect.',
     'auth/email-already-in-use':                     'An account with that email already exists.',
     'auth/weak-password':                            'Choose a stronger password (at least 6 characters).',
     'auth/too-many-requests':                        'Too many attempts — wait a moment and try again.',

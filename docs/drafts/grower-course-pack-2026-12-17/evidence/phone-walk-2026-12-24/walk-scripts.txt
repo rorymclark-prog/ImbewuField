@@ -1,0 +1,97 @@
+Phone walk scripts, 24 December 2026. Playwright (Node), Chromium, 360 x 740 px.
+Preview build of the app fixes: PR #1447 at a7ca2e4f, https://imbewufield-grower-app-fixes-1797680254.vercel.app. Not the public app.
+Practice data only (Market garden example). Plain-text copies so no build tool picks them up.
+
+
+===== lib.js =====
+const { chromium } = require('playwright');
+const BASE = 'https://imbewufield-grower-app-fixes-1797680254.vercel.app';
+async function start() {
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+  const browser = await chromium.launch({ proxy: proxy ? { server: proxy } : undefined });
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'en-ZA' });
+  const page = await ctx.newPage(); page.setDefaultTimeout(30000);
+  return { browser, ctx, page };
+}
+async function enter(page) {
+  await page.goto(BASE + '/samples/market-garden', { waitUntil: 'networkidle', timeout: 90000 });
+  await page.getByRole('button', { name: 'Open market garden workspace' }).click();
+  await page.waitForLoadState('networkidle'); await page.waitForTimeout(2500);
+  await page.getByRole('link', { name: 'Open crop plan' }).waitFor();
+}
+async function dump(page, name) {
+  await page.waitForTimeout(1500);
+  const text = await page.evaluate(() => document.body.innerText);
+  require('fs').writeFileSync(name + '.txt', text); await page.screenshot({ path: name + '.png' });
+  console.log(`== ${name} ${page.url().replace(BASE,'')} (${text.length})`); return text;
+}
+module.exports = { start, enter, dump, BASE };
+
+
+===== f1.js =====
+const { start, enter, dump, BASE } = require('./lib');
+const cut=(t,k,n)=>{const i=t.indexOf(k);return i<0?'(no "'+k+'")':t.slice(i,i+n);};
+(async () => { const { browser, page } = await start(); try {
+  const before = await page.goto(BASE + '/samples/market-garden', { waitUntil: 'networkidle' }).then(()=>page.evaluate(()=>document.body.innerText));
+  await enter(page);
+  let t = await dump(page,'f0-workspace'); console.log('RELAY', cut(t.toLowerCase().includes('practice relay')?t:before,'relay planner',500)==='x'?'':cut((t+before),'Four practice lettuce',330));
+  await page.goto(BASE + '/home', { waitUntil: 'networkidle' }); await page.waitForTimeout(3000);
+  await page.getByRole('button', { name: 'Settings' }).first().click(); await page.waitForTimeout(1500);
+  await page.getByRole('radio', { name: /All tools/ }).first().click(); await page.waitForTimeout(800); await page.keyboard.press('Escape');
+  const pva = async (n) => { await page.getByRole('link', { name: 'Records' }).last().click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    await page.getByRole('tab', { name: 'Charts' }).click(); await page.waitForTimeout(3000);
+    const b = page.getByRole('button', { name: 'Plan vs actual' }).first(); await b.click(); await page.waitForTimeout(3000); await b.scrollIntoViewIfNeeded();
+    const x = await dump(page,n); console.log(cut(x,'Plan vs actual',1500)); };
+  await pva('f1-pva-before-country');
+  await page.goto(BASE + '/cropplan', { waitUntil: 'networkidle' }); await page.waitForTimeout(5000);
+  await page.getByRole('combobox', { name: /Site country/ }).first().selectOption({ label: 'South Africa' });
+  await page.getByLabel('I confirm these details describe this mapped site.').check();
+  await page.getByRole('button', { name: 'Save country details' }).click(); await page.waitForTimeout(6000);
+  await pva('f2-pva-after-country');
+ } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-f1.png' }); } await browser.close(); })();
+
+
+===== f1d.js =====
+const { start, enter, dump } = require('./lib');
+(async () => { const { browser, page } = await start(); page.setDefaultTimeout(12000); try {
+  await enter(page);
+  await page.getByRole('link', { name: 'Open crop plan' }).click(); await page.waitForTimeout(5000);
+  await page.getByRole('combobox', { name: /Site country/ }).first().selectOption({ label: 'South Africa' });
+  await page.getByLabel('I confirm these details describe this mapped site.').check();
+  await page.getByRole('button', { name: 'Save country details' }).click(); await page.waitForTimeout(3500);
+  await page.getByRole('link', { name: 'Home', exact: true }).last().click(); await page.waitForURL(/home/); await page.waitForTimeout(2500);
+  await page.getByRole('button', { name: 'Settings' }).first().click(); await page.waitForTimeout(1000);
+  await page.getByRole('radio', { name: /All tools/ }).first().click(); await page.waitForTimeout(500); await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Records' }).last().click(); await page.waitForURL(/records/); await page.waitForTimeout(3500);
+  await page.getByRole('tab', { name: 'Charts' }).click(); await page.waitForTimeout(2000);
+  const b = page.getByRole('button', { name: 'Plan vs actual' }).first(); await b.click(); await page.waitForTimeout(2500);
+  const t = await dump(page,'f2-pva'); await b.evaluate(e=>e.scrollIntoView({block:'center'})); await page.waitForTimeout(500); await page.screenshot({path:'f2-pva.png'});
+  const i=t.indexOf('Plan vs actual'); console.log(t.slice(i,i+1900));
+ } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-f1.png' }); } await browser.close(); })();
+
+
+===== f2b.js =====
+const { start, enter, dump, BASE } = require('./lib');
+(async () => { const { browser, ctx, page } = await start(); try {
+  await enter(page);
+  await page.getByRole('link', { name: 'View harvest and sales' }).click(); await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+  console.log('delete buttons at start', await page.getByRole('button',{name:'Delete this harvest'}).count());
+  for (let i=0;i<2;i++){ {const sel=page.getByLabel(/Produce/).first(); const v=await sel.evaluate(e=>[...e.options].find(o=>/^lettuce/i.test(o.text))?.value); await sel.selectOption(v);} await page.getByLabel(/Quantity picked/).first().fill('2'); await page.getByRole('button',{name:/Save harvest/}).first().click(); await page.waitForTimeout(2500); }
+  const cnt=()=>page.getByRole('button',{name:'Delete this harvest'}).count(); console.log('after two saves', await cnt());
+  let t = await dump(page,'f3-two-saves'); console.log(t.slice(t.search(/recent harvests/i)).slice(0,300));
+  await page.getByRole('button',{name:'Delete this harvest'}).first().click(); await page.waitForTimeout(300);
+  console.log('armed', await page.getByRole('button',{name:/Sure\? Tap again/}).count());
+  await page.getByRole('button',{name:/Sure\? Tap again/}).first().click(); await page.waitForTimeout(2000);
+  console.log('after delete', await cnt()); t = await dump(page,'f4-after-delete'); console.log(t.slice(t.search(/recent harvests/i)).slice(0,300));
+ } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-f2.png', fullPage:true }); } await browser.close(); })();
+
+
+===== f3.js =====
+const { start, dump, BASE } = require('./lib');
+(async () => { const { browser, ctx, page } = await start(); try {
+  await page.goto(BASE + '/offline', { waitUntil: 'networkidle', timeout: 90000 });
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;}); await page.waitForTimeout(12000);
+  await ctx.setOffline(true);
+  for (const p of ['/samples/rivier-uitsig','/cropplan']) { const r=await page.goto(BASE + p, { waitUntil: 'domcontentloaded' }).catch(e=>'ERR '+e.message); await page.waitForTimeout(4000);
+    const t=await dump(page,'f5-offline'+p.replace(/\W/g,'-')); console.log(typeof r==='string'?r:'status '+r.status(),'title',await page.title()); console.log(t.slice(0,520)); }
+ } catch (e) { console.log('ERROR', e.message); await page.screenshot({ path: 'err-f3.png' }); } await browser.close(); })();

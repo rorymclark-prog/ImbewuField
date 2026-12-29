@@ -1,8 +1,12 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AssistantDeviceShare } from '@/components/assistant/AssistantDeviceShare';
+import { activeAccountUid } from '@/lib/account-local-storage';
+import { captureAssistantHandoverSnapshot } from '@/lib/assistant-handover-snapshot';
 import { cropByKey } from '@/lib/crop-catalog';
 import type { BuyerSaleRead } from '@/lib/db/cycle-harvest';
+import { getFirebase } from '@/lib/firebase/init';
 import type { FulfilmentLine } from '@/lib/international/buyer-fulfilment';
 import { packingQuantityText } from '@/lib/international/buyer-packing-week';
 import { buildDailyHandoverPrint, handoverWindowStatus } from '@/lib/international/daily-handover-print';
@@ -12,9 +16,11 @@ import { addGrowerUtcDays, isGrowerUtcDate } from '@/lib/international/grower-pl
 import type { WeeklyProductionWindow } from '@/lib/international/grower-weekly-production';
 import { reportableGardenSites } from '@/lib/international/projects/garden-report';
 import type { GardenHarvestDay, GardenReportRead } from '@/lib/international/projects/garden-report-source';
+import { coordinateSiteIdForPlace } from '@/lib/international/site-context';
 import { formatExactUnitDecimal } from '@/lib/length-units';
 import { downloadFile } from '@/lib/file-delivery';
-import { loadPlaces } from '@/lib/saved-places';
+import { isSampleMode } from '@/lib/sample-mode';
+import { loadPlaces, readPlacesForPhaseObservation } from '@/lib/saved-places';
 
 const control = 'min-h-11 rounded-lg border border-[var(--border)] bg-[var(--bg-0)] px-3 disabled:opacity-50';
 const panel = 'min-w-0 break-words rounded-lg border border-[var(--border)] p-3';
@@ -100,6 +106,19 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
   }, [printScope]);
   const canPrint = valid && planCurrent && !checkingHarvest
     && (!sales?.isCurrent() || saleRead?.request === saleRequest);
+  const shareOwner = plan.practice || isSampleMode() ? null : activeAccountUid();
+  const findSharePlace = () => readPlacesForPhaseObservation().find(place => coordinateSiteIdForPlace(place) === plan.siteId);
+  const sharePlace = shareOwner ? findSharePlace() : undefined;
+  const sharePlaceStamp = sharePlace ? JSON.stringify(sharePlace) : null;
+
+  async function captureHandover() {
+    const stillCurrent = () => !!shareOwner && !!sharePlaceStamp && !plan.practice && !isSampleMode()
+      && printContext.current === printScope && activeAccountUid() === shareOwner
+      && getFirebase()?.auth.currentUser?.uid === shareOwner && new Date().toISOString().slice(0, 10) === today
+      && JSON.stringify(findSharePlace()) === sharePlaceStamp;
+    return !canPrint ? null : captureAssistantHandoverSnapshot({ plan: dayPlan, day, checkedOn: today,
+      harvest: checkedHarvest, buyers: dailyBuyerEvidence, report: current, isCurrent: stillCurrent, checkPlan });
+  }
 
   async function printDay() {
     if (!canPrint || pendingPrint.current) return;
@@ -146,6 +165,9 @@ export default function GrowerDailyHandover({ plan, harvest, checkingHarvest, bu
       {onRecheck && <button type="button" className={control} disabled={checkingHarvest} onClick={onRecheck}>Refresh day’s records</button>}
       <button type="button" className={control} disabled={!canPrint || printing} onClick={printDay}>Download printable day</button>
     </div>
+    {sharePlace && <AssistantDeviceShare key={JSON.stringify([shareOwner, plan.siteId, sharePlace.id, day])}
+      kind="handover" siteId={plan.siteId} placeId={sharePlace.id} siteName={sharePlace.name}
+      capture={captureHandover} withdrawOnly={!canPrint} />}
     <p role="status" className={printResult?.scope === printScope ? undefined : 'sr-only'}>
       {printResult?.scope === printScope ? printResult.message : ''}
     </p>

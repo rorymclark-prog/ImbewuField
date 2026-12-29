@@ -10,19 +10,13 @@
  * white square looks wrong on a tinted letterhead. When it does not, JPEG on white is
  * several times smaller for the same picture.
  */
+import { LOGO_MAX_BYTES } from './evidence-image-format';
+export { LOGO_MAX_BYTES, validEvidenceImage } from './evidence-image-format';
 import { UserFacingError } from './user-facing-error';
 
 /** Longest edge, in pixels. 320 covers the 52px screen slot and the 44pt PDF square at
  *  well past retina density; beyond that only the payload grows. */
 export const LOGO_MAX_PX = 320;
-
-/** Hard ceiling for the encoded data URL. Comfortably inside Firestore's 1 MB document
- *  limit even alongside the rest of the profile. */
-export const LOGO_MAX_BYTES = 200_000;
-
-/** Training and field-visit evidence share the encoder's bounded image format. */
-export const validEvidenceImage = (value: unknown): value is string => typeof value === 'string'
-  && value.length <= LOGO_MAX_BYTES && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 
 /** Whether any pixel is not fully opaque — the only thing that justifies keeping PNG. */
 function hasTransparency(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {

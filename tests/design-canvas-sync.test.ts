@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   contentCountOf,
   preserveCanvasNavigation,
+  reconcileCanvasHistory,
   revOf,
   type DesignCanvasState,
 } from '../lib/design-canvas.ts';
@@ -229,4 +230,29 @@ test('reconcile, push and live subscription all share the same winner and string
   assert.equal((source.match(/mergeDesignCanvasStore\(/g) ?? []).length >= 3, true);
   assert.match(source, /stateAt\(parseDesignCanvasStore\(snap\.data\(\)\.designCanvasJson\), siteId\)/);
   assert.doesNotMatch(source, /designCanvas:\s*mergedStore/);
+});
+
+test('undo and redo cannot resave the old drawing over an assistant edit or another garden', () => {
+  const local = state('farm', { rev: 2, items: 1 });
+  for (const incoming of [
+    state('farm', { rev: 3, items: 2 }),
+    state('farm', { rev: 2, zones: 1, updatedAt: '2026-01-02T00:00:00.000Z' }),
+    state('another', { rev: 2, items: 1 }),
+  ]) {
+    const original = structuredClone(incoming);
+    const undo = [local], redo = [local];
+    reconcileCanvasHistory(local, incoming, undo, redo);
+    assert.deepEqual(undo, []);
+    assert.deepEqual(redo, []);
+    assert.deepEqual(incoming, original);
+  }
+});
+
+test('a step change or an echo of our own save keeps the farmer’s undo and redo', () => {
+  const local = state('farm', { rev: 2, items: 1 });
+  const undo = [state('farm', { rev: 1 })], redo = [state('farm', { rev: 3 })];
+  const before = structuredClone([undo, redo]);
+  reconcileCanvasHistory(local, { ...local, step: 'review' }, undo, redo);
+  reconcileCanvasHistory(local, structuredClone(local), undo, redo);
+  assert.deepEqual([undo, redo], before);
 });

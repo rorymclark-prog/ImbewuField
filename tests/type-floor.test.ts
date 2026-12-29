@@ -100,6 +100,7 @@ const STAFF_ROUTES = [
 
 /** Files whose type she reads. Floor of 12px, no allowance. */
 const FARMER_SURFACES: Record<string, string> = {
+  'components/crops/AssistantCropProposalReview.tsx': 'growers check proposed crops, beds and sowing dates on their phones before saving',
   'app/watershed/page.tsx': 'farmers and students sculpt 3D voxel watersheds and read ecological meters; zero-debt 12px floor',
   'components/watershed/WatershedVoxelGame.tsx': 'players operate the 3D watershed HUD, meters, weather and tool strip; zero-debt 12px floor',
   'components/watershed/WatershedFallbackBoard.tsx': 'players operate the 2D watershed fallback grid; zero-debt 12px floor',
@@ -201,6 +202,8 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/ProductTourProvider.tsx': 'tour instructions and navigation must remain readable on farmers’ phones',
   'app/reports/page.tsx': 'farmers choose their saved sites and reports',
   'components/ProgrammeProgress.tsx': 'readable programme indicators and source coverage',
+  'components/assistant/AssistantDeviceShare.tsx': 'growers review exactly which rows reach a connected assistant',
+  'components/assistant/JournalShareSelection.tsx': 'growers select journal observations on the phone',
   'components/report/ReportPreparation.tsx': 'farmers find and complete missing report evidence',
   'components/report/ReportChapterGraphics.tsx': 'illustrated report captions remain readable on phones',
   'components/MemberAccessPreview.tsx': 'readable member access checks on phones',
@@ -217,6 +220,7 @@ const FARMER_SURFACES: Record<string, string> = {
   'components/MelEvidenceReport.tsx': 'staff and funders read assessment coverage and matched evidence on field devices',
   'components/report/ReportMapStocktake.tsx': 'map choices and review read by farmers',
   'components/report/ReportCropPlan.tsx': 'saved crop plan read by farmers',
+  'components/report/AssistantReportShare.tsx': 'farmers need to read exactly which evidence they share or withdraw on a phone',
   'components/report/ReportVersionDetails.tsx': 'saved report settings and dates read by farmers',
   'components/report/ReportVisualOverview.tsx': 'site charts, values and captions read by farmers on phones',
   'components/report/ReportReadingGuide.tsx': 'report depth choices and chapter links must remain readable on phones',

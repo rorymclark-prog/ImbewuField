@@ -275,6 +275,23 @@ export function buildObject(ctx: BuildCtx, o: SimObject, p: number, age: number)
     out.outline = o.pts; out.closed = false;
     const c = walk(o.pts, lineLength(o.pts) / 2)[1] ?? { x: f.x, z: f.z };
     out.centre = [c.x, c.z]; out.radius = lineLength(o.pts) / 2;
+  }
+  // The Studio saves a bank as a rotated rectangle. Draw the grass down
+  // its long axis but retain its full footprint for selection and highlighting.
+  if (kind === 'vetiver' && o.type !== 'area') {
+    const middle = (a: number, b: number): Pt => [(f.ring[a][0] + f.ring[b][0]) / 2, (f.ring[a][1] + f.ring[b][1]) / 2];
+    const row = o.type === 'line' ? o.pts : f.w >= f.d
+      ? [middle(0,3), middle(1,2)] : [middle(0,1), middle(3,2)];
+    const g = done ? smooth(-4, 30, age) : 0.1;
+    for (const q of walk(row, 0.22, p)) {
+      const y = H(q.x, q.z) - 0.02;
+      out.inst.push({ pool: 'tuft', m: mat(q.x + (r() - 0.5) * 0.1, y, q.z + (r() - 0.5) * 0.1, 0.55, 0.2 + 1.0 * g, 0.55, r() * 7), c: C('#7b9440').multiplyScalar(0.85 + r() * 0.3) });
+    }
+    out.height = 1.2;
+    return finish();
+  }
+
+  if (o.type === 'line') {
     const run = walk(o.pts, 0.5, p);
     const tube = (rad: number, col: Color, lift: number, offset = 0) => { for (let i = 1; i < run.length; i++) { const a = run[i - 1], b = run[i]; const ax = a.x - a.dz * offset, az = a.z + a.dx * offset, bx = b.x - b.dz * offset, bz = b.z + b.dx * offset; t.limb([ax, H(ax, az) + lift, az], [bx, H(bx, bz) + lift, bz], rad, rad, col, 5); } };
     if (kind === 'swale') {
@@ -337,12 +354,11 @@ export function buildObject(ctx: BuildCtx, o: SimObject, p: number, age: number)
       if (done) out.shelter = { x: f.x, z: f.z, r: 1.2, h: 5.5 * g, porous: 0.45 };
       return finish();
     }
-    if (kind === 'hedge' || kind === 'vetiver' || kind === 'flowers') {
+    if (kind === 'hedge' || kind === 'flowers') {
       const g = done ? smooth(-4, 30, age) : 0.1;
-      for (const q of walk(o.pts, kind === 'vetiver' ? 0.22 : 0.5, p)) {
+      for (const q of walk(o.pts, 0.5, p)) {
         const y = H(q.x, q.z) - 0.02;
-        if (kind === 'vetiver') out.inst.push({ pool: 'tuft', m: mat(q.x + (r() - 0.5) * 0.1, y, q.z + (r() - 0.5) * 0.1, 0.55, 0.2 + 1.0 * g, 0.55, r() * 7), c: C('#7b9440').multiplyScalar(0.85 + r() * 0.3) });
-        else if (kind === 'flowers') cropPlant(out.inst, 'flowers', q.x + (r() - 0.5) * 0.5, y, q.z + (r() - 0.5) * 0.5, 0.3 + 0.7 * g, false, Math.floor(r() * 999));
+        if (kind === 'flowers') cropPlant(out.inst, 'flowers', q.x + (r() - 0.5) * 0.5, y, q.z + (r() - 0.5) * 0.5, 0.3 + 0.7 * g, false, Math.floor(r() * 999));
         else for (let k = 0; k < 4; k++) { const s = (0.16 + 0.3 * g) * (0.8 + r() * 0.4); out.inst.push({ pool: 'sprigMid', m: mat(q.x + (r() - 0.5) * 0.4 * g, y + s * 0.5 + k * s * 0.55, q.z + (r() - 0.5) * 0.4 * g, s, s, s, r() * 7), c: C('#44702a').multiplyScalar(0.7 + k * 0.12 + r() * 0.15) }); }
       }
       out.height = 1.2; return finish();

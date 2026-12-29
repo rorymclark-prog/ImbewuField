@@ -12,7 +12,11 @@ import { useEffect, useState } from 'react';
 // the height clause.
 const PHONE_MEDIA_QUERY = '(max-width: 700px), (max-height: 560px)';
 
-export function usePhoneViewport(): boolean {
+// A desktop split beside chat can leave only 325 px between the two docks.
+// Share the collapsible palette and header there without changing the general map.
+const STUDIO_MEDIA_QUERY = '(max-width: 959px), (max-height: 560px)';
+
+export function usePhoneViewport(surface?: 'studio'): boolean {
   // Starts false (not the server-vs-client mismatch dance — this hook is 'use client'-only and
   // always runs after mount) so SSR/first paint is stable; the effect below corrects it
   // synchronously-enough that there is no visible flash on a real device.
@@ -20,12 +24,12 @@ export function usePhoneViewport(): boolean {
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mql = window.matchMedia(PHONE_MEDIA_QUERY);
+    const mql = window.matchMedia(surface === 'studio' ? STUDIO_MEDIA_QUERY : PHONE_MEDIA_QUERY);
     setIsPhone(mql.matches);
     const onChange = () => setIsPhone(mql.matches);
     mql.addEventListener('change', onChange);
     return () => mql.removeEventListener('change', onChange);
-  }, []);
+  }, [surface]);
 
   return isPhone;
 }

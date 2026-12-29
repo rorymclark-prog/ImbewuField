@@ -16,13 +16,17 @@ export class ConnectorRegistrations {
     if (!dimensions.width || !dimensions.height || (dimensions.orientation && dimensions.orientation !== 1)) fail('This original needs an explicitly oriented working copy before registration. The original will remain unchanged.', 422);
     const id = hash(`${c.grant.uid}:${input.retryKey}`);
     return this.store.once(c, input.retryKey, 'photo_registration', input, async tx => {
+      await this.store.checkSiteWrite(c,tx,input.siteId);
       const canvas = (await tx.get(this.store.map(c.grant.uid, 'design_canvas'))).data();
       const state = parseStore(canvas?.designCanvasJson)[input.siteId];
       if (!state || hash(JSON.stringify(state)) !== input.expectedRevision) fail('Design changed. Read its current frame before matching landmarks.', 409);
       let fit;
       try { fit = fitPhotoRegistration(input.controls, dimensions.width!, dimensions.height!, state.frame.imgW, state.frame.imgH); } catch (e) { fail((e as Error).message); }
       const registration = { id, uid: c.grant.uid, siteId: input.siteId, assetId: input.assetId, sourceWidth: dimensions.width, sourceHeight: dimensions.height, targetFrame: state.frame, frameFingerprint: hash(JSON.stringify(state.frame)), sourceSha256: asset.sha256, ...fit, note: input.note, status: 'needs-visual-review', purpose: 'historical-site-evidence', createdAt: new Date().toISOString(), limitation: 'Approximate image registration only. No survey accuracy, camera date, terrain correction or unphotographed ground is inferred. This draft does not replace the current map base or change saved geometry.' };
-      tx.set(this.store.ref('registrations', id), registration);
+      // A design may still reference this ID long after its retry receipt expires.
+      const ref = this.store.ref('registrations', id);
+      if ((await tx.get(ref)).exists) fail('That registration already exists. Use a fresh key for a new flight.',409);
+      tx.create(ref, registration);
       return { ...registration, uid: undefined, reviewUrl: `${this.appOrigin}/connect/imbewu?site=${encodeURIComponent(input.siteId)}`, next: 'Inspect the registered original and saved feature outlines in ImbewuField. It remains a historical evidence draft; current map generation uses the app’s existing baseline implementation.' };
     });
   }
@@ -31,8 +35,8 @@ export class ConnectorRegistrations {
     return { registrations: await this.forAccount(c.grant.uid, siteId) };
   }
   async forAccount(uid: string, siteId: string) {
-    const rows = await this.store.db.collection('assistant_registrations').where('uid', '==', uid).limit(101).get();
-    if (rows.size > 100) fail('This account needs a filtered registration view.', 422);
+    const rows = await this.store.db.collection('assistant_registrations').where('uid', '==', uid).where('siteId', '==', siteId).limit(101).get();
+    if (rows.size > 100) fail('This garden needs a filtered registration view.', 422);
     return rows.docs.map(d => d.data()).filter(r => r.siteId === siteId).map(({ uid: _uid, ...r }) => r);
   }
 }

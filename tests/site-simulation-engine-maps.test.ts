@@ -32,6 +32,11 @@ test('a legend lists only what the design has', () => {
   const swale = { id: 's', name: 'Swale', kind: 'swale', type: 'line', pts: [[0, 0], [5, 0]], widthM: 1, stage: 'earthworks', existing: false, maps: ['water', 'earthworks', 'phasing'] } as unknown as SimObject;
   const s = scene({ objects: [boundary, swale] });
   assert.equal(sortOf(swale), 'swale');
-  assert.deepEqual(mapKeys('water', s).map((k) => k.label), ['Swale', 'Overflow, downhill']);
+  // A drawn swale survives a missing survey. The example tilt must never imply an outlet.
+  assert.deepEqual(mapKeys('water', s).map((k) => k.label), ['Swale']);
+  const reported = { ...s, slopeBasis: 'site-report' as const };
+  assert.deepEqual(mapKeys('water', reported).map((k) => k.label), ['Swale', 'Possible downhill flow']);
+  assert.deepEqual(mapKeys('earthworks', s).filter(k => k.shape === 'arrow'), []);
+  assert.deepEqual(mapKeys('earthworks', reported).filter(k => k.shape === 'arrow').map(k => k.label), ['Possible run-off']);
   assert.deepEqual(mapKeys('phasing', s).map((k) => k.label), ['Earthworks']);
 });

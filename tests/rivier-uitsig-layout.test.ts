@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RIVIER_MAP_CAMERA, RIVIER_MAP_LINK, rivierGround, rivierSatelliteFrame } from '../lib/rivier-satellite.ts';
+import { describeRivierImageryProvenance, RIVIER_MAP_CAMERA, RIVIER_MAP_LINK, rivierGround, rivierSatelliteFrame } from '../lib/rivier-satellite.ts';
+import { ESRI_ATTRIBUTION, MAPBOX_ATTRIBUTION } from '../lib/basemap-imagery.ts';
 import { makeMercatorProjector } from '../lib/design-canvas.ts';
 import type { FeatureCollection, Polygon } from 'geojson';
 import { fieldBlockRectangleFootprint } from '../lib/bed-block.ts';
@@ -16,6 +17,32 @@ const seeds = buildRivierUitsigStorageSeeds();
 const raw = JSON.parse(seeds[`imbewu_design_canvas_${RIVIER_UITSIG_SITE_ID}`]);
 const canvas = normaliseCanvasState(raw, RIVIER_UITSIG_SITE_ID);
 assert.ok(canvas);
+
+test('Rivier highlights the image on screen throughout a failed source switch and its retry', () => {
+  const view = { satellite: true, safe: false, failed: false, loading: false, alternative: false,
+    canCompare: true, credit: MAPBOX_ATTRIBUTION };
+  const fallback = describeRivierImageryProvenance({ ...view, imageryError: 'Esri denied access.' });
+  assert.equal(fallback.active, 'mapbox');
+  assert.equal(fallback.providerLabel, MAPBOX_ATTRIBUTION);
+  assert.match(fallback.captureDateNote, /unknown/);
+  assert.match(fallback.fallbackNotice ?? '', /denied.*Showing Mapbox.*Esri to retry/);
+  const retrying = describeRivierImageryProvenance({ ...view, loading: true });
+  assert.equal(retrying.active, 'mapbox');
+  assert.match(retrying.fallbackNotice ?? '', /Trying Esri/);
+  const recovered = describeRivierImageryProvenance({ ...view, credit: ESRI_ATTRIBUTION });
+  assert.equal(recovered.active, 'esri');
+  assert.equal(recovered.fallbackNotice, null);
+  assert.match(recovered.captureDateNote, /archive/);
+  const failedSwitch = describeRivierImageryProvenance({ ...view, alternative: true, credit: ESRI_ATTRIBUTION });
+  assert.equal(failedSwitch.active, 'esri');
+  assert.match(failedSwitch.fallbackNotice ?? '', /Mapbox to retry/);
+  for (const change of [{ alternative: true }, { canCompare: false }]) {
+    assert.equal(describeRivierImageryProvenance({ ...view, ...change }).fallbackNotice, null);
+  }
+  for (const change of [{ failed: true }, { safe: true }, { satellite: false }, { loading: true, credit: undefined }]) {
+    assert.equal(describeRivierImageryProvenance({ ...view, ...change }).active, undefined);
+  }
+});
 
 test('the four approximate fields produce the same blank frame at readback', () => {
   assert.equal(designSiteIdFromLocation(RIVIER_UITSIG_SITE), RIVIER_UITSIG_SITE_ID);

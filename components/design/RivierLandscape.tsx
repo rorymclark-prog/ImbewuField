@@ -1,26 +1,43 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { basemapAttribution, fetchBasemapForFrame, type BasemapFrame } from '@/lib/basemap-imagery';
+import {
+  basemapAttribution, ComparisonTileError, fetchBasemapForFrame, MAPBOX_ATTRIBUTION, type BasemapFrame,
+} from '@/lib/basemap-imagery';
 import { buildSatelliteUrl, fetchImageAsDataUrl } from '@/lib/design-canvas';
 import { RIVIER_UITSIG_FIELDS, rivierDrawing, samplePoint } from '@/lib/rivier-uitsig-layout';
 import { rivierSatelliteFrame } from '@/lib/rivier-satellite';
 
-const credit = basemapAttribution() || '© Mapbox © OpenStreetMap';
+const esriCredit = basemapAttribution();
 const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
 
-export const canCompareImagery = Boolean(token && basemapAttribution());
+export const canCompareImagery = Boolean(token && esriCredit);
 
-async function loadImage(frame: BasemapFrame, alternative: boolean) {
+type AerialImage = { data: string; credit: string };
+type Preview = { image?: AerialImage; error?: string };
+
+async function loadImage(frame: BasemapFrame, alternative: boolean, previous?: Preview): Promise<Preview> {
   const { centerLng, centerLat, zoom, imgW, imgH } = frame;
-  const url = token ? buildSatelliteUrl(centerLng, centerLat, zoom, imgW, imgH, token) : '';
-  const mapbox = (source: string) => source ? fetchImageAsDataUrl(source) : Promise.reject(new Error('Satellite unavailable'));
-  if (alternative) return { data: await mapbox(url), credit: '© Mapbox © OpenStreetMap' };
+  const image = previous?.image;
+  let error: string | undefined;
+  if (!alternative && esriCredit) {
+    if (image?.credit === esriCredit) return { image };
+    try {
+      const data = await fetchBasemapForFrame(frame, '', fetchImageAsDataUrl, previous ? 'comparison' : 'preview');
+      return { image: { data, credit: esriCredit } };
+    } catch (cause) {
+      error = cause instanceof ComparisonTileError ? cause.message : 'Esri could not load this view.';
+    }
+  }
+  // An unsuccessful retry must never discard (or download again) the working
+  // Mapbox frame. Only the exact same ground can be reused here.
+  if (image?.credit === MAPBOX_ATTRIBUTION) return { image, error };
+  if (!token) return { error };
   try {
-    return { data: await fetchBasemapForFrame(frame, url, mapbox, true), credit };
-  } catch (error) {
-    if (!basemapAttribution() || !url) throw error;
-    return { data: await mapbox(url), credit: '© Mapbox © OpenStreetMap' };
+    const url = buildSatelliteUrl(centerLng, centerLat, zoom, imgW, imgH, token);
+    return { image: { data: await fetchImageAsDataUrl(url), credit: MAPBOX_ATTRIBUTION }, error };
+  } catch {
+    return { image, error: error ?? 'Mapbox could not load this view.' };
   }
 }
 
@@ -29,23 +46,27 @@ async function loadImage(frame: BasemapFrame, alternative: boolean) {
 let pending: { key: string; request: ReturnType<typeof loadImage> } | undefined;
 export function useRivierSatellite(drawing: BasemapFrame | null, wide = false, alternative = false) {
   const [attempt, retry] = useState(0);
-  const [result, setResult] = useState<{ key: string; image?: { data: string; credit: string } }>();
-  const key = drawing ? JSON.stringify([rivierSatelliteFrame(drawing, wide), alternative]) : '';
+  const [result, setResult] = useState<Preview & { key: string; extent: string }>();
+  const extent = drawing ? JSON.stringify(rivierSatelliteFrame(drawing, wide)) : '';
+  const key = JSON.stringify([extent, alternative, attempt]);
+  const previous = result?.extent === extent ? result : undefined;
+  const image = previous?.image;
+  const loading = !!extent && result?.key !== key;
   useEffect(() => {
-    if (!key) return;
+    if (!loading) return;
     let current = true;
-    if (pending?.key !== key) pending = { key, request: loadImage(JSON.parse(key)[0], alternative) };
+    if (pending?.key !== key) pending = { key, request: loadImage(JSON.parse(extent), alternative, previous) };
     const { request } = pending;
-    request.then(image => { if (current) setResult({ key, image }); },
-      () => { if (current) setResult({ key }); }).finally(() => {
+    request.then(preview => { if (current) setResult({ key, extent, ...preview }); },
+      () => { if (current) setResult({ key, extent, image }); }).finally(() => {
       if (pending?.request === request) pending = undefined;
     });
     return () => { current = false; };
-  }, [key, attempt, alternative]);
+  }, [key, extent, loading, alternative, previous, image]);
   return {
-    image: result?.key === key ? result.image : undefined,
-    failed: result?.key === key && !result.image,
-    retry: () => { setResult(undefined); retry(n => n + 1); },
+    image, loading, error: result?.key === key ? result.error : undefined,
+    failed: result?.key === key && !image,
+    retry: () => retry(n => n + 1),
   };
 }
 

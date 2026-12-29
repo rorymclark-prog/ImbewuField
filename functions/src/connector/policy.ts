@@ -1,12 +1,37 @@
 import { createHash, randomBytes } from 'crypto';
 
+export const CONNECTOR_VERSION = '1.5.10';
 export const SCOPES = {
-  'field:read': 'Read selected sites, designs, surveys, evidence and render progress',
-  'field:write': 'Edit site notes and existing feature labels/status, and attach original files',
+  'field:read': 'Read selected sites, designs, surveys, evidence, requested test results and render progress',
+  'field:write': 'Edit site notes and existing feature labels/status, attach original files and log requested test results',
+  'field:design': 'Create editable designs, draw boundaries and features, and move proposed trees and infrastructure on selected sites',
+  'field:survey': 'Prepare, discard and submit surveys on selected sites',
+  'field:harvest': 'Add confirmed personal harvests to My records across your account',
+  'field:create': 'Create private gardens. Your choice of garden access determines which ones the assistant can use.',
+  'field:records': 'Read your synced expense, sales and harvest summaries across ALL sites and any financial copy you share with this connection',
+  'field:costs': 'Add confirmed costs to your personal records. This does not make payments.',
+  'field:learning': 'Read your own learning progress and assignments',
+  'field:network': 'Read consent and record coverage for my NGO portfolio in grouped counts, without grower details',
   'field:org': 'Read permitted organisation production observations and summaries',
+  'field:programme': 'Read authorised programme training totals and milestone progress, without registers, photos or evidence notes',
+  'field:cohort': 'Read totals for the learners assigned to me as a mentor, without a list of names, answers or contact details',
+  'field:questionnaires': 'Read questionnaire titles and submission counts for my organisation, without responses or participant details',
+  'field:assessments': 'Read permitted programme assessment summaries without individual answers or participant details',
+  'field:visit-write': 'Match a participant by name in my assigned team and record a new visit with my supplied observations and follow-up. No roster or photos',
+  'field:visits': 'Read visit and follow-up totals for my assigned team or the organisation I manage, without names, notes or photos',
   'field:operator': 'Read platform health and manage the AI map kill switch (platform owner only)',
 } as const;
 export type Scope = keyof typeof SCOPES;
+// Hosts can request every advertised permission. In particular, selecting a
+// garden does not by itself give a client access to the owner's whole ledger.
+export const GARDEN_SCOPES = ['field:read','field:create','field:write','field:design','field:survey'];
+export const OPTIONAL_SCOPES = Object.keys(SCOPES).filter(s=>s!=='field:read' && s!=='field:operator');
+export function consentScopes(requested: string[], selected: unknown = []): string[] {
+  if (!Array.isArray(selected) || selected.some(s => !OPTIONAL_SCOPES.includes(s) || !requested.includes(s))) {
+    fail('Select only the optional permissions requested by this assistant.', 403);
+  }
+  return requested.filter(s => !OPTIONAL_SCOPES.includes(s) || selected.includes(s));
+}
 // Some hosts request every advertised scope. Owner controls need a separate,
 // explicit request so ordinary accounts can complete their connection.
 export const CUSTOMER_SCOPES = Object.keys(SCOPES).filter(scope => scope !== 'field:operator');
@@ -22,7 +47,7 @@ export function identifier(v: unknown): string {
   return v;
 }
 export function scopes(input?: string[]): Scope[] {
-  const values = input?.length ? [...new Set(input)] : ['field:read'];
+  const values = input?.length ? [...new Set(input)] : [...GARDEN_SCOPES];
   if (values.some(v => !Object.prototype.hasOwnProperty.call(SCOPES, v))) fail('Unsupported permission.');
   if (!values.includes('field:read')) values.unshift('field:read');
   return values as Scope[];

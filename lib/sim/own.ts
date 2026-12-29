@@ -105,7 +105,7 @@ export function buildOwnSimulation({ state, location, savedPlace, tracedShapes =
   };
   // The simulator needs no site id, and only a rough latitude for the sun, so no exact position goes with it.
   const full = buildSimScene(drawn, site);
-  const scene: SimScene = { ...full, siteId: 'own-design', latDeg: Math.round(full.latDeg * 10) / 10 };
+  const scene: SimScene = { ...full, directionUnconfirmed: elevation?.directionConfidence === 'unconfirmed', siteId: 'own-design', latDeg: Math.round(full.latDeg * 10) / 10 };
   const planOptions: PlanOptions = cropPlan?.plantings?.length ? { cropPlan } : {};
   const plan = buildSimPlan(scene, planOptions);
   const tour = buildSimTour(scene, plan);

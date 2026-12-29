@@ -2,7 +2,6 @@
 import { useLanguage } from '@/lib/i18n';
 import { reportUiText, reportUiDate } from '@/lib/report-localisation';
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { Play } from 'lucide-react';
 import { setSimulationSite, simulateHref } from '@/lib/sim/own-link';
 import type { StoredSheetMeta } from '@/lib/sheet-store';
@@ -72,7 +71,19 @@ export default function ReportMapStocktake({ maps, selectedIds, siteId, scope, d
           <label><input type="checkbox" checked={!!included} disabled={disabled || !picked || notNeeded} onChange={e => picked && onSelect(e.target.checked ? replaceSelection(picked.id) : selectedIds.filter(id => id !== picked.id))} />{tr('Include in report', 'Faka embikweni')}</label>
           {picked && <button disabled={disabled} onClick={() => onOpen(picked)}>{tr('Inspect map', 'Hlola imephu')}</button>}
           <a href={`${designUrl}&reportStep=${type.step}`} target="_blank" rel="noopener noreferrer">{tr('Open design', 'Vula umklamo')} →</a>
-          {picked && REPORT_MAP_TYPES.some(t => t.key === type.key) && <Link className={styles.simulate} href={simulateHref(type.key)} onClick={() => setSimulationSite(siteId)}><Play size={15} aria-hidden />{uiLanguage === 'zu' ? 'Lingisa le mephu' : 'Simulate this map'}</Link>}
+          {/* A simulation needs this tab's selection. Do not prefetch it for
+              every report row or navigate if the selected site could not be stored. */}
+          {picked && REPORT_MAP_TYPES.some(t => t.key === type.key) && (
+            <button type="button" className={styles.simulate} disabled={disabled} onClick={() => {
+              if (!setSimulationSite(siteId)) {
+                setError('Could not open this site. Check browser storage and try again.');
+                return;
+              }
+              window.location.assign(simulateHref(type.key));
+            }}>
+              <Play size={15} aria-hidden />{uiLanguage === 'zu' ? 'Lingisa le mephu' : 'Simulate this map'}
+            </button>
+          )}
         </div>
       </div>;
     })}</div>

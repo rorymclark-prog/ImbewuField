@@ -1,0 +1,131 @@
+Tour
+Back
+Task Planner
+
+DECEMBER
+
+Garden planner
+
+Review your planned jobs and take field notes as you go.
+
+Open journal
+Garden project progress
+Dated work from your estimates
+
+These planned dates come from saved grower cycles and checked design measurements. They are your estimates, not observed work or local farming approval.
+
+DEMO — example planning data
+
+Check saved cycles and designs
+Download all checked planned dates
+
+One calendar file for the planned dates shown here, including checklist items marked done. These are estimates, not recorded work.
+
+Crop progress reports
+
+Planned field entry for Lettuce
+
+2026-10-01 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-10-01 · Planning purpose: buyer target.
+
+Mark checklist item done
+Download planned-date calendar
+Record what happened
+
+Planned first pick for Lettuce
+
+2026-11-02 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-11-02 · Planning purpose: buyer target.
+
+Mark checklist item done
+Download planned-date calendar
+Link recorded harvest
+Record what happened
+Link an existing harvest
+
+Choose the record for this crop cycle and enter the day you picked it. Each option shows when the record was entered.
+
+The link is private to your account. Your crop progress report can include the harvest date and recorded quantity.
+
+Harvest record
+Choose a harvest record
+Lettuce · 6 kg · entered 2026-11-02 (UTC)
+Actual harvest date
+I confirm this record and picking date belong to this crop cycle.
+Link harvest record
+Cancel harvest link
+
+Planned picking end boundary for Lettuce
+
+2026-11-05 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-11-05 · Exclusive end boundary · not recorded work · Planning purpose: buyer target.
+
+Mark checklist item done
+Download planned-date calendar
+Record what happened
+
+Planned field-clear boundary for Lettuce
+
+2026-11-06 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-11-06 · Exclusive end boundary · not recorded work · Planning purpose: buyer target.
+
+Mark checklist item done
+Download planned-date calendar
+Record what happened
+
+Planned next-entry boundary for Lettuce
+
+2026-11-10 (UTC date)
+
+A1 · Salad greens · Planned from your own estimates · 2026-11-10 · Availability boundary only · not a new planting or confirmation that the bed is free · Planning purpose: buyer target.
+
+Mark checklist item done
+Download planned-date calendar
+Record what happened
+
+Checklist ticks do not record sowing, harvest, stock or sales. End boundaries and next-entry dates describe the planned interval; they do not start another planting.
+
+Catalogue-derived jobs are unavailable for 1 saved sowing entry without a supported country or workspace basis. The saved entries remain in your plan.
+
+Review country and planning references
+Jan
+0
+Feb
+0
+Mar
+0
+Apr
+0
+May
+0
+Jun
+0
+Jul
+0
+Aug
+0
+Sep
+0
+Oct
+0
+Nov
+0
+Dec
+0
+0 JOBS IN DECEMBER
+Current month
+
+Nothing due from your crop plan in December.
+
+Manage crops & beds
+Lima, your planting helper
+Ask for help
+Photo
+Home
+Map
+Records
+Account

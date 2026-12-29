@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   ARCGIS_API_KEY,
+  retryComparisonTile,
   ESRI_MAX_NATIVE_ZOOM,
   esriTileUrl,
   fetchEsriBasemapDataUrl,
@@ -196,4 +197,144 @@ test('a deep frame zoom still samples tiles Esri actually holds', () => {
     assert.ok(plan.tileZoom <= ESRI_MAX_NATIVE_ZOOM, `frame zoom ${z} sampled at ${plan.tileZoom}`);
     assert.ok(plan.outW > 0 && plan.outH > 0 && Number.isFinite(plan.scale) && plan.scale > 0);
   }
+});
+
+test('Studio falls back once when every Esri tile fails and a Mapbox URL is configured', async (t) => {
+  const priorKey = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+  const moduleUrl = new URL('../lib/basemap-imagery.ts', import.meta.url);
+  moduleUrl.searchParams.set('fixture', 'licensed-tiles');
+  process.env.NEXT_PUBLIC_ARCGIS_API_KEY = 'fixture-esri-key';
+  const { ESRI_ATTRIBUTION, fetchBasemapForFrame, fetchStudioBasemap } = await import(moduleUrl.href)
+    .finally(() => {
+      if (priorKey === undefined) delete process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+      else process.env.NEXT_PUBLIC_ARCGIS_API_KEY = priorKey;
+    }) as typeof import('../lib/basemap-imagery.ts');
+
+  const frame = { centerLng: LON, centerLat: LAT, zoom: 15, imgW: IMG_W, imgH: IMG_H };
+  const expectedTiles = tileCount(planEsriTiles(LON, LAT, frame.zoom, IMG_W, IMG_H));
+  assert.ok(expectedTiles > 1, 'this frame needs multiple tiles to test incomplete imagery');
+  let loadCount = 0;
+  let successCount = 0;
+  const drawImage = t.mock.fn();
+  const toDataURL = t.mock.fn(() => 'data:image/jpeg;base64,esri');
+  const fetchMapbox = t.mock.fn(async (_url: string) => 'data:image/jpeg;base64,mapbox');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const originalImage = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  function restoreGlobal(name: 'document' | 'Image', descriptor?: PropertyDescriptor) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else Reflect.deleteProperty(globalThis, name);
+  }
+  t.after(() => {
+    restoreGlobal('document', originalDocument);
+    restoreGlobal('Image', originalImage);
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => ({ fillRect() {}, drawImage }), toDataURL }) },
+  });
+  Object.defineProperty(globalThis, 'Image', {
+    configurable: true,
+    value: class {
+      onload?: () => void;
+      onerror?: () => void;
+
+      set src(_url: string) {
+        const succeeds = ++loadCount <= successCount;
+        queueMicrotask(() => { if (succeeds) this.onload?.(); else this.onerror?.(); });
+      }
+    },
+  });
+
+  const mapboxUrl = 'https://example.test/configured-mapbox-frame';
+  assert.deepEqual(await fetchStudioBasemap(frame, mapboxUrl, fetchMapbox), {
+    dataUrl: 'data:image/jpeg;base64,mapbox',
+    attribution: '© Mapbox © OpenStreetMap',
+  });
+  assert.equal(loadCount, expectedTiles);
+  assert.deepEqual(fetchMapbox.mock.calls.map(({ arguments: args }) => args), [[mapboxUrl]]);
+  assert.equal(toDataURL.mock.callCount(), 0, 'a mosaic of only grey gap fill must not be encoded');
+
+  await assert.rejects(() => fetchStudioBasemap(frame, '', fetchMapbox), /No satellite tiles loaded/);
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'an unavailable fallback must not be requested');
+
+  loadCount = 0;
+  successCount = 1;
+  assert.deepEqual(await fetchStudioBasemap(frame, '', fetchMapbox), {
+    dataUrl: 'data:image/jpeg;base64,esri',
+    attribution: ESRI_ATTRIBUTION,
+  });
+  assert.equal(loadCount, expectedTiles);
+  assert.equal(drawImage.mock.callCount(), 1);
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'a licensed Esri-only setup needs no Mapbox URL');
+
+  loadCount = 0;
+  await assert.rejects(() => fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox, true), /Satellite tile unavailable/);
+  assert.equal(loadCount, expectedTiles);
+  assert.equal(toDataURL.mock.callCount(), 1, 'strict consumers must reject incomplete imagery before encoding');
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'strict consumers keep their existing provider policy');
+
+  // Rivier must identify a rejected key without replaying every failed tile.
+  // A later explicit comparison should bypass the cached denial and decode
+  // the fresh tiles, exactly once per missing patch.
+  const fetch = t.mock.method(globalThis, 'fetch', async (_: unknown, init?: RequestInit) => {
+    assert.equal(init?.cache, 'default');
+    return Response.json({ error: { code: '498', message: 'private-provider-diagnostic' } });
+  });
+  await assert.rejects(() => fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox, 'preview'),
+    (e: Error) => e.message.includes('denied') && !e.message.includes('private-provider-diagnostic'));
+  assert.equal(fetch.mock.callCount(), expectedTiles);
+  assert.equal(toDataURL.mock.callCount(), 1, 'unavailable tiles must leave the working frame intact');
+  fetch.mock.mockImplementation(async (_?: unknown, init?: RequestInit) => {
+    assert.equal(init?.cache, 'reload');
+    return new Response('fresh', { headers: { 'Content-Type': 'image/jpeg' } });
+  });
+  const decoded: string[] = [];
+  Object.defineProperty(globalThis, 'Image', {
+    configurable: true,
+    value: class {
+      onload?: () => void;
+      onerror?: () => void;
+      set src(url: string) {
+        if (url.startsWith('blob:')) { decoded.push(url); this.onload?.(); }
+        else this.onerror?.();
+      }
+    },
+  });
+  assert.equal(await fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox, 'comparison'), 'data:image/jpeg;base64,esri');
+  assert.equal(fetch.mock.callCount(), 2 * expectedTiles);
+  assert.equal(decoded.length, expectedTiles);
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'a successful retry must not fetch Mapbox');
+});
+
+test('copied line endings do not enable a blank Esri provider or corrupt a signed tile request', async () => {
+  const prior = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+  try {
+    for (const [index, raw] of ['  \r\n', 'fixture\n', 'fixture\\r\\n'].entries()) {
+      process.env.NEXT_PUBLIC_ARCGIS_API_KEY = raw;
+      const url = new URL('../lib/basemap-imagery.ts', import.meta.url);
+      url.searchParams.set('line-ending', String(index));
+      const imagery = await import(url.href) as typeof import('../lib/basemap-imagery.ts');
+      assert.equal(imagery.satelliteProvider(), index === 0 ? 'mapbox' : 'esri');
+      assert.equal(imagery.ARCGIS_API_KEY, index === 0 ? '' : 'fixture');
+    }
+  } finally {
+    if (prior === undefined) delete process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+    else process.env.NEXT_PUBLIC_ARCGIS_API_KEY = prior;
+  }
+});
+
+test('a failed satellite comparison retries outside cache and reports the cause without disclosing a signed URL', async t => {
+  const url = 'https://example.invalid/?token=test-only';
+  const fetch = t.mock.method(globalThis, 'fetch', async (_: unknown, init?: RequestInit) => {
+    assert.equal(init?.cache, 'reload');
+    assert.equal(init?.credentials, 'omit');
+    return new Response('fixture', { headers: { 'Content-Type': 'image/jpeg' } });
+  });
+  assert.equal(await (await retryComparisonTile(url)).text(), 'fixture');
+  for (const [status, code, cause] of [[200, 498, /denied/], [403, 403, /denied/], [429, 429, /limit/], [404, 404, /no image/]] as const) {
+    fetch.mock.mockImplementation(async () => Response.json({ error: { code, message: url } }, { status }));
+    await assert.rejects(retryComparisonTile(url), (e: Error) => cause.test(e.message) && !e.message.includes('test-only'));
+  }
+  fetch.mock.mockImplementation(async () => { throw new Error(url); });
+  await assert.rejects(retryComparisonTile(url), (e: Error) => /reach Esri/.test(e.message) && !e.message.includes('test-only'));
 });

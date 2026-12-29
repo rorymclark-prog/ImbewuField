@@ -5,7 +5,7 @@ import {
   Points, ShaderMaterial, Sprite, Vector3,
 } from 'three';
 import { ZONE_DEFS } from '../../lib/design-elements';
-import { INK, STAGE_COLORS, STAGE_NAMES, sortOf, windColor, zoneColor, type MapSort } from '../../lib/sim/map-colors';
+import { INK, STAGE_COLORS, STAGE_NAMES, showDownhillGuide, sortOf, windColor, zoneColor, type MapSort } from '../../lib/sim/map-colors';
 import { boundaryRing, contentRing, fallDirection, sectionLine } from '../../lib/sim/section';
 import type { SimMapId, SimObject, SimScene, SimView, StageId } from '../../lib/sim/types';
 import type { Built } from './engine-build';
@@ -293,13 +293,13 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
     const { a, b } = sectionLine(scene);
     ribbon([a, b], W * 1.2, INK.section, 7.6, { dash: Math.max(0.7, E / 40), ghost: 0.5 });
     say('A', a[0], a[1], 58, INK.section, 0.3); say('B', b[0], b[1], 58, INK.section, 0.3);
-    if (scene.slopePct > 0) {
+    if (showDownhillGuide(scene)) {
       const ax: Pt = [-dh[1], dh[0]], side = Math.min(hx, hz) * 0.5, len = Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.3;
       let m: Pt = [(a[0] + b[0]) / 2 + ax[0] * side, (a[1] + b[1]) / 2 + ax[1] * side];
       if (!inRing(bring, m[0], m[1])) m = [(a[0] + b[0]) / 2 - ax[0] * side, (a[1] + b[1]) / 2 - ax[1] * side];
       arrow([m[0] - dh[0] * len / 2, m[1] - dh[1] * len / 2], [m[0] + dh[0] * len / 2, m[1] + dh[1] * len / 2], W * 2.4, INK.fall, 7.8, 0.85);
       const way = COMPASS[Math.round((((scene.aspectDeg % 360) + 360) % 360) / 45) % 8];
-      say(`Falls ${+scene.slopePct.toFixed(1)} % ${way}${scene.slopeBasis === 'example-assumption' ? ' (example figure)' : ''}`, m[0], m[1], 60, '#fbf7ec', 0.4);
+      say(`Falls ${+scene.slopePct.toFixed(1)} % ${way}`, m[0], m[1], 60, '#fbf7ec', 0.4);
     }
   }
 
@@ -397,7 +397,7 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
         ribbon(o.pts, hw * 1.9, INK.swale, 4, { opacity: 0.62, ghost: 0.18, lift: 0.07 });
         outlined.add(o.id);
         const a = o.pts[0], b = o.pts[o.pts.length - 1], low = ground.base(a[0], a[1]) < ground.base(b[0], b[1]) ? a : b;
-        if (scene.slopePct > 0) overflow([low[0] + dh[0] * (hw + 0.2), low[1] + dh[1] * (hw + 0.2)], 2.4);
+        if (showDownhillGuide(scene)) overflow([low[0] + dh[0] * (hw + 0.2), low[1] + dh[1] * (hw + 0.2)], 2.4);
       } else if (o.type === 'line') {
         const drip = sort === 'drip', grey = sort === 'greywater';
         path(o.id, o.pts, drip ? W * 0.85 : W * 1.25, drip ? INK.drip : grey ? INK.greywater : INK.pipe, 9, { ghost: 0.7, lift: 0.14, ...(grey ? { dash: 0.9 } : drip ? { dash: 0.45 } : {}) });
@@ -418,7 +418,7 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
         if (sort === 'storage') disc(s.c[0], s.c[1], Math.max(0.4, s.ring ? Math.hypot(s.ring[0][0] - s.c[0], s.ring[0][1] - s.c[1]) : 1), INK.swale, 0.4, 4.2);
       }
     }
-    if (scene.slopePct > 0) for (const it of stores) {
+    if (showDownhillGuide(scene)) for (const it of stores) {
       const s = shapeOf(it), r = Math.max(...s.ring!.map((q) => (q[0] - s.c[0]) * dh[0] + (q[1] - s.c[1]) * dh[1]));
       overflow([s.c[0] + dh[0] * (r + 0.3), s.c[1] + dh[1] * (r + 0.3)], 1.9);
     }
@@ -442,7 +442,7 @@ export function makeMaps(scene: SimScene, ground: Ground, reduced: boolean): Map
         if (!view!.maps.includes('water')) ribbon(o.pts, hw * 1.9, INK.dug, 3, { opacity: 0.85, ghost: 0.2 });
         ribbon(offset(o.pts, hw + bw * 0.55), bw, INK.raised, 3.1, { opacity: 0.9, ghost: 0.2, lift: 0.1 });
         outlined.add(o.id);
-        if (scene.slopePct > 0) {
+        if (showDownhillGuide(scene)) {
           const run = walk(o.pts, 1), n = Math.max(1, Math.round(lineLength(o.pts) / 6));
           for (let k = 0; k < n; k++) {
             const q = run[Math.min(run.length - 1, Math.round((k + 0.5) / n * (run.length - 1)))];

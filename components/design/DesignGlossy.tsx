@@ -138,11 +138,10 @@ import {
   sheetLegendPanelMetrics,
   balancedLegendColumnRanges,
   countedLegendText,
-  fitLegendFontSize,
+  fitLegendFooterFontSize,
   layoutLegendColumn,
-  legendHeightFillRatio,
+  LEGEND_ROW_FONT_FLOOR,
   legendFooterFontSize,
-  waterBudgetFooterFontSize,
   legendWrapWords,
   legendMaxFontSize,
   legendRowFontSize,
@@ -191,6 +190,7 @@ import {
   paperSheetCanvas,
   styleSheetLegendWidth,
 } from '@/lib/reference-presentation';
+import { canonicalJson } from '@/lib/shape-sync/protocol';
 import { activeAccountUid } from '@/lib/account-local-storage';
 import { editSheetPins, loadSheetMetas, loadSheetImage, loadSheetComparison, patchSheetThumb, saveSheet, deleteSheet, clearSheets, type SheetProvider, type SheetResultKind } from '@/lib/sheet-store';
 import { backfillThumbnails } from '@/lib/gallery-thumbnails';
@@ -10119,7 +10119,7 @@ async function composeSectorSheet(
         model: deriveSectorModel(site,frame.centerLat,frame.centerLng), placeName,
         mPerImagePx: renderFrame.mPerPx / SCALE, aiArtwork: baseImage !== null,
         contourNote: sheetContours.status === 'ok' ? `Contour heights in metres · ${sheetContours.intervalM} m interval · regional DEM.` : 'Contour elevations unavailable for this site.',
-        attribution: baseline ? 'Historic drone photograph: Imbewu project archive; roof-aligned, not surveyed. Unphotographed areas remain blank.' : renderFrame.satDataUrl ? basemapAttribution() : '',
+        attribution: baseline ? 'Historic drone photograph: Imbewu project archive; roof-aligned, not surveyed. Unphotographed areas remain blank.' : renderFrame.satDataUrl ? renderFrame.satAttribution ?? basemapAttribution() : '',
       });
       return drainCanvasToDataUrl(page,'image/png');
     } finally { releaseCanvas(canvas); releaseCanvas(page); }
@@ -11734,7 +11734,7 @@ async function composeStyleSheet(
     return lines;
   };
   const footerText = options.aiArtwork
-    ? [waterUnderReview ? 'Use the exact Water map to verify pipe locations and features.' : options.obliqueArtwork ? OBLIQUE_REVIEW_NOTICE : AI_MAP_REVIEW_NOTICE, options.footerText, options.imageAttribution ?? (frame.satDataUrl ? basemapAttribution() : ''), footerStyleLabel].filter(Boolean).join('\n')
+    ? [waterUnderReview ? 'Use the exact Water map to verify pipe locations and features.' : options.obliqueArtwork ? OBLIQUE_REVIEW_NOTICE : AI_MAP_REVIEW_NOTICE, options.footerText, options.imageAttribution ?? (frame.satDataUrl ? frame.satAttribution ?? basemapAttribution() : ''), footerStyleLabel].filter(Boolean).join('\n')
     : options.footerText ? [options.footerText, footerStyleLabel].filter(Boolean).join('\n') : undefined;
   // Esri's imagery must be credited wherever it is shown — a licence term, not a courtesy — so the
   // exact-plan footer grows a fourth line for it. basemapAttribution() is '' on Mapbox, so this
@@ -11746,7 +11746,7 @@ async function composeStyleSheet(
   // plan a farmer may hand to a funder it is the more embarrassing of the two. The absence of
   // satDataUrl is the same condition drawBlueprintBase uses to lay paper instead of a photo, so the
   // credit and the picture can never disagree.
-  const attributionLine = options.imageAttribution ?? (frame.satDataUrl ? basemapAttribution() : '');
+  const attributionLine = options.imageAttribution ?? (frame.satDataUrl ? frame.satAttribution ?? basemapAttribution() : '');
   const defaultFooterText = [
     options.exactFinish && options.exactFinish !== 'detailed' ? canopyLegendNote(rows) : '',
     exactGeometry
@@ -11773,13 +11773,14 @@ async function composeStyleSheet(
   };
   // On the phone sample, a populated water budget took 785 of the 939 pixels shared with
   // the key. Fit the actual wrapped budget while reserving room for the inventory. Short
-  // budgets and the provenance notes on other sheets retain their normal print size.
-  const noteSize = filter === 'water' && options.footerBox && rows.length
-    ? waterBudgetFooterFontSize(footerFs, panelBottom - pad - legendTop, size => measureFooter(size).footerBlockH)
+  // budgets and provenance notes retain their usual print size whenever the complete key fits.
+  const sharedHeight = panelBottom - pad - legendTop;
+  const measureFooterHeight = (size: number) => measureFooter(size).footerBlockH;
+  let noteSize = filter === 'water' && options.footerBox && rows.length
+    ? fitLegendFooterFontSize(footerFs, sharedHeight, measureFooterHeight)
     : footerFs;
-  const {textFont, footerLineH, footerFactFont, footerFactLineH, footerFactLines, customFooterLines, defaultFooterLines, footerBlockH} = measureFooter(noteSize);
-  const footerTop = panelBottom - pad - footerBlockH;
-  const availableRowsH = Math.max(1, footerTop - legendTop);
+  let footer = measureFooter(noteSize);
+  let availableRowsH = sharedHeight - footer.footerBlockH;
   const contentW = maxX - lx;
   const compactSector=options.legendPresentation==='compact-sector';
   // A normal Water register reads by system. Splitting it into columns to gain a few pixels
@@ -11790,33 +11791,38 @@ async function composeStyleSheet(
   const columnGap = Math.max(10, Math.round(legendW * 0.025));
   const singleColumnTextGap = Math.round(legendW * 0.03);
   const compactColumnTextGap = Math.max(8, Math.round(legendW * 0.018));
-  const wrapLegendText = (value: string, fontSize: number, textWidth: number): string[] => {
-    ctx.font = `600 ${fontSize}px ${SHEET_BODY_FONT}`;
+  let graphemeSegmenter: Intl.Segmenter | undefined;
+  const wrapLegendText = (value: string, textWidth: number, splitLongWords = false): string[] => {
     const lines: string[] = [];
     let current = '';
     for (const word of legendWrapWords(value)) {
       const next = current ? `${current} ${word}` : word;
       if (current && ctx.measureText(next).width > textWidth) {
         lines.push(current);
-        current = word;
-      } else {
-        current = next;
+        current = '';
       }
-    }
-    if (current) lines.push(current);
-    return lines.length ? lines : [value];
-  };
-  const wrapSectionHeading = (value: string, fontSize: number, columnWidth: number): string[] => {
-    ctx.font = `800 ${fontSize}px ${REFERENCE_LABEL_FONT}`;
-    const lines: string[] = [];
-    let current = '';
-    for (const word of value.split(/\s+/)) {
-      const next = current ? `${current} ${word}` : word;
-      if (current && ctx.measureText(next).width > columnWidth) {
-        lines.push(current);
-        current = word;
-      } else {
+      if (current) {
         current = next;
+      } else if (splitLongWords && ctx.measureText(word).width > textWidth) {
+        // A farm can give something a long name. Break only the overwide token in the recovery
+        // layout, keeping combined glyphs and any regional-evidence marker with its letter.
+        if (typeof Intl.Segmenter === 'function') {
+          graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+        }
+        const token = word.replace(/\s+ᴬ$/, '');
+        const pieces = graphemeSegmenter
+          ? Array.from(graphemeSegmenter.segment(token), ({ segment }) => segment)
+          : token.match(/\P{Mark}\p{Mark}*|\p{Mark}+/gu) ?? [];
+        if (pieces.length && token !== word) pieces[pieces.length - 1] += word.slice(token.length);
+        for (const piece of pieces) {
+          if (current && ctx.measureText(current + piece).width > textWidth) {
+            lines.push(current);
+            current = '';
+          }
+          current += piece;
+        }
+      } else {
+        current = word;
       }
     }
     if (current) lines.push(current);
@@ -11835,6 +11841,7 @@ async function composeStyleSheet(
     columnWidth: number,
     symbolSize: number,
     rowTextGap: number,
+    splitLongWords: boolean,
   ) => {
     const lineH = Math.max(11, Math.round(fontSize * 1.22));
     const sectionFs = Math.max(12, Math.round(fontSize * (compactSector ? 0.65 : 0.88)));
@@ -11842,12 +11849,14 @@ async function composeStyleSheet(
     const textWidth = Math.max(1, columnWidth - symbolSize - rowTextGap);
     let previousSection: string | undefined;
     return sourceRows.map((row) => {
-      const lines = wrapLegendText(row.text, fontSize, textWidth);
+      ctx.font = `600 ${fontSize}px ${SHEET_BODY_FONT}`;
+      const lines = wrapLegendText(row.text, textWidth, splitLongWords);
       const contentHeight = Math.max(symbolSize, lines.length * lineH)
         + Math.max(2, Math.round(fontSize * (compactSector ? 0.12 : 0.22)));
       const startsSection = Boolean(row.section && row.section !== previousSection);
+      ctx.font = `800 ${sectionFs}px ${REFERENCE_LABEL_FONT}`;
       const headingLines = startsSection && row.section
-        ? wrapSectionHeading(row.section, sectionFs, columnWidth)
+        ? wrapLegendText(row.section, columnWidth, splitLongWords)
         : [];
       // One-line headings keep the previous 1.7× block exactly; wrapped headings add one normal
       // heading line at a time and are remeasured by the same column-fit pass as factual rows.
@@ -11876,34 +11885,30 @@ async function composeStyleSheet(
     rowLayout: ReturnType<typeof layoutRows>;
     columnLayout: ReturnType<typeof layoutLegendColumn>;
   };
-  const planColumns = (columnCount: number, fontSize: number): LegendColumnPlan[] => {
+  const planColumns = (
+    columnCount: number,
+    fontSize: number,
+    height: number,
+    splitLongWords: boolean,
+  ): LegendColumnPlan[] => {
     const columnWidth = (contentW - columnGap * (columnCount - 1)) / columnCount;
     const rowTextGap = columnCount === 1 ? singleColumnTextGap : compactColumnTextGap;
     const symbolSize = symbolSizeFor(fontSize, columnWidth, columnCount);
-    const provisionalRows = layoutRows(rows, fontSize, columnWidth, symbolSize, rowTextGap);
-    const measuredSlices = new Map<string, ReturnType<typeof layoutRows>>();
-    const measuredSlice = (start: number, end: number) => {
-      const key = `${start}:${end}`;
-      const cached = measuredSlices.get(key);
-      if (cached) return cached;
-      const measured = layoutRows(
-        rows.slice(start, end),
-        fontSize,
-        columnWidth,
-        symbolSize,
-        rowTextGap,
-      );
-      measuredSlices.set(key, measured);
-      return measured;
-    };
+    const measured = layoutRows(rows, fontSize, columnWidth, symbolSize, rowTextGap, splitLongWords);
+    // Only the first row of a column can gain a heading. Measure it once for each possible
+    // split instead of re-wrapping the same inventory for every candidate partition.
+    const columnStarts = measured.map((row, i) => row.headingHeight || !row.row.section
+      ? row : layoutRows([row.row], fontSize, columnWidth, symbolSize, rowTextGap, splitLongWords)[0]);
+    const prefix = [0];
+    measured.forEach(row => prefix.push(prefix[prefix.length - 1] + row.height));
     const ranges = balancedLegendColumnRanges(
-      provisionalRows.map((row) => row.height),
+      measured.map(row => row.height),
       columnCount,
-      (start, end) => measuredSlice(start, end).reduce((sum, row) => sum + row.height, 0),
+      (start, end) => prefix[end] - prefix[start + 1] + columnStarts[start].height,
     );
     const lineH = Math.max(11, Math.round(fontSize * 1.22));
     return ranges.map((range, columnIndex) => {
-      const rowLayout = measuredSlice(range.start, range.end);
+      const rowLayout = [columnStarts[range.start], ...measured.slice(range.start + 1, range.end)];
       return {
         x: lx + columnIndex * (columnWidth + columnGap),
         fontSize,
@@ -11912,22 +11917,14 @@ async function composeStyleSheet(
         columnWidth,
         rowLayout,
         columnLayout: layoutLegendColumn(
-          availableRowsH,
+          height,
           rowLayout.map((row) => ({ height: row.height })),
-          compactSector ? lineH*.4 : lineH,
+          compactSector ? lineH * .4 : lineH,
         ),
       };
     });
   };
 
-  // wrapLegendText/wrapSectionHeading only break BETWEEN words — a single word or short heading
-  // that alone is wider than the column cannot be shrunk by wrapping. A sparse legend (as little
-  // as one row) was reaching this search with an enormous height-derived ceiling (availableRowsH
-  // divided by a tiny row count), and because "WATER EARTHWORKS" / "Swale / cut-and-fill
-  // earthworks x1" never wrap into enough EXTRA lines to blow the height budget, the height-only
-  // fit accepted a font size whose individual words ran off the edge of the panel (Rory: "font
-  // size now in the legend is over sized"). Reject any candidate where a rendered line's actual
-  // width overflows its column, not just its total height.
   const columnPlanOverflowsWidth = (plan: LegendColumnPlan): boolean => {
     const bodyTextWidth = Math.max(1, plan.columnWidth - plan.textX);
     const sectionFs = Math.max(12, Math.round(plan.fontSize * (compactSector ? 0.65 : 0.88)));
@@ -11946,122 +11943,57 @@ async function composeStyleSheet(
     return false;
   };
 
-  // The old pass started at a width-derived size and only counted DOWN. That made the panel's
-  // height irrelevant for a sparse Water legend: its rows occupied a small block, then the
-  // renderer justified the unused space into giant gaps. Measure the finished row blocks at each
-  // candidate size instead. Sparse legends stay in one column, so their extra height becomes type
-  // and icon size; a dense Planting inventory keeps the existing column search and its step-down.
-  // THE CEILING MUST OBEY THE SAME SPARSE/DENSE POLICY THE REST OF THE PANEL DOES.
-  //
-  // It was availableRowsH / rows.length outright: on the Site sheet — three rows in a tall panel —
-  // that is a ceiling near 300px, and the search happily returned type that dwarfed the sheet's own
-  // title (Rory: "look at the text size for this legend", "the font ... is over sized"). Capping
-  // the search by measured WIDTH stopped the words running off the edge but did nothing about the
-  // scale, because three enormous words still fit a wide panel.
-  //
-  // lib/sheet-legend-layout.ts already owns this decision for gaps: a legend of three rows or fewer
-  // is A LIST and must stay compact; six or more is an inventory that may span the reserved height;
-  // four and five interpolate. legendHeightFillRatio IS that curve. Type now rides the same curve,
-  // so a sparse legend cannot grow past its width-derived size, and a dense one keeps the
-  // fill-the-panel behaviour that fixed the Water sheet.
-  //
-  // AND THE CURVE ALONE WAS STILL NOT ENOUGH, because it is entirely height-derived. On sheet 01
-  // and sheet 03 — four rows in a tall boundary-framed panel — the interpolated ceiling still
-  // landed near 120px, so "House / building" and "Zone 0 — Home & hub" set larger than the sheet
-  // title and wrapped over three lines each. legendMaxFontSize is the missing absolute bound: it
-  // comes from panel WIDTH, the thing that actually decides how many characters fit on a line.
-  //
-  // The row-count gate below went with it. Capping the fitting search at 8 rows is what left the
-  // Sector sheet's nine-row legend stuck at the bare floor ("the text and icons in the legend are
-  // too small") — a dense legend was denied the search entirely rather than being allowed to grow
-  // and then step back down. The step-down loop underneath already guarantees it fits.
-  //
-  // FINALLY: THE SEARCH MUST MEASURE THE LAYOUT IT WILL ACTUALLY USE. It only ever measured a
-  // ONE-COLUMN plan. A 22-row Planting inventory does not fit one column at any readable size, so
-  // the search bottomed out at the 9px floor, and the step-down loop below then started from 9 and
-  // "succeeded" immediately in two columns — 9px type with the leftover height justified into
-  // enormous gaps between rows. Rory, on exactly that sheet: "look at the legend, big spaces
-  // between items, icons way way too small and text way too small."
-  //
-  // Searching per column count fixes both symptoms at once, and they were always one bug: the
-  // space that became gaps is the space the type should have grown into. Fewest columns wins on a
-  // tie, so a sparse legend still stays a single readable list.
-  const growthCeiling = Math.round(legendMaxFontSize(typeW)*(compactSector || compactWater ? .72 : 1));
-  const fitForColumns = (columnCount: number): number => fitLegendFontSize(
-    (fontSize) => {
-      const candidate = planColumns(columnCount, fontSize);
-      if (!candidate.length || candidate.some(columnPlanOverflowsWidth)) {
-        return Number.POSITIVE_INFINITY;
-      }
-      return Math.max(...candidate.map((column) => column.columnLayout.contentBottom));
-    },
-    availableRowsH,
-    Math.max(normalFs, growthCeiling),
-    9,
-  );
-  // Keep the Water systems together when the measured single column fits. On a short
-  // export a long budget can still require a second or third column at the reading floor.
-  const oneWaterColumnFits = compactWater && planColumns(1, 9).every(
-    column => !column.columnLayout.overflow && !columnPlanOverflowsWidth(column),
-  );
-  const maxColumns = Math.min(compactSector || oneWaterColumnFits ? 1 : 3, rows.length);
-  let desiredFs = normalFs;
-  let desiredColumns = 1;
-  if (rows.length) {
-    desiredFs = 0;
-    for (let columnCount = 1; columnCount <= maxColumns; columnCount += 1) {
-      const fitted = fitForColumns(columnCount);
-      if (fitted > desiredFs) {
-        desiredFs = fitted;
-        desiredColumns = columnCount;
+  const maxColumns = Math.min(3, rows.length);
+  const growthCeiling = Math.round(legendMaxFontSize(typeW) * (compactSector || compactWater ? .72 : 1));
+  const findPlan = (height: number, columnLimit: number, splitLongWords = false): LegendColumnPlan[] => {
+    if (height <= 0) return [];
+    // Measure the columns that will actually be painted. The largest fitting type wins, with
+    // fewer columns at a tie so short registers still read together.
+    for (let fontSize = Math.max(normalFs, growthCeiling); fontSize >= LEGEND_ROW_FONT_FLOOR; fontSize -= 1) {
+      for (let count = 1; count <= columnLimit; count += 1) {
+        const columns = planColumns(count, fontSize, height, splitLongWords);
+        if (columns.every(column => !column.columnLayout.overflow && !columnPlanOverflowsWidth(column))) {
+          return columns;
+        }
       }
     }
-    if (desiredFs <= 0) desiredFs = normalFs;
-  }
+    return [];
+  };
 
   let columnPlans: LegendColumnPlan[] = [];
   if (rows.length) {
-    // Preserve legibility before compactness: a two-column 16px inventory is preferable to a
-    // one-column 9px inventory. At a shared font size, the fewest columns still wins — except the
-    // count the search above actually sized for, which is tried first so its answer is not
-    // silently discarded in favour of a one-column plan that only "fits" by being smaller.
-    // THE FALLBACK MUST NOT ACCEPT WHAT THE SEARCH REFUSED. The fitting search above rejects any
-    // candidate whose text overruns its column (columnPlanOverflowsWidth) AND targets the panel
-    // height; this loop only ever checked `columnLayout.overflow`, which is height alone. So a plan
-    // the search had already ruled out on WIDTH could be selected here — and nothing downstream
-    // reports it, because the clip rect below quietly cuts whatever crosses the panel edge. A
-    // silent crop is the worst available outcome: the sheet still looks finished, and the farmer
-    // just gets a legend row with its end sliced off.
-    //
-    // Width-clean plans are therefore tried first, at every size, before any height-only plan is
-    // considered. The second pass is kept deliberately: without it a legend with one unbreakably
-    // long word would fit nothing and hit the throw below, turning a cosmetic crop into a sheet
-    // that will not render at all. Degrade to the old behaviour, never to nothing.
-    const findPlan = (requireWidthFit: boolean): LegendColumnPlan[] => {
-      for (let fontSize = desiredFs; fontSize >= 9; fontSize -= 1) {
-        for (const columnCount of [
-          desiredColumns,
-          ...Array.from({ length: maxColumns }, (_, i) => i + 1),
-        ]) {
-          const candidate = planColumns(columnCount, fontSize);
-          if (!candidate.length) continue;
-          if (candidate.some((column) => column.columnLayout.overflow)) continue;
-          if (requireWidthFit && candidate.some(columnPlanOverflowsWidth)) continue;
-          return candidate;
-        }
-      }
-      return [];
-    };
-    columnPlans = findPlan(true);
-    if (!columnPlans.length) columnPlans = findPlan(false);
+    // Keep an ordinary Water register in one column when its systems fit. Illustrated Sector
+    // headings also prefer one column, with more available if space runs out.
+    const oneWaterColumnFits = compactWater && planColumns(1, LEGEND_ROW_FONT_FLOOR, availableRowsH, false)
+      .every(column => !column.columnLayout.overflow && !columnPlanOverflowsWidth(column));
+    columnPlans = findPlan(availableRowsH, compactSector || oneWaterColumnFits ? 1 : maxColumns);
     if (!columnPlans.length) {
-      throw new UserFacingError('Legend facts cannot fit the finished sheet at the 9px readability floor.');
+      // A full Sector provenance block can consume the whole short panel before its key is
+      // measured. Keep every note and fact by refitting the notes against the measured key.
+      // The usual shared-height split gives both room to read, and a dense key may need more.
+      const minimumRowsHeight = Math.min(...Array.from({ length: maxColumns }, (_, i) => {
+        const columns = planColumns(i + 1, LEGEND_ROW_FONT_FLOOR, 0, true);
+        return columns.some(columnPlanOverflowsWidth)
+          ? Number.POSITIVE_INFINITY
+          : Math.max(...columns.map(column => column.columnLayout.contentBottom));
+      }));
+      noteSize = fitLegendFooterFontSize(noteSize, sharedHeight, measureFooterHeight, minimumRowsHeight);
+      footer = measureFooter(noteSize);
+      availableRowsH = sharedHeight - footer.footerBlockH;
+      columnPlans = findPlan(availableRowsH, maxColumns);
+      if (!columnPlans.length) columnPlans = findPlan(availableRowsH, maxColumns, true);
+      if (!columnPlans.length) {
+        releaseCanvas(canvas);
+        throw new UserFacingError(`Legend facts cannot fit the finished sheet at the ${LEGEND_ROW_FONT_FLOOR}px readability floor.`);
+      }
     }
   }
+  const {textFont, footerLineH, footerFactFont, footerFactLineH, footerFactLines, customFooterLines, defaultFooterLines, footerBlockH} = footer;
+  const footerTop = panelBottom - pad - footerBlockH;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(lx, legendTop, maxX - lx, availableRowsH);
+  ctx.rect(lx, legendTop, maxX - lx, Math.max(0, availableRowsH));
   ctx.clip();
   for (const column of columnPlans) {
     const lineH = Math.max(11, Math.round(column.fontSize * 1.22));
@@ -12111,7 +12043,7 @@ async function composeStyleSheet(
   y = legendTop + Math.max(0, ...columnPlans.map((column) => column.columnLayout.contentBottom));
   if (!rows.length) {
     ctx.fillStyle = '#6B6355';
-    ctx.font = `italic 500 ${desiredFs}px ${SHEET_BODY_FONT}`;
+    ctx.font = `italic 500 ${normalFs}px ${SHEET_BODY_FONT}`;
     ctx.fillText('Nothing placed on this layer.', lx, y);
   }
   // Footer contract. Exact sheets state their provenance plainly; AI texture sheets retain the
@@ -13611,6 +13543,7 @@ export default function DesignGlossy({
       image: string,
       provenance: Partial<Pick<GalleryItem, 'resultKind' | 'provider' | 'model' | 'geometryLock' | 'showcase' | 'underlay' | 'jobId' | 'attemptId' | 'designRevision' | 'validationStatus' | 'rawOutputPath'>> & { siteId?: string } = {},
       originalPlan?: ComparisonSource,
+      writes?: Promise<boolean>[],
     ) => {
       const targetSiteId = provenance.siteId ?? state.siteId;
       // GalleryItem & {image: string}: fresh renders are the one case that always carries the
@@ -13645,6 +13578,8 @@ export default function DesignGlossy({
           setStorageWarning(ok ? null : `Couldn't save “${label}” to this device (storage full or unavailable) — download it before you close this tab.`);
           return ok;
         });
+      // Only a completed IndexedDB transaction counts in a device receipt.
+      writes?.push(persisted);
       void makeGalleryThumbnail(image).then(async thumb => {
         if (!thumb) return;
         setGallery(prev => gallerySiteIdRef.current === targetSiteId
@@ -14307,19 +14242,20 @@ export default function DesignGlossy({
   // Implementation & phasing sheet, dropping them all into the gallery ready to view or Print.
   // The illustrated AI Styles stay per-sheet (slow / experimental); the exact set IS the reliable
   // "all at once".
-  const generateAllSheets = useCallback(async () => {
+  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]}) => {
     setLoading('exact');
     setError(null);
     setNotice(null);
     let made = 0;
     const step = (label: string, image: string, cacheKey: string) => {
+      if (request && !request.current()) throw new Error('The active drawing changed. Request fresh maps.');
       try { saveGlossy(state.siteId, cacheKey, { image, provider: 'exact', at: new Date().toISOString() }); } catch { /* cache full — gallery still holds it */ }
       pushGallery(`${label} · Design Map`, image, {
         resultKind: 'exact',
         provider: 'exact',
         geometryLock: true,
         showcase: false,
-      });
+      }, undefined, request?.writes);
       made += 1;
       setNotice(formatDesignTranslation(t('designGlossyGeneratingProgress'), {
         count: made,
@@ -14360,12 +14296,83 @@ export default function DesignGlossy({
       setNotice(formatDesignTranslation(t('designGlossyDoneExact'), { count: made }));
       setGalleryViewId(null);
       setGalleryOpen(true);
+      return true;
     } catch (err) {
       setError(userFacingMessage(err, t('designGlossyRenderFailed'), t));
+      return false;
     } finally {
       setLoading(null);
     }
   }, [state, frame, refLayers, site, placeName, pushGallery, exactFinishes, labelMode, t]);
+
+  // A connector request can only invoke the free exact renderer. The URL is a
+  // locator, not authority. Studio proves the loaded drawing and account to the
+  // server before doing work, and the server permits just one device to claim it.
+  const startedMaps = useRef('');
+  const activeStudio = useRef({ state, loading, queueJobId, uid: renderUser?.uid });
+  activeStudio.current = { state, loading, queueJobId, uid: renderUser?.uid };
+  const studioMounted = useRef(false);
+  useEffect(() => {
+    studioMounted.current = true;
+    return () => { studioMounted.current = false; };
+  }, []);
+  useEffect(() => {
+    const requestId = /^#studioMaps=([0-9a-f]{64})$/.exec(window.location.hash)?.[1];
+    if (!requestId || startedMaps.current === requestId || state.step !== 'glossy' ||
+        !renderUser || isSampleMode() || renderUser.uid !== activeAccountUid() ||
+        loading || queueJobId || gallerySiteId !== state.siteId || galleryLoadedSiteId !== state.siteId) return;
+    const { siteId } = state;
+    const owner = renderUser.uid;
+    const stillHere = () => studioMounted.current && activeAccountUid() === owner &&
+      activeStudio.current.uid === owner && gallerySiteIdRef.current === siteId && !isSampleMode();
+    const snapshot = (s: DesignCanvasState) => canonicalJson([s.frame, s.items, s.lines, s.zones, {
+      baseMode: s.baseMode, customBase: s.customBase, useCustomBase: s.useCustomBase,
+      scaleFactor: s.scaleFactor, blankMPerPx: s.blankMPerPx,
+    }]);
+    const initial = snapshot(state);
+    const current = () => stillHere() && activeStudio.current.state.siteId === siteId &&
+      snapshot(activeStudio.current.state) === initial;
+    const send = async (payload: Record<string, unknown>) => {
+      const token = await renderUser.getIdToken();
+      if (!stillHere()) throw new Error('The active garden changed.');
+      const response = await fetch('/api/assistant/studio-maps', {
+        method: 'POST', cache: 'no-store', redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId, siteId, ...payload }),
+      });
+      if (!response.ok) throw new Error('Request unavailable.');
+      return response.json();
+    };
+    startedMaps.current = requestId;
+    void (async () => {
+      let claimId: string;
+      try {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(initial));
+        const geometryHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+        if (!current()) throw new Error('Drawing changed.');
+        const claim = await send({ action: 'claim', geometryHash });
+        if (typeof claim?.claimId !== 'string' || !claim.claimId) throw new Error('Missing receipt.');
+        claimId = claim.claimId;
+        if (stillHere() && window.location.hash === '#studioMaps=' + requestId)
+          window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      } catch {
+        if (stillHere()) setError('Could not open this map request. Check the signed-in garden and saved drawing, then request a fresh link in chat.');
+        return;
+      }
+      const writes: Promise<boolean>[] = [];
+      const available = current() && !activeStudio.current.loading && !activeStudio.current.queueJobId;
+      const complete = available && await generateAllSheets({ current, writes });
+      if (!available && stillHere()) setError('The drawing changed or another render started. Request fresh maps in chat.');
+      const saved = (await Promise.allSettled(writes)).filter(r => r.status === 'fulfilled' && r.value).length;
+      const rendered = writes.length;
+      const status = !saved ? 'failed' : complete && saved === rendered ? 'saved' : 'partial';
+      try {
+        await send({ action: 'finish', claimId, status, saved, rendered });
+      } catch {
+        if (stillHere()) setNotice('Studio saved ' + saved + ' of ' + rendered + ' maps on this device. The assistant could not confirm the result.');
+      }
+    })();
+  }, [state, renderUser, loading, queueJobId, gallerySiteId, galleryLoadedSiteId, generateAllSheets]);
 
   // "Generate ALL sheets in this style" — the AI counterpart Rory asked for ("generating all
   // images at once was best · gpt gave the best results"). Runs the full boundary-locked producer
@@ -16665,6 +16672,8 @@ export default function DesignGlossy({
     // A refusal recorded by ANY earlier mount (or the page load before the crash-reload) keeps
     // its banner standing — the component showing it remounts on every Studio step change.
     if (readResumeGaveUp(state.siteId)) setResumeGaveUp(t('designGlossyResumeGaveUp'));
+    // A one-shot request for free sheets must never resume an old AI job.
+    if (/^#studioMaps=[0-9a-f]{64}$/.test(window.location.hash)) return;
     const stored = readPersistedJobId(state.siteId);
     if (!stored) return;
     if (!resumeAttemptChargedThisPageLoad.has(state.siteId)) {
@@ -17708,7 +17717,7 @@ export default function DesignGlossy({
               </div>)}
               <button
                 type="button"
-                onClick={generateAllSheets}
+                onClick={() => void generateAllSheets()}
                 disabled={loading !== null}
                 style={{ width: '100%', minHeight: 42, padding: '9px 12px', borderRadius: 11, border: `1px solid ${GREEN}`, background: PAPER, color: GREEN, fontWeight: 800, cursor: loading !== null ? 'default' : 'pointer' }}
               >
