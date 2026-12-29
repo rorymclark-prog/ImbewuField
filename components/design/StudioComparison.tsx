@@ -34,12 +34,13 @@ export function useStudioComparison(
   const image = key && alternate?.key === key ? alternate : undefined;
   const active = image?.provider ?? original;
   const choose = async (provider: BasemapProvider) => {
-    if (!key || busy || active === provider || (provider === 'esri' ? !esri : !token)) return;
+    if (!key || busy || (provider === 'esri' ? !esri : !token)) return false;
+    if (active === provider) { setError(''); return true; }
     const generation = ++request.current;
     setError('');
     if (provider === original) {
       setAlternate(undefined);
-      return;
+      return true;
     }
     setBusy(true);
     try {
@@ -50,8 +51,10 @@ export function useStudioComparison(
       if (!data) throw Error();
       if (request.current === generation) setAlternate({ key, provider, data,
         credit: provider === 'esri' ? ESRI_ATTRIBUTION : mapboxCredit });
+      return request.current === generation;
     } catch {
       if (request.current === generation) setError(names[provider] + ' could not load this view. Try again later.');
+      return false;
     } finally {
       if (request.current === generation) setBusy(false);
     }
@@ -60,17 +63,19 @@ export function useStudioComparison(
     credit: image?.credit ?? (key && original === 'mapbox' ? mapboxCredit : undefined) };
 }
 
-export function ImageryChoice({ value }: { value: ReturnType<typeof useStudioComparison> }) {
+export function ImageryChoice({ value, photoVisible, onSatellite }: {
+  value: ReturnType<typeof useStudioComparison>; photoVisible: boolean; onSatellite(): void;
+}) {
   const { active, choose, busy, error } = value;
   if (!esri && !token) return null;
   return <div style={{borderTop:'1px solid #ffffff40', paddingTop:7, marginTop:5}}>
     <div role="group" aria-label="Satellite source" style={{display:'flex', gap:6, flexWrap:'wrap', alignItems:'center'}}>
       <span>Satellite</span>
       {(['esri', 'mapbox'] as const).map(provider => (provider === 'esri' ? esri : token) &&
-        <button key={provider} type="button" aria-pressed={active === provider} disabled={busy}
-          onClick={() => void choose(provider)}
+        <button key={provider} type="button" aria-pressed={!photoVisible && active === provider} disabled={busy}
+          onClick={async () => { if (await choose(provider)) onSatellite(); }}
           style={{minHeight:44, flex:'1 0 auto', padding:'0 8px', border:'1px solid #ffffff80', borderRadius:9,
-            background:active === provider ? '#fffdf5' : 'transparent', color:active === provider ? '#173927' : 'inherit',
+            background:!photoVisible && active === provider ? '#fffdf5' : 'transparent', color:!photoVisible && active === provider ? '#173927' : 'inherit',
             fontWeight:700, cursor:'pointer'}}>
           {names[provider]}
         </button>)}

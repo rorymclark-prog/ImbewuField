@@ -4368,7 +4368,7 @@ export default function DesignCanvas({
 
       {/* SATELLITE ⇄ BLANK on every farm; photo becomes the middle stop after upload. Blank
           retains the active ground scale, so this is the on-screen check of the printed plan. */}
-      {basePhoto && !rivierView && (
+      {basePhoto && !rivierView && !history && (
         <button
           type="button"
           aria-pressed={basePhoto.mode !== 'satellite'}
@@ -4530,6 +4530,8 @@ export default function DesignCanvas({
       )}
 
       {history && <PhotoHistory {...history} frame={frame} layer={historyLayer} comparison={comparison}
+        iconTop={(onToggleAdditive && tool === 'select' ? 156 : 108) + 48}
+        savedBase={basePhoto}
         key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame)])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds
           the iOS home-indicator safe area (see app/layout.tsx's viewport-fit=cover — without

@@ -45,6 +45,26 @@ export function readPhotoView(raw: string | null, requested: string): PhotoView 
   } catch { return initial; }
 }
 
+// A flight date is a label from the uploaded filename. Never substitute the
+// upload time or silently roll an impossible date into the following month.
+function flightDay(name: string) {
+  const match = /(?:^|[^0-9])(\d{4}-\d{2}-\d{2})(?!\d)/.exec(name);
+  if (!match) return null;
+  const date = new Date(match[1] + 'T00:00:00Z');
+  return Number.isFinite(date.valueOf()) && date.toISOString().startsWith(match[1]) ? date : null;
+}
+
+export function compareFlightNames(a: string, b: string) {
+  const x = flightDay(a), y = flightDay(b);
+  return (x && y ? x.valueOf() - y.valueOf() : Number(!!y) - Number(!!x)) || a.localeCompare(b);
+}
+
+export function flightLabel(name: string) {
+  const date = flightDay(name);
+  if (!date) return name;
+  return date.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 const frameKeys = ['centerLat', 'centerLng', 'zoom', 'imgW', 'imgH', 'mPerPx'] as const;
 export function frameKey(frame: StudioFrame) {
   return frameKeys.map(key => frame[key]).join('/');
@@ -69,7 +89,7 @@ export function studioPhotos(siteId: string, frame: StudioFrame, drafts: PhotoDr
       && ['image/jpeg', 'image/png', 'image/webp'].includes(o.mime));
     if (original) valid.push({ draft, original });
   }
-  return valid.sort((a,b) => a.original.name.localeCompare(b.original.name));
+  return valid.sort((a,b) => compareFlightNames(a.original.name, b.original.name));
 }
 
 export function originalService() {
