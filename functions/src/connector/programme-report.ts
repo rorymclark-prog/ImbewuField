@@ -12,7 +12,8 @@ const programmeSections = ['training', 'indicators'] as const;
 type ProgrammeSection = typeof programmeSections[number];
 export const programmeInput = {
   organizationId: id,
-  asOf: date.optional(),
+  from: date.optional().describe('Inclusive first day for counting training. Older indicator observations are marked Before period. Omit for cumulative totals.'),
+  asOf: date.optional().describe('Inclusive last day. Defaults to today in South Africa.'),
   publishedOnly: z.boolean().default(false),
   format: z.enum(['summary','csv','html']).default('summary'),
   sections: z.array(z.enum(programmeSections)).min(1).max(programmeSections.length)
@@ -40,8 +41,9 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
   const validated = input.safeParse(request);
   if (!validated.success) fail('Choose a valid programme, date, and report sections.');
   const today = southAfricanTodayISODate();
-  const {organizationId:org, asOf=today, format, publishedOnly, sections} = validated.data;
+  const {organizationId:org, from, asOf=today, format, publishedOnly, sections} = validated.data;
   if (asOf>today) fail('Choose a reporting date up to today.');
+  if (from && from > asOf) fail('Choose a start date on or before the reporting date.');
   const selected = sections ?? programmeSections;
   const {uid,orgId} = c.grant;
   const db = store.db;
@@ -95,50 +97,64 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
       const {project,title,unit,baseline,target,due}=row.data;
       const {actual,observedOn,status,remaining,percent}=milestoneAt(row.data,asOf);
       if (percent!==null && !Number.isFinite(percent)) fail('Check the target and actual value before reporting.',422);
-      return {project,title,unit,baseline,target,due,actual,observedOn,status,remaining,percent};
+      // A milestone is a snapshot. Filtering out older observations would erase
+      // earlier progress, while displaying them unmarked implies a fresh visit.
+      const snapshot = {project,title,unit,baseline,target,due,actual,observedOn,status,remaining,percent};
+      return from ? {...snapshot, observationPeriod: !observedOn ? 'No observation'
+        : observedOn < from ? 'Before period' : 'In period'} : snapshot;
     });
-    const totals = records && trainingTotals(records,asOf,!published);
-    return {asOf, scope:published?'Published evidence':'Internal evidence',
+    // Count distinct participants after filtering. Subtracting two cumulative
+    // headcounts loses people who returned during the selected period.
+    const sessionsInScope = from ? records?.filter(session => session.date >= from) : records;
+    const totals = sessionsInScope && trainingTotals(sessionsInScope,asOf,!published);
+    return {asOf, ...(from ? {from} : {}), scope:published?'Published evidence':'Internal evidence',
       ...(totals ? {trainingScope:role==='mentor'?'Own training sessions':'Organisation training sessions', training:totals} : {}),
       ...(indicators ? {indicators} : {}),
-      basis: [totals && trainingBasis, indicators && indicatorBasis].filter(Boolean).join(' '),
-      ...(sections ? {
-        sections: programmeSections.filter(section => sections.includes(section)),
-        evidence: programmeEvidence(totals, indicators, published),
+      basis: [
+        totals && (from ? 'Training includes both dates. A person attending twice counts as two attendances.' : trainingBasis),
+        indicators && (from ? 'Indicators show the latest reading by the end date against today’s target. Earlier readings do not establish change during this period.' : indicatorBasis),
+      ].filter(Boolean).join(' '),
+      ...(sections || from ? {
+        sections: programmeSections.filter(section => selected.includes(section)),
+        evidence: programmeEvidence(totals, indicators, published, from),
       } : {})};
   }, {readOnly:true});
   if (format==='summary') {
     if (Buffer.byteLength(JSON.stringify(report))>limit) fail('Request a CSV for this programme.',422);
     return report;
   }
+  const filename = 'programme-evidence-' + (from ? from + '-to-' : '') + report.asOf;
   if (format==='html') {
     const html = programmeReportHtml(report);
     if (Buffer.byteLength(html)>limit) fail('This programme export is too large. Open the full report in the app.',422);
-    return { status:'draft', filename:'programme-evidence-'+report.asOf+'.html',
+    return { status:'draft', filename:filename+'.html',
       mimeType:'text/html;charset=utf-8', html };
   }
   const csv = [
-    ...(report.training ? [
-      ['Evidence','Through','Training scope','Sessions','Attendances','Unique participants'],
-      [report.scope,report.asOf,report.trainingScope ?? '',report.training.sessions,report.training.attendances,report.training.uniqueParticipants],
-    ] : [['Evidence','Through'], [report.scope, report.asOf]]),
+    ['Evidence',...(from ? ['From'] : []),'Through',
+      ...(report.training ? ['Training scope','Sessions','Attendances','Unique participants'] : [])],
+    [report.scope,...(from ? [from] : []),report.asOf,
+      ...(report.training ? [report.trainingScope ?? '',report.training.sessions,report.training.attendances,report.training.uniqueParticipants] : [])],
     [report.basis], [],
     ...(report.evidence ? Object.entries(report.evidence).flatMap(([section, {source,gaps}]) =>
       [[section, 'Source', source], ...gaps.map(gap => [section, 'Data gap', gap])]) : []),
     ...(report.evidence ? [[]] : []),
     ...(report.indicators ? [
-      ['Project','Indicator','Unit','Baseline','Current target','Due','Recorded value','Observed on','Status','Remaining','Percent'],
-      ...report.indicators.map(m=>[m.project,m.title,m.unit,m.baseline,m.target,m.due,m.actual,m.observedOn,m.status,m.remaining,m.percent]),
+      ['Project','Indicator','Unit','Baseline','Current target','Due','Recorded value','Observed on',
+        ...(from ? ['Observation period'] : []),'Status','Remaining','Percent'],
+      ...report.indicators.map(m=>[m.project,m.title,m.unit,m.baseline,m.target,m.due,m.actual,m.observedOn,
+        ...(from ? [m.observationPeriod ?? ''] : []),m.status,m.remaining,m.percent]),
     ] : []),
   ].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
   if (Buffer.byteLength(csv)>limit) fail('This programme export is too large. Open the full report in the app.',422);
-  return {status:'draft',filename:'programme-evidence-'+report.asOf+'.csv',mimeType:'text/csv;charset=utf-8',csv};
+  return {status:'draft',filename:filename+'.csv',mimeType:'text/csv;charset=utf-8',csv};
 }
 
 type IndicatorRow = Pick<z.infer<typeof indicator>, 'project' | 'title' | 'unit' | 'baseline' | 'target' | 'due'> &
-  Omit<ReturnType<typeof milestoneAt>, 'evidence'>;
+  Omit<ReturnType<typeof milestoneAt>, 'evidence'> & { observationPeriod?: string };
 type EvidenceNote = { source: string; gaps: string[] };
 type ProgrammeDraft = {
+  from?: string;
   asOf: string;
   scope: string;
   trainingScope?: string;
@@ -149,23 +165,26 @@ type ProgrammeDraft = {
   evidence?: Partial<Record<ProgrammeSection, EvidenceNote>>;
 };
 
-function programmeEvidence(training: ProgrammeDraft['training'], indicators: ProgrammeDraft['indicators'], published: boolean) {
+function programmeEvidence(training: ProgrammeDraft['training'], indicators: ProgrammeDraft['indicators'], published: boolean, from?: string) {
   const evidence: NonNullable<ProgrammeDraft['evidence']> = {};
   if (training) evidence.training = {
     source: published ? 'Published programme session attendance totals.' : 'Saved programme session attendance records.',
     gaps: [
-      ...(training.sessions === 0 ? ['No session records in scope through the selected date.'] : []),
+      ...(training.sessions === 0 ? [from ? 'No session records in scope during this period.' : 'No session records in scope through the selected date.'] : []),
       ...(training.uniqueParticipants === null ? ['Published attendance totals cannot establish unique participant counts.'] : []),
     ],
   };
   if (indicators) {
     const missing = indicators.filter(indicator => indicator.actual === null).length;
+    const carried = indicators.filter(indicator => indicator.observationPeriod === 'Before period').length;
     const withoutTarget = indicators.filter(indicator => indicator.target === null).length;
     evidence.indicators = {
       source: published ? 'Published programme indicators and their dated observations.' : 'Saved programme indicators and their dated observations.',
       gaps: [
         ...(indicators.length === 0 ? ['No indicator records in scope.'] : []),
         ...(missing > 0 ? [`No recorded observation through the selected date for ${missing} of ${indicators.length} indicators.`] : []),
+        ...(carried > 0 ? [indicators.length === 1 ? 'The latest observation predates this period.' :
+          `The latest observation predates this period for ${carried} of ${indicators.length} indicators.`] : []),
         ...(withoutTarget > 0 ? [`No current target for ${withoutTarget} of ${indicators.length} indicators.`] : []),
       ],
     };
@@ -208,6 +227,7 @@ function programmeReportHtml(report: ProgrammeDraft) {
 <h3>${escapeHtml(title)}</h3><p class="project">${escapeHtml(project)}</p>
 <dl class="measures">${[
       metric('Recorded value', measure(actual, unit)), metric('Observed on', reportDate(observedOn)),
+      ...(indicator.observationPeriod ? [metric('Observation period', escapeHtml(indicator.observationPeriod))] : []),
       metric('Status', escapeHtml(status)), metric('Baseline', measure(baseline, unit)),
       metric('Current target', measure(target, unit)), metric('Due', reportDate(due)),
       metric('Remaining to target', measure(remaining, unit)), metric('Progress towards target', percent === null ? 'Unknown' : displayPercent.format(percent) + '%'),
@@ -239,7 +259,7 @@ dd{margin:0;font-size:1rem;font-weight:650;font-variant-numeric:tabular-nums}sma
 .measures{grid-template-columns:repeat(4,1fr)}.measures div{background:#fff;border:1px solid #d5ded2}h2,h3{break-after:avoid}}
 </style></head>
 <body><main><header class="card"><p class="label">ImbewuField · Private draft</p><h1>Programme evidence</h1>
-<p>${escapeHtml(report.scope)} · Through ${reportDate(report.asOf)}</p>
+<p>${escapeHtml(report.scope)} · ${report.from ? 'From ' + reportDate(report.from) + ' through ' : 'Through '}${reportDate(report.asOf)}</p>
 <p>${escapeHtml(report.basis)}</p></header>
 ${trainingSection}
 ${indicatorSection}</main></body></html>`;

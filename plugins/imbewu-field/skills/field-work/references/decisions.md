@@ -87,7 +87,10 @@ and confirmation rules. An extension title alone does not grant mentor rights.
 2. Use `get_network_summary` for permitted grouped coverage,
    `get_training_cohort_summary` for enrolment and assignment context and
    `prepare_programme_report` for authorised training or indicators. Label
-   sessions, repeat attendances and distinct people separately. Compare the
+   sessions, repeat attendances and distinct people separately. For a period
+   request use from and asOf, check the returned dates and distinguish current
+   observations from older ones. Never add distinct people across periods or
+   difference cumulative headcounts to calculate period reach. Compare the
    latest eligible observation with its current target and due date. A cutoff
    does not reconstruct the target as it was then. Explain an overdue target
    separately from an overdue measurement. An observation before the deadline

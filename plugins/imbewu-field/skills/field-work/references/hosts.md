@@ -35,6 +35,15 @@ Then authenticate through Claude Code's supported MCP account flow. This package
 does not claim that Claude Desktop, Claude Code, ChatGPT and Codex share identical
 file pickers, app views, account-linking controls or extension support.
 
+For a spoken request, distinguish microphone dictation (editable text)
+from a live voice conversation. Check this conversation for the connected
+tools before promising access. If a voice session does not expose them,
+use dictation in a connected text chat. Review names, dates, locations,
+units and quantities after transcription. Never infer consent from a
+transcript fragment, silence or a pointer. Wait for any on-screen approvals.
+Use an actual tool result to confirm a read or a save. Do not claim a
+spoken trial from a typed prompt or the presence of a microphone button.
+
 For a ChatGPT attachment use import_chat_file when the host supplies the
 file input. This one action retrieves and verifies the chat copy without a
 local helper. Compare with a separately known hash to verify the original.
@@ -49,6 +58,8 @@ provides neither bytes nor a transfer mechanism, report that limitation instead
 of importing a text reference and calling it the original attachment.
 
 Official references:
+- https://help.openai.com/en/articles/11487775-connected-apps-in-chatgpt
+- https://help.openai.com/en/articles/12168547-voice-dictation-faq
 - https://developers.openai.com/plugins/reference#define-file-inputs
 - https://developers.openai.com/plugins/build/auth
 - https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization

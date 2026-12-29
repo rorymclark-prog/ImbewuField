@@ -1,6 +1,6 @@
 # ImbewuField assistant coverage
 
-Version 1.5.3 has 89 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.5.5 has 89 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## Match the evidence to the reader
 
@@ -41,6 +41,11 @@ programme, date and comparisons matter, then check role and permissions.
 Use `get_funder_report` sections production-area and/or observation-coverage
 for published observations. Use `prepare_programme_report` sections training
 and/or indicators for an authorised programme. Prefer only requested sections.
+Supply `from` and `asOf` for inclusive training dates. Omit `from` for
+a cumulative report. The internal report counts each participant present
+in that interval once. Published reports withhold that number. Indicators
+remain snapshots at the cutoff. Check `observationPeriod` before using a
+figure as evidence from the interval. A carried observation is historical.
 Preserve dates, sources, missing data and units. Separate evidence from your
 analysis, explain alternative interpretations and flag questions the records
 cannot answer. Attendances can count repeat visits. Neither planting area nor
