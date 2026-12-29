@@ -74,7 +74,7 @@ The shared copy is on `codex/design-studio-backlog` until incorporated into `mai
 
 ## Verification log
 
-- 30 December 2026 · DS-02A · Draft [#1509](https://github.com/rorymclark-prog/ImbewuField/pull/1509) on `codex/ds-02a-saved-version-overlay` at `ed3bab9`. Local typecheck, 790 render tests and focused version/photo tests passed. Full CI and preview pending. Local file preview was blocked by browser policy. Visual checks over registered photos, split-screen, two gardens and hosted MCP link remain open. Preserve #1507's changes when integrating.\n
+- 30 December 2026 · DS-02A · Draft [#1509](https://github.com/rorymclark-prog/ImbewuField/pull/1509) on `codex/ds-02a-saved-version-overlay` at `e3d9ffe`. Local typecheck, 790 render tests and focused version/photo tests passed. Full CI and preview pending. The hosted preview opened, but its hostname rejected Google sign-in. A signed-out direct link previously showed the wrong map; the latest head adds a sign-in notice that still needs checking. Visual checks over registered photos, split-screen, two gardens and hosted MCP link remain open. Preserve #1507's changes when integrating.\n
 Record the ID, branch or PR, test outcome, visual check, Studio release, hosted MCP release if relevant, and remaining gaps. Only mark an item verified after checking the relevant user-facing result. Use test gardens for writes. Follow the project release rules.
 
 - 29 December 2026 · DS-01–03 · #1507 was an open draft at `0a3f916` when reviewed. Its description covers contour fallback, layer controls, wind sources and MCP analysis checks. The coding chat is handling verification. Production and hosted MCP results remain to be recorded.
