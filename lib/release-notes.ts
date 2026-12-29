@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '5c7ac8c2c', changes: [
+    'Find Photos and Hide or Show on the left edge of your Studio map.',
+  ] },
   { when: '29 December 2026', sha: '9b661919f', changes: [
     'See who gets your copy, even on a small screen or in dark mode.',
     'Wide tables show each value with its heading on your phone.',
