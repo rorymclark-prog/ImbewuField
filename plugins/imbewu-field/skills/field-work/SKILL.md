@@ -898,8 +898,14 @@ dates. Use summary format. Each garden has one current observation. Never
 infer a trend by subtracting the two figures.
 
 For training and indicators, use `prepare_programme_report` with separate
-field:programme permission and the authorised organizationId. Set asOf for a
-dated view. CSV is a private draft. Attendance can include repeat visits.
+field:programme permission and the authorised organizationId. For a month,
+quarter or other interval use from and asOf (both inclusive). With only asOf,
+training is cumulative. Check that the response echoes the requested dates.
+On an older host that lacks from, say the period count is unavailable.
+Never subtract cumulative headcounts to estimate distinct people. A returning
+participant counts once inside the window. An indicator marked Before period
+is context only. Check observedOn and do not claim a new result for that period.
+CSV is a private draft. Attendance can include repeat visits.
 Use current targets and the latest observation by the cutoff. An empty
 actual is unknown. A mentor's own sessions may have narrower coverage than
 the organisation's milestones. Funders can only see published evidence.

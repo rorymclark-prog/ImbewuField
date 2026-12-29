@@ -173,3 +173,56 @@ test('custom sections cannot select private evidence or bypass current report gr
   await assert.rejects(funder({sections:['observation-coverage']}), {status:403});
   await assert.rejects(programme({sections:['training']}), {status:403});
 });
+
+test('a reporting window counts returning people once even when they trained before the window', async () => {
+  const {context,docs,programme} = fixture();
+  context.profile.role = 'ngo';
+  context.profile.org_id = context.grant.orgId = organizationId;
+  docs.delete(programmePath+'/sessions/private');
+  docs.delete(programmePath+'/milestones/private');
+  const session = docs.get(programmePath+'/sessions/public');
+  session.attendance = [{id:'PRIVATE_ONE',present:true},{id:'PRIVATE_TWO',present:true}];
+  for (const date of ['2026-02-28','2026-03-01','2026-03-05','2026-03-06']) {
+    docs.set(programmePath+'/sessions/'+date, {...session,date,presentCount:1,
+      attendance:[{id:date==='2026-03-06'?'PRIVATE_THREE':'PRIVATE_ONE',present:true}]});
+  }
+  const opts = {from:'2026-03-01',sections:['training']};
+  const report = await programme(opts);
+  assert.equal(report.from,opts.from);
+  assert.deepEqual(report.training,{sessions:3,attendances:4,uniqueParticipants:2});
+  assert.deepEqual((await programme({...opts,from:asOf})).training,{sessions:1,attendances:1,uniqueParticipants:1});
+  assert.deepEqual((await programme({sections:['training']})).training,{sessions:4,attendances:5,uniqueParticipants:2});
+  assert.equal((await programme({...opts,publishedOnly:true})).training.uniqueParticipants,null);
+  assert.doesNotMatch(JSON.stringify(report),/PRIVATE_|indicators/);
+});
+
+test('published drafts flag old observations and distinguish a measured zero from missing evidence',async()=>{
+  const {docs,programme,reads} = fixture();
+  const milestone = docs.get(programmePath+'/milestones/public');
+  milestone.observations.push({date:'2026-02-28',actual:7});
+  const opts = {from:'2026-03-01'};
+  const result = await programme(opts);
+  assert.equal(result.indicators[0].observationPeriod,'Before period');
+  assert.equal(result.indicators[0].actual,7);
+  assert.equal(result.training.uniqueParticipants,null);
+  assert.ok(reads.every(r=>!r.fields.includes('attendance')));
+  assert.match(result.evidence.indicators.gaps.join(' '),/predates/);
+  const html = await programme({...opts,format:'html'});
+  const csv = await programme({...opts,format:'csv'});
+  for (const body of [html.html,csv.csv]) {
+    for (const value of [opts.from,asOf,'Before period','2026-02-28']) assert.ok(body.includes(value));
+    assert.doesNotMatch(body,/PRIVATE_|2026-03-06/);
+  }
+  assert.equal((await programme({from:'2026-01-01',asOf:'2026-01-31'})).indicators[0].observationPeriod,'No observation');
+  milestone.observations.push({date:opts.from,actual:0});
+  const fresh = await programme(opts);
+  assert.equal(fresh.indicators[0].observationPeriod,'In period');
+  assert.equal(fresh.indicators[0].actual,0);
+  assert.doesNotMatch(fresh.evidence.indicators.gaps.join(' '),/predates/);
+});
+
+test('invalid periods cannot fall back to a cumulative report',async()=>{
+  const {programme,reads} = fixture();
+  for (const from of ['2026-02-29','2026-03-06','']) await assert.rejects(programme({from}));
+  assert.deepEqual(reads,[]);
+});
