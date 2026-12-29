@@ -16,7 +16,7 @@ const workflows = {
   visit: task('/farmer?openSurvey=1', 'prepare_site_visit get_site_conditions get_site_water_evidence',
     'Choose the saved garden and review its evidence. A checklist does not book an appointment.'),
   design: task('/design', 'get_design get_design_inventory create_design project_site_points draw_boundary add_design_features update_feature',
-    'Use a reviewed position in the saved drawing. A sidebar cannot see a pointer on the map.'),
+    'Use a reviewed position in the saved drawing. A sidebar cannot see a pointer on the map. For a saved Pen mark, use get_design section positions. Match mapSketchNotes and mapSketchContext by note ID and verify the referenced features.'),
   'design-versions': task('/design', 'list_design_versions get_design save_design_version add_design_features move_proposed_items reshape_proposed_features export_design_drawing',
     'Preview and approve a named version. For proposed changes, supply alternative and the exact source revision. Open saved versions in Studio.'),
   imagery: task('/design', 'project_site_points list_photo_registrations get_site_imagery inspect_site_photo',
@@ -119,6 +119,7 @@ export const farmDesignGuide = {
 
 export function drawingGuide(versionId?: string) {
   return {
+    forMapNotes: { tool:'get_design', section:'positions', ...(versionId ? { versionId } : {}) },
     forLayoutAdvice: {
       tool: 'get_design',
       section: 'review',

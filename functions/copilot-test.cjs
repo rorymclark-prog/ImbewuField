@@ -90,7 +90,9 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
     // Both create expiring review requests. Neither is a read, even though no drawing changes.
-    'field:design':['request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // A named snapshot also persists the grower's private Pen marks, even
+    // though saving a version leaves the working drawing untouched.
+    'field:design':['save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
@@ -107,6 +109,8 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     if(expected) assert.deepEqual(tool._meta.securitySchemes[0].scopes,[expected[0]],tool.name);
   }
   const before=structuredClone(docs);
+  assert.equal(list.find(action=>action.name==='list_design_versions').annotations.readOnlyHint,true);
+  await denied('save_design_version',{siteId:oldSite,name:'Walkover',expectedRevision:'a'.repeat(64),retryKey:'read-only-mark'});
   const initial=await call('prepare_new_site',{name:'Garden',goals:'A market garden'});
   assert.equal(initial.previewId,null);
   await denied('prepare_new_site',{...draft,apply:true});

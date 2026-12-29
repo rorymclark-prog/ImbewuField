@@ -84,7 +84,7 @@ test('a pen tap is not a line and long strokes retain their ends and turns', () 
   assert.deepEqual(finishSketch([[0,0],[.5,0],[1,0],[1,1]],960,640), [[0,0],[1,0],[1,1]]);
 });
 
-import { reviewDesignLayout } from '../lib/design-layout-review.ts';
+import { reviewDesignLayout, reviewMapSketches } from '../lib/design-layout-review.ts';
 
 test('a historical symbol, a proposed strip and a rotated drip line describe one growing space', () => {
   const box = (id:string, low:number, high:number) => ({
@@ -148,4 +148,49 @@ test('a path can cross a fence and growing area without reaching a building or p
   assert.deepEqual(path?.crossingIds,['barrier']);
   assert.deepEqual(path?.plotIds,['garden']);
   assert.equal(reviewDesignLayout({...garden, items:Array.from({length:400},(_,i)=>({id:String(i),x:0,y:0}))}).available,false);
+});
+
+test('numbered Pen strokes locate crossings, traces and enclosed areas on the whole drawing', () => {
+  const drawing = {
+    frame:{imgW:400,imgH:100,mPerPx:1},
+    items:[{id:'close',x:0,y:0.4},{id:'far',x:0.05,y:0.5},{id:'end',x:1,y:0.5}],
+    lines:[
+      {id:'path',status:'existing',points:[[0.4,0],[0.4,1]]},
+      {id:'pipe',status:'proposed',points:[[0.8,0.5],[0.6,0.5]]},
+      {id:'offset',points:[[0.1,0.51],[0.9,0.51]]},
+    ],
+    zones:[{id:'plot',points:[[0.2,0.2],[0.8,0.2],[0.8,0.8],[0.2,0.8]]}],
+  };
+  const notes:MapSketchNote[] = [
+    {id:'cross',text:'untrusted comment',points:[[0,0.5],[1,0.5]]},
+    {id:'inside',text:'not a surveyed boundary',points:[[0.5,0.4],[0.6,0.4]]},
+    {id:'bend',text:'turn back',points:[[0,0.3],[0.3,0.3],[0,0.4]]},
+  ];
+  const before = structuredClone({drawing,notes});
+  const result = reviewMapSketches(drawing,notes);
+  assert.ok(result.available && result.marks);
+  assert.deepEqual(result.marks[0],{number:1,noteId:'cross',startNearestItemId:'close',endNearestItemId:'end',
+    lines:[{id:'path',status:'existing'},{id:'pipe',status:'proposed'}],zones:[{id:'plot',status:'unknown'}]});
+  assert.deepEqual(result.marks.slice(1).map(m => [m.number,m.lines,m.zones]),[
+    [2,[],[{id:'plot',status:'unknown'}]],[3,[],[{id:'plot',status:'unknown'}]],
+  ]);
+  assert.ok(!JSON.stringify(result).includes(notes[0].text));
+  assert.deepEqual({drawing,notes},before);
+});
+
+test('missing landmarks and oversized Pen results never imply a verified clear route', () => {
+  const empty = {frame:{imgW:400,imgH:100,mPerPx:1},items:[],lines:[],zones:[]};
+  const notes:MapSketchNote[] = [{id:'walk',text:'question',points:[[0,0],[1,1]]}];
+  const emptyReview = reviewMapSketches(empty,notes);
+  assert.equal(emptyReview.available,true);
+  const mark = emptyReview.marks[0];
+  assert.equal(mark?.startNearestItemId,null);
+  assert.equal(mark?.endNearestItemId,null);
+  const lines = Array.from({length:300},(_,i)=>({id:String(i).padStart(80,'a'),points:[[0,1],[1,0]]}));
+  for (const rows of [lines, [...lines,...lines]]) {
+    const result = reviewMapSketches({...empty,lines:rows},notes);
+    assert.equal(result.available,false);
+    assert.equal(Object.hasOwn(result,'marks'),false);
+    assert.match(result.reason,/inspect paged/i);
+  }
 });

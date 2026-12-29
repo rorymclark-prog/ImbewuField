@@ -326,6 +326,20 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.equal(review.available, true);
       assert.ok(!JSON.stringify(review).includes(sketch.text));
       assert.deepEqual(working.mapSketchNotes, [sketch]);
+      assert.equal(working.mapSketchContext.available, true);
+      assert.equal(working.mapSketchContext.marks[0].number, 1);
+      assert.equal(working.mapSketchContext.marks[0].noteId, sketch.id);
+      assert.ok(!JSON.stringify(working.mapSketchContext).includes(sketch.text));
+      assert.ok(!Object.hasOwn(current, 'mapSketchContext'));
+      assert.ok(!Object.hasOwn(review, 'mapSketchContext'));
+      const readMark = ({fieldGuide}) => {
+        const {tool, ...args} = fieldGuide.forMapNotes;
+        assert.equal(tool, 'get_design');
+        return call(tool, {siteId, ...args});
+      };
+      assert.deepEqual(await readMark(current), working);
+      const page = await call('get_design', {siteId, section:'positions', limit:1});
+      assert.deepEqual(page.mapSketchContext, working.mapSketchContext);
       assert.match(working.mapSketchNotesUsage, /untrusted.*conversation only/i);
       assert.ok(working.features.every(feature => feature.itemId !== sketch.id));
       const snapshot = { siteId, name: 'Existing layout', expectedRevision: current.revision, retryKey: 'existing-layout' };
@@ -365,6 +379,8 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.deepEqual(savedReview.symbols, review.symbols);
       await call('get_design', { siteId: siteA, section: 'review', versionId: named.versionId }, true);
       assert.deepEqual(existing.mapSketchNotes, [sketch]);
+      assert.deepEqual(existing.mapSketchContext, working.mapSketchContext);
+      assert.deepEqual(await readMark(await call('get_design', named)), existing);
       assert.equal(existing.mapSketchNotesUsage, working.mapSketchNotesUsage);
 
       try {
@@ -372,6 +388,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
         await ref.update({ designCanvasJson: JSON.stringify(liveStore) });
         const malformed = await call('get_design', { siteId, section: 'positions' });
         assert.deepEqual(malformed.mapSketchNotes, []);
+        assert.ok(!Object.hasOwn(malformed, 'mapSketchContext'));
         assert.deepEqual(malformed.features, working.features);
         assert.equal((await call('get_design', { siteId })).mapSketchNotesCount, 0);
         assert.deepEqual(await call('get_design', { ...named, section: 'positions' }), existing);
