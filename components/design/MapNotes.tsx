@@ -62,7 +62,7 @@ export default function MapNotes({ siteName, state, change, locked, controls, cl
     catch { manualCopy(prompt); }
   }
   const dirty = editing || drawing;
-  return <section lang="en" aria-label="Map notes" style={{
+  return <section data-studio-map-notes="" lang="en" aria-label="Map notes" style={{
     position:'absolute', bottom:12, left:'50%', transform:'translateX(-50%)', zIndex:27,
     width:drawing ? 'max-content' : 360, maxWidth:'calc(100% - 32px)', maxHeight:'65%', overflowY:'auto',
     background:'#fffefa', color:'#183b30', borderRadius:16, padding:12, fontSize:14,
