@@ -15,6 +15,7 @@ The shared copy is on `codex/design-studio-backlog` until incorporated into `mai
 | DS-05 | Check existing tools | Smart driveway with a uniform connection to the gate |
 | DS-06 | Check existing tools | Accurate snapping and selectable fence corners |
 | DS-07 | Check existing tools | Surface materials separate from land use |
+| DS-08 | New · Water view | Find saved site observations in Studio and link a note to a roof without tracing a gutter |
 
 ## Acceptance checks
 
@@ -51,6 +52,13 @@ The shared copy is on `codex/design-studio-backlog` until incorporated into `mai
 ### DS-07 · Surface materials
 
 - Keep use, material and level ground separate. Allow an unknown material. A continuous level platform should keep a consistent appearance without acquiring a parking or paving label. Verify the legend and the reopened drawing.
+
+### DS-08 · Make saved water observations discoverable
+
+- A saved place note can be read under Map → Places but is easy to miss in 03 Water. Show a link to the current garden’s notes and make it clear which changes affect a drawing. Keep private notes out of shared exports unless specifically selected.
+- Let a grower attach a selected observation to a whole roof, tank or drawing version without a line. Preserve uncertain dates and outlets. A broken gutter does not establish zero collection or a working connection. Keep potential roof yield separate from actual collection.
+- Check Pen on narrow screens with a pointer and touch. During one browser session the Draw line control was disabled and dragging panned the map with the photo both visible and hidden. Reproduce manually before diagnosing. Make draw and pan modes clear and provide an accessible alternative.
+- Test a note saved via MCP while Studio is already open. Verify the note appears after sync, can be found on reopening, and leaves geometry and unrelated notes unchanged.
 
 ## Verification log
 
