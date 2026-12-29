@@ -666,3 +666,28 @@ test('a grower can withdraw file permission during the download before any attac
   assert.equal(JSON.parse(reply.content[0].text).status,401);
   assert.equal([...docs.keys()].some(k=>/^assistant_(assets|uploads|receipts)\//.test(k)),false);
 });
+
+test('farm advice follows submitted constraints, keeps conflicting needs visible and never certifies or edits a garden', async t => {
+  const { docs, call, denied } = await start(t, ['field:read']);
+  const survey = docs.get(siteKey + 'surveys').surveys[oldSite];
+  const conditions = () => call('get_site_conditions', {siteId:oldSite});
+  const first = await conditions();
+  assert.deepEqual(first.productionReview.checks, []);
+  assert.equal(first.productionReview.organicStatus, 'unverified');
+  Object.assign(survey, {
+    farmingPractice: 'organic', challenges: ['pests', 'water', 'drought', 'market', 'flooding', 'made-up private claim'],
+    productionConditions: { drainage:'stays-wet', drySeasonWater:'limited' },
+  });
+  const before = structuredClone(docs);
+  const review = (await conditions()).productionReview;
+  assert.equal(review.organicStatus, 'unverified');
+  assert.deepEqual(review.checks.map(x => x.topic).sort(), ['damage','drainage','dry-season','market','organic']);
+  assert.ok(!JSON.stringify(review).includes('made-up private claim'));
+  assert.ok(review.checks.every(x => x.ask.endsWith('?') && x.compare && x.reconsider));
+  assert.deepEqual(docs, before);
+  Object.assign(survey, { farmingPractice:'conventional', challenges:['soil','labour','funding'],productionConditions:{} });
+  const changed = await conditions();
+  assert.deepEqual(changed.productionReview.checks.map(x => x.topic).sort(), ['cash','soil','work']);
+  assert.equal(changed.observations.field.cultivation.farmingPractice, 'conventional');
+  await denied('get_site_conditions',{siteId:'site:-29.00000,30.00000'});
+});

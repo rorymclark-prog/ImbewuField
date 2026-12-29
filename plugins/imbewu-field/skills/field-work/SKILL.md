@@ -1,6 +1,6 @@
 ---
 name: field-work
-description: Use whenever working with ImbewuField MCP tools or continuing an ImbewuField task, including follow-ups about this site, a marked line, a photo, a design option or a report. Guides garden planning, surveys, crops, records, visits, learning, extension officers, NGO operations, funder reports, programme evaluation and evidence-based research.
+description: Use whenever working with ImbewuField MCP tools or continuing an ImbewuField task, including follow-ups about this site, a marked line, a photo, a design option or a report. Guides garden planning, permaculture, agroecology, organic production, surveys, crops, farm records, visits, learning, extension officers, NGOs and funder reports. Use for ImbewuField work, including design reviews and evidence-based research.
 ---
 
 # ImbewuField
@@ -22,6 +22,14 @@ something the connector can do. For a simple question, answer it directly.
   Never claim the screen changed from a tool read. For spoken requests
   follow [host differences](references/hosts.md). Stop an interrupted task
   and follow the grower’s correction. Never treat background talk as consent.
+- For a farm layout, organic growing, soil or crop problem, rotation,
+  agroforestry, livestock integration or production decision, read the
+  relevant part of the [farm guide](references/farm-guide.md) first.
+  Use it even if the grower just asks “what should I do here?”.
+  Start with the problem in their own words. Use the submitted observations
+  and productionReview in `get_site_conditions` when authorised. Treat its
+  questions as leads. Compare a working area with the problem area before
+  recommending inputs. Do not fetch a private garden for a general question.
 - For a drawing critique, start with **Test alternatives against the drawing**.
   Apply **Design around the farm’s limiting factor** for a whole layout.
   Read `get_design` section `review` alongside the relevant feature pages.
@@ -456,7 +464,7 @@ map generation or background change. For a read-only request stay here.
 For more space in desktop Studio, **Hide panels** hides Elements and Layers.
 **Show panels** brings them back. Use **Minimise photo controls** (−) to
 keep the photo visible. **Hide photo** switches off the overlay. Reopen
-**Photos** to choose another date.
+**Photos** by the satellite icon to choose another date. In the compact toolbar, use **Hide** or **Show** to compare without losing the selection.
 
 If the grower asks to use a flight as the working background, preview
 `set_design_background` with the current revision, mode registered_photo,
