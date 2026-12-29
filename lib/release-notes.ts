@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: 'cbd887f01', changes: [
+    'Use Pen to mark a line for discussion. Type or dictate a map note.',
+    'Hide panels for a wider view. Satellite comparisons can retry missing tiles.',
+    'Long Sector notes leave room for the full map key.',
+  ] },
   { when: '29 December 2026', sha: '3d0f9e506', changes: [
     'Save and compare named drawings in Versions. Restore keeps a backup.',
   ] },
