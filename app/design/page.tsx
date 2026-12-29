@@ -3235,6 +3235,23 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
   const versionOwner = !rivierPractice && !fieldEditSample && !authLoading && user &&
     reviewReady?.uid === user.uid && reviewReady.siteId === siteId && canvasState?.siteId === siteId
     ? user.uid : null;
+  // Floating Elements can cover the entire map tool rail. Keep Pen ahead of the
+  // scrolling layout controls in that mode, without layering it over a draggable panel.
+  const penInHeader = !isPhone && bottomShow.tools && effectiveWorkspaceMode === 'floating';
+  const penButton = sketchScope && versionOwner && !sketch && (
+    <button type="button" aria-label={tr('Pen and map notes', 'Ipeni namanothi emephu')}
+      title={tr('Trace a line and add a note', 'Dweba umugqa bese ufaka inothi')}
+      onClick={() => {
+        setTool('select'); setSelectedIds([]);
+        setInk({scope:sketchScope, controls:{drawing:false, draft:[], notes:[], onStroke:() => {}}});
+      }}
+      style={{...(penInHeader ? {flexShrink:0} : {position:'absolute' as const, left:12, top:252, zIndex:3}),
+        width:44, minHeight:46, padding:0, borderRadius:14, background:'#163e35', color:'white',
+        border:'1px solid #ffffff99', display:'grid', justifyItems:'center', alignContent:'center',
+        gap:2, cursor:'pointer', fontSize:11, fontWeight:700}}>
+      <Pencil size={16} aria-hidden />{tr('Pen', 'Ipeni')}
+    </button>
+  );
   function closeVersions() {
     setVersions(null);
     if (versionLink) {
@@ -3316,6 +3333,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           <h1 style={{ fontWeight: 700, fontSize: 15, margin: 0, lineHeight: 'inherit' }}>{tr('Design Studio', 'Isitudiyo Sokuklama')}</h1>
           <span style={{ fontSize: 12, opacity: 0.65, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{siteName}</span>
         </div>
+        {penInHeader && penButton}
         <span style={{ flexShrink: 0, display: isPhone ? 'none' : undefined }}>
           <LessonLink id="design:overview" label={tr('Learn', 'Funda')} />
         </span>
@@ -3824,22 +3842,12 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               layers={activeLayers} toggle={key => setActiveLayers(prev => ({ ...prev, [key]: !prev[key] }))}
               satellite={satellite} onSatellite={setSatellite} failed={aerial.failed} retry={aerial.retry}
               safe={safeMode.active} loading={aerial.loading} imageryError={aerial.error} />}
-            {sketchScope && versionOwner && (sketch
-              ? <MapNotes key={sketchScope} state={canvasState} siteName={siteName}
-                  change={handleChange} locked={geometryLock || !saved || !!saveError}
-                  controls={controls => setInk({scope:sketchScope, controls})} close={() => setInk(null)} />
-              : <button type="button" aria-label={tr('Pen and map notes', 'Ipeni namanothi emephu')}
-                  title={tr('Trace a line and add a note', 'Dweba umugqa bese ufaka inothi')}
-                  onClick={() => {
-                    setTool('select'); setSelectedIds([]);
-                    setInk({scope:sketchScope, controls:{drawing:false, draft:[], notes:[], onStroke:() => {}}});
-                  }}
-                  style={{position:'absolute', left:12, top:252, zIndex:3, width:42, minHeight:46, padding:0,
-                    borderRadius:14, background:'#163e35', color:'white', border:'1px solid #ffffff99',
-                    display:'grid', justifyItems:'center', alignContent:'center', gap:2, cursor:'pointer',
-                    fontSize:11, fontWeight:700}}>
-                  <Pencil size={16} aria-hidden />{tr('Pen', 'Ipeni')}
-                </button>)}
+            {sketchScope && versionOwner && sketch && (
+              <MapNotes key={sketchScope} state={canvasState} siteName={siteName}
+                change={handleChange} locked={geometryLock || !saved || !!saveError}
+                controls={controls => setInk({scope:sketchScope, controls})} close={() => setInk(null)} />
+            )}
+            {!penInHeader && penButton}
             <DesignCanvas
               sketch={sketch && versionOwner ? {...sketch, notes:readMapSketchNotes(canvasState.mapSketchNotes)} : undefined}
               historySession={!rivierPractice && !fieldEditSample && !authLoading && user && reviewReady?.uid === user.uid
