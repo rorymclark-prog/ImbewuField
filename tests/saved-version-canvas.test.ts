@@ -55,3 +55,17 @@ test('a satellite background is shown only when its coordinate frame matches the
   assert.equal(renderer.root.findByType(Canvas).props.frame.satDataUrl,null);
   await act(async () => renderer.unmount());
 });
+
+test('a saved-design access prompt uses a modal and keeps the requested return address', async () => {
+  const dialog = {open:false, showModal(){this.open=true}, close(){this.open=false}};
+  const Link = ({href,children}:any) => React.createElement('a',{href},children);
+  const Access = compileActualComponent('components/design/SavedVersionAccess.tsx','SavedVersionAccess',{React,...React,Link});
+  let renderer!:ReactTestRenderer, closed=0;
+  await act(async () => { renderer = create(React.createElement(Access,{loading:false,signedIn:false,loginHref:'/login?from=saved',close:()=>closed++}), {createNodeMock:element => element.type === 'dialog' ? dialog : null}); });
+  assert.equal(dialog.open,true);
+  assert.equal(renderer.root.findByType('a').props.href,'/login?from=saved');
+  await act(async () => renderer.root.findByType('button').props.onClick());
+  assert.equal(closed,1);
+  await act(async () => renderer.unmount());
+  assert.equal(dialog.open,false);
+});

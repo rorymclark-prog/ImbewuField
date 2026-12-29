@@ -20,6 +20,13 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
   const [layers, setLayers] = useState(initialLayers);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    el.showModal();
+    return () => { if (el.open) el.close(); };
+  }, []);
   const generation = useRef(0);
   const cache = useRef(new Map([[initial.entry.id, initial]]));
   const siteId = initial.entry.siteId;
@@ -52,7 +59,8 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
   const satellite = currentFrame && frameKey(currentFrame) === frameKey(plan.frame) ? currentFrame : null;
   const frame = { ...plan.frame, satDataUrl: satellite?.satDataUrl ?? null, satAttribution: satellite?.satAttribution };
   const compatible = designBaseMode(plan) === 'satellite';
-  return <section aria-label="Saved design viewer" style={{position:'fixed', inset:0, zIndex:1000, background:'#fffdf5', display:'flex', flexDirection:'column'}}>
+  return <dialog ref={dialog} aria-label="Saved design viewer" onCancel={event => {event.preventDefault(); close();}}
+    style={{position:'fixed', inset:0, margin:0, border:0, width:'100%', height:'100%', maxWidth:'none', maxHeight:'none', boxSizing:'border-box', padding:0, background:'#fffdf5', display:'flex', flexDirection:'column'}}>
     <header style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, padding:8, color:'#173927'}}>
       <strong>Read-only saved design</strong>
       {!flight && !satellite?.satDataUrl && <span>Select Photos to choose an aligned image.</span>}
@@ -81,5 +89,5 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
         }}} /> :
         <p role="alert">This saved design uses a different background. Open its original map to review the alignment.</p>}
     </div>
-  </section>;
+  </dialog>;
 }

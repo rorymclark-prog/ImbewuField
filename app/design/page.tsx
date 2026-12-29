@@ -143,6 +143,7 @@ import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
 import { ESRI_PROVIDER, fetchStudioBasemap, satelliteProvider } from '@/lib/basemap-imagery';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
+import SavedVersionAccess from '@/components/design/SavedVersionAccess';
 import DesignPalette, {
   type PlantingSublayerVisibility,
   type WaterInfrastructureVisibility,
@@ -3299,16 +3300,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         color: DARK,
       }}
     >
-      {versionLink && !versionOwner && <section role="status" aria-label="Saved design access"
-        style={{position:'fixed', inset:0, zIndex:1001, background:'#fffdf5', color:'#173927',
-          display:'grid', placeContent:'center', padding:24, gap:12, textAlign:'center'}}>
-        <h2>Opening the saved design</h2>
-        <p>{authLoading ? 'Checking your account…' : user
-          ? 'Loading the garden. If it does not open, check this account has access to the saved design.'
-          : 'Sign in to open this saved design and its selected photo.'}</p>
-        {!authLoading && !user && <Link href={'/login?from=' + encodeURIComponent('/design?' + params.toString())}>Sign in</Link>}
-        <button type="button" onClick={closeFullVersion}>Return to working drawing</button>
-      </section>}
+      {versionLink && !versionOwner && <SavedVersionAccess loading={authLoading} signedIn={!!user}
+        loginHref={'/login?from=' + encodeURIComponent('/design?' + params.toString())} close={closeFullVersion} />}
       {reviewToken !== null && <Suspense fallback={null}>
         <GardenOptions key={reviewToken} token={reviewToken} close={closeReview} siteName={siteName}
           owner={fieldEditActor.owner} locked={geometryLock || fieldEditSample} refs={refLayers}
