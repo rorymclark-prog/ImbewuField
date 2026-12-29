@@ -44,6 +44,36 @@ module.exports = async function atlasFlow({ tool, client, fixture, db }) {
     assert.equal(observed.rainfall.source, 'open-meteo');
     assert.doesNotMatch(JSON.stringify(observed), /PRIVATE|growerNote|plannerColumn|sowMonths/);
 
+    // Older clients saved full soil captions. The original source limit
+    // rejected the entire snapshot, including its unrelated climate data.
+    for (const [kind, size] of [['modelled', 326], ['reported', 379]]) {
+      const reading = { kind, value: 6.5, source: 'Recorded soil source'.padEnd(size, '.') };
+      await ref.set({ ...snapshot, evidence: { ...evidence, soil: { ph: reading, organicCarbonPercent: reading } } });
+      assert.equal((await read()).status, 'classified');
+      assert.equal((await tool(client, 'get_site_conditions', site)).sharedReport.evidence.soil.ph.kind, kind);
+    }
+
+    const soil = { ph: attributed(6.5, 'SoilGrids'), clayPercent: attributed(20, 'SoilGrids'),
+      sandPercent: attributed(50, 'SoilGrids'), siltPercent: attributed(30, 'SoilGrids') };
+    const map = { ...snapshot, origin: 'map', excerpt: '', evidence: { ...evidence, soil } };
+    await ref.set(map);
+    const conditions = await tool(client, 'get_site_conditions', site);
+    assert.deepEqual(conditions.sharedReport.evidence.soil, soil);
+    assert.equal(conditions.sharedReport.textAvailable, false);
+    assert.equal(conditions.sharedReport.origin, 'map');
+    const analysis = await tool(client, 'get_site_analysis', site);
+    assert.deepEqual(analysis.sharedReport.soil, soil);
+    assert.deepEqual(analysis.sharedReport.climate.monthlyRainfallMm.value, rainfall);
+    const mapAtlas = await read();
+    assert.equal(mapAtlas.status, 'classified');
+    assert.match(mapAtlas.provenance, /map estimates/);
+    await ref.set({ ...map, excerpt: snapshot.excerpt });
+    assert.equal((await read()).status, 'unavailable');
+    await ref.set({ ...map, siteId: fixture.siteB });
+    assert.equal((await read()).status, 'unavailable');
+    await ref.delete();
+    assert.equal((await tool(client, 'get_site_conditions', site)).sharedReport, null);
+
     async function setClimate(fields) {
       await ref.set({ ...snapshot, evidence: { ...snapshot.evidence, climate: fields } });
       return read();

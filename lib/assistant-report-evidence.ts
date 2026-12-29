@@ -1,6 +1,8 @@
+import { isValidLocationData } from './last-site';
+import { locationDataCacheKey } from './location-cache-key';
 import type { SavedReport } from './saved-reports';
 import { annualRainfallMm, sourcedMonthlyRainfall, monthlyTemperatureStatus, recordMinimumC, modelledWindSpeed, reportClimateLabels } from './climate-temperature';
-import { reportTerrainValues, reportSoilEvidence } from './report-risk';
+import { reportTerrainValues } from './report-risk';
 import { normaliseReportSiteFacts, normaliseMarketEvidence } from './report-site-facts';
 import { resolveSiteEcology } from './site-ecology';
 import { siteClimateFromLocationData } from './site-climate';
@@ -27,7 +29,7 @@ export interface AssistantReportEvidence {
 /** A saved snapshot is evidence, not permission to send its prose, contacts or images.
  * Free text is deliberately omitted rather than relying on a fragile PII scrubber.
  * Existing report gates remain the authority for whether a number has provenance. */
-export function reportEvidence(report: SavedReport): AssistantReportEvidence {
+export function reportEvidence(report: Pick<SavedReport, 'location' | 'facts' | 'origin'>): AssistantReportEvidence {
   const out: AssistantReportEvidence = {
     schemaVersion: 1, climate: {}, terrain: {}, soil: {}, ecology: {}, site: {},
     market: { recorded: false, hasNotes: false, hasSource: false, observedOn: null, kind: 'reported', source: 'grower-reported-unverified' },
@@ -99,12 +101,24 @@ export function reportEvidence(report: SavedReport): AssistantReportEvidence {
     }
   }
   const soil = l.soil;
+  const soilGrids = 'SoilGrids model, not a field sample';
   if (soil?.soilSource === 'lab' || soil?.soilSource === 'soilgrids') {
-    const source = reportSoilEvidence(soil.soilSource);
+    const source = soil.soilSource === 'lab'
+      ? 'Laboratory attribution; original report and sample/site correspondence not verified here'
+      : soilGrids;
     const kind = soil.soilSource === 'lab' ? 'reported' : 'modelled';
     if (Number.isFinite(soil.ph) && soil.ph > 0 && soil.ph <= 14) add(out.soil, 'ph', soil.ph, source, kind);
     if (Number.isFinite(soil.organicCarbon) && soil.organicCarbon >= 0 && soil.organicCarbon <= 100) {
       add(out.soil, 'organicCarbonPercent', soil.organicCarbon, source, kind, '% organic carbon');
+    }
+  }
+  // Only modelled fields use the SoilGrids units. Never copy a free-text lab texture.
+  if (soil?.soilSource === 'soilgrids') {
+    for (const key of ['clay', 'sand', 'silt'] as const) {
+      const percent = soil[key];
+      if (Number.isFinite(percent) && percent >= 0 && percent <= 100) {
+        add(out.soil, key + 'Percent', percent, soilGrids, 'modelled', '%');
+      }
     }
   }
   if (l.biome && l.biomeSource === 'sanbi' && isWithinSouthAfrica(l.lat,l.lon)) {
@@ -120,4 +134,30 @@ export function reportEvidence(report: SavedReport): AssistantReportEvidence {
   if (market) out.market = { recorded: true, hasNotes: !!market.notes, hasSource: !!market.source,
     observedOn: market.observedOn ?? null, kind: 'reported', source: 'grower-reported-unverified' };
   return out;
+}
+
+/** The public map cache is keyed by location, not by account. Only project
+ * provider figures from this exact pin. Never fall back to the last site,
+ * a survey, lab results, grower edits or the display defaults. */
+export function mapEvidence(place: { lat: number; lon: number }, raw: string | null): AssistantReportEvidence | null {
+  if (!raw) return null;
+  try {
+    const location: unknown = JSON.parse(raw);
+    if (!isValidLocationData(location) ||
+        locationDataCacheKey(location.lat, location.lon) !== locationDataCacheKey(place.lat, place.lon)) return null;
+    const projected = reportEvidence({ location: {
+      ...location,
+      rainfall: { ...location.rainfall, rainfallSource:
+        ['nasa-power', 'open-meteo'].includes(location.rainfall.rainfallSource ?? '') ? location.rainfall.rainfallSource : undefined },
+      soil: { ...location.soil, soilSource: location.soil.soilSource === 'soilgrids' ? 'soilgrids' : 'estimate' },
+    } });
+    if (!Object.keys(projected.soil).length && !Object.keys(projected.climate).length) return null;
+    projected.limitations = [
+      'Owner-shared map estimates. Snapshot date is the copy date. Original cache age is unknown.',
+      'Check soil on site. Mapped climate cannot establish local frost, drainage or irrigation needs.',
+    ];
+    return projected;
+  } catch {
+    return null;
+  }
 }

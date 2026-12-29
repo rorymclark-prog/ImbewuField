@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reportEvidence } from '../lib/assistant-report-evidence.ts';
+import { mapEvidence, reportEvidence } from '../lib/assistant-report-evidence.ts';
 import type { SavedReport } from '../lib/saved-reports.ts';
 import { BIOMES } from '../lib/biome.ts';
 import { syntheticTemperatureEvidence } from './fixtures/provisional-temperature.ts';
@@ -128,4 +128,56 @@ test('the assistant gets the planner’s own season and calendar, including bord
   assert.equal(fields.alternativeColumn?.value ?? null,planner.closeCall);
   input.location.rainfall.monthly.pop();
   assert.equal(reportEvidence(input).climate.plannerColumn,undefined);
+});
+
+function mapFixture() {
+  const location = fixture().location;
+  Object.assign(location.rainfall, { rainfallSource: 'open-meteo', wetSeason: 'summer', drySeason: 'winter' });
+  Object.assign(location.climate, { meanTemp: 20, maxTemp: 30, solarRadiation: 5, koppenDesc: 'Private text',
+    windFromSummer: 'N', windFromWinter: 'E' });
+  Object.assign(location.soil, { textureClass: 'Private text', clay: 20, sand: 50, silt: 30, bulkDensity: 1.3 });
+  return location;
+}
+
+test('map shares carry source-labelled soil and climate for one saved pin without a report', () => {
+  const location = mapFixture();
+  const raw = JSON.stringify(location);
+  const result = mapEvidence(location, raw);
+  assert.ok(result);
+  assert.equal(result.soil.clayPercent.value, 20);
+  assert.equal(result.soil.sandPercent.value, 50);
+  assert.equal(result.soil.siltPercent.value, 30);
+  assert.equal(result.soil.organicCarbonPercent.value, 0);
+  assert.equal(result.soil.ph.value, 6.5);
+  assert.match(result.soil.ph.source, /SoilGrids/);
+  assert.equal(result.climate.monthlyRainfallMm.source, 'open-meteo');
+  assert.equal(result.climate.monthlyTemperatureC.source, 'nasa-power');
+  assert.deepEqual(result.climate.monthlyTemperatureC.value, location.climate.monthlyTemp);
+  assert.ok(Object.values(result.soil).every(field => field.source.length <= 260 && field.kind === 'modelled'));
+  assert.doesNotMatch(JSON.stringify(result), /private|@|https?:|latitude|longitude/i);
+  assert.equal(mapEvidence({ lat: 1, lon: 0 }, raw), null);
+  assert.equal(mapEvidence(location, '{'), null);
+  assert.equal(mapEvidence(location, null), null);
+});
+
+test('missing providers and grower or lab overrides stay out of map shares', () => {
+  const location = mapFixture();
+  location.soil.soilSource = 'lab';
+  location.rainfall.rainfallSource = 'grower-entered';
+  const partial = mapEvidence(location, JSON.stringify(location));
+  assert.ok(partial?.climate.monthlyTemperatureC);
+  assert.deepEqual(partial.soil, {});
+  assert.equal(partial.climate.monthlyRainfallMm, undefined);
+  assert.equal(partial.climate.plannerColumn, undefined);
+  delete location.climate.monthlyTempCoverage;
+  delete location.climate.minTempSource;
+  delete location.climate.windSource;
+  location.soil.soilSource = 'estimate';
+  assert.equal(mapEvidence(location, JSON.stringify(location)), null);
+  location.soil.soilSource = 'soilgrids';
+  location.soil.clay = 120;
+  const soilOnly = mapEvidence(location, JSON.stringify(location));
+  assert.ok(soilOnly?.soil.ph);
+  assert.deepEqual(soilOnly.climate, {});
+  assert.equal(soilOnly.soil.clayPercent, undefined);
 });
