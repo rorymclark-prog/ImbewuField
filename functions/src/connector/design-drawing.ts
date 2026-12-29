@@ -54,12 +54,15 @@ function itemMark(shape: string | undefined, category: string | undefined, x: nu
   return `<circle cx="${x}" cy="${y}" r="6"/>`;
 }
 
-export function exportDrawing(state: Drawing) {
+export function checkDrawingSize(state: Drawing) {
   const paths = [...state.zones, ...state.lines];
   if (paths.length + state.items.length > limits.features ||
       paths.reduce((total, row) => total + row.points.length, 0) > limits.vertices)
     fail('This design is too large for one drawing export. Export from Studio.', 413);
+}
 
+export function exportDrawing(state: Drawing) {
+  checkDrawingSize(state);
   const { width, mapX, mapY, mapW, mapH } = layout;
   const aspect = state.frame.imgW / state.frame.imgH;
   const w = Math.min(mapW, mapH * aspect);

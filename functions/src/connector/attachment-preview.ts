@@ -8,8 +8,13 @@ export class AttachmentPreview {
   constructor(readonly details: Record<string,unknown>, readonly data: string) {}
 }
 
-export async function attachmentPreview(store:ConnectorStorage, media:ConnectorMedia, c:Context, assetId:string) {
+export async function attachmentPreview(store:ConnectorStorage, media:ConnectorMedia, c:Context, assetId:string,
+  expected?:{siteId:string;sha256:string}) {
   const asset = await media.asset(c,assetId);
+  // The same account can own multiple gardens. Reject a mismatched registration
+  // before requesting even the original bytes from private storage.
+  if (expected && (asset.siteId !== expected.siteId || asset.sha256 !== expected.sha256))
+    fail('The attached original no longer matches this registration.',409);
   if (asset.id !== assetId || asset.path !== 'assistant/originals/' + c.grant.uid + '/' + assetId ||
       !['image/jpeg','image/webp','image/png'].includes(asset.mime) || !Number.isSafeInteger(asset.size) ||
       asset.size < 1 || asset.size > 25 * 1024 * 1024) fail('Choose an attached JPEG, PNG or WebP photograph.',422);

@@ -1,5 +1,5 @@
 'use client';
-import { AUTH_ERROR_KEYS } from '@/lib/auth-error-copy';
+import { AUTH_ERROR_KEYS, GOOGLE_SIGN_IN_FAILURE } from '@/lib/auth-error-copy';
 
 import { Suspense, useState, useEffect, useRef, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -102,6 +102,7 @@ function LoginPageInner() {
   const backendReady = isBackendConfigured();
   const errorField = error ? AUTH_ERROR_FIELD[error] : undefined;
   const displayAuthError = (message: string) => {
+    if (message === GOOGLE_SIGN_IN_FAILURE.en) return GOOGLE_SIGN_IN_FAILURE[lang] ?? message;
     const key = AUTH_ERROR_KEYS[message];
     if (key) return t(key);
     return message.startsWith('Something went wrong (') ? t('loginErrorUnexpected') : message;

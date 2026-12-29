@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {InMemoryTransport} = require('@modelcontextprotocol/sdk/inMemory.js');
 const {Client} = require('@modelcontextprotocol/sdk/client/index.js');
 const {connectorTools} = require('./lib/functions/src/connector/tools');
+const {ConnectorMedia} = require('./lib/functions/src/connector/media');
 const {ConnectorStorage} = require('./lib/functions/src/connector/storage');
 const {assertSite,hash,SCOPES} = require('./lib/functions/src/connector/policy');
 const {execFileSync} = require('node:child_process');
@@ -38,7 +39,8 @@ async function start(t,scopes=scopeList,role='farmer') {
   ]);
   let serial=0;
   const snapshot = key => ({id:key.split('/').pop(),data:()=>docs.get(key),exists:docs.has(key)});
-  const ref = key => ({key, get:async()=>snapshot(key),collection:k=>collection(key+'/'+k)});
+  const ref = key => ({key, get:async()=>snapshot(key),collection:k=>collection(key+'/'+k),
+    update:async value=>{assert(docs.has(key)); docs.set(key,{...docs.get(key),...value});}});
   function collection(k,filters=[],limit=Infinity) {
     return {doc:(id='auto'+(++serial))=>ref(k+'/'+id),
       where:(field,op,value)=>{assert.equal(op,'==');return collection(k,[...filters,[field,value]],limit);},
@@ -50,13 +52,14 @@ async function start(t,scopes=scopeList,role='farmer') {
     const result=await run({get:async r=>{assert.equal(writes.length,0);return r.get();},
       getAll:async (...refs)=>{assert.equal(writes.length,0);return Promise.all(refs.filter(r=>r.key).map(r=>r.get()));},
       create:(r,value)=>{assert(!docs.has(r.key));writes.push([r.key,value]);},
+      update:(r,value)=>{assert(docs.has(r.key));writes.push([r.key,{...docs.get(r.key),...value}]);},
       delete:r=>writes.push([r.key,undefined]),
       set:(r,value,opts)=>writes.push([r.key,opts?.merge?{...docs.get(r.key),...value}:value])});
     for (const [k,v] of writes) v===undefined ? docs.delete(k) : docs.set(k,v);
     return result;
   }});
   store.context=async()=>structuredClone(ctx);
-  const server=connectorTools(store,{},structuredClone(ctx),'https://app.example/api/assistant');
+  const server=connectorTools(store,new ConnectorMedia(store,'https://app.example'),structuredClone(ctx),'https://app.example/api/assistant');
   const client=new Client({name:'acceptance-test',version:'1'});
   const [a,b]=InMemoryTransport.createLinkedPair();
   await server.connect(b);
@@ -73,12 +76,21 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   const list=(await client.listTools()).tools;
   // The host must ask before every write, including a new tool added to an
   // existing permission. The old list predated survey, harvest and geometry writes.
+  // A chat attachment can write an original in one call. It must be
+  // advertised as a write even when the host only requests read access.
+  const attachment=list.find(t=>t.name==='import_chat_file');
+  assert.deepEqual(attachment._meta['openai/fileParams'],['file']);
+  const file=attachment.inputSchema.properties.file;
+  assert.deepEqual(Object.keys(file.properties).sort(),['download_url','file_id','file_name','mime_type']);
+  assert.deepEqual([...file.required].sort(),['download_url','file_id']);
+  assert.equal(attachment.annotations.openWorldHint,true);
   const writers = {
-    'field:write':['update_site_notes','update_feature','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes'],
+    'field:write':['update_site_notes','update_feature','import_chat_file','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes'],
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
-    'field:design':['set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // Both create expiring review requests. Neither is a read, even though no drawing changes.
+    'field:design':['request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
@@ -512,4 +524,49 @@ test('reading an image cannot bypass the active site selection or change the ori
     replace({mime,size:bytes.length,sha256:hash('wrong')});
     await assert.rejects(get);
   }
+});
+
+test('chat files stay in the selected grower account and a retry with a refreshed URL keeps one verified attachment',async t=>{
+  const {call,denied,docs,store}=await start(t,['field:read','field:write']);
+  const reader=await start(t,['field:read']);
+  const objects=new Map();
+  store.bucket=()=>({file:path=>({
+    save:async (bytes,opts)=>{assert.equal(opts.preconditionOpts.ifGenerationMatch,0); assert(!objects.has(path)); objects.set(path,Buffer.from(bytes));},
+    download:async()=>[objects.get(path)],
+  })});
+  const bytes=Buffer.concat([Buffer.from('%PDF-1.6\n'),Buffer.alloc(400*1024,65),Buffer.from('\n%%EOF')]);
+  const request={siteId:oldSite,retryKey:'attachment',expectedSha256:hash(bytes),
+    file:{file_name:'plan.pdf',mime_type:'application/pdf',file_id:'file-123',download_url:'https://files.oaiusercontent.com/file-123?sig=private-test'}};
+  const fetch=t.mock.method(globalThis,'fetch',async()=>new Response(bytes,{headers:{'content-type':'application/pdf'}}));
+  await reader.denied('import_chat_file',request);
+  await denied('import_chat_file',{...request,siteId:'site:-29.00000,30.00000'});
+  assert.equal(fetch.mock.callCount(),0);
+  await denied('import_chat_file',{...request,expectedSha256:hash('wrong')});
+  assert.equal(objects.size,0);
+  const result=await call('import_chat_file',request);
+  assert.equal(result.status,'complete');
+  assert.equal(result.verifiedAgainstSuppliedHash,true);
+  assert.equal(result.sha256,hash(bytes));
+  assert.equal(result.siteId,oldSite);
+  assert.deepEqual([...objects.values()][0],bytes);
+  const retry=await call('import_chat_file',{...request,file:{...request.file,download_url:request.file.download_url+'2'}});
+  assert.equal(retry.assetId,result.assetId);
+  assert.equal(retry.deduplicated,true);
+  assert.equal((await call('import_chat_file',{...request,retryKey:'different'})).deduplicated,true);
+  assert.equal([...docs.keys()].filter(k=>k.startsWith('assistant_assets/')).length,1);
+  assert.doesNotMatch(JSON.stringify([[...docs],result,retry]),/private-test|files\.oaiusercontent/);
+});
+
+test('a grower can withdraw file permission during the download before any attachment is stored',async t=>{
+  const {client,docs}=await start(t,['field:read','field:write']);
+  const fetch=t.mock.method(globalThis,'fetch',async()=>{
+    docs.get('assistant_grants/'+hash('g')).revoked=true;
+    return new Response(Buffer.from('%PDF-1.6\n%%EOF'));
+  });
+  const reply=await client.callTool({name:'import_chat_file',arguments:{siteId:oldSite,retryKey:'during-fetch',
+    file:{file_id:'file-123',download_url:'https://files.oaiusercontent.com/file-123'}}});
+  assert.equal(fetch.mock.callCount(),1);
+  assert.equal(reply.isError,true);
+  assert.equal(JSON.parse(reply.content[0].text).status,401);
+  assert.equal([...docs.keys()].some(k=>/^assistant_(assets|uploads|receipts)\//.test(k)),false);
 });

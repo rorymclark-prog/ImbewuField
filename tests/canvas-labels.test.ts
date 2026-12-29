@@ -93,6 +93,47 @@ test('the naive fixed-offset layout FAILS both properties — i.e. these tests c
   assert.ok(collisions > 0, 'guard: the fixture must actually produce overlaps');
 });
 
+test('tank, grouped drip and bed labels clear the nearby roof and wing at fit and detail zoom', () => {
+  const marks: CanvasLabelInput[] = [
+    { id: 'item:tank', cx: 500, cy: 300, gap: 18, w: 80, h: 16, iconR: 10 },
+    { id: 'line:drip', cx: 501, cy: 314, gap: 0, w: 110, h: 22, iconR: 0 },
+    { id: 'item:bed', cx: 520, cy: 308, gap: 17, w: 101, h: 16, iconR: 8 },
+    { id: 'trace:roof', cx: 475, cy: 313, gap: 0, w: 72, h: 20, iconR: 0 },
+    { id: 'zone:wing', cx: 459, cy: 316, gap: 0, w: 68, h: 22, iconR: 0 },
+  ];
+  for (const zoom of [1, 2.5]) {
+    const inputs = marks.map((mark) => ({
+      ...mark, gap: mark.gap / zoom, w: mark.w / zoom, h: mark.h / zoom, iconR: mark.iconR / zoom,
+    }));
+    const tank = inputs[0];
+    const drip = inputs[1];
+    const independentTank = layoutCanvasLabels([tank])[0];
+    const independentDrip = layoutCanvasLabels([drip])[0];
+    assert.ok(overlap(boxOf(tank, independentTank.x, independentTank.y), boxOf(drip, independentDrip.x, independentDrip.y)),
+      `the old independent passes must collide at ${zoom}× for this fixture to exercise the regression`);
+    const positions = layoutCanvasLabels(inputs);
+    assert.equal(positions.length, marks.length);
+    for (const [i, position] of positions.entries()) {
+      const box = boxOf(inputs[i], position.x, position.y);
+      assert.equal(position.x, inputs[i].cx, `${position.id} drifted sideways from its owner`);
+      for (let j = 0; j < i; j++) {
+        const other = positions[j];
+        assert.equal(overlap(box, boxOf(inputs[j], other.x, other.y)), false,
+          `${position.id} overlaps ${other.id} at ${zoom}×`);
+      }
+    }
+  }
+});
+
+test('a dragged line label keeps its chosen spot and an automatic tank pill yields to it', () => {
+  const tank = { id: 'item:tank', cx: 200, cy: 167, gap: 18, w: 80, h: 16, iconR: 8 };
+  const drip = { id: 'line:drip', cx: 210, cy: 195, gap: 0, w: 95, h: 22, iconR: 0, pinned: true };
+  const [laidTank, laidDrip] = layoutCanvasLabels([tank, drip]);
+  assert.deepEqual(laidDrip, { id: drip.id, x: drip.cx, y: drip.cy, moved: false });
+  assert.ok(laidTank.y > tank.cy + tank.gap);
+  assert.equal(overlap(boxOf(tank, laidTank.x, laidTank.y), boxOf(drip, laidDrip.x, laidDrip.y)), false);
+});
+
 test('a pill only claims a leader line when de-collision really displaced it', () => {
   const lonely: CanvasLabelInput[] = [{ id: 'solo', cx: 100, cy: 100, gap: 20, w: 80, h: 16, iconR: 12 }];
   assert.equal(layoutCanvasLabels(lonely)[0].moved, false);
@@ -226,6 +267,16 @@ test('seven identical bed pills become ONE "×7" pill anchored on the most centr
   const g = groupSameLabelPills(beds);
   assert.equal(g.size, 1);
   assert.deepEqual(g.get('bed-3'), { text: 'Vegetable Bed ×7', count: 7 });
+});
+
+test('a grouped drip label uses the line the farmer labelled even when another line is more central', () => {
+  const name = 'Drip irrigation line';
+  const group = groupSameLabelPills([
+    { id: 'west', text: name, cx: 20, cy: 40, pinned: true },
+    { id: 'centre', text: name, cx: 50, cy: 40 },
+    { id: 'east', text: name, cx: 80, cy: 40 },
+  ]);
+  assert.deepEqual([...group], [['west', { text: `${name} ×3`, count: 3 }]]);
 });
 
 test('custom names, noted items, singletons and empty texts never merge', () => {

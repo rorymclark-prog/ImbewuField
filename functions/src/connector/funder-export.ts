@@ -1,4 +1,48 @@
-/** Render the already-filtered get_funder_report payload as a private HTML draft. */
+import { z } from 'zod';
+import type { productionAreaSummary } from '../../../lib/production-sites';
+
+const funderSections = ['production-area', 'observation-coverage'] as const;
+export const funderReportSections = z.array(z.enum(funderSections)).min(1).max(funderSections.length)
+  .refine(sections => new Set(sections).size === sections.length, 'Choose each section once.')
+  .optional().describe('Choose production-area totals, observation-coverage dates and site counts, or both. Omit for the standard report.');
+type FunderSection = typeof funderSections[number];
+const sourceNotes: Record<FunderSection, string> = {
+  'production-area': 'Published NGO site observations record vegetable and staple production areas.',
+  'observation-coverage': 'Site counts and dates come from published NGO production-area observations. Coverage of the full programme is unknown.',
+};
+const missingArea = 'No published site observations are available for this programme.';
+const missingPortfolio = 'No published production-area observations are available in this report.';
+
+export function customFunderSummary(report: {
+  status: string;
+  coverage: string;
+  programmes: {summary: ReturnType<typeof productionAreaSummary>}[];
+}, sections: FunderSection[]) {
+  return {
+    status: report.status,
+    sections,
+    coverage: report.coverage,
+    evidence: Object.fromEntries(sections.map(section => [section, sourceNotes[section]])),
+    gaps: report.programmes.length === 0 ? [missingPortfolio] : [],
+    programmes: report.programmes.map(({summary}, index) => {
+      const {sites, vegetableM2, stapleM2, combinedM2, hectares, firstObserved, lastObserved} = summary;
+      return {
+        programmeNumber: index + 1,
+        summary: {
+          ...(sections.includes('production-area') ? {
+            vegetableM2: sites > 0 ? vegetableM2 : null,
+            stapleM2: sites > 0 ? stapleM2 : null,
+            combinedM2: sites > 0 ? combinedM2 : null,
+            hectares: sites > 0 ? hectares : null,
+          } : {}),
+          ...(sections.includes('observation-coverage') ? {sites, firstObserved, lastObserved} : {}),
+        },
+        gaps: sites === 0 ? [missingArea] : [],
+      };
+    }),
+  };
+}
+
 export type FunderAreaSummary = {
   sites?: unknown;
   vegetableM2?: unknown;
@@ -35,7 +79,7 @@ function observedDate(value: unknown): string {
     : 'Not recorded';
 }
 
-function areaRows(summary: FunderAreaSummary): string {
+function areaRows(summary: FunderAreaSummary, sections?: FunderSection[]): string {
   const sites = typeof summary.sites === 'number' && Number.isFinite(summary.sites) && summary.sites >= 0
     ? summary.sites
     : null;
@@ -47,13 +91,16 @@ function areaRows(summary: FunderAreaSummary): string {
   };
   const start = observedDate(summary.firstObserved), end = observedDate(summary.lastObserved);
   const dates = empty ? 'Not available' : start === end ? start : start + ' to ' + end;
+  const coverage = !sections || sections.includes('observation-coverage');
+  const production = !sections || sections.includes('production-area');
   return `<dl class="metrics">
-    <div><dt>Published sites counted</dt><dd>${sites === null ? 'Not recorded' : escapeHtml(String(sites))}</dd></div>
+    ${coverage ? `<div><dt>Published sites counted</dt><dd>${sites === null ? 'Not recorded' : escapeHtml(String(sites))}</dd></div>` : ''}
+    ${production ? `
     <div><dt>Vegetable production area</dt><dd>${area(summary.vegetableM2, 'm&sup2;')}</dd></div>
     <div><dt>Staple production area</dt><dd>${area(summary.stapleM2, 'm&sup2;')}</dd></div>
     <div><dt>Combined production area</dt><dd>${area(summary.combinedM2, 'm&sup2;')}</dd></div>
-    <div><dt>Area in hectares</dt><dd>${area(summary.hectares, 'ha')}</dd></div>
-    <div><dt>Observation dates</dt><dd>${dates}</dd></div>
+    <div><dt>Area in hectares</dt><dd>${area(summary.hectares, 'ha')}</dd></div>` : ''}
+    ${coverage ? `<div><dt>Observation dates</dt><dd>${dates}</dd></div>` : ''}
   </dl>`;
 }
 
@@ -61,7 +108,7 @@ function areaRows(summary: FunderAreaSummary): string {
  * Format only fields produced by get_funder_report's published-only projection.
  * The caller retains funder role and grant checks before calling this.
  */
-export function funderBrief(input: FunderBriefInput): string {
+export function funderBrief(input: FunderBriefInput, sections?: FunderSection[]): string {
   if (!input || typeof input !== 'object' || !Array.isArray(input.programmes)) {
     throw new TypeError('Expected a get_funder_report result with a programmes array.');
   }
@@ -71,11 +118,15 @@ export function funderBrief(input: FunderBriefInput): string {
     }
     return `<section class="programme" aria-labelledby="programme-${index + 1}">
       <h2 id="programme-${index + 1}">Published programme aggregate ${index + 1}</h2>
-      ${areaRows(programme.summary as FunderAreaSummary)}
+      ${areaRows(programme.summary as FunderAreaSummary, sections)}
+      ${sections && programme.summary.sites === 0 ? `<p>${missingArea}</p>` : ''}
     </section>`;
   }).join('\n');
 
-  const reportBody = programmes || '<p class="empty">No published production-area observations are available in this report.</p>';
+  const reportBody = programmes || `<p class="empty">${missingPortfolio}</p>`;
+  const evidence = sections?.map(section => `<p>${escapeHtml(sourceNotes[section])}</p>`).join('') ?? '';
+  const title = sections && !sections.includes('production-area')
+    ? 'Production-area observation coverage' : 'Land under food production';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -110,12 +161,13 @@ export function funderBrief(input: FunderBriefInput): string {
   <main>
     <header>
       <p class="eyebrow">IMBEWUFIELD · PROGRAMME REPORT</p>
-      <h1>Land under food production</h1>
+      <h1>${title}</h1>
       <p class="status">Unpublished draft</p>
     </header>
     <aside class="notice" aria-label="Scope and limitations">
       <strong>What the figures show</strong>
       <p>These figures cover published observations of planted area. They do not measure yield, income or impact.</p>
+      ${evidence}
     </aside>
     ${reportBody}
     <footer><p>Keep this draft private until its scope and figures have been reviewed in ImbewuField.</p></footer>

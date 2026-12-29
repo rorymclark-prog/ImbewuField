@@ -100,6 +100,7 @@ const STAFF_ROUTES = [
 
 /** Files whose type she reads. Floor of 12px, no allowance. */
 const FARMER_SURFACES: Record<string, string> = {
+  'components/crops/AssistantCropProposalReview.tsx': 'growers check proposed crops, beds and sowing dates on their phones before saving',
   'app/watershed/page.tsx': 'farmers and students sculpt 3D voxel watersheds and read ecological meters; zero-debt 12px floor',
   'components/watershed/WatershedVoxelGame.tsx': 'players operate the 3D watershed HUD, meters, weather and tool strip; zero-debt 12px floor',
   'components/watershed/WatershedFallbackBoard.tsx': 'players operate the 2D watershed fallback grid; zero-debt 12px floor',

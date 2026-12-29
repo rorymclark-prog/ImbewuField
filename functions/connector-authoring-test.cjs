@@ -119,6 +119,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       { x: 0.1, y: 0.9 },
     ];
     const projected = await call('project_site_points', { siteId, points: xy });
+    await call('get_site_imagery', { siteId, source: 'registered-photo', expectedRevision: projected.revision }, true);
     const source = 'Synthetic map controls, local emulator only';
     const create = { siteId, source, expectedRevision: 'new', retryKey: 'design-one' };
     await call('create_design', { ...create, siteId: siteA }, true);
@@ -213,6 +214,28 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       animated.animation.loopSeconds===4*added.changed.length, 'the selected symbols, areas and path are in the animated plan');
     await call('prepare_tour_stops',{...animate,expectedRevision:added.revision},true);
     await call('prepare_tour_stops',{...animate,featureIds:Array(13).fill(added.changed[0])},true);
+    const exact = await call('request_studio_maps', {siteId, expectedRevision:moved.revision, retryKey:'fixture-exact-sheets'});
+    const maps = await call('get_studio_map_status', {siteId, requestId:exact.requestId});
+    ok(maps.status === 'pending' && new URL(exact.studioUrl).hash === '#studioMaps=' + exact.requestId,
+      'receiving a link is distinct from a device confirming a gallery write');
+    const placesRef = db.doc('user_map_data/' + user.id + '/data/places');
+    const places = (await placesRef.get()).data().places;
+    const { bindSiteContext } = require('./lib/lib/international/site-context.js');
+    const { siteId: canonical } = require('./lib/functions/src/connector/policy.js');
+    const country = {version:1,siteId,countryCode:'ZA',confirmedAt:new Date().toISOString(),
+      provenance:'grower-confirmed',jurisdictionReference:null,agriculturalRegionReference:null};
+    await placesRef.update({places:places.map(p => canonical(p) === siteId
+      ? {...p,siteCountryContext:bindSiteContext(country,p)} : p)});
+    try {
+      const offer = await call('prepare_crop_proposal', {siteId, expectedRevision:moved.revision, retryKey:'fixture-planting',
+        calendar:'summer',rows:[{bedId:added.changed[1],cropKey:'tomatoes',sowMonth:9,areaFraction:1}]});
+      const status = await call('get_crop_proposal_status', {siteId,requestId:offer.requestId});
+      ok(status.status === 'pending' && status.savedRows === 0, 'only a device can confirm a new sowing');
+    } finally { await placesRef.update({places}); }
+    const originalFile = await call('import_chat_file', {siteId, retryKey:'fixture-chat-pdf',
+      file:{file_id:'synthetic-emulator-pdf',download_url:'https://files.openai.com/synthetic-emulator-pdf',file_name:'fixture.pdf'},
+      expectedSha256:require('node:crypto').createHash('sha256').update('%PDF-1.4\n% Synthetic MCP import\n%%EOF').digest('hex')});
+    ok(originalFile.status === 'complete' && originalFile.assetId, 'the authenticated endpoint stored the exact fixture');
     const json = (await ref.get()).data().designCanvasJson;
     assert.deepEqual(JSON.parse(json)[siteA], original);
     execFileSync(

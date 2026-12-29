@@ -49,7 +49,7 @@ function historicalRain<T extends number | number[]>(reading: { value: T; kind: 
   return supported ? { value, kind, source, basis: 'owner-shared-report', savedAt: report.savedAt } : null;
 }
 
-function historicalMonthlyRain(report: Report) {
+export function historicalMonthlyRain(report: Report) {
   const rain = historicalRain(report?.evidence.climate.monthlyRainfallMm, report);
   return rain && completeMonthlyRainfallMm(rain.value) ? rain : null;
 }

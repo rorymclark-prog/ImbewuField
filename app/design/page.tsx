@@ -3629,6 +3629,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           flex: 1,
           position: 'relative',
           minHeight: canvasState?.step === 'glossy' ? 'calc(100dvh - 132px)' : '45dvh',
+          // Keep the photo controls clear of the desktop workspace switcher.
+          ...(!isPhone && !simple ? { '--photo-controls-top': '66px' } : {}),
           // Keep the map controls above the actual palette, including after a split resize.
           ...(isPhone && advisorVisibleRegion ? { '--map-bottom-inset': advisorVisibleRegion.bottomInset + 'px' } : {}),
           marginLeft: isPhone || canvasState?.step === 'glossy' ? 0 : elementsReservedPx,

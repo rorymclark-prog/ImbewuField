@@ -3,6 +3,9 @@ import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
 } from '../../../lib/design-elements';
+import type { ConnectorMedia } from './media';
+import { landscape } from './landscape';
+import { exportMap, mapInput, registeredPreview } from './map-sheet';
 import { exportDrawing } from './design-drawing';
 import { positionPicker } from './position-picker';
 import { alignSketch } from './sketch-alignment';
@@ -206,7 +209,14 @@ function satellite(state: Canvas) {
 function convert(state: Canvas, at: InputPoint): Pair {
   if ('x' in at) return [at.x, at.y];
   if (!satellite(state)) fail('Use normalised positions on a custom or rescaled base.');
-  const xy = projectorForFrame(state.frame)([longitudeOnFrame(at.lon, state.frame.centerLng), at.lat]);
+  const lon = longitudeOnFrame(at.lon, state.frame.centerLng);
+  const [x, y] = projectorForFrame(state.frame)([lon, at.lat]);
+  // The tool's own geographic edge coordinates can project just past the frame
+  // due to rounding. Recover only the exact inverse of each edge.
+  const unproject = spatial(state);
+  const [west, north] = unproject([0, 0]);
+  const [east, south] = unproject([1, 1]);
+  const xy: Pair = [lon === west ? 0 : lon === east ? 1 : x, at.lat === north ? 0 : at.lat === south ? 1 : y];
   if (!xy.every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
     fail('A position falls outside this Studio frame. Check the site and trace. No point was clipped.');
   return xy;
@@ -326,7 +336,7 @@ export function designPositions(raw: unknown, siteId: string, offset: number, li
   };
 }
 
-export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string) {
+export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string, media: ConnectorMedia) {
   const load = async (c: Context, id: string) => {
     const site = await store.requireSite(c, id);
     const raw = (await store.map(c.grant.uid, 'design_canvas').get()).data()?.designCanvasJson;
@@ -400,6 +410,33 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     }
   );
   tool(
+    'get_site_imagery',
+    'Read historic imagery for an authorised garden. Choose 2021 satellite landscape context (10 m, public ESA grid requests) or a registered private aerial photo with its Studio transform. Check project_site_points for the revision first.',
+    'field:read',
+    {
+      ...selected, expectedRevision: z.union([fresh, revision]),
+      source: z.enum(['landscape-2021', 'registered-photo']),
+      registrationId: revision.optional().describe('Only for registered-photo, from list_photo_registrations.'),
+    },
+    false,
+    async ({ siteId, expectedRevision, source, registrationId }, c) => {
+      if (c.profile?.role === 'funder') fail('Use published programme reports for funder access.', 403);
+      const { state, site } = await load(c, siteId);
+      const current = state ? content(state) : 'new';
+      if (current !== expectedRevision) fail('The drawing changed. Read the current frame again.', 409);
+      if (state && !satellite(state)) fail('This view needs an unscaled satellite frame. Use a photo preview instead.', 409);
+      if (source === 'registered-photo') {
+        if (!state || !registrationId) fail('Choose a registration for an existing Studio drawing.', 409);
+        return registeredPreview(store, media, c, state, registrationId, current);
+      }
+      if (registrationId) fail('Choose registered-photo to use a registration.');
+      if (!state && Math.abs(site.lat) > 85) fail('Outside the supported satellite view.', 409);
+      const result = await landscape(state?.frame ?? studioFrame(null, site.lat, site.lon), current);
+      if ('details' in result) result.details.siteId = siteId;
+      return result;
+    }
+  );
+  tool(
     'export_design_geojson',
     'Export a private page of editable satellite design geometry as GeoJSON. Point locations are symbol centres. No survey accuracy is implied.',
     'field:read',
@@ -444,14 +481,16 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
 
   tool(
     'export_design_drawing',
-    'Export a private standalone SVG of the saved drawing on a blank, photo or satellite base. Uses drawing coordinates, with no background image, GPS or measured scale. Choose picker to mark a destination for an eligible item in a local HTML file. The picker cannot save or approve changes.',
+    'Export a saved design. Default SVG uses drawing coordinates without imagery. Picker marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
     'field:read',
-    { ...selected, expectedRevision: revision, format: z.enum(['svg', 'picker']).default('svg') },
+    { ...selected, expectedRevision: revision, format: z.enum(['svg', 'picker', 'map']).default('svg'), ...mapInput },
     false,
     async (a, c) => {
-      const { state } = await load(c, a.siteId);
+      const { site, state } = await load(c, a.siteId);
       if (!state || content(state) !== a.expectedRevision)
         fail('Read the current Studio design before exporting.', 409);
+      if (a.format === 'map') return exportMap(store, media, c, site.name, state, satellite(state), a);
+      if (a.sheet || a.registrationId || a.rainfall) fail('Choose format map for map options.', 422);
       const drawing = exportDrawing(state);
       const common = { revision: a.expectedRevision, coordinateSpace: 'drawing', counts: drawing.counts };
       if (a.format === 'picker') {
