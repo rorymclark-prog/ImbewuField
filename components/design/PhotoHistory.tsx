@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Satellite } from 'lucide-react';
+import { Image as ShowImage, ImageOff, Satellite } from 'lucide-react';
 import type { DesignBaseMode } from '@/lib/design-canvas';
 import { createPortal } from 'react-dom';
 import { ImageryChoice, type useStudioComparison } from './StudioComparison';
@@ -28,37 +28,52 @@ export default function PhotoHistory(props: Props) {
     try { return readPhotoView(window.sessionStorage.getItem(key), props.requested); }
     catch { return readPhotoView(null, props.requested); }
   });
-  const { open, visible, id, top } = view;
+  const { open, visible, id } = view;
+  const launcher = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     try { window.sessionStorage.setItem(key, JSON.stringify(view)); }
     catch { /* The layer still works when storage is disabled. */ }
   }, [key, view]);
   const change = (patch: Partial<typeof view>) => setView(prev => ({ ...prev, ...patch }));
+  const toggleVisible = () => change({ visible: !visible, ...(!visible && !view.opacity ? {opacity:100} : {}) });
+  const visibilityLabel = visible ? 'Hide photo' : 'Show photo';
   const toggle = id && <button type="button" aria-pressed={visible}
     style={{color:'#173927', background:'#fffdf5', borderRadius:10, minHeight:44, padding:'0 10px',
       cursor:'pointer', fontWeight:700, whiteSpace:'nowrap'}}
-    onClick={() => change({ visible: !visible, ...(!visible && !view.opacity ? {opacity:100} : {}) })}>
-    {visible ? 'Hide photo' : 'Show photo'}
-  </button>;
-  const compact = (status?: string) => <div lang="en" style={{ ...dock, ...(top ? { top:'max(66px, var(--photo-controls-top, 0px))', bottom:'auto' } : {}),
-      display:'flex', alignItems:'center', padding:3, maxWidth:'calc(100% - 104px)', flexWrap:'wrap', justifyContent:'center' }}>
-      <button type="button" aria-label="Photo history" title="Photo history and satellite sources"
-        style={{color:'inherit', padding:'0 10px', minHeight:44, cursor:'pointer'}}
-        onClick={() => change({open:true})}>{status || (id ? 'Photos' : 'Photo history')}</button>
-      {!status && toggle}
-    </div>;
-  return <>
-    <button type="button" aria-expanded={open} aria-label="Satellite and drone photos"
-      title="Satellite and drone photos" onClick={() => change({open: !open})}
-      style={{position:'absolute', left:12, top:props.iconTop, width:40, height:40, borderRadius:20,
-        border:open ? '2px solid #ffcf73' : 'none', background:'#0b120bd9', color:'#fbf6ec',
-        display:'grid', placeItems:'center', boxShadow:'0 2px 8px #0005', cursor:'pointer'}}>
-      <Satellite size={17} aria-hidden />
+    onClick={toggleVisible}>{visibilityLabel}</button>;
+
+  // The expanded panel can move above or below the drawing. Its shortcut
+  // always belongs beside the satellite tool, clear of the Pen directly below.
+  const compact = (status?: string) => status ? (
+    <button lang="en" type="button" style={{...edgeButton, top:props.iconTop, left:60, width:'auto',
+      maxWidth:'calc(100% - 120px)', padding:'0 8px'}} onClick={() => change({open:true})}>
+      <span role="status">{status}</span>
     </button>
-    {!open && !id ? compact() :
-      <Viewer {...props} view={view} change={change} toggle={toggle} compact={compact} />}
+  ) : (
+    <button lang="en" type="button" aria-label={visibilityLabel} title={visibilityLabel}
+      style={{...edgeButton, top:props.iconTop, left:60, ...(visible ? {background:'#fffdf5',color:'#173927'} : {})}}
+      onClick={toggleVisible}>
+      {visible ? <ImageOff size={16} aria-hidden /> : <ShowImage size={16} aria-hidden />}
+      {visible ? 'Hide' : 'Show'}
+    </button>
+  );
+  return <>
+    <button ref={launcher} lang="en" type="button" aria-expanded={open} aria-label="Satellite and drone photos"
+      title="Satellite and drone photos" onClick={() => change({open: !open})}
+      style={{...edgeButton, left:12, top:props.iconTop, ...(open ? {border:'2px solid #ffcf73'} : {})}}>
+      <Satellite size={16} aria-hidden />Photos
+    </button>
+    {(open || id) && <Viewer {...props} view={view} change={change} toggle={toggle} compact={compact}
+      minimise={() => { change({open:false}); launcher.current?.focus({preventScroll:true}); }} />}
   </>;
 }
+
+const edgeButton = {
+  position:'absolute', width:44, height:44, borderRadius:14, padding:0,
+  border:'1px solid #ffffff99', color:'#fffdf5', background:'#163e35',
+  display:'grid', justifyItems:'center', alignContent:'center', gap:2,
+  fontSize:11, lineHeight:1.1, fontWeight:700, boxShadow:'0 2px 8px #0005', cursor:'pointer',
+} as const;
 
 const dock = {
   position: 'absolute', bottom: 'calc(36px + max(var(--map-bottom-inset, 0px), env(safe-area-inset-bottom)))',
@@ -86,8 +101,9 @@ function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | 
 }
 
 type View = ReturnType<typeof readPhotoView>;
-function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, savedBase}: Props & {
+function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase}: Props & {
   compact(status?: string): React.ReactNode;
+  minimise(): void;
   view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
 }) {
   const { id, opacity, top: atTop, open, visible } = view;
@@ -207,7 +223,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
           preserveAspectRatio="none" pointerEvents="none" />, layer)}
       {open && <section lang="en" aria-label="Photo history" style={{...dock,
         ...(atTop ? {top:'var(--photo-controls-top, 10px)', bottom:'auto'} : {}),
-        width:'min(410px, calc(100% - 106px))', maxHeight:'max(100px, min(65%, calc(100% - var(--map-bottom-inset, 0px) - 78px)))',
+        width:'min(410px, calc(100% - 114px))', maxHeight:'max(100px, min(65%, calc(100% - var(--map-bottom-inset, 0px) - 78px)))',
         boxSizing:'border-box', overflowY:'auto', overscrollBehavior:'contain', padding:'6px 9px', lineHeight:1.3, cursor:'default'}}>
       <div style={{display:'flex', alignItems:'center', gap:6}}>
         {shortList ? <strong style={{flex:1, fontSize:15}}>Map imagery</strong> :
@@ -221,7 +237,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
           onClick={() => change({top:!atTop})} style={{width:44, height:44, fontSize:20, color:'inherit', cursor:'pointer'}}>
           {atTop ? '↓' : '↑'}
         </button>
-        <button type="button" aria-label="Minimise photo controls" title="Minimise and keep the photo" onClick={() => change({open:false})}
+        <button type="button" aria-label="Minimise photo controls" title="Minimise and keep the photo" onClick={minimise}
           style={{width:44,height:44,fontSize:23,color:'inherit',cursor:'pointer'}}>−</button>
       </div>
       {shortList && list.length > 0 && <div role="group" aria-label="Drone photos"
