@@ -625,6 +625,7 @@ function EmptyState() {
 }
 
 const DesignVersions = React.lazy(() => import('@/components/design/DesignVersions'));
+const SavedVersionCanvas = React.lazy(() => import('@/components/design/SavedVersionCanvas'));
 const GardenOptions = React.lazy(() => import('@/components/design/GardenOptions'));
 
 function DesignStudioInner() {
@@ -659,10 +660,11 @@ function DesignStudioInner() {
     [authLoading, user?.uid, fieldEditSample]);
   const params = useSearchParams();
   const [versions, setVersions] = useState<string | null>(null);
+  const [fullVersion, setFullVersion] = useState<{entry: import('@/lib/design-versions').VersionEntry; plan: DesignCanvasState; owner: string} | null>(null);
   const versionLink = params.get('versionId');
   useEffect(() => {
-    setVersions(versionLink);
-  }, [versionLink, user?.uid, params.get('lat'), params.get('lon')]);
+    if (versionLink && fullVersion?.entry.id !== versionLink) setVersions(versionLink);
+  }, [versionLink, fullVersion?.entry.id, user?.uid, params.get('lat'), params.get('lon')]);
   const latRaw = params.get('lat');
   const lonRaw = params.get('lon');
   // Number(null) === 0 — a missing param must NOT masquerade as latitude 0 / longitude 0
@@ -1344,6 +1346,10 @@ function DesignStudioInner() {
     () => designSiteIdFromLocation(hasSite ? ({ lat, lon } as LocationData) : null),
     [hasSite, lat, lon],
   );
+
+  useEffect(() => {
+    setFullVersion(previous => previous && previous.owner === user?.uid && previous.entry.siteId === siteId ? previous : null);
+  }, [user?.uid, siteId]);
 
   const site: SiteCtx | null = useMemo(() => {
     if (!locationData) return null;
@@ -3252,6 +3258,20 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       <Pencil size={16} aria-hidden />{tr('Pen', 'Ipeni')}
     </button>
   );
+  function openFullVersion(entry: import('@/lib/design-versions').VersionEntry, plan: DesignCanvasState) {
+    const url = new URL(window.location.href);
+    setVersions(null);
+    if (!versionOwner) return;
+    setFullVersion({ entry, plan, owner: versionOwner });
+    url.searchParams.set('versionId', entry.id);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }
+  function closeFullVersion() {
+    setFullVersion(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('versionId');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }
   function closeVersions() {
     setVersions(null);
     if (versionLink) {
@@ -3287,10 +3307,14 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       </Suspense>}
       {versionOwner && canvasState && versions !== null && reviewToken === null && <Suspense fallback={null}>
         <DesignVersions key={JSON.stringify([versionOwner,siteId,versions])} uid={versionOwner} state={canvasState}
-          siteName={siteName} requested={versions} locked={geometryLock || !saved || !!saveError}
+          siteName={siteName} requested={versions} openFull={openFullVersion} locked={geometryLock || !saved || !!saveError}
           close={closeVersions} change={(update, done, reject) => handleChange(update, () => {
             queueMicrotask(() => { setSelectedIds([]); setTool('select'); done(); });
           }, reject)} />
+      </Suspense>}
+      {fullVersion && versionOwner && user && fullVersion.owner === versionOwner && fullVersion.entry.siteId === siteId && <Suspense fallback={null}>
+        <SavedVersionCanvas key={JSON.stringify([versionOwner,siteId])} initial={fullVersion} user={user}
+          flight={params.get('flight') ?? ''} selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion} />
       </Suspense>}
       {/* Header */}
       <header

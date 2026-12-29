@@ -12,6 +12,7 @@ export type PhotoSession = {
   user: { uid: string; getIdToken(): Promise<string> };
   siteId: string;
   requested: string;
+  onFlightChange?(flight: string): void;
 };
 
 type Props = PhotoSession & {
@@ -101,7 +102,7 @@ function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | 
 }
 
 type View = ReturnType<typeof readPhotoView>;
-function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase}: Props & {
+function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange}: Props & {
   compact(status?: string): React.ReactNode;
   minimise(): void;
   view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
@@ -206,9 +207,10 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
   const displayed = list?.find(row => row.draft.id === photo?.id);
   const pick = (next: string) => {
     if (comparison.busy) return;
-    if (!next) { change({visible:false}); return; }
+    if (!next) { change({visible:false}); onFlightChange?.(''); return; }
     setError('');
     change({id:next, visible:true, opacity:opacity || 100});
+    onFlightChange?.(next);
   };
   const labels = list?.map(row => flightLabel(row.original.name)) ?? [];
   const shortList = list && list.length <= 4 && labels.every(label => label.length <= 16)
@@ -216,7 +218,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
   const stillShowing = displayed && visible && !ready ? ' Showing ' + displayed.original.name + '.' : '';
   return (
     <>
-      {!open && compact(error ? 'Photo unavailable' : visible && !ready ? 'Checking photo…' : undefined)}
+      {!open && compact(error ? 'Photo unavailable' : visible && !ready ? 'Checking photo…' : visible && selected ? flightLabel(selected.original.name) : undefined)}
       {photo && displayed && visible && layer && createPortal(
         <image href={photo.url} width={displayed.draft.sourceWidth} height={displayed.draft.sourceHeight}
           transform={'matrix(' + displayed.draft.matrix.join(' ') + ')'} opacity={opacity / 100}

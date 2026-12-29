@@ -38,7 +38,7 @@ export function readPhotoView(raw: string | null, requested: string): PhotoView 
   if (!raw) return initial;
   try {
     const value = JSON.parse(raw);
-    if (typeof value?.id !== 'string' || value.id.length > 160 ||
+    if ((requested && value?.id !== requested) || typeof value?.id !== 'string' || value.id.length > 160 ||
         typeof value.visible !== 'boolean' || typeof value.top !== 'boolean' || typeof value.open !== 'boolean' ||
         !Number.isInteger(value.opacity) || value.opacity < 0 || value.opacity > 100) return initial;
     return { id: value.id, visible: value.visible, opacity: value.opacity, top: value.top, open: value.open };

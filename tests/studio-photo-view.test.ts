@@ -26,6 +26,12 @@ test('another garden, signed-in user or flight link cannot inherit this photo se
   assert.equal(new Set(keys.map(([uid, site, requested]) => photoViewKey(uid, site, requested))).size, keys.length);
 });
 
+test('a flight link is not overridden by a different flight remembered in the tab', () => {
+  const requested = 'a'.repeat(64), other = 'b'.repeat(64);
+  const old = JSON.stringify({id:other, opacity:20, visible:false, open:false, top:false});
+  assert.deepEqual(readPhotoView(old, requested), {id:requested, opacity:100, visible:true, open:true, top:true});
+});
+
 test('corrupt tab settings fall back to the requested flight with visible controls', () => {
   const flight = 'f'.repeat(64);
   const initial = { id: flight, opacity: 100, visible: true, open: true, top: true };

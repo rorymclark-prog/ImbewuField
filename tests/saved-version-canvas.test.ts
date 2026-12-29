@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { compileActualComponent } from './account-ui-renderer.ts';
+import { DESIGN_LAYER_KEYS } from '../lib/design-elements.ts';
+import { designBaseMode } from '../lib/design-canvas.ts';
+
+const frame = { centerLng:31, centerLat:-29, zoom:18, imgW:960, imgH:640, mPerPx:0.4 };
+const siteId = 'site:-29.00000,31.00000';
+const plan = { siteId, frame, rev:1, step:'water', updatedAt:'2026-01-01', items:[], zones:[], lines:[] };
+const another = { ...plan, rev:2, zones:[{id:'zone-5', zone:5, points:[[0.1,0.1],[0.2,0.1],[0.2,0.2]]}] };
+const first = { id:'a'.repeat(64), siteId, name:'2019', rev:1 };
+const second = { id:'b'.repeat(64), siteId, name:'Future', rev:2 };
+
+test('switching a saved drawing keeps the original and uses read-only canvas props', async () => {
+  const original = JSON.stringify(plan), calls:any[] = [], address:string[] = [];
+  const Canvas = () => null;
+  const scope = { React, ...React, DESIGN_LAYER_KEYS, designBaseMode, DesignCanvas:Canvas,
+    listStudioVersions:async () => [first,second], openStudioVersion:async (_uid:string, entry:any) => entry.id === second.id ? another : plan,
+    window:{location:{href:'https://example.test/design?flight=photo'},history:{state:null,replaceState:(_s:any,_t:any,url:string) => address.push(url)}}, URL };
+  const Viewer = compileActualComponent('components/design/SavedVersionCanvas.tsx','SavedVersionCanvas',scope);
+  let renderer!:ReactTestRenderer;
+  await act(async () => { renderer = create(React.createElement(Viewer,{initial:{entry:first,plan},user:{uid:'owner'},flight:'photo',selected:(v:any)=>calls.push(v),close:()=>{}})); });
+  const select = renderer.root.findByProps({'aria-label':'Choose saved design'});
+  await act(async () => { select.props.onChange({target:{value:second.id}}); });
+  const canvas = renderer.root.findByType(Canvas);
+  assert.equal(canvas.props.state.rev,2);
+  assert.equal(canvas.props.state.zones[0].id,'zone-5');
+  canvas.props.onChange({...another,rev:99});
+  assert.equal(JSON.stringify(plan),original);
+  assert.equal(another.rev,2);
+  assert.equal(canvas.props.selectedId,null);
+  assert.equal(calls[0].entry.id,second.id);
+  assert.match(address.at(-1)!, /flight=photo/);
+  assert.match(address.at(-1)!, new RegExp('versionId='+second.id));
+  const water = renderer.root.findAllByType('button').find(b => b.children.includes('water'))!;
+  await act(async () => water.props.onClick());
+  assert.equal(renderer.root.findByType(Canvas).props.activeLayers.water,false);
+  await act(async () => renderer.unmount());
+});
