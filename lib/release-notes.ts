@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '9b661919f', changes: [
+    'On a phone, wide tables show each value with its heading before you share a copy.',
+  ] },
   { when: '29 December 2026', sha: 'bd1eb7eb1', changes: [
     'When sharing a copy, you can see which assistant will receive it and read the preview in dark mode.',
   ] },
