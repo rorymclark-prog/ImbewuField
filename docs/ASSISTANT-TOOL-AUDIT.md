@@ -1,6 +1,21 @@
 # ImbewuField assistant coverage
 
-Version 1.5.2 has 89 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.5.3 has 89 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+
+## Match the evidence to the reader
+
+For a team or programme report check the profile and connection first.
+Private garden discovery is only needed for garden work. The
+[decision guide](../plugins/imbewu-field/skills/field-work/references/decisions.md)
+covers the workflows, field questions, published views and public research.
+The hosted connection also returns short audience and research instructions.
+A client chooses whether to follow them. App permissions remain authoritative.
+
+For a mentor check how many people had a visit, separately from visit count.
+For an internal reviewer distinguish attendance from distinct people. Switch
+to a fresh published-only view for a funder. Never identify a participant or
+derive a suppressed result. For research use public context only, respect
+source restrictions and keep private locations, records and files out of queries.
 
 ## Choose the right imagery and report
 

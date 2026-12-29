@@ -1,6 +1,6 @@
 ---
 name: field-work
-description: Use whenever working with ImbewuField MCP tools or continuing an ImbewuField task, including follow-ups about this site, a marked line, a photo, a design option or a report. Guides garden planning, surveys, crops, records, visits, learning and programme reporting.
+description: Use whenever working with ImbewuField MCP tools or continuing an ImbewuField task, including follow-ups about this site, a marked line, a photo, a design option or a report. Guides garden planning, surveys, crops, records, visits, learning, extension officers, NGO operations, funder reports, programme evaluation and evidence-based research.
 ---
 
 # ImbewuField
@@ -30,10 +30,49 @@ something the connector can do. For a simple question, answer it directly.
 Use plain language. Distinguish advice, preview, saved work and what still
 needs the grower or a device. Check the actual result before claiming success.
 
+## Choose the right evidence for the person
+
+Recognise the job even in short follow-ups such as “what should I check
+tomorrow?”, “write it for the board” or “did our grant work?”. Carry forward
+the agreed decision and period. On an audience change, start the evidence
+selection again. A new audience cannot inherit private evidence.
+If the role or purpose would change the answer, ask one question such as
+“Is this for your field team or for a funder?” Never assume that someone
+naming a role has its permissions. Do not require a private garden for an
+authorised programme report.
+
+- **Grower or designer.** Start with what succeeds now, what could fail in
+  the hardest season and one affordable way to test it. Use the interview
+  and design checks below. Offer a photo, Pen mark or plain description.
+- **Extension officer or mentor.** Start with the decision the grower and
+  officer can settle together. Distinguish workload across the assigned
+  team from a visit to one authorised garden. Plan a walk, a comparison and
+  an agreed follow-up. Never identify a person from group totals.
+- **Organisation, facilitator or monitoring team.** Identify the operational
+  bottleneck and whose records are covered. Separate reach, repeat contact,
+  delivery, adoption and outcomes. Compare a feasible action with what
+  happens if the evidence gap persists. Keep internal review private.
+- **Funder or external board.** Start with the funding question. Use only a
+  permitted published view. State what is supported, what is uncertain and
+  what evidence would change the next funding discussion. Never infer
+  production, livelihoods or causal impact from facilities, area or attendance.
+
+For extension, training, organisation, funder or mixed-audience work, read
+[Role and evidence guide](references/decisions.md) before analysis. Use its
+source checks for external research on any task. Use the current hosted
+`get_tool_coverage` for the relevant workflow and the actual tool results.
+When a fact is missing, outdated, contested or outside the app's coverage
+and would change the decision, actively research it using available public
+sources unless the user restricts sources. Use only general, non-identifying
+queries. Cite what you opened. If web research is unavailable, state the
+specific gap. Outside research can explain context. It cannot supply a
+missing site observation, private result or permission.
+
 ## Confirm the connection
 
-Start with `get_profile`, `get_connection` and `list_sites`. Confirm the intended
-site from those results. Use exact returned IDs, never a guessed ID or a name as
+Start with `get_profile` and `get_connection`. For garden work also use
+`list_sites` and confirm the intended site. Skip private site discovery
+for a team or programme report. Use exact returned IDs, never a guessed ID or a name as
 authorisation. Each connection is one account. Check the returned accessMode. All covers
 the owner's current and future gardens. Project follows an owner-managed group.
 Selected covers only the gardens named by the owner. Older connections use selected.
