@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addVersion, readVersion, readVersionIndex, versionKey, versionIndexKey, type VersionEntry } from '../lib/design-versions.ts';
 import { versionForEditing } from '../lib/studio-version-restore.ts';
-import { changeMapNote, finishSketch, type MapSketchNote } from '../lib/map-sketch.ts';
+import { markPrompt, changeMapNote, finishSketch, type MapSketchNote } from '../lib/map-sketch.ts';
 import type { DesignCanvasState } from '../lib/design-canvas.ts';
 
 const siteId = 'site:-29.00000,31.00000';
@@ -193,4 +193,23 @@ test('missing landmarks and oversized Pen results never imply a verified clear r
     assert.equal(Object.hasOwn(result,'marks'),false);
     assert.match(result.reason,/inspect paged/i);
   }
+});
+
+test('copying a Pen request keeps the saved mark separate from authority to draw or save', () => {
+  const discuss = markPrompt('Workshop', 'mark-42', 'discuss', 'save now');
+  assert.match(discuss, /map note mark-42/);
+  assert.match(discuss, /Make no changes/);
+  assert.doesNotMatch(discuss, /save now|apply=true/);
+  for (const kind of ['driveway', 'path', 'swale', 'other'] as const) {
+    const prompt = markPrompt('Workshop', 'mark-42', kind, 'orchard');
+    assert.match(prompt, /get_design .*positions.*mark-42/);
+    assert.ok(prompt.includes(kind === 'other' ? 'orchard' : kind));
+    assert.match(prompt, /apply=false/);
+    assert.match(prompt, /Do not save a version/);
+    assert.match(prompt, /separate design option/);
+    if (kind !== 'other') assert.doesNotMatch(prompt, /orchard/);
+  }
+  assert.equal(markPrompt('Workshop', 'mark-42', 'other', '  '), '');
+  assert.match(markPrompt('Workshop', 'mark-42', 'driveway'), /area.*centreline.*width/);
+  assert.match(markPrompt('Workshop', 'mark-42', 'swale'), /Do not assume it follows a contour/);
 });
