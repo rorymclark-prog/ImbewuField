@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '8da070069', changes: [
+    'In Simple, open Layers or hide panels to see more of your map.',
+    'Check beds, drip lines and paths with your connected assistant.',
+    'Share map estimates from Reports. Retry Esri without losing the map.',
+  ] },
   { when: '29 December 2026', sha: 'cbd887f01', changes: [
     'Use Pen to mark a line for discussion. Type or dictate a map note.',
     'Hide panels for a wider view. Satellite comparisons can retry missing tiles.',
