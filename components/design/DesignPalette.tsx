@@ -1656,6 +1656,10 @@ export default function DesignPalette({
               >
               <div
                 style={{
+                  // The same light sheet is portalled to the dock or floated over
+                  // the map. Its inherited text can otherwise be dark-mode cream.
+                  color: DARK,
+                  background: PAPER,
                   display: 'flex',
                   flexWrap: 'wrap',
                   gap: 3,
@@ -1669,7 +1673,7 @@ export default function DesignPalette({
               >
                 {/* Master switch — flip every layer at once instead of tapping nine chips. */}
                 <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                  <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.5, marginRight: 'auto' }}>
+                  <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5, color: GREEN, marginRight: 'auto' }}>
                     {t('designPaletteLayers')}
                   </span>
                   {!layerPanelTarget && desktopAside && !isPhone && workspaceMode === 'docked' && (

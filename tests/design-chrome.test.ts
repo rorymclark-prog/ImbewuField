@@ -280,3 +280,11 @@ test('dark Studio keeps the layout switch, narrow view picker and inactive steps
   assert.equal(steps.match(/color: active \? PAPER : 'var\(--text-primary\)'/g)?.length, 2);
   assert.match(steps, /justifyContent: 'safe center'/, 'when the rail overflows, the first step must remain scrollable');
 });
+
+test('Layers size, fill and heading stay readable when the light sheet moves into a dark dock', () => {
+  const palette = readFileSync(new URL('../components/design/DesignPalette.tsx', import.meta.url), 'utf8');
+  const sheet = palette.slice(palette.indexOf("style={layerPanelTarget ? { display: 'contents'"), palette.indexOf('{/* Master switch'));
+  assert.match(sheet, /color: DARK,\s+background: PAPER,[\s\S]*?overflowY: 'auto'/,
+    'the inner scrolling sheet needs its own text colour even when the parent only supplies display contents');
+  assert.match(palette, /color: GREEN, marginRight: 'auto' \}\}>\s*\{t\('designPaletteLayers'\)\}/);
+});
