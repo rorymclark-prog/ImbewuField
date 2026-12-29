@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { CheckCircle2, ChevronDown } from 'lucide-react';
 import type { DeviceSnapshot, SnapshotKind } from '@/lib/assistant-device-share';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n-context';
@@ -25,8 +26,8 @@ type Recipient = {
 };
 type Reviewed = { copy: DeviceSnapshot; wire: string; recipient: Recipient };
 type Action = 'list' | 'share' | 'withdraw';
-const button = 'min-h-12 rounded-xl border border-[#766d59] px-4 py-2 text-sm font-semibold disabled:opacity-50';
-const primary = 'min-h-12 rounded-xl bg-[#1f4d2b] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
+const button = 'min-h-12 rounded-lg border border-[var(--border-strong)] px-4 py-2 text-sm font-semibold enabled:hover:bg-[var(--bg-3)] disabled:opacity-60';
+const primary = 'min-h-12 w-full rounded-lg bg-[var(--color-forest-800)] px-5 py-2 font-semibold text-[var(--on-forest-800)] disabled:opacity-60 sm:w-auto';
 
 export function AssistantDeviceShare(props: ShareProps) {
   const { user, loading } = useAuth();
@@ -52,10 +53,20 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
   const [recipients, setRecipients] = useState<Recipient[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
+  const [confirmedAction, setConfirmedAction] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
   const currentCapture = useRef(capture);
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  // A preview can begin below the keyboard. After sharing, the focused
+  // button disappears with the table, which might have been many screens tall.
+  useLayoutEffect(() => {
+    const target = reviewed ? reviewTitle.current : feedback.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
+  }, [reviewed, notice, error]);
   useLayoutEffect(() => { currentCapture.current = capture; }, [capture]);
   useLayoutEffect(() => () => { request.current?.abort(); }, []);
   const ui = (en: string, zu: string) => lang === 'zu' ? zu : en;
@@ -98,6 +109,7 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
     if (!recipient || !eligible(recipient) || request.current || isSampleMode()) return;
     setReviewed(null);
     setError('');
+    setConfirmedAction(false);
     setNotice('');
     const controller = new AbortController();
     request.current = controller;
@@ -168,6 +180,7 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
       if (!active()) return;
       if (receipt?.status !== (action === 'share' ? 'shared' : 'withdrawn')) throw new Error(notConfirmed);
       confirmed = true;
+      setConfirmedAction(true);
       setNotice(action === 'share'
         ? ui('Shared with the selected connection.', 'Kwabelwane noxhumano olukhethiwe.')
         : ui('The selected connection’s shared copy was withdrawn.', 'Ikhophi eyabelwe uxhumano olukhethiwe ihoxisiwe.'));
@@ -211,8 +224,8 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
     void act('list');
   }
 
-  return <div className="min-w-0 space-y-3 rounded-xl border border-[#bcae91] bg-white/40 p-3 break-words">
-    <button type="button" className={button} aria-expanded={open} aria-controls={caption}
+  return <div className="min-w-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-1)] px-4 text-[var(--text-primary)] [overflow-wrap:anywhere]">
+    <button type="button" className="flex min-h-12 w-full items-center justify-between gap-3 py-3 text-left font-semibold" aria-expanded={open} aria-controls={caption}
       disabled={busy !== null && busy !== 'list'} onClick={toggle}>
       {open ? ui('Close snapshot sharing', 'Vala ukwabelana ngekhophi')
         : kind === 'finance' ? ui('Share a financial snapshot', 'Yabelana ngekhophi yezimali')
@@ -223,24 +236,28 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
           : ui('Manage shared journal snapshots', 'Phatha amakhophi ejenali okwabelwane ngawo'))
           : kind === 'crop' ? ui('Share a crop plan snapshot', 'Yabelana ngekhophi yohlelo lwezitshalo')
             : ui('Share a journal snapshot', 'Yabelana ngekhophi yejenali')}
+      <ChevronDown aria-hidden="true" size={20} className={`shrink-0 motion-safe:transition-transform motion-safe:duration-150 ${open ? 'rotate-180' : ''}`}/>
     </button>
-    <div id={caption} hidden={!open} className="space-y-3">
+    <div id={caption} hidden={!open} className="space-y-3 border-t border-[var(--border)] py-4">
       {open && <>
         <p className="font-semibold">{kind === 'finance' ? ui('Your account across all gardens','I-akhawunti yakho kuzo zonke izingadi') : siteName}</p>
-        <p className="text-sm">{ui('Sharing saves a dated copy for one assistant connection. To share later edits, preview and replace the copy. A change to access may make the copy unavailable to the assistant. You can still remove it here.',
+        <p className="text-sm">{ui('Share a dated copy with one assistant. Preview and share again to include later edits. You can withdraw the copy here, even if access changes.',
           'Ukwabelana kugcina ikhophi enosuku yoxhumano olulodwa lomsizi. Ukuze wabelane ngezinguquko zakamuva, bheka ikhophi bese uyifaka esikhundleni sendala. Ukushintsha kwemvume yengadi kungenza umsizi angabe esayithola ikhophi. Usengayisusa lapha.')}</p>
         {!!recipients?.length && <label className="block text-sm font-semibold">
           {ui('Choose one assistant connection', 'Khetha uxhumano olulodwa lomsizi')}
-          <select className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border border-[#bcae91] bg-white px-2 text-base"
+          <select id={caption + '-recipient'} className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border border-[var(--text-muted)] bg-[var(--input-bg)] px-2 text-base text-[var(--text-primary)]"
             disabled={!!busy} value={selectedId} onChange={event => {
               setSelectedId(event.target.value); setReviewed(null); setNotice(''); setError('');
             }}>
             <option value="">{ui('Choose a connection', 'Khetha uxhumano')}</option>
-            {recipients.map(item => <option value={item.id} key={item.id}>{item.clientName} · {item.connectionRef}</option>)}
+            {recipients.map(item => <option value={item.id} key={item.id}>{item.connectionRef} · {item.clientName}</option>)}
           </select>
         </label>}
         {recipients?.length === 0 && <p className="text-sm">{ui('No assistant connections have the required permission.', 'Alukho uxhumano lomsizi olutholakalayo kule ngadi.')}</p>}
         {recipient && <>
+          {!reviewed && <output htmlFor={caption + '-recipient'} className="block text-sm">
+            {recipient.clientName} · <strong className="inline-block max-w-full">{recipient.connectionRef}</strong>
+          </output>}
           {recipient.savedAt && <p className="text-sm">{ui('Current copy saved', 'Ikhophi yamanje igcinwe')} <time dateTime={recipient.savedAt}>
             {new Date(recipient.savedAt).toLocaleString(lang === 'zu' ? 'zu-ZA' : 'en-ZA')}
           </time></p>}
@@ -256,13 +273,13 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
           </div>
         </>}
         {reviewed && <section aria-label={ui('Snapshot preview', 'Isibonisi sekhophi')} className="min-w-0 space-y-3">
-          <h3 className="font-semibold">{ui('Rows to be shared', 'Imigqa ezokwabelwana ngayo')}</h3>
-          <p className="text-sm">{reviewed.recipient.clientName} · {reviewed.recipient.connectionRef}</p>
-          {reviewed.copy.sections.map((section, index) => <div key={index} className="overflow-x-auto rounded-lg border border-[#bcae91]">
+          <h3 ref={reviewTitle} tabIndex={-1} className="w-fit scroll-mt-24 rounded-sm text-lg font-semibold focus-visible:outline-[var(--emerald)] focus-visible:outline-offset-2">{ui('Rows to be shared', 'Imigqa ezokwabelwana ngayo')}</h3>
+          <p className="text-sm">{reviewed.recipient.clientName} · <strong className="inline-block max-w-full">{reviewed.recipient.connectionRef}</strong></p>
+          {reviewed.copy.sections.map((section, index) => <div key={index} className="overflow-x-auto rounded-lg border border-[var(--border-strong)]">
             <table className="w-full text-left text-sm">
-              <caption className="bg-[#f2eee3] p-2 text-left font-semibold">{section.title}</caption>
-              <thead><tr>{section.columns.map((column, i) => <th scope="col" className="border-b p-2" key={i}>{column}</th>)}</tr></thead>
-              <tbody>{section.rows.map((row, i) => <tr key={i} className="border-b last:border-b-0">
+              <caption className="bg-[var(--bg-3)] p-2 text-left font-semibold">{section.title}</caption>
+              <thead><tr>{section.columns.map((column, i) => <th scope="col" className="border-b border-[var(--border-strong)] p-2" key={i}>{column}</th>)}</tr></thead>
+              <tbody>{section.rows.map((row, i) => <tr key={i} className="border-b border-[var(--border)] last:border-b-0">
                 {row.map((cell, j) => <td className="whitespace-pre-wrap p-2 align-top" key={j}>
                   {cell === null ? ui('Unknown', 'Akwaziwa') : cell}
                 </td>)}
@@ -278,13 +295,16 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
           </button>
         </section>}
         {busy && <p role="status" className="text-sm">{ui('Checking this connection…', 'Kuhlolwa lolu xhumano…')}</p>}
-        {notice && <p role="status" className="text-sm">{notice}</p>}
-        {error && <p role="alert" className="text-sm">{error}</p>}
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={button} disabled={!!busy} onClick={() => void act('list')}>
+        {notice && <p ref={error ? undefined : feedback} tabIndex={-1} role="status" className="flex items-start gap-2 rounded-lg bg-[var(--bg-3)] p-3 text-sm font-semibold">
+          {confirmedAction && <CheckCircle2 size={18} aria-hidden="true" className="shrink-0 text-[var(--emerald)]"/>}
+          {notice}
+        </p>}
+        {error && <p ref={feedback} tabIndex={-1} role="alert" className="rounded-lg border border-current p-3 text-sm font-semibold">{error}</p>}
+        <div className="flex flex-wrap items-center gap-x-5 border-t border-[var(--border)] pt-1">
+          <button type="button" className="min-h-12 text-sm underline underline-offset-4 disabled:opacity-60" disabled={!!busy} onClick={() => void act('list')}>
             {ui('Refresh connections', 'Buyekeza ukuxhumana')}
           </button>
-          {!withdrawOnly && <a className="flex min-h-12 items-center text-sm underline" href={connectLink}>
+          {!withdrawOnly && <a className="flex min-h-12 items-center text-sm underline underline-offset-4" href={connectLink}>
             {ui('Assistant connections', 'Ukuxhumana komsizi')}
           </a>}
         </div>

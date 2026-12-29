@@ -186,3 +186,26 @@ test('an account copy travels without the garden that happens to be open', async
     assert.equal(Object.hasOwn(call, 'placeId'), false);
   }
 });
+
+test('a narrow screen can distinguish two long connection names before preview and again before sharing', async () => {
+  const name = 'ImbewuField on the extension team laptop';
+  recipients = [{ ...firstRecipient, clientName: name },
+    { ...firstRecipient, clientName: name, id: 'two', connectionRef: 'ref-two' }];
+  mount();
+  await click('Share a crop plan snapshot');
+  const select = renderer.root.findByType('select');
+  // A native select can clip everything after the common prefix.
+  assert.deepEqual(select.findAllByType('option').slice(1).map(node => text(node).split(' · ')[0]), ['ref-one', 'ref-two']);
+  pick('two');
+  assert.match(text(renderer.root.findByType('output')), /ref-two/);
+  assert.equal(captured, 0);
+  await click('Preview snapshot');
+  const preview = renderer.root.findByType('section');
+  assert.match(text(preview), /ref-two/);
+  assert.doesNotMatch(text(preview), /ref-one/);
+  assert.equal(preview.findByType('h3').props.tabIndex, -1);
+  pick('one');
+  assert.equal(renderer.root.findAllByType('section').length, 0);
+  assert.doesNotMatch(text(renderer.root.findByType('output')), /ref-two/);
+  assert.ok(calls.every(call => call.action === 'list'));
+});
