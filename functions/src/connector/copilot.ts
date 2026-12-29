@@ -1,6 +1,6 @@
 import { registerSiteAnalysis } from './site-analysis';
 import { productionRows } from './production-report';
-import { siteObservations } from './site-observations';
+import { productionReview, siteObservations } from './site-observations';
 import { reportPage, sharedReport } from './shared-report';
 import { matchesReportPin } from '../../../lib/assistant-report-record';
 import { customFunderSummary, funderBrief, funderReportSections } from './funder-export';
@@ -171,10 +171,11 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
           !c.grant.gardenEditingPaused && c.grant.scopes.includes('field:write')),
         attachmentPage:{files:page.assets.length,nextCursor:page.nextCursor},visitRecorded:false};
     });
-  tool('get_site_conditions','Read site observations and owner-shared climate, terrain, soil and market evidence. For advice compare water, sun, wind, ecology, labour and market options. Keep reported facts, modelled estimates and external advice separate. No forecast.',
+  tool('get_site_conditions','Read site observations and owner-shared climate, terrain, soil and market evidence. For organic and agroecological advice use productionReview to compare water, soil, damage, labour and market constraints. Keep reported facts, modelled estimates and external advice separate. No forecast.',
     'field:read',sid,false,async({siteId},c)=>{
       const {current,survey,place,design}=await siteData(store,c,siteId);
-      return {siteId,observations:siteObservations(place,survey,design),
+      const observations = siteObservations(place,survey,design);
+      return {siteId,observations,productionReview:productionReview(observations.field),
         sharedReport:await sharedReport(store,c,current),
         interpretation:'Local readings apply only where observed. Do not infer earthworks suitability from slope, water supply from annual rain, or buyers and prices from market notes.',
         place:{elevation:place?.elevation??null,biome:place?.biome||null},

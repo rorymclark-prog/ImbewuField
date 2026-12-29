@@ -105,6 +105,7 @@ type Action = { name: string; scope: string; scopeGranted: boolean };
 // decision guide on normal reads too, without ingesting any customer text.
 export const fieldGuide = {
   skill: 'field-work',
+  production: 'For permaculture, agroecology or organic production, consult the field-work farm guide and get_site_conditions productionReview. Compare against what already works. Check dated bed history before suggesting a sequence. Verify certification separately.',
   guidedDesign: 'Use prepare_site_visit for a guided design. Skip known answers, ask one question at a time and offer one optional photo or sketch only where it changes the choice.',
   approach: 'Use the user’s goal and the latest authorised evidence. Ask only for a missing fact that changes the next decision. Distinguish dated records, proposals and unknowns. Verify saves before reporting success.',
   workflows: ['whole-site-plan', 'design-versions', 'imagery', 'survey', 'crop-proposal', 'report', 'visit-report', 'organisation', 'funder'] satisfies (keyof typeof workflows)[],
@@ -115,6 +116,8 @@ export const fieldGuide = {
 
 // This advice belongs to the task, never to the saved geometry or its hash.
 export const farmDesignGuide = {
+  production: fieldGuide.production,
+  resilience: 'Trace one busy-day route and one dry or wet season failure across layers. Check whether backup systems share a weak point, who loses access or resources, and what the design needs as trees mature.',
   interview: 'For design help use prepare_site_visit. Check existing evidence before requesting an optional photo. Ask one question at a time.',
   evidence: ['get_site_analysis', 'get_site_water_evidence', 'get_site_conditions'],
   design: 'For a redesign, start with the grower’s goal and the hardest season. Check exposure, drainage and soil cover. Zone by actual trips. Trace water to the far bed and harvest to use or collection. Check competing uses of residues, shade and labour. For sales check handling, buyers and cash before expansion.',

@@ -112,3 +112,56 @@ export function siteObservations(place: unknown, survey: unknown, design: unknow
     market,
   };
 }
+
+// Route only from the same bounded survey choices the grower can see.
+// Conditions can coexist (a wet hollow and a dry season, for example).
+// Keep these comparisons separate from evidence and from the saved plan.
+export function productionReview(field: ReturnType<typeof siteObservations>['field']) {
+  const { challenges, farmingPractice } = field.cultivation;
+  const { drainage, drySeasonWater } = field.productionConditions;
+  const checks: { topic: string; ask: string; compare: string; reconsider: string }[] = [];
+  if (drainage === 'stays-wet' || challenges.includes('flooding')) checks.push({
+    topic: 'drainage', ask: 'Where does water collect or leave the land after rain?',
+    compare: 'Compare the wet patch with a nearby working bed and trace incoming road water and downstream users from safe ground.',
+    reconsider: 'Keep earthworks out of the plan until levels, outlets, rights and downstream effects are checked.',
+  });
+  if (drySeasonWater === 'limited' || drySeasonWater === 'rain-only' || challenges.includes('water') || challenges.includes('drought')) checks.push({
+    topic: 'dry-season', ask: 'Which bed loses water first in the dry season?',
+    compare: 'Check the source, near bed and far end during the same watering. Identify shared supply failures and priority uses.',
+    reconsider: 'If only the far end is weak, check delivery before expanding storage. If supply fails, compare a smaller core with staged planting.',
+  });
+  if (challenges.includes('pests')) checks.push({
+    topic: 'damage', ask: 'Where is there fresh damage since the last check?',
+    compare: 'Compare affected and healthy plants, recent inputs, beneficial activity and irrigation reach. Seek a close-up and a wider view if helpful.',
+    reconsider: 'If injury is spreading, seek local identification. A photo alone cannot justify a treatment.',
+  });
+  if (challenges.includes('soil') || field.soilCondition === 'compacted') checks.push({
+    topic: 'soil', ask: 'What differs between the struggling area and a patch that grows well?',
+    compare: 'Compare drainage, traffic, rooting, cover and input history for the same planting.',
+    reconsider: 'If the difference follows water delivery, check that first. Verify persistent differences with separate representative samples before prescribing inputs.',
+  });
+  if (farmingPractice === 'organic' || farmingPractice === 'mostly-organic') checks.push({
+    topic: 'organic', ask: 'What goes back to the bed after harvest?',
+    compare: 'Trace the source, previous use and handling of inputs. Check feed needs and labour before allocating residues to cover.',
+    reconsider: 'Protect essential competing uses. Verify any organic claim against current assurance records and the intended market.',
+  });
+  if (challenges.includes('labour')) checks.push({
+    topic: 'work', ask: 'Which jobs compete on the busiest day?',
+    compare: 'Walk the watering and harvest routes with whoever does the work. Compare staging with moving a frequent task closer.',
+    reconsider: 'If the peak still exceeds available help, reduce the area or change the timing before expanding.',
+  });
+  if (challenges.includes('market')) checks.push({
+    topic: 'market', ask: 'What has a buyer actually accepted and paid for?',
+    compare: 'Compare requested grade, timing and collection with accepted quantities, losses and receipts.',
+    reconsider: 'Where a buyer or reliable delivery is unconfirmed, test a small outlet before increasing production.',
+  });
+  if (challenges.includes('funding')) checks.push({
+    topic: 'cash', ask: 'Which costs fall due before payment arrives?',
+    compare: 'Compare phased spending with the full proposal using documented costs, upkeep and payment dates.',
+    reconsider: 'If payment slips, identify what can pause without losing the current crop.',
+  });
+  return {
+    use: 'Possible field checks based on submitted answers. Confirm what is still current. Choose the most useful comparison and skip known questions. These are not observations or diagnoses.',
+    organicStatus: 'unverified', checks,
+  };
+}

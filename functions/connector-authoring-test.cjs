@@ -111,6 +111,9 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       drainage: 'drains-well',
       sunlight: 'part-shade',
     });
+    const check = (await call('get_site_conditions',{siteId})).productionReview;
+    assert.deepEqual(check.checks.map(entry => entry.topic).sort(), ['organic', 'work']);
+    assert.equal(check.organicStatus, 'unverified', 'a practice answer cannot certify production');
     const submittedTopics = topics(await call('prepare_site_visit', {siteId}));
     assert.ok(!submittedTopics.some(k => ['goals','waterSource','waterDelivery'].includes(k)));
     assert.ok(submittedTopics.includes('waterCheck'));
