@@ -1,6 +1,18 @@
 # ImbewuField assistant coverage
 
-Version 1.5.5 has 89 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.5.6 has 91 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+
+## Private test reviews
+
+Only on explicit request, `log_workflow_test` previews and records controlled
+labels for one authorised garden. `get_workflow_tests` returns the latest 20,
+newest first. The same account, organisation and saved garden are required.
+Connections with read access to that garden can review results. Write access
+is required to log. A random retry key identifies one result. Content is
+limited to workflow, customer tool, outcome, issue, connector version and
+server time. A test record is a report by the caller, never proof that the
+named tool ran. No transcript collection or automatic logging. App feedback
+remains a separate owner action.
 
 ## Match the evidence to the reader
 

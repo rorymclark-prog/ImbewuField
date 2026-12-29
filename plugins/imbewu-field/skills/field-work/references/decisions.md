@@ -42,6 +42,19 @@ A missing tool, a missing grant, no records and a suppressed result mean
 different things. If access is limited, complete the allowed part, then say
 what the authorised person can check. Never fill gaps from another account.
 
+### Reviewing a test
+
+Use workflow-tests for a private check the owner requests. It is separate
+from sending feedback to the team. Pass means the expected result was
+observed. Partial means only some steps worked. Blocked means a preceding
+requirement was missing. Failure means the attempted result was wrong.
+Choose one issue. For design quality, check whether the assistant used
+evidence, identified a constraint and gave an actionable alternative.
+For usability compare taps, obscured controls and recovery on the same
+screen size. For reports check the reader, dates, source and exclusions.
+Test each improvement against a previously passing case. If the task was
+only in the browser, never invent a tool call. Use a manual summary instead.
+
 ## Extension visit or mentoring
 
 **Team question.** Use `prepare_field_visit_report` for the requested

@@ -73,6 +73,10 @@ module.exports = async function accessTests({
     assert.equal(action('get_site_conditions').state, 'missing-from-host');
     assert.equal(action('move_proposed_items').state, 'needs-permission');
     assert.equal(action('get_design').state, 'scope-and-host-present');
+    const testGuide = guide.workflows.find(g => g.task === 'workflow-tests');
+    assert.equal(testGuide.appOnly, false);
+    assert.equal(testGuide.steps.find(s => s.name === 'get_workflow_tests').state, 'scope-and-host-present');
+    assert.equal(testGuide.steps.find(s => s.name === 'log_workflow_test').state, 'needs-permission');
     assert.equal(guide.workflows.find(g => g.task === 'access').appUrl, viewerAccess.manageAccessUrl);
     // Owners can share a dated copy. The device book still needs the app.
     for (const [task, name] of [['journal','get_shared_journal'],['crop-plan','get_shared_crop_plan']]) {
@@ -143,6 +147,19 @@ module.exports = async function accessTests({
     const draft = await tool(c, 'create_design', creation);
     await tool(c, 'create_design', { ...creation, previewId: draft.previewId, apply: true });
     ok((await tool(c, 'get_design', { siteId })).rev === 1, 'new garden is editable immediately');
+    // Test history follows the owner's garden permissions across assistant
+    // connections. The second connection can discover this garden only later.
+    const trial = {siteId, workflow:'design', tool:'get_design', outcome:'passed', issue:'none',
+      userRequested:true, retryKey:'review-design-result'};
+    const history = (client, denied=false) => tool(client,'get_workflow_tests',{siteId},denied);
+    assert.equal((await tool(c,'log_workflow_test',trial)).status,'preview');
+    assert.equal((await history(c)).count,0);
+    const confirmed = {...trial,apply:true};
+    const receipt = await tool(c,'log_workflow_test',confirmed);
+    assert.equal(receipt.status,'saved');
+    assert.equal((await tool(c,'log_workflow_test',confirmed)).replayed,true);
+    assert.deepEqual((await history(c)).tests,[receipt.test]);
+    await history(viewer,true);
     const beforeFit = await tool(c, 'get_design', { siteId });
     const bytes = require('node:fs').readFileSync(process.env.CONNECTOR_TEST_ORIGINAL);
     const transfer = await tool(c, 'prepare_upload', {
@@ -456,6 +473,9 @@ module.exports = async function accessTests({
     const selected = { id, access: { mode: 'selected' }, siteIds: [fromApp], expectedRevision: 1 };
     await post('connection-sites', selected);
     assert.deepEqual(await ids(c), [fromApp]);
+    await history(c,true);
+    await tool(c,'log_workflow_test',confirmed,true);
+    assert.equal((await tool(c,'get_workflow_tests',{siteId:fromApp})).count,0);
     await post('connection-sites', {
       id: viewerId,
       access: { mode: 'all' },
@@ -464,6 +484,8 @@ module.exports = async function accessTests({
     });
     assert.deepEqual((await tool(viewer, 'get_connection')).scopes, ['field:read']);
     await tool(viewer, 'create_design', { ...creation, siteId: fromApp }, true);
+    assert.deepEqual((await history(viewer)).tests,[receipt.test]);
+    await tool(viewer,'log_workflow_test',{...confirmed,retryKey:'reader-trial'},true);
     ok(
       (await ids(viewer)).includes(siteId),
       'changing garden visibility cannot turn a read token into a writer'
@@ -496,6 +518,8 @@ module.exports = async function accessTests({
     const pauseGuide = await tool(c, 'get_tool_coverage', { workflow:'windbreak', hostTools:visible });
     assert.equal(pauseGuide.workflows[0].steps.find(s=>s.name==='add_design_features').state, 'paused');
     assert.equal(pauseGuide.workflows[0].steps.find(s=>s.name==='get_design').state, 'scope-and-host-present');
+    assert.deepEqual((await history(c)).tests,[receipt.test]);
+    await tool(c,'log_workflow_test',{...confirmed,retryKey:'paused-trial'},true);
     assert.deepEqual(paused.siteIds, before.siteIds);
     assert.equal(paused.expiresAt, before.expiresAt);
     const stopped = await tool(

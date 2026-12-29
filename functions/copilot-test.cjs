@@ -85,7 +85,8 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   assert.deepEqual([...file.required].sort(),['download_url','file_id']);
   assert.equal(attachment.annotations.openWorldHint,true);
   const writers = {
-    'field:write':['update_site_notes','update_feature','import_chat_file','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes'],
+    // Saving a test result persists a private record even when the tested action only reads a map.
+    'field:write':['update_site_notes','update_feature','import_chat_file','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes','log_workflow_test'],
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
@@ -122,6 +123,97 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   await denied('get_funder_report');
   await denied('inspect_site_photo',{url:'https://remote.example/photo.jpg'});
   assert.deepEqual(docs,before);
+});
+
+const testResult = {siteId:oldSite, workflow:'design', tool:'get_design', outcome:'failed',
+  issue:'wrong-result', userRequested:true, retryKey:'private-retry-marker'};
+
+test('workflow tests require an explicit request and cannot collect conversations or garden details',async t=>{
+  const {call,denied,docs,client}=await start(t,['field:read','field:write']);
+  const before=structuredClone(docs);
+  const {userRequested,...implicit}=testResult;
+  for (const invalid of [implicit, {...testResult,userRequested:false}, {...testResult,notes:'PRIVATE garden details'},
+    {...testResult,workflow:'PRIVATE'}, {...testResult,tool:'PRIVATE'}, {...testResult,issue:'PRIVATE'},
+    {...testResult,outcome:'PRIVATE'}, {...testResult,outcome:'passed'}, {...testResult,issue:'none'}]) {
+    await denied('log_workflow_test',{...invalid,apply:true});
+  }
+  const preview=await call('log_workflow_test',testResult);
+  assert.equal(preview.status,'preview');
+  assert.equal(preview.test.issue,testResult.issue);
+  assert.equal((await call('get_workflow_tests',{siteId:oldSite})).count,0);
+  assert.deepEqual(docs,before,'preview and invalid submissions leave no persisted log or retry receipt');
+
+  const submit={...testResult,apply:true};
+  const first=await call('log_workflow_test',submit);
+  assert.equal(first.status,'saved');
+  assert.ok(first.test.recordedAt);
+  const {recordedAt,...publicFields}=first.test;
+  assert.deepEqual(publicFields,{workflow:'design',tool:'get_design',outcome:'failed',issue:'wrong-result',
+    connectorVersion:client.getServerVersion().version});
+  const persisted=structuredClone(docs);
+  const replay=await call('log_workflow_test',submit);
+  assert.equal(replay.replayed,true);
+  assert.deepEqual(replay.test,first.test);
+  await denied('log_workflow_test',{...submit,issue:'sync'});
+  const history=await call('get_workflow_tests',{siteId:oldSite});
+  assert.deepEqual(history.tests,[first.test]);
+  assert.equal(history.count,1);
+  assert.deepEqual(docs,persisted,'a replay never creates another entry or replaces its timestamp');
+  for (const [key,value] of before) assert.deepEqual(docs.get(key),value,key+' stays unchanged');
+  const created=[...docs].filter(([key])=>!before.has(key));
+  assert.ok(created.some(([key])=>key.startsWith('assistant_workflow_tests/')));
+  const shared=JSON.stringify([created,preview,first,replay,history]);
+  for (const secret of [oldSite, '"Existing"', '"owner"', '"group"', 'PRIVATE', testResult.retryKey])
+    assert.ok(!shared.includes(secret),'private field leaked into history or receipt: '+secret);
+});
+
+test('workflow history is bounded and checking a retry still requires the live garden grant',async t=>{
+  const {call,denied,docs}=await start(t,['field:read','field:write']);
+  const save={...testResult,apply:true};
+  await call('log_workflow_test',save);
+  for (let i=1;i<=20;i++) await call('log_workflow_test',{...save,retryKey:'approved-check-'+i,
+    outcome:i===20?'blocked':'passed',issue:i===20?'access':'none'});
+  const read={siteId:oldSite};
+  const all=await call('get_workflow_tests',read);
+  assert.equal(all.tests.length,20);
+  assert.equal(all.count,20);
+  assert.equal(all.tests.filter(test=>test.outcome==='passed').length,19);
+  assert.equal(all.tests[0].outcome,'blocked');
+  assert.deepEqual((await call('get_workflow_tests',{...read,limit:1})).tests,[all.tests[0]]);
+  for (const limit of [0,21,1.5]) await denied('get_workflow_tests',{...read,limit});
+  assert.equal((await call('log_workflow_test',save)).replayed,true);
+  assert.deepEqual(await call('get_workflow_tests',read),all,'a late retry must not evict a newer report');
+  // The host session still has its original authorisation. Only the transaction
+  // sees the newer grant, so a receipt lookup before that check would leak it.
+  const key='assistant_grants/'+hash('g');
+  const grant=docs.get(key);
+  for (const change of [{siteIds:[]},{revoked:true},{expiresAt:0}]) {
+    docs.set(key,{...grant,...change});
+    await denied('get_workflow_tests',read);
+    await denied('log_workflow_test',save);
+  }
+});
+
+test('a garden recreated at the same pin cannot inherit workflow tests or replay the previous receipt',async t=>{
+  const {call,denied,docs}=await start(t,['field:read','field:write']);
+  const read={siteId:oldSite};
+  const save={...testResult,apply:true};
+  await call('log_workflow_test',save);
+  const places=docs.get('user_map_data/owner/data/places');
+  const original=places.places[0];
+  places.places=[{...original,id:'replacement'}];
+  assert.deepEqual((await call('get_workflow_tests',read)).tests,[]);
+  await denied('log_workflow_test',save);
+  places.places.push(original);
+  await denied('get_workflow_tests',read);
+  await denied('log_workflow_test',{...save,retryKey:'ambiguous-garden'});
+  places.places=[original];
+  const book=[...docs.keys()].find(key=>key.startsWith('assistant_workflow_tests/'));
+  docs.get(book).tests[0].notes='PRIVATE';
+  const before=structuredClone(docs);
+  await denied('get_workflow_tests',read);
+  await denied('log_workflow_test',{...save,retryKey:'malformed-book'});
+  assert.deepEqual(docs,before,'an unexpected private field cannot be silently stripped or overwritten');
 });
 
 test('one approved pin creates one named place, preserves tombstones and never selects itself or mutates a design',async t=>{
