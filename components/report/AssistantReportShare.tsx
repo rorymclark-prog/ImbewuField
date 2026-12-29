@@ -7,7 +7,7 @@ import type { SavedReport } from '@/lib/saved-reports';
 import { designSiteIdFromLocation } from '@/lib/design-studio';
 import { SHARE_TEXT_LIMIT } from '@/lib/assistant-report-record';
 import { reportEvidence } from '@/lib/assistant-report-evidence';
-import { readReportShare, shareReport, withdrawReport } from '@/lib/assistant-report-share';
+import { previewMapEvidence, readReportShare, shareMapEvidence, shareReport, withdrawReport } from '@/lib/assistant-report-share';
 
 type Props = { uid: string; place: SavedPlace; reports: SavedReport[]; lang: string };
 type Share = Awaited<ReturnType<typeof readReportShare>>;
@@ -15,7 +15,7 @@ const control: CSSProperties = { minHeight: 44, padding: '10px 12px', border: '1
 
 export default function AssistantReportShare(props: Props) {
   // Switching accounts or gardens must discard the previous garden's access state.
-  return <ReportShare key={`${props.uid}:${designSiteIdFromLocation(props.place)}`} {...props} />;
+  return <ReportShare key={`${props.uid}:${props.place.id}:${designSiteIdFromLocation(props.place)}`} {...props} />;
 }
 
 function ReportShare({ uid, place, reports, lang }: Props) {
@@ -30,6 +30,7 @@ function ReportShare({ uid, place, reports, lang }: Props) {
   const [includeText, setIncludeText] = useState(false);
   const [excerpt, setExcerpt] = useState('');
   const [share, setShare] = useState<Share>(null);
+  const [mapFigures, setMapFigures] = useState<ReturnType<typeof previewMapEvidence>>(null);
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -44,10 +45,12 @@ function ReportShare({ uid, place, reports, lang }: Props) {
     if (!open) return;
     const version = ++request.current;
     setLoaded(false);
+    setMapFigures(null);
     setPending(true);
     setError('');
     readReportShare(uid, placeRef.current).then(result => {
       if (request.current !== version) return;
+      setMapFigures(previewMapEvidence(uid, placeRef.current));
       setShare(result);
       setLoaded(true);
     }).catch(() => {
@@ -65,19 +68,24 @@ function ReportShare({ uid, place, reports, lang }: Props) {
     setNotice('');
   }, [selectedId, selected?.report, selected?.savedAt]);
 
-  async function save() {
-    if (!loaded || pending || !selected || (includeText && !excerpt.trim())) return;
+  async function save(source: 'map' | 'report') {
+    if (!loaded || pending) return;
+    if (source === 'map' ? !mapFigures : !selected || (includeText && !excerpt.trim())) return;
     const version = ++request.current;
     setPending(true); setError(''); setNotice('');
     try {
-      const result = await shareReport(uid, placeRef.current, selected, includeText ? excerpt : '', share?.token ?? null);
+      const result = source === 'map'
+        ? await shareMapEvidence(uid, placeRef.current, mapFigures!, share?.token ?? null)
+        : await shareReport(uid, placeRef.current, selected!, includeText ? excerpt : '', share?.token ?? null);
       if (request.current !== version) return;
       setShare(result);
       setNotice(t('Shared successfully.', 'Kwabiwe ngempumelelo.'));
     } catch {
       if (request.current === version) {
         setLoaded(false);
-        setError(t('Sharing was not confirmed. Your edits are kept here. Check status again before retrying.', 'Ukwabelana akuqinisekisiwe. Izinguquko zakho zisekhona lapha. Hlola isimo futhi ngaphambi kokuzama futhi.'));
+        setError(source === 'map'
+          ? t('Check status again and review the latest map figures before retrying.', 'Hlola isimo futhi ubuyekeze izilinganiso zemephu ngaphambi kokuzama futhi.')
+          : t('Sharing was not confirmed. Your edits are kept here. Check status again before retrying.', 'Ukwabelana akuqinisekisiwe. Izinguquko zakho zisekhona lapha. Hlola isimo futhi ngaphambi kokuzama futhi.'));
       }
     } finally { if (request.current === version) setPending(false); }
   }
@@ -111,13 +119,29 @@ function ReportShare({ uid, place, reports, lang }: Props) {
       <p style={{ margin: 0 }}>{t('All assistants allowed to read this garden can see the figures you share. Each copy replaces the last one. You can withdraw it here. Earlier chats may keep their copies.', 'Noma yimuphi umsizi oxhunyiwe onelungelo lokufunda kule nsimu angafunda okwabelana ngakho. Ukwabelana okusha kuthatha indawo yokudala kuze ukuhoxise. Amakhophi asezingxoxweni angase asale.')}</p>
       <div role="status" aria-live="polite">
         {pending ? t('Checking or saving…', 'Kuyahlolwa noma kuyagcinwa…') : !loaded ? t('Sharing status is not confirmed.', 'Isimo sokwabelana asiqinisekisiwe.') : share
-          ? `${t('Shared', 'Kwabiwe')}: ${date(share.savedAt)} · ${share.includesText ? t('includes report text', 'kuhlanganisa umbhalo wombiko') : t('figures and sources only', 'ubufakazi obuhleliwe kuphela')}`
-          : t('No saved report is shared for this garden.', 'Akukho okwabiwe kule nsimu.')}
+          ? `${t('Shared', 'Kwabiwe')}: ${date(share.savedAt)} · ${share.mapOnly ? t('map estimates', 'izilinganiso zemephu') : share.includesText ? t('includes report text', 'kuhlanganisa umbhalo wombiko') : t('figures and sources only', 'ubufakazi obuhleliwe kuphela')}`
+          : t('Nothing is shared for this garden.', 'Akukho okwabiwe kule nsimu.')}
         {notice && <p style={{ margin: '4px 0' }}>{notice}</p>}
       </div>
       {error && <p role="alert" style={{ margin: 0, color: '#8b3425' }}>{error}</p>}
       {!loaded && !pending && <button type="button" style={control} onClick={() => setReload(n => n + 1)}>{t('Check status again', 'Hlola isimo futhi')}</button>}
       {share && <button type="button" disabled={!loaded || pending} style={control} onClick={withdraw}>{t('Withdraw sharing', 'Hoxisa ukwabelana')}</button>}
+      {loaded && (mapFigures ? <details>
+        <summary style={{ minHeight: 44, padding: '10px 0', cursor: 'pointer' }}>
+          {t('Soil and climate from the map', 'Umhlabathi nesimo sezulu kumephu')}
+        </summary>
+        <p>{t('These estimates are saved on this device. The date shows when you share them. Their original lookup date is unknown. No report text or photos are included.', 'Lezi zilinganiso zigcinwe kule divayisi. Usuku lubonisa ukuthi wabelane nini ngazo. Usuku lokuqala lokuzithola alwaziwa. Akufakiwe umbhalo wombiko noma izithombe.')}</p>
+        {!Object.keys(mapFigures.soil).length && <p>{t('No sourced soil estimate is available.', 'Azikho izilinganiso zomhlabathi ezinomthombo.')}</p>}
+        {(!mapFigures.climate.monthlyRainfallMm || !mapFigures.climate.monthlyTemperatureC) &&
+          <p>{t('The map lacks complete monthly rainfall or temperature data for the Atlas.', 'Imephu ayinayo yonke imininingwane yenyanga yemvula noma yamazinga okushisa edingwa i-Atlas.')}</p>}
+        <EvidencePreview data={mapFigures} mapOnly />
+        <button type="button" disabled={pending} style={{ ...control, marginTop: 10, background: '#1f4d2b', color: '#fffefa' }} onClick={() => save('map')}>
+          {share ? t('Replace shared copy with map figures', 'Faka izilinganiso zemephu esikhundleni sekhophi eyabiwe') : t('Share map figures', 'Yabelana ngezilinganiso zemephu')}
+        </button>
+      </details> : <div>
+        <p style={{ margin: 0 }}>{t('No sourced map figures are saved here. Load this garden on the map, then return to Reports on this device.', 'Azikho izilinganiso zemephu ezinomthombo ezigcinwe lapha. Vula le nsimu kumephu bese ubuyela emibikweni kule divayisi.')}</p>
+        <a style={{ ...control, display: 'inline-block', marginTop: 8 }} href={`/farmer?site=${encodeURIComponent(place.id)}`}>{t('Open garden map', 'Vula imephu yensimu')}</a>
+      </div>)}
       {candidates.length ? <>
         <label style={{ display: 'grid', gap: 5 }}>{t('Saved report for this garden', 'Umbiko ogciniwe wale nsimu')}
           <select value={selected?.id ?? ''} disabled={pending} onChange={event => setSelectedId(event.target.value)} style={{ ...control, width: '100%', minWidth: 0 }}>
@@ -138,8 +162,8 @@ function ReportShare({ uid, place, reports, lang }: Props) {
           <textarea value={excerpt} maxLength={SHARE_TEXT_LIMIT} disabled={pending} onChange={event => setExcerpt(event.target.value)} rows={10} style={{ ...control, width: '100%', boxSizing: 'border-box', resize: 'vertical' }} />
           <span>{numberLabel(excerpt.length)} / {numberLabel(SHARE_TEXT_LIMIT)} {t('characters', 'izinhlamvu')}</span>
         </label>}
-        <button type="button" disabled={!loaded || pending || !selected || (includeText && !excerpt.trim())} style={{ ...control, background: '#1f4d2b', color: '#fffefa' }} onClick={save}>
-          {share ? t('Replace shared report', 'Shintsha umbiko owabiwe') : t('Share this report', 'Yabelana ngalo mbiko')}
+        <button type="button" disabled={!loaded || pending || !selected || (includeText && !excerpt.trim())} style={{ ...control, background: '#1f4d2b', color: '#fffefa' }} onClick={() => save('report')}>
+          {share ? t('Replace shared copy with this report', 'Shintsha umbiko owabiwe') : t('Share this report', 'Yabelana ngalo mbiko')}
         </button>
       </> : <p style={{ margin: 0 }}>{t('No dated saved report is available for this garden. You can still withdraw an existing share.', 'Awukho umbiko ogciniwe onosuku wale nsimu. Usengakuhoxisa ukwabelana okukhona.')}</p>}
     </div>}
@@ -153,22 +177,25 @@ const evidenceNames: Record<string,string> = {
   rainSeason:'Rainy season', plannerColumn:'Planting calendar', alternativeColumn:'Another possible calendar',
   elevationM:'Elevation', sampleBaselineM:'Terrain sampling distance', directionConfidence:'Slope direction confidence',
   slopeDeg:'Slope angle', slopePct:'Slope', aspectDeg:'Downhill direction',
+  clayPercent:'Clay', sandPercent:'Sand', siltPercent:'Silt',
   ph:'Soil pH', organicCarbonPercent:'Soil carbon', biome:'Biome', boundaryAreaM2:'Mapped area', roofAreaM2:'Roof footprint',
 };
 
-function EvidencePreview({data}: {data: ReturnType<typeof reportEvidence>}) {
+function EvidencePreview({data, mapOnly}: {data: ReturnType<typeof reportEvidence>; mapOnly?: boolean}) {
   const values = [data.climate,data.terrain,data.soil,data.ecology,data.site].flatMap(group => Object.entries(group));
   return <div style={{maxHeight:320,overflowY:'auto',overflowWrap:'anywhere',background:'#fbfaf5',color:'#17362a',borderRadius:8,padding:12}}
-    role="region" aria-label="Report figures and sources" tabIndex={0} lang="en">
+    role="region" aria-label={mapOnly ? "Map figures and sources" : "Report figures and sources"} tabIndex={0} lang="en">
     <dl>{values.map(([key,item]) => <div key={key} style={{paddingBlock:8,borderBottom:'1px solid #d5dacd'}}>
       <dt style={{fontWeight:650}}>{evidenceNames[key] ?? key}</dt>
       <dd style={{margin:0}}>{Array.isArray(item.value) ? item.value.join(', ') : item.value} {item.unit}</dd>
       <dd style={{margin:0,fontSize:13,color:'#38574a'}}>{item.kind} · {item.source}</dd>
     </div>)}</dl>
     {!values.length && <p>No figures with a recorded source were found.</p>}
+    {!mapOnly && <>
     <p style={{marginTop:10}}>Market information · {data.market.recorded
       ? [data.market.hasNotes ? 'notes recorded' : 'no notes',data.market.hasSource ? 'source recorded' : 'no source',data.market.observedOn || 'no observation date'].join(' · ')
       : 'none recorded'}</p>
     <p style={{fontSize:13,marginTop:8}}>This includes the report date and a reminder to check estimates on site. Photos and market notes stay out of these figures.</p>
+    </>}
   </div>;
 }
