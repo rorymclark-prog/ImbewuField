@@ -276,3 +276,35 @@ test('the standalone glyphs called out for replacement are gone, swapped for Luc
   assert.doesNotMatch(PRINT, /[☑☐]/u, 'DesignPrint must have no leftover ☑ / ☐ checkbox glyphs');
   assert.match(PRINT, /SquareCheck|Square,/, 'DesignPrint\'s checkboxes must use Lucide Square/SquareCheck icons');
 });
+
+test('floating Elements cannot swallow Pen clicks meant for map notes', () => {
+  const start = PAGE.indexOf('const penInHeader');
+  const controls = PAGE.slice(start, PAGE.indexOf('function closeVersions', start));
+  const header = PAGE.slice(PAGE.indexOf('<header'), PAGE.indexOf('</header>'));
+  const map = PAGE.slice(PAGE.indexOf('<MapNotes'), PAGE.indexOf('<DesignCanvas', PAGE.indexOf('<MapNotes')));
+  const slot = (markup: string) => markup.match(/\{!?penInHeader && penButton\}/)?.[0] ?? 'null';
+  const code = ts.transpileModule(controls + 'return [<>' + slot(header) + '</>, <>' + slot(map) + '</>]', {
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const render = new Function('scope', 'with(scope){' + code + '}');
+  let action = '';
+  const show = (mode: string, phone = false, tools = true, owner = 'owner', sketch = false) => {
+    const [bar, canvas] = render({React, Pencil: 'svg', tr: (en: string) => en, versionOwner: owner,
+      sketchScope: 'garden', sketch, isPhone: phone, effectiveWorkspaceMode: mode, bottomShow: {tools},
+      setTool: () => {}, setSelectedIds: () => {}, setInk: (ink: {scope: string}) => { action = ink.scope; }});
+    return [hostButtons(bar), hostButtons(canvas)];
+  };
+  const [bar, canvas] = show('floating');
+  assert.equal(bar.length, 1);
+  assert.equal(canvas.length, 0);
+  assert.equal(bar[0].props['aria-label'], 'Pen and map notes');
+  assert.notEqual(bar[0].props.style.position, 'absolute');
+  bar[0].props.onClick();
+  assert.equal(action, 'garden');
+  for (const pair of [show('docked'), show('tray'), show('floating', true), show('floating', false, false)]) {
+    assert.equal(pair[0].length, 0);
+    assert.equal(pair[1].length, 1);
+  }
+  assert.equal(show('floating', false, true, '').flat().length, 0);
+  assert.equal(show('floating', false, true, 'owner', true).flat().length, 0);
+});
