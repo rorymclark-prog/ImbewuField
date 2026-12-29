@@ -459,6 +459,7 @@ export function basePhotoControls(
 
 export interface DesignCanvasState {
   /** Discussion marks. Never include these in quantities, work orders or plan sheets. */
+  roofDrainage?: import('../functions/src/connector/roof-drainage').DrainageRecord[];
   mapSketchNotes?: MapSketchNote[];
   siteId: string;
   frame: Omit<CanvasFrame, 'satDataUrl' | 'satAttribution' | 'underlayAttribution'>;
