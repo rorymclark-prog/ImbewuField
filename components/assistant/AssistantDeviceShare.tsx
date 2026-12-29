@@ -275,12 +275,14 @@ function DeviceShareControls({ owner, kind, siteId, placeId, siteName, capture, 
         {reviewed && <section aria-label={ui('Snapshot preview', 'Isibonisi sekhophi')} className="min-w-0 space-y-3">
           <h3 ref={reviewTitle} tabIndex={-1} className="w-fit scroll-mt-24 rounded-sm text-lg font-semibold focus-visible:outline-[var(--emerald)] focus-visible:outline-offset-2">{ui('Rows to be shared', 'Imigqa ezokwabelwana ngayo')}</h3>
           <p className="text-sm">{reviewed.recipient.clientName} · <strong className="inline-block max-w-full">{reviewed.recipient.connectionRef}</strong></p>
-          {reviewed.copy.sections.map((section, index) => <div key={index} className="overflow-x-auto rounded-lg border border-[var(--border-strong)]">
-            <table className="w-full text-left text-sm">
+          {reviewed.copy.sections.map((section, index) => <div key={index} className="assistant-review overflow-x-auto rounded-lg border border-[var(--border-strong)]">
+            <table role="table" className="w-full text-left text-sm"
+              data-columns={section.columns.length >= 6 ? 'wide' : section.columns.length >= 4 ? 'medium' : 'short'}>
               <caption className="bg-[var(--bg-3)] p-2 text-left font-semibold">{section.title}</caption>
-              <thead><tr>{section.columns.map((column, i) => <th scope="col" className="border-b border-[var(--border-strong)] p-2" key={i}>{column}</th>)}</tr></thead>
-              <tbody>{section.rows.map((row, i) => <tr key={i} className="border-b border-[var(--border)] last:border-b-0">
-                {row.map((cell, j) => <td className="whitespace-pre-wrap p-2 align-top" key={j}>
+              <thead role="rowgroup"><tr role="row">{section.columns.map((column, i) => <th role="columnheader" scope="col" className="border-b border-[var(--border-strong)] p-2" key={i}>{column}</th>)}</tr></thead>
+              <tbody role="rowgroup">{section.rows.map((row, i) => <tr role="row" key={i} className="border-b border-[var(--border)] last:border-b-0">
+                {row.map((cell, j) => <td role="cell" className="whitespace-pre-wrap p-2 align-top" key={j}>
+                  <span aria-hidden="true" data-label={section.columns[j]} className="hidden"/>
                   {cell === null ? ui('Unknown', 'Akwaziwa') : cell}
                 </td>)}
               </tr>)}</tbody>

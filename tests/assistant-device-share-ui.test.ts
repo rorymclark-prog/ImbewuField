@@ -209,3 +209,19 @@ test('a narrow screen can distinguish two long connection names before preview a
   assert.doesNotMatch(text(renderer.root.findByType('output')), /ref-two/);
   assert.ok(calls.every(call => call.action === 'list'));
 });
+
+test('a narrow materials preview keeps each quantity beside its own heading, including zero and unknown', async () => {
+  const columns = ['Month', 'Crop', 'Bed or plot', 'Unit', 'Low', 'High', 'Quantity basis'];
+  const row = ['September', 'Selected crop', 'Teaching bed', null, 0, null, 'Needs confirmation'];
+  copy = { sections: [{ title: 'Materials', columns, rows: [row] }], limits: [] };
+  mount();
+  await click('Share a crop plan snapshot');
+  pick('one');
+  await click('Preview snapshot');
+  const cells = renderer.root.findAllByType('td');
+  assert.deepEqual(cells.map(cell => cell.findByType('span').props['data-label']), columns);
+  assert.ok(cells.every(cell => cell.findByType('span').props['aria-hidden'] === 'true'));
+  assert.deepEqual(cells.map(text), row.map(value => String(value ?? 'Unknown')));
+  assert.deepEqual(renderer.root.findAllByType('th').map(text), columns);
+  assert.ok(calls.every(call => call.action === 'list'));
+});
