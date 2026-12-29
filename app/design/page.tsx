@@ -18,6 +18,7 @@ import { readFieldBlockAllocations, fieldBlockAllocatedIds, assertFieldBlockAllo
   assertFieldBlockLayoutReadable, fieldBlockSourceKey } from '@/lib/field-block-allocations';
 import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
+import { analysisView, type AnalysisView } from '@/lib/analysis-layers';
 import { useSearchParams } from 'next/navigation';
 import type { Position } from 'geojson';
 import MapNotes from '@/components/design/MapNotes';
@@ -1344,6 +1345,23 @@ function DesignStudioInner() {
     () => designSiteIdFromLocation(hasSite ? ({ lat, lon } as LocationData) : null),
     [hasSite, lat, lon],
   );
+
+  // Opening a shared analysis link only adjusts this view. The sync clock,
+  // drawing history and active photo stay entirely outside the controls.
+  const analysisQuery = params.get('analysis');
+  const [analysis, setAnalysis] = useState(() => analysisView(analysisQuery));
+  useEffect(() => {
+    const next = analysisView(analysisQuery);
+    setAnalysis(next);
+    if (analysisQuery !== null) setActiveLayers(prev => ({ ...prev, sector:next.sector }));
+  }, [analysisQuery, siteId, user?.uid]);
+  const analysisControls = !rivierPractice && hasSite ? {
+    lat, view:{...analysis, sector:activeLayers.sector},
+    change:(view:AnalysisView) => {
+      setAnalysis(view);
+      setActiveLayers(prev => ({ ...prev, sector:view.sector }));
+    },
+  } : undefined;
 
   const site: SiteCtx | null = useMemo(() => {
     if (!locationData) return null;
@@ -3287,6 +3305,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       </Suspense>}
       {versionOwner && canvasState && versions !== null && reviewToken === null && <Suspense fallback={null}>
         <DesignVersions key={JSON.stringify([versionOwner,siteId,versions])} uid={versionOwner} state={canvasState}
+          analysis={analysisControls} lon={lon} site={glossySite}
           siteName={siteName} requested={versions} locked={geometryLock || !saved || !!saveError}
           close={closeVersions} change={(update, done, reject) => handleChange(update, () => {
             queueMicrotask(() => { setSelectedIds([]); setTool('select'); done(); });
@@ -3896,6 +3915,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               }
               slopeDeg={locationData?.elevation?.slopeDeg}
               aspectDeg={locationData?.elevation?.aspectDeg}
+              analysis={analysisControls?.view} lon={lon}
               sectorSite={glossySite}
               lat={rivierPractice ? undefined : lat}
               refLayers={refLayers}
@@ -4485,6 +4505,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           component, so the panel comes back exactly where it was parked. */}
       {bottomShow.tools && canvasState && canvasState.step !== 'glossy' && !previewFilter && !phoneRivierOverview && (
         <DesignPalette
+          analysis={analysisControls}
           phoneSheetRef={setPhonePaletteElement}
           bottomStop={effectiveBottomStop}
           onBottomStopChange={changePanelStop}

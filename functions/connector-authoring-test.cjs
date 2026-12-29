@@ -387,6 +387,24 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.deepEqual(existing.mapSketchContext, working.mapSketchContext);
       assert.deepEqual(await readMark(await call('get_design', named)), existing);
       assert.equal(existing.mapSketchNotesUsage, working.mapSketchNotesUsage);
+      const layers = ['water','sector','shade'];
+      const versionView = await call('get_design',{...named,section:'positions',analysisLayers:layers});
+      const link = new URL(versionView.analysisUrl);
+      assert.equal(link.searchParams.get('versionId'), named.versionId);
+      assert.equal(link.searchParams.get('analysis'), layers.join(','));
+      const workView = await call('get_design',{siteId,section:'positions',analysisLayers:[]});
+      assert.equal(new URL(workView.analysisUrl).searchParams.has('versionId'), false);
+      assert.deepEqual(workView.analysisChecks, []);
+      await call('get_design',{siteId:siteA,section:'positions',analysisLayers:layers},true);
+      const dust = {topic:'dust',shape:'arrow',label:'Check road edge',points:[{x:0.2,y:0.2},{x:0.3,y:0.3}]};
+      const checks = {siteId,source,expectedRevision:current.revision,retryKey:'dust-check-preview',analysisChecks:[dust]};
+      const trialCheck = await call('add_design_features',checks);
+      assert.equal(trialCheck.changes[0].analysisCheck.layer,'sector');
+      assert.equal(trialCheck.existingGeometryMoved,false);
+      await call('add_design_features',{...checks,apply:true,directDesignRevision:0},true);
+      await call('add_design_features',{...checks,retryKey:'invalid-area-check',analysisChecks:[{...dust,shape:'area'}]},true);
+      await call('add_design_features',{...checks,apply:true,previewId:trialCheck.previewId,analysisChecks:[{...dust,topic:'noise'}]},true);
+      assert.equal((await ref.get()).data().designCanvasJson,liveJson,'view links and trials never change the garden');
 
       try {
         liveStore[siteId].mapSketchNotes = [sketch, { ...sketch, text: 'Duplicate ID, invalid field' }];

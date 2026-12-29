@@ -1,4 +1,5 @@
 'use client';
+import { AnalysisSwitches, type AnalysisControls } from './AnalysisLayers';
 
 // Design Studio — toolbar + element palette.
 //
@@ -147,6 +148,7 @@ export type WaterInfrastructureVisibility = Record<WaterInfrastructureLayer, boo
 export type PlantingSublayerVisibility = Record<PlantingSublayer, boolean>;
 
 export interface DesignPaletteProps {
+  analysis?: AnalysisControls;
   /** Exposes the mounted fixed phone sheet so page chrome can reserve its actual
    * occupied region without changing the canvas or guessing a palette height. */
   phoneSheetRef?: Ref<HTMLDivElement>;
@@ -527,6 +529,7 @@ function scrollStripStyle(gap: number): React.CSSProperties {
 const PHONE_SHEET_EXPANDED_MAX = '62dvh';
 
 export default function DesignPalette({
+  analysis,
   step,
   tool,
   setTool,
@@ -1689,7 +1692,10 @@ export default function DesignPalette({
                     <button
                       key={label}
                       type="button"
-                      onClick={() => setActiveLayers(LAYER_TOGGLES.reduce((acc, lt) => ({ ...acc, [lt.key]: val }), { ...activeLayers }))}
+                      onClick={() => {
+                        analysis?.change({...analysis.view,sector:val,water:val,shade:val});
+                        setActiveLayers(LAYER_TOGGLES.reduce((acc, lt) => ({ ...acc, [lt.key]: val }), { ...activeLayers }));
+                      }}
                       style={{
                         minHeight: 28,
                         padding: '3px 10px',
@@ -1706,6 +1712,7 @@ export default function DesignPalette({
                     </button>
                   ))}
                 </div>
+                {analysis && <AnalysisSwitches {...analysis} />}
                 <div
                   aria-hidden
                   style={{
@@ -1724,6 +1731,7 @@ export default function DesignPalette({
                   <span>{t('designPaletteLayerColumn')}</span>
                 </div>
                 {LAYER_TOGGLES.map((lt) => {
+                  if (analysis && lt.key === "sector") return null;
                   const on = activeLayers[lt.key];
                   const selection = layerSelection.counts[lt.key];
                   const allSelected = selection.total > 0 && selection.selected === selection.total;

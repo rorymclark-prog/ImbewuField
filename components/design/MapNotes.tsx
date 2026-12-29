@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Pencil } from 'lucide-react';
 import type { DesignCanvasState } from '@/lib/design-canvas';
+import { analysisMark, analysisTopics, markShapes, taggedText, layerForTopic, type AnalysisTopic, type MarkShape } from '@/lib/map-sketch';
 import { MARK_REQUESTS, markPrompt, type MarkRequest, changeMapNote, MAX_MAP_SKETCH_TEXT_LENGTH, readMapSketchNotes, type MapSketchNote } from '@/lib/map-sketch';
 import type { SketchCanvasControls } from './SketchOverlay';
 
@@ -25,6 +26,8 @@ export default function MapNotes({ siteName, state, change, locked, controls, cl
   const [source, setSource] = useState(state);
   const [drawing, draw] = useState(false);
   const [editing, edit] = useState(false);
+  const [topic, setTopic] = useState<AnalysisTopic|''>('');
+  const [shape, setShape] = useState<MarkShape>('line');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, feedback] = useState('');
@@ -42,6 +45,7 @@ export default function MapNotes({ siteName, state, change, locked, controls, cl
       onStroke: stroke => { show('', stroke); edit(true); } });
   };
   function trace() {
+    if (!editing) { setTopic(''); setShape('line'); setText(''); }
     setSource(state);
     show('', [], true);
     edit(false);
@@ -49,12 +53,18 @@ export default function MapNotes({ siteName, state, change, locked, controls, cl
   function save(remove = false) {
     if (busy || locked) return;
     const id = selected || crypto.randomUUID();
-    const note: MapSketchNote | null = remove ? null : {id, points:draft, text:text.trim()};
+    if (!remove && topic && shape==='area' && new Set(draft.map(p=>p.join(','))).size<3)
+      return feedback('Trace at least three corners for an area.');
+    const body = topic ? taggedText(topic,shape,text) : text.trim();
+    if (!remove && body.length>MAX_MAP_SKETCH_TEXT_LENGTH) return feedback('Shorten the note to fit its analysis label.');
+    const note: MapSketchNote | null = remove ? null : {id, points:draft, text:body};
     setBusy(true);
     change(prev => changeMapNote(prev, remove ? state : source, id, note),
       () => queueMicrotask(() => {
         show(remove ? '' : id); setBusy(false); edit(false); setText('');
-        feedback(remove ? 'Note removed. Undo brings it back.' : 'Saved on this device. Let it sync before asking ChatGPT.');
+        feedback(remove ? 'Note removed. Undo brings it back.' : topic
+          ? 'Saved. Close Pen and enable '+layerForTopic(topic)+' in Layers → Site analysis.'
+          : 'Saved on this device. Let it sync before asking ChatGPT.');
       }),
       error => queueMicrotask(() => { setBusy(false); feedback(error); }));
   }
@@ -83,6 +93,17 @@ export default function MapNotes({ siteName, state, change, locked, controls, cl
       </button>
     </div>
     {editing && <>
+      <div style={{...row,marginTop:8}}>
+        <select aria-label="Analysis topic" style={button} value={topic}
+          onChange={e=>setTopic(e.target.value as AnalysisTopic|'')}>
+          <option value="">Ordinary Pen note</option>
+          {analysisTopics.map(t=><option key={t} value={t}>Check {t}</option>)}
+        </select>
+        {topic && <select style={button} aria-label="Mark shape" value={shape} onChange={e=>setShape(e.target.value as MarkShape)}>
+          {markShapes.map(s=><option key={s}>{s}</option>)}
+        </select>}
+      </div>
+      {topic && <small>Shown on {layerForTopic(topic)} as a check. Arrows point towards the end of the stroke.</small>}
       <label style={{display:'block', margin:'10px 0'}}>Type or use keyboard dictation
         <textarea value={text} onChange={e => setText(e.target.value)} rows={2}
           placeholder="This is an existing swale." maxLength={MAX_MAP_SKETCH_TEXT_LENGTH}
@@ -127,7 +148,9 @@ export default function MapNotes({ siteName, state, change, locked, controls, cl
         </div>
         <div style={{...row, marginTop:8}}>
           <button type="button" style={button} disabled={busy || locked} onClick={() => {
-            setSource(state); show(selected,selectedNote.points); setText(selectedNote.text); edit(true);
+            setSource(state); show(selected,selectedNote.points); const mark = analysisMark(selectedNote);
+            setTopic(mark?.topic ?? ''); setShape(mark?.shape ?? 'line');
+            setText(mark?.label ?? selectedNote.text); edit(true);
           }}>Edit</button>
           <button type="button" style={button} disabled={busy || locked} onClick={() => save(true)}>Remove</button>
         </div>

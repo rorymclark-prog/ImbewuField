@@ -213,3 +213,53 @@ test('copying a Pen request keeps the saved mark separate from authority to draw
   assert.match(markPrompt('Workshop', 'mark-42', 'driveway'), /area.*centreline.*width/);
   assert.match(markPrompt('Workshop', 'mark-42', 'swale'), /Do not assume it follows a contour/);
 });
+
+import { analysisView, noonOffset, windForOverlay, layerNames } from '../lib/analysis-layers.ts';
+import { analysisLink, analysisMark, taggedText, layerForTopic, analysisTopics } from '../lib/map-sketch.ts';
+import { deriveSectorModel } from '../lib/sector.ts';
+
+test('all eight analysis views keep the chosen site and version separate from the drawing', () => {
+  for (const lat of [-28, 17]) for (let mask=0; mask<8; mask++) {
+    const layers = layerNames.filter((_,index)=>mask & (1<<index));
+    const link = new URL(analysisLink('https://example.org',{lat,lon:30},layers,entry.id));
+    assert.equal(link.searchParams.get('lat'),String(lat));
+    assert.equal(link.searchParams.get('versionId'),entry.id);
+    const view = analysisView(link.searchParams.get('analysis'));
+    assert.deepEqual(layerNames.filter(k=>view[k]),layers);
+    assert.equal(view.height,'');
+  }
+  assert.equal(analysisView('watermark,other').water,false);
+  assert.equal(JSON.stringify(plan),original);
+});
+
+test('Pen checks round trip through versions without becoming structures or survey facts',()=>{
+  const points:MapSketchNote['points']=[[0.2,0.3],[0.5,0.6]];
+  for (const topic of analysisTopics) {
+    const note={id:'review',points,text:taggedText(topic,'arrow','verify on site')};
+    const updated=changeMapNote(plan,plan,note.id,note);
+    const read=analysisMark(updated.mapSketchNotes![0]);
+    assert.equal(read?.layer,layerForTopic(topic));
+    assert.equal(read?.label,'verify on site');
+    assert.deepEqual(read?.points,points);
+    assert.deepEqual(updated.items,plan.items);
+    assert.deepEqual(updated.zones,plan.zones);
+    assert.equal(analysisMark({...note,text:'ordinary note'}),null);
+    assert.equal(analysisMark({...note,text:taggedText(topic,'area','missing a corner')}),null);
+  }
+  assert.equal(layerForTopic('runoff'),'water');
+  assert.equal(layerForTopic('dust'),'sector');
+  assert.equal(layerForTopic('shade'),'shade');
+  assert.equal(JSON.stringify(plan),original);
+});
+
+test('regional directions outrank conflicting means and seasonal shadow offsets reverse across hemispheres',()=>{
+  const model=deriveSectorModel({climate:{windFromSummer:'ESE'}},-27.66,31.95);
+  assert.equal(windForOverlay(model,'summer')?.fromLabel,'NE');
+  assert.equal(model.windSummer?.fromLabel,'ESE');
+  assert.equal(windForOverlay({...model,namedWind:[]},'summer'),null);
+  assert.equal(windForOverlay(model,'winter')?.fromLabel,'SW');
+  assert.equal(noonOffset(model.solar.winter,'',0.2),null);
+  assert.ok(noonOffset(model.solar.winter,'2',0.2)!>0);
+  assert.ok(noonOffset(deriveSectorModel(null,42,10).solar.winter,'2',0.2)!<0);
+  assert.equal(noonOffset(model.solar.summer,'2',0),null);
+});

@@ -12,6 +12,7 @@
 // placing/drawing/selecting. It does NOT redraw on-contour lines: the Contours layer owns those,
 // and duplicating them here would double-draw the same guides.
 
+import { windForOverlay } from '@/lib/analysis-layers';
 import type { ReactElement } from 'react';
 import { bearingToUnitVector, type SectorModel } from '@/lib/sector';
 import { seasonalSunArcRadii } from '@/lib/sector-cartography';
@@ -59,6 +60,8 @@ const HALO = 'rgba(8,14,22,0.9)';
 
 export interface SectorOverlayProps {
   model: SectorModel;
+  showSector?: boolean;
+  showWater?: boolean;
   imgW: number;
   imgH: number;
   boundary: Array<[number, number]>; // normalised [0..1] ring; [] when the site is untraced
@@ -67,9 +70,11 @@ export interface SectorOverlayProps {
 // The interactive-canvas port of the sheet's ring geometry (section 3 of buildBlueprintSectorMap):
 // centre = boundary centroid (fallback frame centre), radius sized to the plot and capped so the
 // arrows/labels stay inside the frame at fit-zoom. All maths in viewBox px (the group's units).
-export default function SectorOverlay({ model, imgW: W, imgH: H, boundary }: SectorOverlayProps) {
+export default function SectorOverlay({ model, imgW: W, imgH: H, boundary, showSector = true, showWater = true }: SectorOverlayProps) {
   const { t, lang } = useLanguage();
   const isSH = model.southernHemisphere;
+  const summerWind = windForOverlay(model,'summer');
+  const winterWind = windForOverlay(model,'winter');
 
   let cx = W / 2;
   let cy = H / 2;
@@ -245,6 +250,7 @@ export default function SectorOverlay({ model, imgW: W, imgH: H, boundary }: Sec
     );
   };
 
+  if (showSector) {
   // 1. Faint dashed compass ring + N/E/S/W ticks — orients the arrows as "entering the site".
   els.push(<circle key="ring" cx={cx} cy={cy} r={R} fill="none" stroke={RING} strokeWidth={1.5} strokeDasharray="6 6" />);
   els.push(
@@ -272,7 +278,7 @@ export default function SectorOverlay({ model, imgW: W, imgH: H, boundary }: Sec
     // wedge carries the message and the label sits INSIDE it (avoids overprinting the wind arrow);
     // only draw a separate fire arrow when fire somehow sits on its own bearing.
     const lp = bearingToUnitVector(model.fire.bearingDeg);
-    const fireOnWind = model.fire.bearingDeg === model.windWinter?.bearingDeg || model.fire.bearingDeg === model.windSummer?.bearingDeg;
+    const fireOnWind = model.fire.bearingDeg === winterWind?.bearingDeg || model.fire.bearingDeg === summerWind?.bearingDeg;
     if (fireOnWind) {
       els.push(label('fire-lbl', cx + lp[0] * R * 0.55, cy + lp[1] * R * 0.55, t('designSectorFire'), FIRE_LBL));
     } else {
@@ -386,29 +392,31 @@ export default function SectorOverlay({ model, imgW: W, imgH: H, boundary }: Sec
 
   // 4. WIND — summer + winter arrows entering from where each wind blows FROM.
   const windWidth = (spd?: number) => Math.max(2.2, (2 + Math.min(spd ?? 3, 8) * 0.5) * (W / 700));
-  if (model.windSummer) {
-    const v = bearingToUnitVector(model.windSummer.bearingDeg);
-    arrow('wind-s-arr', v, SUMMER, windWidth(model.windSummer.speed), '9 5');
+  if (summerWind) {
+    const v = bearingToUnitVector(summerWind.bearingDeg);
+    arrow('wind-s-arr', v, SUMMER, windWidth(summerWind.speed), '9 5');
     els.push(label('wind-s-lbl', cx + v[0] * (R + arrowLen), cy + v[1] * (R + arrowLen), formatDesignTranslation(t('designSectorSeasonWind'), {
       season: lang === 'zu' ? t('designSectorSummer').toLowerCase() : t('designSectorSummer'),
       direction: lang === 'zu'
-        ? `${sectorCompassWord(model.windSummer.bearingDeg, t)} (${model.windSummer.fromLabel})`
-        : model.windSummer.fromLabel,
+        ? `${sectorCompassWord(summerWind.bearingDeg, t)} (${summerWind.fromLabel})`
+        : summerWind.fromLabel,
     }), SUMMER_LBL, v));
   }
-  if (model.windWinter) {
-    const v = bearingToUnitVector(model.windWinter.bearingDeg);
-    arrow('wind-w-arr', v, WINTER, windWidth(model.windWinter.speed), '9 5');
+  if (winterWind) {
+    const v = bearingToUnitVector(winterWind.bearingDeg);
+    arrow('wind-w-arr', v, WINTER, windWidth(winterWind.speed), '9 5');
     els.push(label('wind-w-lbl', cx + v[0] * (R + arrowLen), cy + v[1] * (R + arrowLen), formatDesignTranslation(t('designSectorSeasonWind'), {
       season: lang === 'zu' ? t('designSectorWinter').toLowerCase() : t('designSectorWinter'),
       direction: lang === 'zu'
-        ? `${sectorCompassWord(model.windWinter.bearingDeg, t)} (${model.windWinter.fromLabel})`
-        : model.windWinter.fromLabel,
+        ? `${sectorCompassWord(winterWind.bearingDeg, t)} (${winterWind.fromLabel})`
+        : winterWind.fromLabel,
     }), WINTER_LBL, v));
   }
 
+  }
+
   // 5. WATER — a downslope arrow through the centre (dashed when the slope is SRTM-indicative).
-  if (model.water) {
+  if (showWater && model.water) {
     const dn = bearingToUnitVector(model.water.downhillBearingDeg);
     const wsx = cx - dn[0] * siteR * 0.7;
     const wsy = cy - dn[1] * siteR * 0.7;
@@ -429,7 +437,7 @@ export default function SectorOverlay({ model, imgW: W, imgH: H, boundary }: Sec
   }
 
   // 6. FROST — icy dashed downslope arrow + frost-pocket ellipse at the low end.
-  if (model.frost) {
+  if (showSector && model.frost) {
     const dn = bearingToUnitVector(model.frost.downhillBearingDeg);
     const fx = cx + dn[0] * siteR * 0.85;
     const fy = cy + dn[1] * siteR * 0.85;

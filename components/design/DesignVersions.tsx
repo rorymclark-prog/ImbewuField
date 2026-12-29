@@ -1,4 +1,9 @@
 'use client';
+import { AnalysisSwitches, type AnalysisControls } from './AnalysisLayers';
+import { AnalysisInk } from './AnalysisLayers';
+import SectorOverlay from './SectorOverlay';
+import { deriveSectorModel, type SectorSite } from '@/lib/sector';
+import { activeBaseMPerPx, scaledMPerPx } from '@/lib/design-canvas';
 import { useEffect, useRef, useState } from 'react';
 import { listStudioVersions, openStudioVersion, saveStudioVersion } from '@/lib/studio-version-store';
 import { versionForEditing } from '@/lib/studio-version-restore';
@@ -9,6 +14,7 @@ import { GardenPlan } from './GardenOptions';
 import styles from './GardenOptions.module.css';
 
 type Props = {
+  analysis?: AnalysisControls; lon?:number; site?:SectorSite|null;
   uid: string; state: DesignCanvasState; siteName: string; requested: string;
   locked: boolean; close(): void;
   change(update: (state: DesignCanvasState) => DesignCanvasState, saved: () => void, reject: (message: string) => void): void;
@@ -20,7 +26,7 @@ function checkPlan(plan: DesignCanvasState) {
   return plan;
 }
 
-export default function DesignVersions({ uid, state, siteName, requested, locked, close, change }: Props) {
+export default function DesignVersions({ uid, state, siteName, requested, locked, close, change, analysis, lon, site:context }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [entries, setEntries] = useState<VersionEntry[]>([]);
   const [view, setView] = useState<{entry: VersionEntry; plan: DesignCanvasState}>();
@@ -61,6 +67,16 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
     return entry;
   }
   const plan = view?.plan ?? state;
+  const model = analysis ? deriveSectorModel(context,analysis.lat,lon) : null;
+  const boundary = plan.zones.find(z=>z.feature==='boundary')?.points ?? [];
+  const {imgW, imgH} = plan.frame;
+  const shown = analysis?.view;
+  const overlay = shown && model && (shown.sector || shown.water || shown.shade) ? <>
+    {(shown.sector || shown.water) && <g opacity={shown.opacity/100}>
+      <SectorOverlay showSector={shown.sector} showWater={shown.water} model={model} boundary={boundary} imgW={imgW} imgH={imgH}/></g>}
+    <AnalysisInk state={plan} view={shown} model={model} w={imgW} h={imgH}
+      mPerPx={activeBaseMPerPx(plan,scaledMPerPx(plan.frame.mPerPx,plan.scaleFactor))}/>
+  </> : undefined;
   function restore() {
     if (!view || locked) return;
     if (!confirm) { setConfirm(state); return; }
@@ -94,13 +110,14 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
     </div>}
     <div className={styles.layout} style={{marginTop:16}}>
       <div className={styles.map}>
-        {preview ? <GardenPlan plan={preview} state={preview} versionLabel={view?.entry.name ?? "Working design"}
+        {preview ? <GardenPlan overlay={overlay} plan={preview} state={preview} versionLabel={view?.entry.name ?? "Working design"}
           refs={{boundary:preview.zones.find(z => z.feature === "boundary")?.points ?? [],house:[],driveway:[]}} moved={new Set()}
           frame={{...preview.frame, satDataUrl:null}} /> : <p>Preview unavailable for these symbols.</p>}
         <small style={{maxWidth:"92%",overflowWrap:"anywhere"}}>{view ? view.entry.name : 'Working design'} · {count(plan)} features</small>
       </div>
       <div className={styles.details}>
         <h3>Compare layouts</h3>
+        {analysis && <AnalysisSwitches {...analysis} />}
         <p>{view ? 'Preview only. Photos and crop records stay with the garden.' : 'Select a saved drawing to preview it.'}</p>
         <div className={styles.versionsList}>
           <button aria-pressed={!view} disabled={busy} onClick={() => {setView(undefined);setConfirm(undefined);setWarning('');setNotice('');}}>

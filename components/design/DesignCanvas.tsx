@@ -53,6 +53,8 @@ import { useLanguage } from '@/lib/i18n';
 import PhotoHistory, { type PhotoSession } from './PhotoHistory';
 import { frameKey } from '@/lib/studio-photo-history';
 import { useStudioComparison } from './StudioComparison';
+import { AnalysisInk } from './AnalysisLayers';
+import type { AnalysisView } from '@/lib/analysis-layers';
 import SectorOverlay from './SectorOverlay';
 import SketchOverlay, { type SketchCanvasControls } from './SketchOverlay';
 
@@ -195,6 +197,8 @@ export interface DesignCanvasProps {
   // (lib/sector.deriveSectorModel). Same object app/design/page.tsx feeds the glossy sheet.
   sectorSite?: SectorSite | null;
   lat?: number;
+  lon?: number;
+  analysis?: AnalysisView;
   refLayers: RefLayers;
   selectedId: string | null; // the SINGLE selection (edit/resize/rotate handles); null if 0 or >1
   selectedIds: string[]; // every selected id (highlight rings + group delete)
@@ -601,7 +605,7 @@ export default function DesignCanvas({
   slopeDeg,
   aspectDeg,
   sectorSite,
-  lat,
+  lat, lon, analysis,
   refLayers,
   selectedId,
   selectedIds,
@@ -1971,8 +1975,8 @@ export default function DesignCanvas({
   // Null until we have a latitude (hemisphere is undecidable without it); the overlay + its note
   // chip both gate on this. Cheap, but memoised so it doesn't re-derive on every pan/zoom render.
   const sectorModel = useMemo(
-    () => (lat != null && isValidEarthLatitude(lat) ? deriveSectorModel(sectorSite ?? null, lat) : null),
-    [sectorSite, lat],
+    () => (lat != null && isValidEarthLatitude(lat) ? deriveSectorModel(sectorSite ?? null, lat, lon) : null),
+    [sectorSite, lat, lon],
   );
 
   // Farmer's on-site wind confirmation, surfaced as an honest note alongside the sector data-notes
@@ -2566,8 +2570,10 @@ export default function DesignCanvas({
             fire wedge, downhill water-flow arrow, frost pocket. Deterministic (lib/sector), light
             and non-interactive; drawn in the world group so it stays anchored to the site while
             panning/zooming. Off by default; toggled via the Sector layer. */}
-        {activeLayers.sector && sectorModel && (
-          <SectorOverlay model={sectorModel} imgW={imgW} imgH={imgH} boundary={refLayers.boundary} />
+        {(activeLayers.sector || analysis?.water) && sectorModel && (
+          <g opacity={(analysis?.opacity ?? 100)/100}>
+            <SectorOverlay showSector={activeLayers.sector} showWater={analysis?.water} model={sectorModel} imgW={imgW} imgH={imgH} boundary={refLayers.boundary} />
+          </g>
         )}
 
         {/* Boundary reference — the property fence. House/driveway and every other traced
@@ -4141,6 +4147,8 @@ export default function DesignCanvas({
           </g>
         )}
 
+        {analysis && !sketch && <AnalysisInk state={state} view={analysis} model={sectorModel}
+          w={imgW} h={imgH} mPerPx={mPerPx} />}
         </g>
         {/* End world-space transform group — everything below is a fixed screen-space overlay. */}
 
