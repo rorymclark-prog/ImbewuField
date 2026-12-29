@@ -83,3 +83,69 @@ test('a pen tap is not a line and long strokes retain their ends and turns', () 
   assert.deepEqual(reduced[0],path[0]);
   assert.deepEqual(finishSketch([[0,0],[.5,0],[1,0],[1,1]],960,640), [[0,0],[1,0],[1,1]]);
 });
+
+import { reviewDesignLayout } from '../lib/design-layout-review.ts';
+
+test('a historical symbol, a proposed strip and a rotated drip line describe one growing space', () => {
+  const box = (id:string, low:number, high:number) => ({
+    id, feature:'veg_garden', points:[[low,low],[high,low],[high,high],[low,high]],
+  });
+  const garden = {
+    frame:{ imgW:200, imgH:100, mPerPx:0.1 },
+    zones:[box('cover',0.1,0.9),box('strip',0.3,0.7)],
+    items:[
+      { id:'stone', defId:'raised_bed', status:'existing', x:0.5, y:0.5, wM:1, hM:4, rot:90 },
+      { id:'new', defId:'raised_bed', status:'proposed', x:0.15, y:0.15 },
+      { id:'curved', defId:'keyhole_bed', x:0.75, y:0.75 },
+    ],
+    lines:[
+      { id:'supply', kind:'pipe', points:[[0.5,0],[0.5,1]] },
+      { id:'across', kind:'drip', status:'proposed', points:[[0.35,0.5],[0.65,0.5]] },
+      { id:'miss', kind:'drip', status:'existing', points:[[0.5,0.25],[0.5,0.75]] },
+      { id:'channel', kind:'swale', points:[[0,0.6],[1,0.6]] },
+    ],
+  };
+  const saved = structuredClone(garden);
+  const review = reviewDesignLayout(garden);
+  assert.deepEqual(garden, saved);
+  assert.ok('nestedPlots' in review);
+  assert.deepEqual(review.nestedPlots,[{id:'strip', inside:['cover']}]);
+  assert.deepEqual(review.bedChecks?.[0], {
+    id:'stone',status:'existing',plotIds:['cover','strip'],check:'line-overlaps-symbol',
+    drip:[{id:'across',status:'proposed'}],
+  });
+  assert.equal(review.bedChecks?.[1].check,'no-matching-line');
+  assert.equal(review.bedChecks?.[2].check,'manual-review');
+  assert.deepEqual(review.pipeLines,{existing:0,proposed:0,unknown:1});
+  assert.deepEqual(review.earthworkOverlaps?.map(e=>e.zoneId),['cover','strip']);
+  // Crossing just the short side does not meet Studio's length rule.
+  // Turning a bed swaps which of two full-length lines runs along it.
+  garden.items[0].rot = 0;
+  const turned = reviewDesignLayout(garden);
+  assert.ok('bedChecks' in turned);
+  assert.ok('drip' in turned.bedChecks[0]);
+  assert.deepEqual(turned.bedChecks[0].drip.map(d=>d.id), ['miss']);
+});
+
+test('a path can cross a fence and growing area without reaching a building or proving a gate', () => {
+  const garden = {
+    frame:{imgW:400,imgH:100,mPerPx:1},
+    items:[{id:'west',x:0.05,y:0.5},{id:'north',x:0,y:0.4}],
+    lines:[
+      {id:'walk',kind:'path',points:[[0,0.5],[1,0.5]]},
+      {id:'barrier',kind:'fence',points:[[0.2,0],[0.2,1]]},
+    ],
+    zones:[
+      {id:'garden',feature:'veg_garden',points:[[0.3,0.2],[0.7,0.2],[0.5,0.8]]},
+      {id:'house',feature:'house',points:[[0,0],[1,0],[0.5,0.25]]},
+    ],
+  };
+  const result = reviewDesignLayout(garden);
+  assert.ok('walks' in result);
+  const path = result.walks[0];
+  assert.equal(path?.start.nearestItemId,'north');
+  assert.deepEqual(path?.buildingIds,[]);
+  assert.deepEqual(path?.crossingIds,['barrier']);
+  assert.deepEqual(path?.plotIds,['garden']);
+  assert.equal(reviewDesignLayout({...garden, items:Array.from({length:400},(_,i)=>({id:String(i),x:0,y:0}))}).available,false);
+});

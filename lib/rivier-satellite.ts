@@ -1,4 +1,4 @@
-import type { BasemapFrame } from './basemap-imagery';
+import { ESRI_ATTRIBUTION, MAPBOX_ATTRIBUTION, type BasemapFrame, type BasemapProvider } from './basemap-imagery';
 import { makeMercatorUnprojector } from './design-canvas';
 import { RIVIER_UITSIG_SITE } from './rivier-uitsig-layout';
 
@@ -39,6 +39,7 @@ export const RIVIER_DOCK_MIN_WIDTH = 960;
 const RIVIER_CANVAS_MIN_GUTTER = 380;
 
 export interface RivierImageryProvenance {
+  active?: BasemapProvider;
   providerLabel: string;
   captureDateNote: string;
   fallbackNotice: string | null;
@@ -57,6 +58,7 @@ export function describeRivierImageryProvenance(input: {
   alternative: boolean;
   canCompare: boolean;
   credit?: string;
+  imageryError?: string;
 }): RivierImageryProvenance {
   if (input.safe) {
     return {
@@ -75,29 +77,36 @@ export function describeRivierImageryProvenance(input: {
   if (input.failed) {
     return {
       providerLabel: 'Satellite unavailable',
-      captureDateNote: 'Real imagery could not load; showing outlines and beds on paper. Tap Satellite to retry.',
-      fallbackNotice: null,
+      captureDateNote: 'Showing outlines and beds on paper. Tap Satellite to retry.',
+      fallbackNotice: input.imageryError ?? null,
     };
   }
-  if (input.loading || !input.credit) {
+  if (!input.credit) {
     return {
       providerLabel: input.alternative ? 'Mapbox (loading…)' : 'Esri / Mapbox (loading…)',
       captureDateNote: '',
       fallbackNotice: null,
     };
   }
-  if (input.credit.includes('Mapbox')) {
+  if (input.credit === MAPBOX_ATTRIBUTION) {
     const fellBackFromEsri = !input.alternative && input.canCompare;
     return {
+      active: 'mapbox',
       providerLabel: input.credit,
       captureDateNote: RIVIER_MAPBOX_DATE_NOTE,
-      fallbackNotice: fellBackFromEsri ? 'Esri unavailable. Showing Mapbox.' : null,
+      fallbackNotice: !fellBackFromEsri ? null : input.loading ? 'Trying Esri…'
+        : (input.imageryError ?? 'Esri unavailable.') + ' Showing Mapbox. Tap Esri to retry.',
     };
   }
+  if (input.credit !== ESRI_ATTRIBUTION) {
+    return { providerLabel: input.credit, captureDateNote: 'Capture date unknown.', fallbackNotice: null };
+  }
   return {
+    active: 'esri',
     providerLabel: input.credit,
     captureDateNote: RIVIER_IMAGE_NOTE,
-    fallbackNotice: null,
+    fallbackNotice: !input.alternative ? null : input.loading ? 'Trying Mapbox…'
+      : (input.imageryError ?? 'Mapbox unavailable.') + ' Showing Esri. Tap Mapbox to retry.',
   };
 }
 

@@ -54,7 +54,9 @@ export type BasemapProvider = typeof MAPBOX_PROVIDER | typeof ESRI_PROVIDER;
 // perfectly valid key sitting in .env.local. Nothing errored — satelliteProvider() just saw '' and
 // answered 'mapbox', which is exactly what it is supposed to do when there is no key.
 // Every other file here (design-canvas.ts, Map.tsx, NgoDashboard.tsx) uses the plain form. Match it.
-export const ARCGIS_API_KEY = process.env.NEXT_PUBLIC_ARCGIS_API_KEY ?? '';
+// A newline copied into a build setting (including a literal \n) otherwise
+// becomes part of every signed URL. Whitespace alone must not enable Esri.
+export const ARCGIS_API_KEY = (process.env.NEXT_PUBLIC_ARCGIS_API_KEY ?? '').trim().replace(/(?:\\[rn])+$/, '').trim();
 
 /**
  * Which imagery the app draws under a plan.
@@ -92,6 +94,7 @@ export const ESRI_MAX_NATIVE_ZOOM = 18;
 
 /** Required credit for Esri World Imagery. Rendered on any sheet that uses it. */
 export const ESRI_ATTRIBUTION = 'Imagery: Esri, Maxar, Earthstar Geographics';
+export const MAPBOX_ATTRIBUTION = '© Mapbox © OpenStreetMap';
 
 /** ArcGIS Location Platform's licensed World Imagery tiles. Same /tile/{z}/{row}/{col} shape as the
  *  open ArcGIS Online service, on the authenticated host and with a token. */
@@ -256,7 +259,7 @@ export async function fetchBasemapForFrame(
   frame: BasemapFrame,
   mapboxUrl: string,
   fetchMapbox: (url: string) => Promise<string>,
-  requireComplete: boolean | 'comparison' = false,
+  requireComplete: boolean | 'comparison' | 'preview' = false,
 ): Promise<string> {
   if (satelliteProvider() === ESRI_PROVIDER) {
     // Phone-grade devices stitch at @1x (lib/device-grade.ts): the tile canvas and the decoded
@@ -284,28 +287,28 @@ export async function fetchStudioBasemap(
     return { dataUrl: await fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox), attribution: basemapAttribution(provider) };
   } catch (error) {
     if (provider !== ESRI_PROVIDER || !mapboxUrl) throw error;
-    return { dataUrl: await fetchMapbox(mapboxUrl), attribution: '© Mapbox © OpenStreetMap' };
+    return { dataUrl: await fetchMapbox(mapboxUrl), attribution: MAPBOX_ATTRIBUTION };
   }
 }
 
 export class ComparisonTileError extends Error {}
 
-export async function retryComparisonTile(url: string): Promise<Blob> {
+export async function retryComparisonTile(url: string, cache: RequestCache = 'reload'): Promise<Blob> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch(url, { cache: 'reload', credentials: 'omit', signal: controller.signal });
+    const res = await fetch(url, { cache, credentials: 'omit', signal: controller.signal });
     if (res.ok && res.headers.get('content-type')?.startsWith('image/')) return await res.blob();
     const error = await res.json().catch(() => null);
-    const code = error?.error?.code ?? res.status;
-    if ([401,403,498,499].includes(code))
-      throw new ComparisonTileError('Esri denied access. The site administrator should check the ArcGIS key and allowed websites.');
+    const code = Number(error?.error?.code) || res.status;
+    if ([401, 403, 498, 499].includes(code))
+      throw new ComparisonTileError('Esri denied access. Ask the site owner to check the ArcGIS key and allowed websites.');
     if (code === 429)
       throw new ComparisonTileError('Esri has reached a request limit. Try again later.');
-    throw new ComparisonTileError('Esri returned no image for part of this view. The previous map is unchanged.');
+    throw new ComparisonTileError('Esri returned no image for part of this view.');
   } catch (error) {
     if (error instanceof ComparisonTileError) throw error;
-    throw new ComparisonTileError('Could not reach Esri. Check the connection and retry. The previous map is unchanged.');
+    throw new ComparisonTileError('Could not reach Esri. Check your connection.');
   } finally { clearTimeout(timeout); }
 }
 
@@ -326,7 +329,7 @@ export async function fetchEsriBasemapDataUrl(
   imgW: number,
   imgH: number,
   pixelRatio = 2,
-  requireComplete: boolean | 'comparison' = false,
+  requireComplete: boolean | 'comparison' | 'preview' = false,
 ): Promise<string> {
   // Refuse before touching the network, not after. Firing tile requests with no token either 403s
   // or — worse — is accepted by some other tier, which would put the app back in the noncommercial
@@ -358,11 +361,14 @@ export async function fetchEsriBasemapDataUrl(
     });
 
   async function tile(url: string) {
-    const initial = await load(url);
-    if (initial || requireComplete !== 'comparison') return initial;
-    // A previous broken <img> can be served immediately from the browser cache.
-    // Retry just the missing tiles once. Never show a signed URL in a message.
-    const blob = await retryComparisonTile(url);
+    // A preview needs a reason for failure, but must not double every request
+    // when access is denied. A manual comparison can retry just the missing
+    // tiles outside the cache after a broken <img> was served.
+    if (requireComplete !== 'preview') {
+      const initial = await load(url);
+      if (initial || requireComplete !== 'comparison') return initial;
+    }
+    const blob = await retryComparisonTile(url, requireComplete === 'preview' ? 'default' : 'reload');
     const local = URL.createObjectURL(blob);
     try { return await load(local); }
     finally { URL.revokeObjectURL(local); }

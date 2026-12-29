@@ -18,6 +18,11 @@ import {
   persistableChrome,
 } from '../lib/design-chrome';
 import {
+  DESKTOP_ELEMENTS_PANEL_MIN,
+  DESKTOP_ELEMENTS_PANEL_MAX,
+  DESKTOP_LAYERS_PANEL_MIN,
+  DESKTOP_LAYERS_PANEL_MAX,
+  stepDesktopPanelWidth,
   DEFAULT_DESIGN_WORKSPACE_MODE,
   DEFAULT_DESKTOP_PANEL_LAYOUT,
   clampDesktopPanelWidth,
@@ -29,6 +34,7 @@ import {
   DESIGN_WORKSPACE_MODES,
   restoreDesktopPanelLayout,
 } from '../lib/design-panel-layout';
+import { computeRivierDesktopPanelLayout, RIVIER_DOCK_MIN_WIDTH } from '../lib/rivier-satellite';
 
 // ── The shed order ────────────────────────────────────────────────────────────────────────────
 //
@@ -234,4 +240,31 @@ test('desktop panel layout restores only valid persisted widths', () => {
   assert.deepEqual(restoreDesktopPanelLayout(JSON.stringify({ elements: 280, layers: 360 })), { elements: 280, layers: 360 });
   assert.deepEqual(restoreDesktopPanelLayout('bad json'), DEFAULT_DESKTOP_PANEL_LAYOUT);
   assert.deepEqual(restoreDesktopPanelLayout(JSON.stringify({ elements: 'wide', layers: 300 })), { elements: 304, layers: 300 });
+});
+
+test('two wide saved docks leave room for the drone picker when the studio is split beside chat', () => {
+  const limits = {
+    elementsMin: DESKTOP_ELEMENTS_PANEL_MIN, elementsMax: DESKTOP_ELEMENTS_PANEL_MAX,
+    layersMin: DESKTOP_LAYERS_PANEL_MIN, layersMax: DESKTOP_LAYERS_PANEL_MAX,
+  };
+  const saved = Object.freeze({ elements: limits.elementsMax, layers: limits.layersMax });
+  for (const width of [RIVIER_DOCK_MIN_WIDTH, 1024, 1152, 1280, 1440]) {
+    const { elements, layers } = computeRivierDesktopPanelLayout(width, saved, limits);
+    const space = width - reservedDesktopPanelSpace('docked', elements) - reservedDesktopPanelSpace('docked', layers);
+    assert.ok(space >= 380, `only ${space}px left at ${width}px`);
+    assert.ok(elements >= limits.elementsMin && layers >= limits.layersMin);
+    if (width === 1440) assert.deepEqual({ elements, layers }, saved);
+  }
+});
+
+test('both resize grips follow the arrow direction and Home gives the map the most room', () => {
+  for (const panel of ['elements', 'layers'] as const) {
+    const shrink = panel === 'elements' ? 'ArrowLeft' : 'ArrowRight';
+    const grow = panel === 'elements' ? 'ArrowRight' : 'ArrowLeft';
+    assert.ok(stepDesktopPanelWidth(panel, 304, shrink)! < 304);
+    assert.ok(stepDesktopPanelWidth(panel, 304, grow)! > 304);
+    assert.equal(stepDesktopPanelWidth(panel, 304, 'Home'), clampDesktopPanelWidth(panel, 0));
+    assert.equal(stepDesktopPanelWidth(panel, 304, 'End'), clampDesktopPanelWidth(panel, 1000));
+    assert.equal(stepDesktopPanelWidth(panel, 304, 'Tab'), null);
+  }
 });

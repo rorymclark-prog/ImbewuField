@@ -300,6 +300,12 @@ async function tool(client, name, args = {}, expectError = false) {
       await designRef.update({ designCanvasJson: JSON.stringify(withNotes) });
       const views = { siteId: fixture.siteA, section: 'positions' };
       assert.deepEqual((await tool(client, 'get_design', views)).mapSketchNotes, [privateNote]);
+      const inspect = { ...views, section: 'review' };
+      const aReview = await tool(client, 'get_design', inspect);
+      const bReview = await tool(clientB, 'get_design', inspect);
+      assert.ok(aReview.available && bReview.available);
+      assert.notEqual(aReview.revision, bReview.revision);
+      assert.ok(!JSON.stringify(aReview).includes(privateNote.text));
       assert.deepEqual((await tool(clientB, 'get_design', views)).mapSketchNotes, [],
         'matching site coordinates do not expose another account’s sketch');
     } finally {

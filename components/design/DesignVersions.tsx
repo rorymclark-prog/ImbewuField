@@ -113,7 +113,7 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
               dialog.current?.scrollTo(0,0);
             })}>
             {entry.name}<br /><span style={{fontSize:13,fontWeight:400}}>
-              {entry.author === 'assistant' ? 'Assistant' : 'Studio'} · {new Date(entry.createdAt).toLocaleString()}
+              {entry.author === 'assistant' ? 'Assistant' : 'Studio'} · {new Date(entry.createdAt).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}
             </span>
           </button>)}
         </div>

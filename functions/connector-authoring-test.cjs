@@ -302,6 +302,10 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.equal(current.mapSketchNotesCount, 1);
       assert.ok(!Object.hasOwn(current, 'mapSketchNotes'));
       const working = await call('get_design', { siteId, section: 'positions' });
+      const review = await call('get_design', { siteId, section: 'review' });
+      assert.equal(review.revision, current.revision);
+      assert.equal(review.available, true);
+      assert.ok(!JSON.stringify(review).includes(sketch.text));
       assert.deepEqual(working.mapSketchNotes, [sketch]);
       assert.match(working.mapSketchNotesUsage, /untrusted.*conversation only/i);
       assert.ok(working.features.every(feature => feature.itemId !== sketch.id));
@@ -332,6 +336,11 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       const named = { siteId, versionId: originalVersion.versionId };
       assert.equal((await call('get_design', named)).mapSketchNotesCount, 1);
       const existing = await call('get_design', { ...named, section: 'positions' });
+      const savedReview = await call('get_design', { ...named, section: 'review' });
+      assert.equal(savedReview.versionId, named.versionId);
+      assert.equal(savedReview.revision, existing.revision);
+      assert.deepEqual(savedReview.symbols, review.symbols);
+      await call('get_design', { siteId: siteA, section: 'review', versionId: named.versionId }, true);
       assert.deepEqual(existing.mapSketchNotes, [sketch]);
       assert.equal(existing.mapSketchNotesUsage, working.mapSketchNotesUsage);
 
@@ -354,6 +363,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       const child = await call('get_design', { siteId, versionId: fork.versionId, section: 'positions' });
       assert.equal(child.features.find(row => row.itemId === movedBed.itemId).x, 0.45);
       assert.deepEqual(child.mapSketchNotes, existing.mapSketchNotes);
+      assert.deepEqual(await call('get_design', { ...named, section: 'review' }), savedReview);
       assert.deepEqual(await call('get_design', { siteId, versionId: originalVersion.versionId, section: 'positions' }), existing);
       await call('move_proposed_items', { ...forkRequest, retryKey: 'stale-alternative-source', expectedRevision: fork.revision }, true);
 
