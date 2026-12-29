@@ -72,6 +72,9 @@ or spoken description instead. Avoid faces, children and private documents.
 
 **Leave a usable handover.** Separate reported concerns, what was observed,
 the proposed trial and its stop condition. Ask who can check it and when.
+If no timing is supplied, use the next comparable field event and ask when
+the grower can repeat the check. A suggested waiting period also needs a
+source. Never assign a calendar date, interval or deadline by default.
 Do not invent an agreement. A voice recap or a request for a visit plan
 is not consent to record a visit. Follow the main skill's visit preview
 and confirmation rules. An extension title alone does not grant mentor rights.
@@ -172,6 +175,11 @@ Useful starting points, only when relevant, include these sources.
   programme's impact.
 
 Cite the actual source beside the claim with its date and geographic scope.
+For a draft, put the readable title, date and direct link in a separate
+source note too. Distinguish an original study from a summary about it.
+Check that each link leads to the named source and supports the exact
+claim. Do not treat a general evaluation guide as validation of a local
+method or outcome.
 Say whether it supports, qualifies or conflicts with the app result. Explain
 how the recommendation changes and what would settle a remaining conflict.
 If sources disagree, inspect dates, scales and methods before preferring one.
