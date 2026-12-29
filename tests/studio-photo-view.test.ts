@@ -35,3 +35,51 @@ test('corrupt tab settings fall back to the requested flight with visible contro
   }
   assert.equal(readPhotoView(null, '').open, false);
 });
+
+test('folding a drone photo leaves its toggle against the satellite tool and the drawing clear', async () => {
+  const { registerHooks } = await import('node:module');
+  const { readFileSync } = await import('node:fs');
+  const ts = (await import('typescript')).default;
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const component = new URL('../components/design/PhotoHistory.tsx', import.meta.url);
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      if (name === './StudioComparison' && context.parentURL === component.href)
+        return { shortCircuit: true, url: 'data:text/javascript,export const ImageryChoice=()=>null' };
+      return next(name, context);
+    },
+    load(url, context, next) {
+      if (url !== component.href) return next(url, context);
+      return { shortCircuit: true, format: 'module', source: ts.transpileModule(readFileSync(component, 'utf8'), {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
+      }).outputText };
+    },
+  });
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  try {
+    const { default: History } = await import(component.href);
+    for (const top of [true, false]) for (const iconTop of [156, 204]) {
+      const view = { id: 'b'.repeat(64), opacity: 60, visible: false, open: false, top };
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+        sessionStorage: { getItem: () => JSON.stringify(view) },
+      } });
+      const html = renderToStaticMarkup(React.createElement(History, {
+        user: { uid: 'tester' }, siteId: 'fixture', requested: '', frame: {}, comparison: {}, iconTop,
+      }));
+      const buttons = html.match(/<button[^>]*>/g) ?? [];
+      assert.equal(buttons.length, 2, 'one launcher and one visibility control');
+      assert.match(buttons[1], /aria-label="Show photo"/);
+      for (const button of buttons) {
+        assert.match(button, new RegExp('top:' + iconTop + 'px'));
+        const left = Number(/left:(\d+)px/.exec(button)?.[1]);
+        const width = Number(/width:(\d+)px/.exec(button)?.[1]);
+        assert.ok(left >= 0 && width >= 40 && left + width < 320 / 3, 'clear the middle third even at phone width');
+      }
+    }
+  } finally {
+    hooks.deregister();
+    if (original) Object.defineProperty(globalThis, 'window', original);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});

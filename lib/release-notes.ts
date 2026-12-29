@@ -42,6 +42,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '29 December 2026', sha: 'a4e7a5043', changes: [
+    'Find Photos and Hide or Show on the left edge of your Studio map.',
     'Ask ChatGPT to preview a driveway or path from a saved Pen mark.',
   ] },
   { when: '29 December 2026', sha: '4cf0b344c', changes: [
