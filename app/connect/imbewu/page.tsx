@@ -13,9 +13,44 @@ import { coordinateSiteIdParts } from '@/lib/site-id';
 import { accessData, button, card, ConnectionPanel, empty, GardenChoice, primary, type Choice, type Connection, type Permissions } from './GardenAccess';
 
 type Account = Permissions & { profile: { id: string; name: string; role: string; organizationId: string | null } };
-type Consent = { clientName: string; callbackHost: string; scopes: { id: string; description: string; optional?: boolean }[] };
+type SurveyRenewal = { id: string; expectedRevision: number; siteIds: string[]; scopes: string[] };
+type Consent = {
+  clientName: string;
+  callbackHost: string;
+  scopes: { id: string; description: string; optional?: boolean }[];
+  surveyRenewals?: SurveyRenewal[];
+};
 type Attachment = { id: string; name: string; mime: string; size: number; sha256: string; importedAt: string; source: { reference: string; authorisation: string } };
 
+function ReviewSurveyAccess({ account, consent, busy, approve }: {
+  account: Account;
+  consent: Consent;
+  busy: boolean;
+  approve: (renewal: SurveyRenewal) => void;
+}) {
+  return (consent.surveyRenewals ?? []).map(renewal => {
+    const gardens = account.sites.filter(site => renewal.siteIds.includes(site.id));
+    const ready = gardens.length === renewal.siteIds.length;
+    return (
+      <div key={renewal.id} className="space-y-3 rounded-xl border border-[#8da47e] bg-[#edf4e9] p-4">
+        <h2 className="text-lg font-semibold">Review survey access for selected gardens</h2>
+        <p>Gardens on connection {renewal.id.slice(0, 8)}</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {gardens.map(site => <li key={site.id}>{site.name}</li>)}
+        </ul>
+        <p>Permissions for the new connection</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {consent.scopes.filter(scope => renewal.scopes.includes(scope.id))
+            .map(scope => <li key={scope.id}>{scope.description}</li>)}
+        </ul>
+        {!ready && <p role="alert">A selected garden is no longer available. Choose gardens again to continue.</p>}
+        <button type="button" className={primary} disabled={busy || !ready} onClick={() => approve(renewal)}>
+          Approve survey access
+        </button>
+      </div>
+    );
+  });
+}
 
 export default function ImbewuConnection() {
   useRegisterBackControl();
@@ -110,14 +145,17 @@ export default function ImbewuConnection() {
   }
   const gardenPin = coordinateSiteIdParts(site);
   const gardenScopes=account?.gardenScopes??[];
-  const available=!!consent && gardenScopes.length>0 && gardenScopes.every(scope=>consent.scopes.some(s=>s.id===scope))
+  const surveyAvailable=!!consent?.surveyRenewals?.length;
+  const available=!!consent && !surveyAvailable && gardenScopes.length>0 && gardenScopes.every(scope=>consent.scopes.some(s=>s.id===scope))
     && !consent.scopes.some(s=>!s.optional&&s.id!=='field:read');
   const chosen=account&&accessData(pick,account);
-  async function decision(approved:boolean,full=false) {
+  async function decision(approved:boolean,full=false,surveyRenewal?:SurveyRenewal) {
     if(!consent||!account||busy||(full&&!available))return;
-    const selection=full?{access:{mode:'all'},siteIds:[]}:approved?chosen:{siteIds:[]};
+    const selection=surveyRenewal
+      ? {siteIds:[],surveyRenewal:{id:surveyRenewal.id,expectedRevision:surveyRenewal.expectedRevision}}
+      : full?{access:{mode:'all'},siteIds:[]}:approved?chosen:{siteIds:[]};
     if(!selection)return;
-    const extras=full?gardenScopes.filter(s=>s!=='field:read'):approved?optionalScopes:[];
+    const extras=surveyRenewal?undefined:full?gardenScopes.filter(s=>s!=='field:read'):approved?optionalScopes:[];
     setBusy(true);setError('');setMessage('');
     try {
       const r=await api('consent',{request:requestId,...selection,approved,optionalScopes:extras});
@@ -135,6 +173,7 @@ export default function ImbewuConnection() {
         setMessage(result.status==='enabled'?'Full garden access is on.':
           result.status==='paused'?'Garden editing is off.':
           result.status==='cancelled'?'Approval request cancelled.':
+          result.status==='survey-approval'?'Approve survey access from your assistant.':
           result.status==='direct-on'?'Saving requested design changes is on.':
           result.status==='direct-off'?'Saving requested design changes is off.':'');
       }else if(path==='connection-sites'){
@@ -173,7 +212,13 @@ export default function ImbewuConnection() {
       {consent ? <section className={card+' space-y-3'}>
         <h1 id="connections-title" className="text-2xl font-semibold">Connect {consent.clientName}</h1>
         <p>Continue only if you started this connection. You’ll return to <strong>{consent.callbackHost}</strong>.</p>
-        {available&&!custom?<div className="space-y-4">
+        {surveyAvailable&&!custom?<div className="space-y-3">
+          <ReviewSurveyAccess account={account} consent={consent} busy={busy}
+            approve={renewal=>void decision(true,false,renewal)}/>
+          <button type="button" className={button} disabled={busy} onClick={()=>setCustom(true)}>
+            Choose different gardens or permissions
+          </button>
+        </div>:available&&!custom?<div className="space-y-4">
           <div className="space-y-2 rounded-xl border border-[#8da47e] bg-[#edf4e9] p-4">
             <h3 className="text-lg font-semibold">All my gardens</h3>
             <p>Include my current and future gardens. Let this assistant create sites, edit plans and notes, attach files and save surveys.</p>
@@ -182,7 +227,8 @@ export default function ImbewuConnection() {
           </div>
           <button className={button+' w-full'} disabled={busy} onClick={()=>setCustom(true)}>Choose sites or limit permissions</button>
         </div>:<>
-          {available?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to full garden access</button>:
+          {surveyAvailable?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to survey approval</button>:
+            available?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to full garden access</button>:
             consent.scopes.every(s=>s.id==='field:read')&&<p className="rounded-xl bg-white p-3">This assistant requested read-only access. For editing, start a new connection from the assistant with the garden permissions enabled.</p>}
           <GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={saveAccess}/>
           <ul className="list-disc space-y-2 pl-5">{consent.scopes.filter(s=>!s.optional).map(s=><li key={s.id}>{s.description}</li>)}</ul>

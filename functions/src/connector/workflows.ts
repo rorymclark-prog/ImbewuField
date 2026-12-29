@@ -16,13 +16,21 @@ const workflows = {
   visit: task('/farmer?openSurvey=1', 'prepare_site_visit get_site_conditions get_site_water_evidence',
     'Choose the saved garden and review its evidence. A checklist does not book an appointment.'),
   design: task('/design', 'get_design get_design_inventory create_design project_site_points draw_boundary add_design_features update_feature',
-    'Use a reviewed position in the saved drawing. A sidebar cannot see a pointer on the map.'),
+    'Use a reviewed position in the saved drawing. A sidebar cannot see a pointer on the map. For a saved Pen mark, use get_design section positions. Match mapSketchNotes and mapSketchContext by note ID and verify the referenced features.'),
+  'design-versions': task('/design', 'list_design_versions get_design save_design_version add_design_features move_proposed_items reshape_proposed_features export_design_drawing',
+    'Preview and approve a named version. For changes from a saved version, use its nextCopyEdit tools with alternative {name, fromVersionId} and expectedRevision. Do not restore or swap the working drawing. For a private JPEG of an alternative use export_design_drawing with its versionId, expectedRevision, format map and a sheet. Compare the same registrationId if the frames match. Open saved versions in Studio.'),
+  imagery: task('/design', 'project_site_points list_photo_registrations get_site_imagery inspect_site_photo',
+    'Use the 2021 satellite composite only for landscape context. Check photographic control points and distinguish historical features from present conditions.'),
+  'whole-site-plan': task('/design', 'get_site get_site_survey prepare_site_visit prepare_site_report get_design project_site_points list_attachments list_photo_registrations get_site_imagery get_site_analysis get_site_conditions get_site_water_evidence get_design_catalogue create_design add_design_features get_design_inventory export_design_drawing',
+    'Use the sites workflow for a new garden. Check the limiting season, labour, water and access before expansion. On existing plans use get_design section review. Preview, save only approved changes and verify each page.'),
   reshape: task('/design', 'get_design project_site_points reshape_proposed_features export_design_drawing',
     'Review replacement corners on a proposed area or route. Boundaries, measured areas and generated field blocks stay fixed.'),
   'move-tree': task('/design', 'get_design export_design_drawing compare_garden_layouts move_proposed_items',
     'Check saved positions. Compare a fraction towards a landmark or use the picker. Direct saves require an explicit instruction and an enabled connection.'),
   windbreak: task('/design', 'get_site_conditions get_site_analysis get_design_catalogue get_design add_design_features',
     'Check the wind and local growing conditions. Preview a line and only add trees at confirmed centres.'),
+  'chat-attachment': task('/connect/imbewu#originals', 'list_attachments import_chat_file get_attachment',
+    'Requires a host-provided ChatGPT file. Check the returned checksum against the source before claiming byte-for-byte identity.'),
   'import-photo': task('/connect/imbewu#originals', 'list_attachments prepare_upload upload_original_bytes get_upload_status finish_upload get_attachment',
     'Large files use the issued upload URL. A link alone cannot attach a file. Site originals also accepts device uploads.'),
   'design-background': task('/design', 'get_design list_photo_registrations set_design_background',
@@ -31,8 +39,8 @@ const workflows = {
     'Use matched landmarks. Check the overlay in Studio. Only eligible illustrative first sketches can move as a group.'),
   export: task('/design', 'get_design export_design_drawing export_design_geojson',
     'Use a drawing for any valid base. GeoJSON requires an unscaled satellite frame.'),
-  maps: task('/design', 'get_ai_map_access list_render_jobs get_render_job',
-    'Review prices, start paid generation and inspect finished sheets in Studio.'),
+  maps: task('/design', 'get_design request_studio_maps get_studio_map_status list_photo_registrations export_design_drawing get_ai_map_access list_render_jobs get_render_job',
+    'For exact saved maps, open the returned Studio link on the signed-in device, then check its receipt. For a JPEG use export_design_drawing with format map. Paid rendering stays in Studio.'),
   report: task('/reports', 'prepare_site_report get_design_inventory get_site_conditions get_site_water_evidence',
     'Compare the live brief with any dated owner-shared report. In Reports, choose the saved garden to share or withdraw a copy. Check missing evidence before advising.'),
   tour: task('/design', 'get_design prepare_tour_stops',
@@ -45,11 +53,13 @@ const workflows = {
     'Issue invoices and reconcile payments in the invoice book on the device.'),
   learning: task('/student', 'get_my_learning', 'Complete lessons and quizzes in the app.'),
   'visit-report': task('/mentor', 'prepare_field_visit_report',
-    'Use a separate visit permission. Mentors see their current assigned team. People managers see their linked organisation. Counts and printable drafts exclude names, notes and photos.'),
+    'Use a separate visit permission. Mentors see their current assigned team. People managers see their linked organisation. Counts and printable drafts exclude names, notes and photos. Distinguish assignments, people visited and visits. Check the reporting period and current follow-up date. Never infer who needs support from totals.'),
   organisation: task('/ngo', 'get_organization_production prepare_programme_report get_assessment_summary',
-    'Choose a summary, printable HTML or CSV. Use publishedOnly to review the published figures. Organisation role, membership, grants and publication controls still apply.'),
-  funder: task('/funder', 'get_funder_report get_organization_production prepare_programme_report get_assessment_summary', 'Requires an eligible funder and active grants. Only published aggregates and shared indicators may appear.'),
+    'Choose a summary, printable HTML or CSV. Use publishedOnly to review the published figures. Organisation role, membership, grants and publication controls still apply. For training use from and asOf for an inclusive period. Separate sessions, attendances and distinct people. Match observations to the project, cutoff, target unit and population. A reporting gap needs verification.'),
+  funder: task('/funder', 'get_funder_report get_organization_production prepare_programme_report get_assessment_summary', 'Choose production area, observation coverage, training or indicators with the relevant report. Requires an eligible funder and active grants. Only published aggregates and shared indicators may appear. For training use from and asOf. Check for older indicator observations. For tools that accept publishedOnly set it to true. Start afresh after an internal review. Never infer hidden counts, yield from area or impact from attendance.'),
   operator: task('/account', 'get_platform_health set_ai_map_kill_switch', 'Requires the verified platform operator.'),
+  'crop-proposal': task('/facilitator/crops', 'get_design get_planting_calendar prepare_crop_proposal get_crop_proposal_status',
+    'Send proposed annual sowings to the device holding the plan. The grower checks the beds and saves in Crop Planner. Confirm the site country and calendar first. No access to the private crop book.'),
   'crop-plan': task('/facilitator/crops', 'get_shared_crop_plan', 'Read an owner-shared dated plan. Plan sowings and change bed allocations on the device holding the crop plan. Choose the supported site and calendar basis first.'),
   calendar: task('/calendar', 'get_planting_calendar', 'Choose a supported reference context and sowing calendar. Read seasonal planting guidance in the app.'),
   tasks: task('/cropplan', 'get_shared_crop_plan', 'Review the shared work schedule when available. Check planned jobs and mark or reopen checklist items on the device holding the crop plan. A completed checklist is not an observed harvest.'),
@@ -67,7 +77,7 @@ const workflows = {
   cashflow: task('/records', 'get_shared_finance', 'Review the dated account cash flow copy if shared. Missing entries stay unknown. Reconcile invoices and payments in Records.'),
   weather: task('/farmer', 'get_shared_forecast', 'Check the date of the forecast shared from the garden overview. Ask for a refreshed copy when it is old.'),
   advice: task('/farmer?chat=1', 'get_site_conditions get_site_analysis get_planting_calendar get_crop_reference_prices', 'Use the site evidence and distinguish reference values from local data. Ask Lima separately in the app. Local advice needs the current supported site and country context and may use allowance.'),
-  'design-advice': task('/design', 'get_site_analysis estimate_site_water_harvest get_design_inventory compare_garden_layouts', 'Compare site evidence and alternative layouts. Ask Lima separately for the current Studio step. Review suggestions before changing the drawing.'),
+  'design-advice': task('/design', 'get_site_analysis estimate_site_water_harvest get_design_inventory get_design compare_garden_layouts', 'Use get_design section review. Trace supply and access. Compare alternative layouts against site evidence with a trial and a stop condition. Ask Lima separately for the current Studio step. Review suggestions before changing the drawing.'),
   journal: task('/journal', 'get_shared_journal', 'Read or export selected observations from a shared copy. Make edits in the app. Read or write observations on the device holding the journal.'),
   prices: task('/prices', 'get_crop_reference_prices', 'Review crop price references and their dates. Edit your own prices in the crop planner.'),
   atlas: task('/atlas', 'get_site_atlas', 'Check the shared monthly evidence and climate classification. Explore map layers in the app.'),
@@ -80,6 +90,8 @@ const workflows = {
   exchange: task('/exchange', '', 'Explore example listings locally. The exchange is a demonstration.'),
   community: task('/community', '', 'If community is enabled, choose who will see a post and publish from the app.'),
   account: task('/account', '', 'Manage sign-in, subscriptions and privacy in your own account.'),
+  'workflow-tests': task('/connect/imbewu', 'log_workflow_test get_workflow_tests',
+    'Only record a result when the user explicitly requests it. Preview the workflow, tool, outcome and issue. Keep only the latest 20 results per account, organisation and saved garden. Never copy a prompt, garden details or evidence into the log.'),
   feedback: task('/feedback', '', 'Review the exact text before submitting feedback in the app.'),
   international: task('/international', 'get_country_reference', 'Review provisional country evidence and its gaps. A country dossier does not establish local crop planning support.'),
   projects: task('/international/projects', 'get_project_workflow', 'Review grower led project workflows and fictional evidence examples in the app.'),
@@ -88,6 +100,42 @@ const workflows = {
 };
 export const workflowKeys = Object.keys(workflows) as [keyof typeof workflows, ...(keyof typeof workflows)[]];
 type Action = { name: string; scope: string; scopeGranted: boolean };
+
+// Some hosts only surface a short prefix of MCP instructions. Keep the
+// decision guide on normal reads too, without ingesting any customer text.
+export const fieldGuide = {
+  skill: 'field-work',
+  production: 'For permaculture, agroecology or organic production, consult the field-work farm guide and get_site_conditions productionReview. Compare against what already works. Check dated bed history before suggesting a sequence. Verify certification separately.',
+  guidedDesign: 'Use prepare_site_visit for a guided design. Skip known answers, ask one question at a time and offer one optional photo or sketch only where it changes the choice.',
+  approach: 'Use the user’s goal and the latest authorised evidence. Ask only for a missing fact that changes the next decision. Distinguish dated records, proposals and unknowns. Verify saves before reporting success.',
+  workflows: ['whole-site-plan', 'design-versions', 'imagery', 'survey', 'crop-proposal', 'report', 'visit-report', 'organisation', 'funder'] satisfies (keyof typeof workflows)[],
+  audience: 'For extension work check coverage and plan a field comparison. For organisation decisions separate delivery, reach and outcomes. For funders use a fresh published-only view. Keep private records out of external briefs.',
+  research: 'When an evidence gap changes the decision and outside sources are allowed, research public sources if available. Use a broad region without private details. Cite date and scope. Separate external context from measured results.',
+  help: 'Use get_tool_coverage with the relevant workflow for steps and limits. Use published evidence for funders. Permissions still apply.',
+};
+
+// This advice belongs to the task, never to the saved geometry or its hash.
+export const farmDesignGuide = {
+  production: fieldGuide.production,
+  resilience: 'Trace one busy-day route and one dry or wet season failure across layers. Check whether backup systems share a weak point, who loses access or resources, and what the design needs as trees mature.',
+  interview: 'For design help use prepare_site_visit. Check existing evidence before requesting an optional photo. Ask one question at a time.',
+  evidence: ['get_site_analysis', 'get_site_water_evidence', 'get_site_conditions'],
+  design: 'For a redesign, start with the grower’s goal and the hardest season. Check exposure, drainage and soil cover. Zone by actual trips. Trace water to the far bed and harvest to use or collection. Check competing uses of residues, shade and labour. For sales check handling, buyers and cash before expansion.',
+  decision: 'Preserve what works. Compare a small change with a different layout at named landmarks. Explain the cost in labour or resources. Recommend one, a reversible trial, what to observe and when to switch. Leave unverified earthworks out. Distinguish plans from measured outcomes.',
+};
+
+export function drawingGuide(versionId?: string) {
+  return {
+    ...(versionId ? { forVersionMap: { tool:'export_design_drawing', versionId, format:'map', sheet:'whole' } } : {}),
+    forMapNotes: { tool:'get_design', section:'positions', ...(versionId ? { versionId } : {}) },
+    forLayoutAdvice: {
+      tool: 'get_design',
+      section: 'review',
+      ...(versionId ? { versionId } : {}),
+    },
+    approach: 'Stay on this site, version and revision. Match review IDs to items, lines and zones. Check status and dated images. Trace a daily route and water supply. Compare distinct layouts at named landmarks, recommend one and give a reversible trial with a reason to switch. A drawing cannot confirm current conditions.',
+  };
+}
 
 export function workflowGuide(
   key: keyof typeof workflows | 'all' | undefined, actions: Action[], hostTools: string[] | undefined,
@@ -110,6 +158,7 @@ export function workflowGuide(
       return { name, scope, hostVisible, state };
     });
     return { task: k, steps, appOnly: !steps.length, limit,
+      ...(k === 'whole-site-plan' ? { fieldGuide: farmDesignGuide } : {}),
       appUrl: k === 'access' ? manageAccessUrl : new URL(page, origin).href };
   });
   return { workflows: guides };

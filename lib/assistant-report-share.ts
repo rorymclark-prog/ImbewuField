@@ -5,7 +5,8 @@ import { getFirebase } from './firebase/init';
 import { activeAccountUid } from './account-local-storage';
 import { isSampleMode } from './sample-mode';
 import { designSiteIdFromLocation } from './design-studio';
-import { reportEvidence } from './assistant-report-evidence';
+import { locationDataCacheKey } from './location-cache-key';
+import { mapEvidence, reportEvidence, type AssistantReportEvidence } from './assistant-report-evidence';
 import { matchesReportPin, reportShareDocument, SHARE_TEXT_LIMIT } from './assistant-report-record';
 import type { SavedPlace } from './saved-places';
 import type { SavedReport } from './saved-reports';
@@ -29,7 +30,7 @@ function status(data: Record<string, unknown> | undefined) {
   if (typeof data.token !== 'string' || typeof data.savedAt !== 'string' || !Number.isFinite(Date.parse(data.savedAt))) {
     throw new Error('Unknown report copy. Refresh Reports.');
   }
-  return { token: data.token, savedAt: data.savedAt, includesText: !!data.excerpt };
+  return { token: data.token, savedAt: data.savedAt, includesText: !!data.excerpt, mapOnly: data.origin === 'map' };
 }
 
 export async function readReportShare(uid: string, place: SavedPlace) {
@@ -40,18 +41,42 @@ export async function readReportShare(uid: string, place: SavedPlace) {
 }
 
 export async function shareReport(uid: string, place: SavedPlace, report: SavedReport, excerpt: string, expectedToken: string | null) {
-  const db = currentOwner(uid);
-  const ref = reference(uid, place);
   const siteId = designSiteIdFromLocation(report.location);
   if (report.origin === 'prepared-example' || !Number.isFinite(Date.parse(report.savedAt))
     || designSiteIdFromLocation(place) !== siteId || excerpt.length > SHARE_TEXT_LIMIT) {
     throw new Error('Check the report and saved garden.');
   }
-  const copy = {
-    siteId, placeId: place.id, token: crypto.randomUUID(), savedAt: new Date(report.savedAt).toISOString(),
+  return saveEvidence(uid, place, expectedToken, {
+    savedAt: new Date(report.savedAt).toISOString(),
     origin: report.origin === 'generated' ? 'generated' : 'unknown',
-    evidence: reportEvidence(report), excerpt: excerpt.trim(), sharedAt: serverTimestamp(),
-  };
+    evidence: reportEvidence(report), excerpt: excerpt.trim(),
+  });
+}
+
+export function previewMapEvidence(uid: string, place: SavedPlace) {
+  currentOwner(uid);
+  try {
+    return mapEvidence(place, localStorage.getItem(locationDataCacheKey(place.lat, place.lon)));
+  } catch {
+    return null;
+  }
+}
+
+export async function shareMapEvidence(uid: string, place: SavedPlace, reviewed: AssistantReportEvidence, expectedToken: string | null) {
+  const evidence = previewMapEvidence(uid, place);
+  if (!evidence || JSON.stringify(evidence) !== JSON.stringify(reviewed)) throw new Error('Review the updated map figures.');
+  return saveEvidence(uid, place, expectedToken, {
+    savedAt: new Date().toISOString(), origin: 'map', evidence, excerpt: '',
+  });
+}
+
+async function saveEvidence(uid: string, place: SavedPlace, expectedToken: string | null, fields: {
+  savedAt: string; origin: 'generated' | 'unknown' | 'map'; evidence: AssistantReportEvidence; excerpt: string;
+}) {
+  const db = currentOwner(uid);
+  const ref = reference(uid, place);
+  const siteId = designSiteIdFromLocation(place);
+  const copy = { ...fields, siteId, placeId: place.id, token: crypto.randomUUID(), sharedAt: serverTimestamp() };
   // Explicit consent is for this version only. Never queue a grant offline or
   // silently undo a newer withdrawal/replacement from another device.
   await runTransaction(db, async tx => {

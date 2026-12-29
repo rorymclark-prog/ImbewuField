@@ -96,3 +96,22 @@ test('multiple route consumers share one account places listener and receive its
     if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow); else Reflect.deleteProperty(globalThis, 'window');
   }
 });
+
+test('the production planner distinguishes a live places subscription from device-only plantings', () => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  probe.uid = 'planner'; probe.listeners.length = 0;
+  let view!: ReactTestRenderer;
+  act(() => { view = create(React.createElement(SavedSiteUpdates, { cropPlanner: true })); });
+  try {
+    act(() => probe.listeners[0].handlers.onState?.('live'));
+    assert.match(text(view.root), /Plantings stay in this browser/);
+    assert.match(text(view.root), /Share a crop plan snapshot/);
+    act(() => probe.listeners[0].handlers.onState?.('offline'));
+    assert.match(text(view.root), /offline/);
+    assert.doesNotMatch(text(view.root), /checked online/);
+  } finally {
+    act(() => view.unmount());
+    if (prior) Object.defineProperty(globalThis, 'window', prior); else Reflect.deleteProperty(globalThis, 'window');
+  }
+});

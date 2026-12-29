@@ -796,6 +796,12 @@ body.is-sample-mode .pwa-update-notifier {
 }
 
 
+/* Even the collapsed update pill sits on Draw line and the note editor.
+   Restore the same pending notice on close without dismissing it or losing the draft. */
+body:has([data-studio-map-notes]) .pwa-update-notifier {
+  display: none !important;
+}
+
 /* Global print safety: anything marked .no-print never reaches paper.
    Covers the global Lima chat FAB / nav so they don't spill onto a 2nd page. */
 @media print {
@@ -1033,3 +1039,32 @@ img[data-photo-preview]:focus-visible { outline: 3px solid var(--accent, #b87924
 @media (pointer: coarse), (max-width: 767px) {
   .crop-plan-source-link { min-height: 44px; }
 }
+
+/* The crop preview also sits in narrow side panels on wide screens. Fit the
+   actual space and keep the original column headers for assistive technology. */
+.assistant-review { container: assistant-review / inline-size; }
+@container assistant-review (max-width: 39rem) {
+  .assistant-review table[data-columns="wide"] { --review-layout: block; --review-row: grid; --review-head: absolute; }
+}
+@container assistant-review (max-width: 26rem) {
+  .assistant-review table[data-columns="medium"] { --review-layout: block; --review-row: grid; --review-head: absolute; }
+}
+.assistant-review table { display: var(--review-layout, table); }
+.assistant-review caption { display: var(--review-layout, table-caption); }
+.assistant-review tbody { display: var(--review-layout, table-row-group); }
+.assistant-review thead {
+  position: var(--review-head, static);
+  /* A positioned header stays in the accessibility tree. */
+  clip: rect(0, 0, 0, 0);
+}
+.assistant-review tbody tr {
+  display: var(--review-row, table-row);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+}
+.assistant-review [data-label] {
+  display: var(--review-layout, none);
+  font-size: 0.875em;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.assistant-review [data-label]::before { content: attr(data-label); }

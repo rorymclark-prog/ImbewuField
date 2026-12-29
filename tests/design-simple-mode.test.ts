@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { actualPaletteTools, hostButtons, controlT, type ControlLanguage } from './control-icon-renderers.ts';
+import ts from 'typescript';
+import * as React from 'react';
+import { actualPaletteTools, hostButtons, controlT, nodeText, type ControlLanguage } from './control-icon-renderers.ts';
 
 // swarm/design-simple: /design's Simple / All tools wiring, plus the fixes bundled into the same
 // track (Print/Export collapse, the DesignPrint live-preview error, i18n gaps, ochre-as-text and
@@ -26,17 +28,12 @@ test('the Design Studio page reads Simple / All tools from lib/app-level.ts', ()
   assert.match(PAGE, /const simple = useAppLevel\(\) === 'simple'/, 'page.tsx must compute a `simple` flag from useAppLevel()');
 });
 
-test('Simple keeps the guided workspace and enables panel resizing for the Rivier map', () => {
-  assert.match(
-    PAGE,
-    /!isPhone && !simple && canvasState\?\.step !== 'glossy' && \(\s*<div\s*\n\s*role="group"\s*\n\s*aria-label=\{tr\('Workspace layout'/,
-    'the Dock/Float/Tray workspace-layout picker must not render in Simple',
-  );
-  assert.match(
-    PAGE,
-    /onDesktopPanelWidthChange=\{simple && !rivierMap \? undefined : setDesktopPanelWidth\}/,
-    'Only Rivier opts into adjustable Simple docks',
-  );
+test('Simple keeps its guided tools while both ordinary and Rivier gardens can resize the dock', () => {
+  // The earlier Rivier-only rule stranded ordinary gardens at the default width. Keep the
+  // mode picker exclusive to All tools, while allowing everyone to drag the dock edge.
+  assert.match(PAGE, /bottomShow.tools && !simple && DESIGN_WORKSPACE_MODES.map/);
+  assert.match(PAGE, /onDesktopPanelWidthChange=\{setDesktopPanelWidth\}/);
+  assert.match(PAGE, /effectiveDesktopPanelLayout: DesktopPanelLayout = dockLayout \?\? desktopPanelLayout/);
   // DesignPalette must actually honour the missing setter by not rendering a drag handle at all —
   // a caller with no way to resize the panel must not still show a grip that does nothing.
   assert.match(
@@ -46,35 +43,65 @@ test('Simple keeps the guided workspace and enables panel resizing for the Rivie
   );
 });
 
-test('Simple has no chrome collapse ladder and no per-section dismiss buttons', () => {
+test('Simple starts fully guided and panel changes do not alter the saved All tools preference', () => {
   assert.match(
     PAGE,
     /const effectiveTopStop: TopStop = simple \? 'full' : topStop/,
     'Simple must force the top chrome to its one fixed (full) stop',
   );
-  assert.match(
-    PAGE,
-    /const effectiveBottomStop: BottomStop = simple \? 'full' : bottomStop/,
-    'Simple must force the bottom chrome to its one fixed (full) stop',
-  );
+  assert.match(PAGE, /\[simplePanelStop, setSimplePanelStop\] = useState<BottomStop>\('full'\)/);
+  assert.match(PAGE, /const effectiveBottomStop: BottomStop = !simple \? bottomStop\s*: isPhone \|\| simplePanelStop === 'hidden' \? simplePanelStop : 'full'/);
+  assert.match(PAGE, /const changePanelStop = simple \? setSimplePanelStop : setBottomStop/);
+  assert.match(PAGE, /persistableChrome\(\{ top: topStop, bottom: bottomStop \}\)/);
   assert.match(PAGE, /\{!simple && \(\s*<span style=\{\{ marginLeft: 'auto' \}\}>/, 'the top ChromeHandle ladder must not render in Simple');
   assert.match(PAGE, /\{!simple && <SectionClose onClick=\{\(\) => hideSection\('droneTools'\)\}/, 'the photo-controls per-section dismiss must not render in Simple');
   assert.match(PAGE, /\{!simple && <SectionClose onClick=\{\(\) => hideSection\('shortcuts'\)\}/, 'the skip-ahead per-section dismiss must not render in Simple');
   assert.match(PAGE, /onHide=\{simple \? undefined : \(\) => hideSection\('stepGuide'\)\}/, 'StepGuide must lose its dismiss × in Simple');
 });
 
-test('Simple has no layer-visibility matrix and no multi-select / Tidy / Snap / Clean up', () => {
+test('Simple can open Layers, hide both panels and restore them without obscuring map controls', () => {
+  // Exercise the shipped header controls. A switcher accidentally gated on !simple, a
+  // dead Layers button, or an overlay moved back over Zoom to beds must fail this check.
+  const header = PAGE.slice(PAGE.indexOf('<header'), PAGE.indexOf('</header>'));
+  const markup = header.match(/\{\(!isPhone \|\| [^\n]+?\) && !sketch && canvasState && canvasState\.step !== 'glossy' && \([\s\S]*?\n        \)\}/)?.[0];
+  assert.ok(markup?.includes('Workspace layout'));
+  const code = ts.transpileModule('return <>' + markup + '</>', {
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const render = new Function('scope', 'with(scope){' + code + '}');
+  let layers = false;
+  let stop = 'full';
+  const controls = (rivierMap = false, width = 1280) => hostButtons(render({
+    React, simple: true, isPhone: width < 960, viewportWidth: width, phoneRivierOverview: false, sketch: null, canvasState: { step: 'base' },
+    bottomShow: { tools: stop !== 'hidden' }, rivierMap, simpleLayers: layers,
+    setSimpleLayers: (toggle: (v: boolean) => boolean) => { layers = toggle(layers); },
+    lastPanelStop: { current: 'full' }, changePanelStop: (next: string) => { stop = next; },
+    t: controlT('en'), tr: (en: string) => en, GREEN: 'green', PAPER: 'white',
+  }));
+  assert.deepEqual(controls().map(nodeText), ['Layers', 'Hide panels']);
+  assert.deepEqual(controls(false, 720).map(nodeText), ['Hide panels'], 'split-screen uses the sheet Layers button');
+  assert.deepEqual(controls(true).map(nodeText), ['Hide panels'], 'Rivier already has a Layers dock');
+  controls()[0].props.onClick();
+  assert.equal(controls()[0].props['aria-pressed'], true);
+  controls()[1].props.onClick();
+  assert.deepEqual(controls().map(nodeText), ['Show panels']);
+  controls()[0].props.onClick();
+  assert.equal(stop, 'full');
+  assert.equal(controls()[0].props['aria-pressed'], true);
+});
+
+test('Simple starts with Layers closed on desktop, keeps a split-screen trigger and hides expert editing actions', () => {
   assert.match(PALETTE, /simple\?: boolean/, 'DesignPalette must accept a simple prop');
-  assert.match(
-    PALETTE,
-    /\{!simple && \(\s*<div style=\{\{ position: 'relative', flexShrink: 0, display: desktopAside && !isPhone \? 'contents' : undefined \}\}>/,
-    'the Layers button + its docked/floating panel must not render at all in Simple',
-  );
-  assert.match(
-    PALETTE,
-    /!simple && showLayers && placeLayerPanel\(/,
-    'the Layers panel open-condition must also require !simple',
-  );
+  assert.match(PAGE, /\[simpleLayers, setSimpleLayers\] = useState\(false\)/);
+  assert.match(PAGE, /gardenLayers = !rivierMap && \(!simple \|\| isPhone \|\| simpleLayers\)/);
+  assert.match(PAGE, /layerPanelTarget=\{gardenLayers \? undefined : simple \? null : rivierAdvancedLayers\}/);
+  const closed = actualPaletteTools('en', {simple: true, desktopAside: true, isPhone: false, layerPanelTarget: null});
+  assert.ok(!hostButtons(closed.element).some(b => nodeText(b) === 'Layers'));
+  const split = actualPaletteTools('en', {simple: true});
+  const trigger = hostButtons(split.element).find(b => nodeText(b) === 'Layers');
+  assert.ok(trigger);
+  trigger.props.onClick();
+  assert.equal(split.calls[0].action, 'layers');
   // The old regex pinned toolGlyph, an emoji extractor. Fixed Lucide icons changed that helper,
   // not Simple's rule. Execute the real tool row so a wrongly visible action can actually fail.
   for (const lang of ['en','zu','st','ts','ve'] as ControlLanguage[]) {
@@ -248,4 +275,36 @@ test('the standalone glyphs called out for replacement are gone, swapped for Luc
   assert.match(SPECIES_PICKER, /<X size=\{18\} \/>/, 'SpeciesPicker\'s close button must use the Lucide X icon');
   assert.doesNotMatch(PRINT, /[☑☐]/u, 'DesignPrint must have no leftover ☑ / ☐ checkbox glyphs');
   assert.match(PRINT, /SquareCheck|Square,/, 'DesignPrint\'s checkboxes must use Lucide Square/SquareCheck icons');
+});
+
+test('floating Elements cannot swallow Pen clicks meant for map notes', () => {
+  const start = PAGE.indexOf('const penInHeader');
+  const controls = PAGE.slice(start, PAGE.indexOf('function closeVersions', start));
+  const header = PAGE.slice(PAGE.indexOf('<header'), PAGE.indexOf('</header>'));
+  const map = PAGE.slice(PAGE.indexOf('<MapNotes'), PAGE.indexOf('<DesignCanvas', PAGE.indexOf('<MapNotes')));
+  const slot = (markup: string) => markup.match(/\{!?penInHeader && penButton\}/)?.[0] ?? 'null';
+  const code = ts.transpileModule(controls + 'return [<>' + slot(header) + '</>, <>' + slot(map) + '</>]', {
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const render = new Function('scope', 'with(scope){' + code + '}');
+  let action = '';
+  const show = (mode: string, phone = false, tools = true, owner = 'owner', sketch = false) => {
+    const [bar, canvas] = render({React, Pencil: 'svg', tr: (en: string) => en, versionOwner: owner,
+      sketchScope: 'garden', sketch, isPhone: phone, effectiveWorkspaceMode: mode, bottomShow: {tools},
+      setTool: () => {}, setSelectedIds: () => {}, setInk: (ink: {scope: string}) => { action = ink.scope; }});
+    return [hostButtons(bar), hostButtons(canvas)];
+  };
+  const [bar, canvas] = show('floating');
+  assert.equal(bar.length, 1);
+  assert.equal(canvas.length, 0);
+  assert.equal(bar[0].props['aria-label'], 'Pen and map notes');
+  assert.notEqual(bar[0].props.style.position, 'absolute');
+  bar[0].props.onClick();
+  assert.equal(action, 'garden');
+  for (const pair of [show('docked'), show('tray'), show('floating', true), show('floating', false, false)]) {
+    assert.equal(pair[0].length, 0);
+    assert.equal(pair[1].length, 1);
+  }
+  assert.equal(show('floating', false, true, '').flat().length, 0);
+  assert.equal(show('floating', false, true, 'owner', true).flat().length, 0);
 });

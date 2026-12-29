@@ -17,14 +17,14 @@ type Props = {
 const title = (item: PlacedItem) => item.label || ELEMENTS_BY_ID[item.defId]?.name || item.defId;
 type Ready = Props & { state: DesignCanvasState; frame: CanvasFrame; request: Comparison };
 
-export function GardenPlan({ plan, frame, refs, state, moved, anchor }: Pick<Ready,'frame'|'refs'|'state'> & {
-  plan: DesignCanvasState; moved: Set<string>; anchor?: PlacedItem;
+export function GardenPlan({ plan, frame, refs, state, moved, anchor, versionLabel, overlay }: Pick<Ready,'frame'|'refs'|'state'> & {
+  plan: DesignCanvasState; moved: Set<string>; anchor?: PlacedItem; versionLabel?: string; overlay?: React.ReactNode;
 }) {
   const {imgW:w, imgH:h} = frame;
   const points = (ring: [number,number][]) => ring.map(([x,y]) => x*w + ',' + y*h).join(' ');
   // Drone frames can include far more countryside than garden. Fit the
   // boundary and proposed moves, keeping the old locations in view as well.
-  const extent = refs.boundary.length >= 3 ? [...refs.boundary] : [[0,0],[1,1]];
+  const extent = overlay ? [[0,0],[1,1]] : refs.boundary.length >= 3 ? [...refs.boundary] : [[0,0],[1,1]];
   for (const i of [...state.items,...plan.items]) {
     if (moved.has(i.id) || i === anchor) extent.push(...footprint(i,frame));
   }
@@ -34,11 +34,11 @@ export function GardenPlan({ plan, frame, refs, state, moved, anchor }: Pick<Rea
   const size = Math.max(width,height)/34;
   const pad = size*1.6;
   return <svg viewBox={[x-pad,y-pad,width+2*pad,height+2*pad].join(' ')} role="img"
-    aria-label={moved.size ? 'Plan with former positions outlined and new positions in orange' : 'Original garden plan'}>
+    aria-label={versionLabel ?? (moved.size ? 'Plan with former positions outlined and new positions in orange' : 'Original garden plan')}>
     <polygon points={points(refs.boundary)} fill="#f7f3df" stroke="#39664a" strokeWidth={size/5} />
-    {plan.zones.filter(z => z.feature && z.feature !== 'boundary').map(z =>
+    {plan.zones.filter(z => (versionLabel || z.feature) && z.feature !== 'boundary').map(z =>
       <polygon key={z.id} points={points(z.points)} stroke="#7b886a" strokeWidth={size/11}
-        fill={z.feature === 'house' ? '#be9170' : z.feature === 'driveway' || z.feature === 'patio' ? '#e2cbb1' : '#cdddaf'} />)}
+        fillOpacity={versionLabel && !z.feature ? .45 : 1} fill={z.feature === 'house' ? '#be9170' : z.feature === 'driveway' || z.feature === 'patio' ? '#e2cbb1' : '#cdddaf'} />)}
     {!!refs.house.length && <polygon points={points(refs.house)} fill="#be9170" stroke="#764930" strokeWidth={size/10} />}
     <polyline points={points(refs.driveway)} fill={refs.drivewayClosed ? '#d4c0af' : 'none'} stroke="#a69483" strokeWidth={size/3} />
     {plan.lines.map(l => <polyline key={l.id} points={points(l.points)} fill="none"
@@ -63,6 +63,7 @@ export function GardenPlan({ plan, frame, refs, state, moved, anchor }: Pick<Rea
         <circle r={size} fill={i === anchor ? '#176594' : '#a9400b'} stroke="white" strokeWidth={size/7} />
         <text fill="white" textAnchor="middle" dy=".36em" fontWeight="bold" fontSize={size*1.35}>{i === anchor ? 'R' : Array.from(moved).indexOf(i.id)+1}</text>
       </g>)}
+    {overlay}
   </svg>;
 }
 

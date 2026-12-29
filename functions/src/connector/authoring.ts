@@ -51,7 +51,11 @@ export function edit(
   description: string,
   scope: Scope,
   schema: z.ZodRawShape,
-  run: (a: any, c: Context, tx: Transaction) => Promise<object>
+  run: (a: any, c: Context, tx: Transaction) => Promise<object>,
+  options?: {
+    previewBinding: (a: any, c: Context, tx: Transaction) => Promise<string | undefined>;
+    checkReplay: (a: any, c: Context, tx: Transaction, result: object) => Promise<void>;
+  }
 ) {
   // A grower can opt in for their design proposals. Other operations retain
   // their ordinary preview contract, including all work on recorded features.
@@ -76,12 +80,15 @@ export function edit(
       const direct = routine && input.directDesignRevision !== undefined;
       if (direct) {
         if (!apply || previewId !== undefined) fail('Use a direct save or a preview, never both.');
+        if (input.waterRecord !== undefined) fail('Preview water records before saving.', 409);
+        if (input.analysisChecks !== undefined) fail('Preview analysis checks before saving.', 409);
+        if (input.alternative !== undefined) fail('Preview the named alternative before saving.', 409);
         if (operation === 'add_design_features' &&
             [...input.items, ...input.lines, ...input.zones].some(row => row.status !== 'proposed'))
           fail('Direct saves are only for proposals. Review recorded features first.', 409);
-      } else if (apply && previewId !== token) fail('Preview this exact change first.', 409);
+      } else if (!options && apply && previewId !== token) fail('Preview this exact change first.', 409);
       if (input.siteId) await store.requireSite(c, input.siteId);
-      const execute = async (tx: Transaction) => {
+      const authorise = async (tx: Transaction) => {
         const grant = (await tx.get(store.ref('grants', c.grantId))).data();
         if (
           !grant ||
@@ -99,12 +106,26 @@ export function edit(
             grant.accessRevision !== input.directDesignRevision))
           fail('Check this connection again. Direct design saves are off or access changed.', 409);
         if (input.siteId) await checkGarden(store,grant as Grant,input.siteId,tx);
+      };
+      const approve = async (tx: Transaction) => {
+        const binding = await options?.previewBinding(args, c, tx);
+        const approvalToken = binding === undefined ? token : digest({ change, binding });
+        if (apply && !direct && previewId !== approvalToken) fail('Preview this exact change first.', 409);
+        return approvalToken;
+      };
+      const execute = async (tx: Transaction) => {
+        await authorise(tx);
+        const approvalToken = await approve(tx);
         const result = await run(args, c, tx);
         return apply
           ? { ...result, status: 'saved', saved: true }
-          : { ...result, status: 'preview', saved: false, previewId: token };
+          : { ...result, status: 'preview', saved: false, previewId: approvalToken };
       };
-      return apply ? store.once(c, input.retryKey, operation, change, execute) : store.db.runTransaction(execute);
+      return apply ? store.once(c, input.retryKey, operation, change, execute, options && (async (tx, result) => {
+        await authorise(tx);
+        await approve(tx);
+        await options.checkReplay(args, c, tx, result);
+      })) : store.db.runTransaction(execute);
     }
   );
 }

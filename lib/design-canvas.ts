@@ -6,6 +6,7 @@
 // Web-Mercator projection the Mapbox Static Images API uses) so the Design Studio's
 // satellite fit can never drift from the rest of the app.
 
+import { readMapSketchNotes, type MapSketchNote } from '../functions/src/connector/map-sketch-notes';
 import type { Geometry, Position } from 'geojson';
 import type { DesignLayer } from '@/lib/design-studio';
 import { isCompassDirection16, type LocalWindObservation } from '@/lib/local-wind';
@@ -457,6 +458,9 @@ export function basePhotoControls(
 }
 
 export interface DesignCanvasState {
+  /** Discussion marks. Never include these in quantities, work orders or plan sheets. */
+  roofDrainage?: import('../functions/src/connector/roof-drainage').DrainageRecord[];
+  mapSketchNotes?: MapSketchNote[];
   siteId: string;
   frame: Omit<CanvasFrame, 'satDataUrl' | 'satAttribution' | 'underlayAttribution'>;
   items: PlacedItem[];
@@ -682,7 +686,9 @@ export function migrateStateToFrame(
   const zones = state.zones.map((z) => ({ ...z, points: z.points.map(remap) }));
   const lines = state.lines.map((l) => ({ ...l, points: l.points.map(remap) }));
 
-  return { ...state, frame: newFrame, items, zones, lines };
+  const notes = readMapSketchNotes(state.mapSketchNotes);
+  return { ...state, frame: newFrame, items, zones, lines,
+    ...(notes.length ? { mapSketchNotes: notes.map(n => ({ ...n, points: n.points.map(remap) })) } : {}) };
 }
 
 /**

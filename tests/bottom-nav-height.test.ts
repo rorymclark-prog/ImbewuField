@@ -133,3 +133,14 @@ test('the WHY-these-notes-live-here comment is back, pointing at lib/release-not
     'the decision record for why notes are listed under Refresh was deleted and never restored',
   );
 });
+
+test('the pending update stays out of the way for the lifetime of the map note editor', () => {
+  const panel = source('../components/design/MapNotes.tsx');
+  assert.match(panel, /return <section [^>]*data-studio-map-notes=/);
+  const css = source('../app/globals.css');
+  const rule = css.match(/body:has\(\[data-studio-map-notes\]\) \.pwa-update-notifier\s*\{([^}]+)\}/);
+  assert.match(rule?.[1] ?? '', /display:\s*none\s*!important/, 'both update variants set an inline display');
+  const notice = source('../components/PWAUpdateNotifier.tsx');
+  assert.equal(notice.match(/className="[^"]*\bpwa-update-notifier\b[^"]*"/g)?.length, 2,
+    'both the update pill and expanded notes must yield to the editor');
+});

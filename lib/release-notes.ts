@@ -41,6 +41,75 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '0a3f91623', changes: [
+    'In Layers, turn on Water to record each roof, gutter, downpipe, tank and overflow. Keep earlier observations separate from repairs and plans.',
+  ] },
+  { when: '29 December 2026', sha: '2a63cfa9d', changes: [
+    'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',
+  ] },
+  { when: '29 December 2026', sha: '9b661919f', changes: [
+    'See who gets your copy, even on a small screen or in dark mode.',
+    'Wide tables show each value with its heading on your phone.',
+  ] },
+  { when: '29 December 2026', sha: 'aeb11cca2', changes: [
+    'Reopen your crop plan even when some crops did not fit.',
+  ] },
+  { when: '29 December 2026', sha: 'a4e7a5043', changes: [
+    'Find Photos and Hide or Show on the left edge of your Studio map.',
+    'Ask ChatGPT to preview a driveway or path from a saved Pen mark.',
+  ] },
+  { when: '29 December 2026', sha: '4cf0b344c', changes: [
+    'Ask your assistant to compare saved designs over the same drone photo.',
+  ] },
+  { when: '29 December 2026', sha: 'e369df18c', changes: [
+    'Ask your assistant which drawn lines and areas your Pen mark touches.',
+  ] },
+  { when: '29 December 2026', sha: 'a1ce91607', changes: [
+    'Update notices wait until you close Map notes so you can draw and type.',
+  ] },
+  { when: '29 December 2026', sha: '2ac5c8774', changes: [
+    'When panels float, find Pen beside the garden name to draw a map note.',
+  ] },
+  { when: '29 December 2026', sha: '516a4c519', changes: [
+    'Ask your assistant to compare layouts and suggest a field test for your garden.',
+  ] },
+  { when: '29 December 2026', sha: '8df9f1a5b', changes: [
+    'Design Studio buttons, steps and Layers are easier to read in dark mode.',
+  ] },
+  { when: '29 December 2026', sha: '8da070069', changes: [
+    'In Simple, open Layers or hide panels to see more of your map.',
+    'Check beds, drip lines and paths with your connected assistant.',
+    'Share map estimates from Reports. Retry Esri without losing the map.',
+  ] },
+  { when: '29 December 2026', sha: 'cbd887f01', changes: [
+    'Use Pen to mark a line for discussion. Type or dictate a map note.',
+    'Hide panels for a wider view. Satellite comparisons can retry missing tiles.',
+    'Long Sector notes leave room for the full map key.',
+  ] },
+  { when: '29 December 2026', sha: '3d0f9e506', changes: [
+    'Save and compare named drawings in Versions. Restore keeps a backup.',
+  ] },
+  { when: '29 December 2026', sha: '29f7b3a91', changes: [
+    'Use the satellite button to switch between maps and dated drone photos.',
+  ] },
+  { when: '29 December 2026', sha: '100a92341', changes: [
+    'Share soil and climate estimates from your map without creating a report.',
+  ] },
+  { when: '28 December 2026', sha: '4073c9421', changes: [
+    'Keep your drone photo on the map when you close the controls.',
+    'Compare satellite sources in Photo history where available.',
+    'Google sign-in problems now have their own message.',
+  ] },
+  { when: '28 December 2026', sha: '910895926', changes: [
+    'Review proposed sowings from chat and save them in Crop Planner.',
+    'Allow survey changes for just the gardens you have selected.',
+  ] },
+  { when: '28 December 2026', sha: '4aa0ab626', changes: [
+    'Open a link from chat to draw free exact maps and save them in this browser.',
+  ] },
+  { when: '28 December 2026', sha: '6c0409214', changes: [
+    'Tank, bed and irrigation labels now move apart on crowded maps.',
+  ] },
   { when: '28 December 2026', sha: 'b0e0f5acd', changes: [
     'Undo and Redo start fresh when an assistant or another device changes your drawing.',
   ] },

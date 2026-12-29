@@ -41,6 +41,22 @@ module.exports = async function programmeFlow({ seed, oauth, connect, tool, db }
     assert.equal(internal.indicators[0].actual,1);
     assert.doesNotMatch(JSON.stringify(internal),/secret_/);
     assert.equal((await run(mentor)).training.sessions,1);
+    const window = {from:'2026-03-01'};
+    const during = await run(manager,window);
+    assert.deepEqual(during.training,trainingTotals([otherSession],asOf));
+    assert.equal(during.from,window.from);
+    assert.equal(during.indicators[0].observationPeriod,'Before period');
+    assert.equal((await run(mentor,window)).training.sessions,0);
+    const shared = await run(funder,window);
+    assert.deepEqual(shared,await run(manager,{...window,publishedOnly:true}));
+    assert.deepEqual(shared.training,trainingTotals([],asOf,false));
+    assert.doesNotMatch(JSON.stringify(shared),/secret_|Internal only|programme-mentor|2026-04-04/);
+    const periodHtml = await run(funder,{...window,format:'html'});
+    assert.match(periodHtml.html,/Before period/);
+    assert.match(periodHtml.html,/No session records in scope during this period/);
+    const periodCsv = await run(manager,{...window,format:'csv'});
+    assert.match(periodCsv.csv,/"Internal evidence","2026-03-01","2026-03-05"/);
+    await run(manager,{from:'2026-03-06'},true);
     await mentorPermission.set({training:false,analyse:false});
     await run(mentor,{},true);
     const published = await run(funder);
@@ -75,13 +91,35 @@ module.exports = async function programmeFlow({ seed, oauth, connect, tool, db }
     assert.equal(html.html,(await run(manager,{format:'html',publishedOnly:true})).html);
     const earlierHtml = await run(funder,{format:'html',asOf:'2026-01-31'});
     assert.match(earlierHtml.html,/<dt>Recorded value<\/dt><dd>Unknown<\/dd>/);
+    // A returning participant attended before the window. Their new attendance
+    // must count even though the cumulative headcount didn't increase.
+    await root.collection('sessions').doc('return').set({...session,date:asOf});
+    await root.collection('milestones').doc('public').set({...target,project:'Fictional field school',
+      title:'Water management workshops'});
+    await root.collection('milestones').doc('followup').set({...target,id:'followup',
+      project:'Fictional field school',title:'Gardens with a follow-up visit',unit:'gardens',
+      observations:[{date:asOf,actual:0}],due:'2026-03-31'});
+    const repeat = await run(manager,window);
+    assert.deepEqual(repeat.training,{sessions:2,attendances:2,uniqueParticipants:1});
+    const updated = await run(funder,window);
+    assert.deepEqual(updated.training,{sessions:1,attendances:1,uniqueParticipants:null});
+    assert.equal(updated.indicators.find(m=>m.unit==='gardens').observationPeriod,'In period');
+    const example = await run(funder,{...window,format:'html'});
+    assert.match(example.html,/Before period/);
+    assert.match(example.html,/In period/);
+    assert.match(example.html,/0 <small>gardens<\/small>/);
+    assert.doesNotMatch(example.html,/Internal only|secret_|programme-mentor|sponsor-test/);
     if (process.env.CONNECTOR_PREVIEW_DIR && process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
       const fs = require('node:fs');
       const path = require('node:path');
+      fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'programme-window.html'),periodHtml.html);
+      fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'programme-example.html'),example.html);
+      fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'programme-window.csv'),periodCsv.csv);
       fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'programme-published.html'),html.html);
       fs.writeFileSync(path.join(process.env.CONNECTOR_PREVIEW_DIR,'programme-internal.html'),internalHtml.html);
     }
     await controls.set({funderAccess:false});
+    await run(funder,window,true);
     await run(funder,{},true);
     await run(funder,{format:'html'},true);
     await controls.set({funderAccess:true});

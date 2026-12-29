@@ -1,4 +1,5 @@
 'use client';
+import { AnalysisSwitches, type AnalysisControls } from './AnalysisLayers';
 
 // Design Studio — toolbar + element palette.
 //
@@ -133,6 +134,7 @@ import {
   clampDesktopPanelWidth,
   elementCardMetrics,
   elementPanelColumns,
+  stepDesktopPanelWidth,
   type DesignWorkspaceMode,
   type DesktopPanelLayout,
 } from '@/lib/design-panel-layout';
@@ -146,6 +148,7 @@ export type WaterInfrastructureVisibility = Record<WaterInfrastructureLayer, boo
 export type PlantingSublayerVisibility = Record<PlantingSublayer, boolean>;
 
 export interface DesignPaletteProps {
+  analysis?: AnalysisControls;
   /** Exposes the mounted fixed phone sheet so page chrome can reserve its actual
    * occupied region without changing the canvas or guessing a palette height. */
   phoneSheetRef?: Ref<HTMLDivElement>;
@@ -320,11 +323,11 @@ export interface DesignPaletteProps {
   /** Sections the farmer closed one at a time with their ×. The count rides beside the handle so
    *  "where did it go" is answered on screen instead of from memory. */
   hiddenSections?: { count: number; onRestore: () => void };
-  /** Simple / All tools (lib/app-level.ts). Simple hides the Layers panel (the full layer-
-   *  visibility matrix + per-element-type eye toggles), multi-select, Tidy/Snap/Clean up, and
-   *  shows only a curated starter set of the element palette per step (with "Show all"). */
+  /** Simple keeps the curated starter set and omits multi-select, Tidy/Snap/Clean up
+   *  even when the farmer explicitly opens Layers. */
   simple?: boolean;
-  /** Rivier hosts these same advanced controls inside its own Layers panel. */
+  /** undefined uses the regular dock or phone trigger. null keeps it closed in Simple
+   *  or while waiting for Rivier's own panel to mount its advanced controls. */
   layerPanelTarget?: HTMLElement | null;
 }
 
@@ -526,6 +529,7 @@ function scrollStripStyle(gap: number): React.CSSProperties {
 const PHONE_SHEET_EXPANDED_MAX = '62dvh';
 
 export default function DesignPalette({
+  analysis,
   step,
   tool,
   setTool,
@@ -1593,8 +1597,8 @@ export default function DesignPalette({
           {/* Layers — pinned right of the tool row, always on screen. A desktop aside has room
               below the button, so its panel opens down; the phone sheet opens up over the map.
               Its own cap is scrollable, rather than allowing either edge to leave the viewport.
-              Simple has no layer-visibility matrix at all — one fixed set of layers, all shown. */}
-          {!simple && (
+              Simple on desktop starts closed until the farmer asks for Layers. */}
+          {layerPanelTarget !== null && (
           <div style={{ position: 'relative', flexShrink: 0, display: desktopAside && !isPhone ? 'contents' : undefined }}>
             {layerPanelTarget === undefined && <button
               ref={layersButtonRef}
@@ -1623,7 +1627,7 @@ export default function DesignPalette({
                 <span style={{ fontSize: 10, fontWeight: 800, color: layersOpen ? GOLD : GREEN }}>{hiddenLayerCount} {t('designPaletteOff')}</span>
               )}
             </button>}
-            {!simple && showLayers && placeLayerPanel(
+            {showLayers && placeLayerPanel(
               /* TWO layers of box on purpose. The outer carries position, width
                  and chrome and NEVER scrolls; the inner scrolls the rows. The
                  width-resize handle used to live inside a single scrolling box,
@@ -1655,6 +1659,10 @@ export default function DesignPalette({
               >
               <div
                 style={{
+                  // The same light sheet is portalled to the dock or floated over
+                  // the map. Its inherited text can otherwise be dark-mode cream.
+                  color: DARK,
+                  background: PAPER,
                   display: 'flex',
                   flexWrap: 'wrap',
                   gap: 3,
@@ -1668,7 +1676,7 @@ export default function DesignPalette({
               >
                 {/* Master switch — flip every layer at once instead of tapping nine chips. */}
                 <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                  <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.5, marginRight: 'auto' }}>
+                  <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5, color: GREEN, marginRight: 'auto' }}>
                     {t('designPaletteLayers')}
                   </span>
                   {!layerPanelTarget && desktopAside && !isPhone && workspaceMode === 'docked' && (
@@ -1684,7 +1692,10 @@ export default function DesignPalette({
                     <button
                       key={label}
                       type="button"
-                      onClick={() => setActiveLayers(LAYER_TOGGLES.reduce((acc, lt) => ({ ...acc, [lt.key]: val }), { ...activeLayers }))}
+                      onClick={() => {
+                        analysis?.change({...analysis.view,sector:val,water:val,shade:val,contours:val});
+                        setActiveLayers(LAYER_TOGGLES.reduce((acc, lt) => ({ ...acc, [lt.key]: val }), { ...activeLayers }));
+                      }}
                       style={{
                         minHeight: 28,
                         padding: '3px 10px',
@@ -1701,6 +1712,7 @@ export default function DesignPalette({
                     </button>
                   ))}
                 </div>
+                {analysis && <AnalysisSwitches {...analysis} />}
                 <div
                   aria-hidden
                   style={{
@@ -1719,6 +1731,7 @@ export default function DesignPalette({
                   <span>{t('designPaletteLayerColumn')}</span>
                 </div>
                 {LAYER_TOGGLES.map((lt) => {
+                  if (analysis && (lt.key === "sector" || lt.key === "contours")) return null;
                   const on = activeLayers[lt.key];
                   const selection = layerSelection.counts[lt.key];
                   const allSelected = selection.total > 0 && selection.selected === selection.total;
@@ -2184,17 +2197,23 @@ export default function DesignPalette({
                 {!layerPanelTarget && desktopAside && !isPhone && workspaceMode !== 'tray' && onDesktopPanelWidthChange && (
                   /* Child of the NON-scrolling outer (see the comment above) so
                      nothing clips it. Straddles the edge — 7px inside, 7px out —
-                     so there's a real target on both sides of the border. Simple has no
-                     panel-width control — a caller that omits onDesktopPanelWidthChange gets
-                     no drag handle at all, not just a dead one. */
+                     so there's a real target on both sides of the border. */
                   <div
                     role="separator"
                     aria-label="Drag to resize the Layers panel"
+                    aria-orientation="vertical" aria-valuenow={desktopLayersWidth} tabIndex={0}
+                    aria-valuemin={clampDesktopPanelWidth('layers', 0)} aria-valuemax={clampDesktopPanelWidth('layers', 1000)}
+                    onKeyDown={e => {
+                      const next = stepDesktopPanelWidth('layers', desktopLayersWidth, e.key, e.shiftKey);
+                      if (next === null) return;
+                      e.preventDefault();
+                      onDesktopPanelWidthChange('layers', next);
+                    }}
                     onPointerDown={(event) => beginDesktopResize('layers', event)}
                     style={{
                       position: 'absolute', top: 0, bottom: 0, left: -7,
                       width: 14, cursor: 'ew-resize', zIndex: 16, touchAction: 'none',
-                      background: 'linear-gradient(90deg, transparent 5px, rgba(31,77,43,0.38) 5px, rgba(31,77,43,0.38) 8px, transparent 8px)',
+                      background: 'linear-gradient(#527359, #527359) center / 8px 56px no-repeat',
                     }}
                   />
                 )}
@@ -3227,7 +3246,7 @@ export default function DesignPalette({
           } : undefined}
           title={workspaceMode === 'floating' ? t('designPaletteElementsDragTitle') : undefined}
           style={{
-            display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 2,
+            display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingBottom: 2,
             borderBottom: '1px solid rgba(11,18,11,0.10)',
             cursor: workspaceMode === 'floating' ? 'grab' : undefined,
             touchAction: workspaceMode === 'floating' ? 'none' : undefined,
@@ -3243,7 +3262,7 @@ export default function DesignPalette({
       {/* THE SAME LADDER ON DESKTOP. This handle used to exist only in the phone branch above, so
           on a wide screen there was no way to collapse the bottom stack at all — which is exactly
           where the owner was looking for it. One component, one behaviour, both layouts. */}
-      {renderHandleRow()}
+      {!simple && renderHandleRow()}
       {renderToolRow()}
       {renderBedBlock()}
 
@@ -3269,10 +3288,10 @@ export default function DesignPalette({
           aria-orientation="vertical" aria-valuenow={desktopElementsWidth} tabIndex={0}
           aria-valuemin={clampDesktopPanelWidth('elements', 0)} aria-valuemax={clampDesktopPanelWidth('elements', 1000)}
           onKeyDown={e => {
-            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-              e.preventDefault();
-              onDesktopPanelWidthChange('elements', clampDesktopPanelWidth('elements', desktopElementsWidth + (e.key === 'ArrowRight' ? 16 : -16)));
-            }
+            const next = stepDesktopPanelWidth('elements', desktopElementsWidth, e.key, e.shiftKey);
+            if (next === null) return;
+            e.preventDefault();
+            onDesktopPanelWidthChange('elements', next);
           }}
           onPointerDown={(event) => beginDesktopResize('elements', event)}
           style={{

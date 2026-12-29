@@ -18,9 +18,14 @@ import { readFieldBlockAllocations, fieldBlockAllocatedIds, assertFieldBlockAllo
   assertFieldBlockLayoutReadable, fieldBlockSourceKey } from '@/lib/field-block-allocations';
 import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
+import { analysisView, type AnalysisView } from '@/lib/analysis-layers';
 import { useSearchParams } from 'next/navigation';
 import type { Position } from 'geojson';
-import { ArrowLeft, ArrowRight, MapPin, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Image as ImageIcon, Sprout, X, Printer, Lock, AlertTriangle, Droplets } from 'lucide-react';
+import MapNotes from '@/components/design/MapNotes';
+import type { SketchCanvasControls } from '@/components/design/SketchOverlay';
+import { readMapSketchNotes } from '@/lib/map-sketch';
+import { frameKey as sketchFrameKey } from '@/lib/studio-photo-history';
+import { Pencil, ArrowLeft, ArrowRight, MapPin, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Image as ImageIcon, Sprout, X, Printer, Lock, AlertTriangle, Droplets } from 'lucide-react';
 import { CRASH_LOOP_SETTLE_MS, designSafeMode, exitSafeMode, lastCrashPhase, markPageSettled, noteCrashPhase } from '@/lib/crash-loop';
 import { clearPulseCookie } from '@/lib/server-rescue';
 import { loadPlaces, type SavedPlace } from '@/lib/saved-places';
@@ -176,6 +181,7 @@ import {
   DESIGN_WORKSPACE_MODES,
   reservedDesktopPanelSpace,
   restoreDesignWorkspaceMode,
+  visiblePanelMode,
   restoreDesktopPanelLayout,
   type DesignWorkspaceMode,
   type DesktopPanelLayout,
@@ -349,7 +355,7 @@ const ELEMENT_LAYER_KEYS = ['water', 'earthworks', 'zones', 'planting', 'structu
 // Element layers are always set; the context layers `sector`/`references` are only present in the
 // return when a step actively FORCES them (today just the Sector step). Steps that omit them
 // leave `a.sector`/`a.references` untouched through the spread in setStep — the same "preserve what
-// the farmer toggled" rule contours already follow (see page.tsx guided-mode reset).
+// the farmer toggled" rule used in the guided-mode reset.
 type StepFocus = Record<(typeof ELEMENT_LAYER_KEYS)[number], boolean> & Partial<Record<'sector' | 'references', boolean>>;
 // PLACE-THEN-VANISH GUARD. An element with `alsoSteps` is OFFERED on a step outside its own
 // category — Banana Circle is category 'earthworks' but alsoSteps: ['planting'], so it appears in
@@ -619,6 +625,7 @@ function EmptyState() {
   );
 }
 
+const DesignVersions = React.lazy(() => import('@/components/design/DesignVersions'));
 const GardenOptions = React.lazy(() => import('@/components/design/GardenOptions'));
 
 function DesignStudioInner() {
@@ -643,7 +650,7 @@ function DesignStudioInner() {
   const rivierPractice = useSampleWorkspace() === 'rivier-uitsig';
   const isZulu = lang === 'zu';
   const tr = (en: string, zu: string) => isZulu ? zu : en;
-  // Simple / All tools (lib/app-level.ts). Farmers default to Simple: one fixed layout, the
+  // Simple / All tools (lib/app-level.ts). Farmers default to Simple: docked panels, the
   // guided wizard steps, and no expert chrome. All tools is this screen exactly as it was.
   const simple = useAppLevel() === 'simple';
   const appConfirm = useAppConfirm();
@@ -652,6 +659,11 @@ function DesignStudioInner() {
   const fieldEditActor = useMemo(() => ({ owner: fieldEditSample ? null : user?.uid ?? null, sample: fieldEditSample, loading: authLoading }),
     [authLoading, user?.uid, fieldEditSample]);
   const params = useSearchParams();
+  const [versions, setVersions] = useState<string | null>(null);
+  const versionLink = params.get('versionId');
+  useEffect(() => {
+    setVersions(versionLink);
+  }, [versionLink, user?.uid, params.get('lat'), params.get('lon')]);
   const latRaw = params.get('lat');
   const lonRaw = params.get('lon');
   // Number(null) === 0 — a missing param must NOT masquerade as latitude 0 / longitude 0
@@ -1153,12 +1165,28 @@ function DesignStudioInner() {
     try { window.localStorage.removeItem(DISMISSED_KEY); } catch { /* non-fatal */ }
   }, []);
 
-  // Simple has no chrome ladder and no per-section dismiss — one fixed layout, everything shown,
-  // so a farmer who never touches the handle or a × still sees the whole toolset every visit.
+  // Simple always starts with guidance in view. Making space for the map here must never
+  // change the farmer's saved All tools layout or hide the tools on their next visit.
+  const isPhone = usePhoneViewport('studio');
+  const [simplePanelStop, setSimplePanelStop] = useState<BottomStop>('full');
+  const [simpleLayers, setSimpleLayers] = useState(false);
   const effectiveTopStop: TopStop = simple ? 'full' : topStop;
-  const effectiveBottomStop: BottomStop = simple ? 'full' : bottomStop;
+  // A phone sheet can be half open. Returning to the two desktop docks must restore
+  // the guide too, since Simple has no intermediate desktop handle to bring it back.
+  const effectiveBottomStop: BottomStop = !simple ? bottomStop
+    : isPhone || simplePanelStop === 'hidden' ? simplePanelStop : 'full';
+  const changePanelStop = simple ? setSimplePanelStop : setBottomStop;
   const topShow = topVisibility(effectiveTopStop);
-  const rawBottomShow = bottomVisibility(effectiveBottomStop);
+  // A line in progress belongs to exactly one account and map frame.
+  const [ink, setInk] = useState<{scope: string; controls: SketchCanvasControls} | null>(null);
+  const sketchScope = !rivierPractice && !fieldEditSample && !authLoading && user &&
+    canvasState && frame && canvasState.step !== 'glossy' && reviewReady?.uid === user.uid &&
+    reviewReady.siteId === canvasState.siteId && versions === null && reviewToken === null
+    ? JSON.stringify([user.uid, canvasState.siteId, sketchFrameKey(frame), designBaseMode(canvasState),
+        canvasState.customBase?.url, canvasState.scaleFactor]) : null;
+  const sketch = ink && ink.scope === sketchScope ? ink.controls : undefined;
+  useEffect(() => { if (ink && ink.scope !== sketchScope) setInk(null); }, [ink, sketchScope]);
+  const rawBottomShow = bottomVisibility(sketch ? 'hidden' : effectiveBottomStop);
   const bottomShow = {
     ...rawBottomShow,
     droneTools: rawBottomShow.droneTools && (simple || !dismissed.includes('droneTools')),
@@ -1194,7 +1222,6 @@ function DesignStudioInner() {
   // is the farmer's own tap on the existing "Show steps" control in the slim bar. Auto-restoring
   // when the gesture ends would flicker the chrome mid-drawing, which is the one thing the spec
   // for this explicitly rules out.
-  const isPhone = usePhoneViewport('studio');
   const [desktopPanelLayout, setDesktopPanelLayout] = useState<DesktopPanelLayout>(DEFAULT_DESKTOP_PANEL_LAYOUT);
   const [workspaceMode, setWorkspaceMode] = useState<DesignWorkspaceMode>(DEFAULT_DESIGN_WORKSPACE_MODE);
   const rivierMap = rivierPractice && canvasState?.siteId === RIVIER_UITSIG_SITE_ID;
@@ -1208,23 +1235,29 @@ function DesignStudioInner() {
   }, []);
   // One obvious right-hand Layers panel for Rivier Uitsig across BOTH Simple and All-tools desktop
   // widths down to 960 px; narrower screens and phones use RivierLayers's scrollable drawer.
-  const rivierDock = rivierMap && !isPhone && viewportWidth >= RIVIER_DOCK_MIN_WIDTH;
+  const rivierDock = rivierMap && !isPhone && viewportWidth >= RIVIER_DOCK_MIN_WIDTH && bottomShow.tools;
   const [rivierAdvancedLayers, setRivierAdvancedLayers] = useState<HTMLDivElement | null>(null);
   const [wide, setWide] = useState(true);
   const [alternative, setAlternative] = useState(false);
   const aerial = useRivierSatellite(rivierMap && !safeMode.active && canvasState.step !== 'glossy' ? frame : null, wide, alternative);
-  const effectiveWorkspaceMode: DesignWorkspaceMode = simple ? DEFAULT_DESIGN_WORKSPACE_MODE : workspaceMode;
-  const rivierPanelLayout = rivierDock ? computeRivierDesktopPanelLayout(viewportWidth, desktopPanelLayout, {
+  const effectiveWorkspaceMode = visiblePanelMode(simple ? DEFAULT_DESIGN_WORKSPACE_MODE : workspaceMode, bottomShow.tools);
+  const lastPanelStop = useRef<BottomStop>('full');
+  useEffect(() => {
+    if (effectiveBottomStop !== 'hidden') lastPanelStop.current = effectiveBottomStop;
+  }, [effectiveBottomStop]);
+  const gardenLayers = !rivierMap && (!simple || isPhone || simpleLayers);
+  // A split desktop window needs the same minimum working map as Rivier, even when
+  // both saved widths were set on a much larger monitor. Keep the saved sizes intact.
+  const gardenDock = gardenLayers && !isPhone && effectiveWorkspaceMode === 'docked';
+  const dockLayout = rivierDock || gardenDock ? computeRivierDesktopPanelLayout(viewportWidth, desktopPanelLayout, {
       elementsMin: DESKTOP_ELEMENTS_PANEL_MIN,
       elementsMax: DESKTOP_ELEMENTS_PANEL_MAX,
       layersMin: DESKTOP_LAYERS_PANEL_MIN,
       layersMax: DESKTOP_LAYERS_PANEL_MAX,
     }) : undefined;
-  const effectiveDesktopPanelLayout: DesktopPanelLayout = rivierPanelLayout
-    ?? (simple && !rivierMap ? DEFAULT_DESKTOP_PANEL_LAYOUT : desktopPanelLayout);
+  const effectiveDesktopPanelLayout: DesktopPanelLayout = dockLayout ?? desktopPanelLayout;
   const elementsReservedPx = reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.elements);
-  const layersReservedPx = rivierPanelLayout ? reservedDesktopPanelSpace('docked', rivierPanelLayout.layers)
-    : simple || rivierMap ? 0 : reservedDesktopPanelSpace(effectiveWorkspaceMode, effectiveDesktopPanelLayout.layers);
+  const layersReservedPx = dockLayout ? reservedDesktopPanelSpace('docked', dockLayout.layers) : 0;
   useEffect(() => {
     try { setDesktopPanelLayout(restoreDesktopPanelLayout(window.localStorage.getItem(DESIGN_PANEL_LAYOUT_KEY))); }
     catch { /* default panel widths keep the canvas useful when storage is unavailable */ }
@@ -1312,6 +1345,30 @@ function DesignStudioInner() {
     () => designSiteIdFromLocation(hasSite ? ({ lat, lon } as LocationData) : null),
     [hasSite, lat, lon],
   );
+
+  // Opening a shared analysis link only adjusts this view. The sync clock,
+  // drawing history and active photo stay entirely outside the controls.
+  const analysisQuery = params.get('analysis');
+  const [analysis, setAnalysis] = useState(() => analysisView(analysisQuery));
+  useEffect(() => {
+    const next = analysisView(analysisQuery);
+    setAnalysis(next);
+    if (analysisQuery !== null) setActiveLayers(prev => ({ ...prev, sector:next.sector, contours:next.contours }));
+  }, [analysisQuery, siteId, user?.uid]);
+  // A step change sets a starting view. A grower's manual switch then wins
+  // until they navigate again. A link can explicitly request any combination.
+  const terrainStep = canvasState?.step;
+  useEffect(() => {
+    if (rivierPractice || analysisQuery !== null || !terrainStep) return;
+    setActiveLayers(prev => ({...prev, contours:terrainStep==='water' || terrainStep==='earthworks'}));
+  },[terrainStep,siteId,rivierPractice,analysisQuery]);
+  const analysisControls = !rivierPractice && hasSite ? {
+    lat, view:{...analysis, sector:activeLayers.sector, contours:activeLayers.contours},
+    change:(view:AnalysisView) => {
+      setAnalysis(view);
+      setActiveLayers(prev => ({ ...prev, sector:view.sector, contours:view.contours }));
+    },
+  } : undefined;
 
   const site: SiteCtx | null = useMemo(() => {
     if (!locationData) return null;
@@ -3056,10 +3113,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
     setSelectedIds([]);
     // AUTO-FOCUS the step's own layer (Rory: "when we move to a layer, switch that layer on and
     // the others off"). Only the ELEMENT layers are focused; context layers (references, ground/
-    // Existing, labels, contours) are left exactly as the farmer set them — you always need the
+    // Existing, labels) are left exactly as the farmer set them — you always need the
     // satellite + existing site to place against. Fires once per explicit step tap (not on
     // re-render or remote sync), so a manual toggle mid-step is never stomped until the next tap.
-    setActiveLayers((a) => ({ ...a, ...applyStepFocus(step) }));
+    setActiveLayers((a) => ({ ...a, ...applyStepFocus(step), contours:step==='water' || step==='earthworks' }));
     // Water's detailed switches are for explaining an already-dense drawing, never a way to
     // strand the next thing a farmer places. Returning to the Water step restores every
     // sublayer before its placement tools are offered.
@@ -3200,6 +3257,34 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
   // Saved-place name (effect-resolved) with coordinates as the fallback.
   const siteName = placeName ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   const stepName = (step: WizardStep) => isZulu ? translatedDesignStepLabel(t, step) : step === 'glossy' ? 'Preview & Export' : STEP_LABELS[step];
+  const versionOwner = !rivierPractice && !fieldEditSample && !authLoading && user &&
+    reviewReady?.uid === user.uid && reviewReady.siteId === siteId && canvasState?.siteId === siteId
+    ? user.uid : null;
+  // Floating Elements can cover the entire map tool rail. Keep Pen ahead of the
+  // scrolling layout controls in that mode, without layering it over a draggable panel.
+  const penInHeader = !isPhone && bottomShow.tools && effectiveWorkspaceMode === 'floating';
+  const penButton = sketchScope && versionOwner && !sketch && (
+    <button type="button" aria-label={tr('Pen and map notes', 'Ipeni namanothi emephu')}
+      title={tr('Trace a line and add a note', 'Dweba umugqa bese ufaka inothi')}
+      onClick={() => {
+        setTool('select'); setSelectedIds([]);
+        setInk({scope:sketchScope, controls:{drawing:false, draft:[], notes:[], onStroke:() => {}}});
+      }}
+      style={{...(penInHeader ? {flexShrink:0} : {position:'absolute' as const, left:12, top:252, zIndex:3}),
+        width:44, minHeight:46, padding:0, borderRadius:14, background:'#163e35', color:'white',
+        border:'1px solid #ffffff99', display:'grid', justifyItems:'center', alignContent:'center',
+        gap:2, cursor:'pointer', fontSize:11, fontWeight:700}}>
+      <Pencil size={16} aria-hidden />{tr('Pen', 'Ipeni')}
+    </button>
+  );
+  function closeVersions() {
+    setVersions(null);
+    if (versionLink) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('versionId');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  }
   const phoneRivierOverview = rivierPractice && isPhone && canvasState?.step === 'review';
 
   return (
@@ -3219,11 +3304,23 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         color: DARK,
       }}
     >
+      {versionLink && versions && !authLoading && !user && <div role="status"
+        style={{background:'#fff3ce',color:'#473614',padding:'8px 14px',fontSize:14}}>
+        Sign in to open the saved version. This view only shows local data.
+      </div>}
       {reviewToken !== null && <Suspense fallback={null}>
         <GardenOptions key={reviewToken} token={reviewToken} close={closeReview} siteName={siteName}
           owner={fieldEditActor.owner} locked={geometryLock || fieldEditSample} refs={refLayers}
           state={canvasState?.siteId === siteId ? canvasState : null} frame={frame} change={handleChange}
           loading={authLoading || (!!fieldEditActor.owner && (reviewReady?.uid !== fieldEditActor.owner || reviewReady?.siteId !== siteId))} />
+      </Suspense>}
+      {versionOwner && canvasState && versions !== null && reviewToken === null && <Suspense fallback={null}>
+        <DesignVersions key={JSON.stringify([versionOwner,siteId,versions])} uid={versionOwner} state={canvasState}
+          analysis={analysisControls} lon={lon} site={glossySite}
+          siteName={siteName} requested={versions} locked={geometryLock || !saved || !!saveError}
+          close={closeVersions} change={(update, done, reject) => handleChange(update, () => {
+            queueMicrotask(() => { setSelectedIds([]); setTool('select'); done(); });
+          }, reject)} />
       </Suspense>}
       {/* Header */}
       <header
@@ -3257,19 +3354,71 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             height: 44,
             borderRadius: 12,
             background: 'rgba(31,77,43,0.08)',
-            color: GREEN,
+            color: 'var(--color-forest-800)',
           }}
         >
           <ArrowLeft size={20} />
         </Link>
-        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2, minWidth: 0, flexShrink: 1 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2, minWidth: isPhone ? 0 : 100, flexShrink: 1 }}>
           <h1 style={{ fontWeight: 700, fontSize: 15, margin: 0, lineHeight: 'inherit' }}>{tr('Design Studio', 'Isitudiyo Sokuklama')}</h1>
           <span style={{ fontSize: 12, opacity: 0.65, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{siteName}</span>
         </div>
+        {penInHeader && penButton}
         <span style={{ flexShrink: 0, display: isPhone ? 'none' : undefined }}>
           <LessonLink id="design:overview" label={tr('Learn', 'Funda')} />
         </span>
         <span style={{ marginLeft: 'auto' }} />
+        {/* Keep layout controls outside the map. A centred overlay can cover the
+            drone picker or Zoom to beds when both docks are open beside chat. */}
+        {(!isPhone || (viewportWidth >= 560 && !phoneRivierOverview)) && !sketch && canvasState && canvasState.step !== 'glossy' && (
+          <div
+            role="group"
+            aria-label={tr('Workspace layout', 'Ukuhlelwa kwendawo yokusebenza')}
+            style={{ display: 'inline-flex', flexShrink: 0, alignItems: 'center', gap: 3 }}
+          >
+            {!isPhone && bottomShow.tools && simple && !rivierMap && (
+              <button type="button" aria-pressed={simpleLayers}
+                onClick={() => setSimpleLayers(open => !open)}
+                style={{
+                  minHeight: 34, padding: '4px 10px', borderRadius: 8, cursor: 'pointer',
+                  border: '1px solid var(--border)', background: simpleLayers ? 'var(--color-forest-800)' : PAPER,
+                  color: simpleLayers ? 'var(--on-forest-800)' : 'var(--color-forest-800)', fontSize: 12, fontWeight: 800,
+                }}
+              >{t('designPaletteLayers')}</button>
+            )}
+            {!isPhone && bottomShow.tools && !simple && DESIGN_WORKSPACE_MODES.map((layout) => (
+              <button
+                key={layout}
+                type="button"
+                aria-pressed={workspaceMode === layout}
+                title={tr(`${layout[0].toUpperCase()}${layout.slice(1)} workspace`, `Indawo yokusebenza: ${layout === 'docked' ? 'amaphaneli amile' : layout === 'floating' ? 'amaphaneli antantayo' : 'iphaneli elingezansi'}`)}
+                onClick={() => changeWorkspaceMode(layout)}
+                style={{
+                  minWidth: 54, minHeight: 34, padding: '4px 9px', borderRadius: 8,
+                  border: 'none', background: workspaceMode === layout ? 'var(--color-forest-800)' : 'transparent',
+                  color: workspaceMode === layout ? 'var(--on-forest-800)' : 'var(--color-forest-800)', cursor: 'pointer',
+                  fontSize: 12, fontWeight: 800, textTransform: 'capitalize',
+                }}
+              >
+                {layout === 'docked' ? 'Dock' : layout === 'floating' ? 'Float' : 'Tray'}
+              </button>
+            ))}
+            <button type="button"
+              onClick={() => changePanelStop(bottomShow.tools ? 'hidden' : lastPanelStop.current)}
+              style={{
+                whiteSpace: 'nowrap', minHeight: 34, padding: '4px 9px', borderRadius: 8,
+                border: '1px solid var(--border)', background: PAPER, color: 'var(--color-forest-800)',
+                cursor: 'pointer', fontSize: 12, fontWeight: 800,
+              }}
+            >
+              {bottomShow.tools ? tr('Hide panels', 'Fihla amaphaneli') : tr('Show panels', 'Bonisa amaphaneli')}
+            </button>
+          </div>
+        )}
+        {versionOwner && <button type="button" onClick={() => setVersions('')}
+          style={{flexShrink:0, minHeight:isPhone ? 44 : 32, padding:'5px 12px', borderRadius:10,
+            border:'1px solid var(--border)', background:PAPER, color:'var(--color-forest-800)', fontSize:13,
+            cursor:'pointer', fontWeight:800}}>{tr('Versions', 'Izinguqulo')}</button>}
         {canvasState && canvasState.step !== 'glossy' && (
           <button
             type="button"
@@ -3285,7 +3434,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             style={{
               display: isPhone ? 'none' : 'inline-flex', alignItems: 'center', gap: 6,
               minHeight: 32, padding: '5px 12px', borderRadius: 10,
-              border: '1px solid rgba(31,77,43,0.20)', background: PAPER, color: GREEN,
+              border: '1px solid var(--border)', background: PAPER, color: 'var(--color-forest-800)',
               cursor: 'pointer', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
             }}
           >
@@ -3302,7 +3451,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             style={{
               display: isPhone ? 'none' : 'inline-flex', alignItems: 'center', gap: 6,
               minHeight: 32, padding: '5px 12px', borderRadius: 10,
-              border: '1px solid rgba(31,77,43,0.20)', background: PAPER, color: GREEN,
+              border: '1px solid var(--border)', background: PAPER, color: 'var(--color-forest-800)',
               fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
             }}
           >
@@ -3322,9 +3471,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               minHeight: 32,
               padding: '5px 12px',
               borderRadius: 999,
-              border: `1px solid ${GREEN}`,
+              border: `1px solid var(--color-forest-800)`,
               background: 'transparent',
-              color: GREEN,
+              color: 'var(--color-forest-800)',
               cursor: 'pointer',
               fontSize: 12,
               fontWeight: 800,
@@ -3339,7 +3488,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             aria-expanded={phoneActionsOpen}
             aria-controls="design-studio-more-actions"
             onClick={() => setPhoneActionsOpen((open) => !open)}
-            style={{ flexShrink: 0, minHeight: 44, padding: '0 12px', borderRadius: 12, border: '1px solid #D8D0BB', background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}
+            style={{ flexShrink: 0, minHeight: 44, padding: '0 12px', borderRadius: 12, border: '1px solid #D8D0BB', background: PAPER, color: 'var(--color-forest-800)', fontWeight: 700, cursor: 'pointer' }}
           >
             {tr('More', 'Okunye')}
           </button>
@@ -3353,9 +3502,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               minHeight: 32,
               padding: '0 10px',
               borderRadius: 999,
-              border: '1px solid rgba(31,77,43,0.2)',
+              border: '1px solid var(--border)',
               background: 'rgba(31,77,43,0.04)',
-              color: GREEN,
+              color: 'var(--color-forest-800)',
               fontSize: 12,
               fontWeight: 800,
               letterSpacing: 0.2,
@@ -3387,13 +3536,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       {isPhone && canvasState && (
         <div id="design-studio-more-actions" hidden={!phoneActionsOpen} style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', background: PAPER }}>
           <div role="group" aria-label={tr('Other Studio actions', 'Ezinye izenzo zesitudiyo')} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <Link href="/farmer" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: GREEN, fontWeight: 700 }}>
+            <Link href="/farmer" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: 'var(--color-forest-800)', fontWeight: 700 }}>
               {tr('Back to map', 'Buyela kumephu')}
             </Link>
-            <Link href={`/facilitator/crops?canvasSite=${encodeURIComponent(canvasState.siteId)}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: GREEN, fontWeight: 700 }}>
+            <Link href={`/facilitator/crops?canvasSite=${encodeURIComponent(canvasState.siteId)}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: 'var(--color-forest-800)', fontWeight: 700 }}>
               {tr('Production plan', 'Uhlelo lokukhiqiza')}
             </Link>
-            {frame && <button type="button" onClick={() => { setPhoneActionsOpen(false); setPrintOpen(true); }} style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}>
+            {frame && <button type="button" onClick={() => { setPhoneActionsOpen(false); setPrintOpen(true); }} style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: 'var(--color-forest-800)', fontWeight: 700, cursor: 'pointer' }}>
               {tr('Print / Export', 'Phrinta / Khipha')}
             </button>}
             {canvasState.step !== 'glossy' && (
@@ -3408,7 +3557,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                     : canvasState.step === 'structures' ? 'structures' : 'all');
                 }}
                 aria-label={tr('Preview map and choose a plan sheet', 'Buka imephu kusengaphambili bese ukhetha ishidi lohlelo')}
-                style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}
+                style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: 'var(--color-forest-800)', fontWeight: 700, cursor: 'pointer' }}
               >
                 <ImageIcon size={15} /> {tr('Preview map', 'Buka imephu')}
               </button>
@@ -3515,7 +3664,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           phone the familiar compact wizard remains available above the sheet. */}
       {canvasState && canvasState.step !== 'glossy' && !phoneRivierOverview && (
         <details style={isPhone ? undefined : { display: 'none' }}>
-          <summary style={{ cursor: 'pointer', color: GREEN, padding: '10px 16px', fontSize: 14, fontWeight: 700 }}>
+          <summary style={{ cursor: 'pointer', color: 'var(--color-forest-800)', padding: '10px 16px', fontSize: 14, fontWeight: 700 }}>
             {tr('Step guide', 'Umhlahlandlela wezinyathelo')}
           </summary>
           <DesignWizard
@@ -3557,13 +3706,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             </div>
           )}
           {isPhone && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: '1 1 auto', color: GREEN, fontSize: 12, fontWeight: 800 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: '1 1 auto', color: 'var(--color-forest-800)', fontSize: 12, fontWeight: 800 }}>
               <span style={{ flexShrink: 0 }}>{tr('Design views', 'Izingxenye zomklamo')}</span>
               <select
                 aria-label={tr('Choose a design view', 'Khetha ingxenye yomklamo')}
                 value={canvasState.step}
                 onChange={(event) => { setPhoneActionsOpen(false); setStep(event.target.value as WizardStep); }}
-                style={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%', minHeight: 44, padding: '0 6px', border: '1px solid #B9CCB4', borderRadius: 10, background: PAPER, color: GREEN, fontSize: 13, fontWeight: 700 }}
+                style={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%', minHeight: 44, padding: '0 6px', border: '1px solid #B9CCB4', borderRadius: 10, background: PAPER, color: 'var(--color-forest-800)', fontSize: 13, fontWeight: 700 }}
               >
                 {STEP_ORDER.map((step, index) => <option key={step} value={step}>{String(index + 1).padStart(2, '0')} · {stepName(step)}</option>)}
               </select>
@@ -3577,7 +3726,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             const navBtn = (disabled: boolean): React.CSSProperties => ({
               width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               borderRadius: 8, border: '1px solid var(--border)', background: PAPER,
-              color: disabled ? 'var(--text-muted)' : GREEN, cursor: disabled ? 'default' : 'pointer',
+              color: disabled ? 'var(--text-muted)' : 'var(--color-forest-800)', cursor: disabled ? 'default' : 'pointer',
               opacity: disabled ? 0.5 : 1, flexShrink: 0, padding: 0,
             });
             return (
@@ -3585,7 +3734,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                 <button type="button" aria-label={tr('Previous step', 'Isinyathelo esedlule')} disabled={idx <= 0} onClick={() => idx > 0 && setStep(STEP_ORDER[idx - 1])} style={navBtn(idx <= 0)}>
                   <ChevronLeft size={16} />
                 </button>
-                <span style={{ fontSize: 13, fontWeight: 700, color: GREEN, whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-forest-800)', whiteSpace: 'nowrap' }}>
                   {stepName(canvasState.step)}
                   <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}> · {idx + 1}/{STEP_ORDER.length}</span>
                 </span>
@@ -3635,36 +3784,6 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           marginRight: isPhone || canvasState?.step === 'glossy' ? 0 : layersReservedPx,
         }}
       >
-        {!isPhone && !simple && canvasState?.step !== 'glossy' && (
-          <div
-            role="group"
-            aria-label={tr('Workspace layout', 'Ukuhlelwa kwendawo yokusebenza')}
-            style={{
-              position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 24,
-              display: 'inline-flex', alignItems: 'center', gap: 3, padding: 4, borderRadius: 12,
-              background: 'rgba(255,253,248,0.94)', border: '1px solid rgba(11,18,11,0.16)',
-              boxShadow: '0 5px 18px rgba(11,18,11,0.14)', backdropFilter: 'blur(8px)',
-            }}
-          >
-            {DESIGN_WORKSPACE_MODES.map((layout) => (
-              <button
-                key={layout}
-                type="button"
-                aria-pressed={workspaceMode === layout}
-                title={tr(`${layout[0].toUpperCase()}${layout.slice(1)} workspace`, `Indawo yokusebenza: ${layout === 'docked' ? 'amaphaneli amile' : layout === 'floating' ? 'amaphaneli antantayo' : 'iphaneli elingezansi'}`)}
-                onClick={() => changeWorkspaceMode(layout)}
-                style={{
-                  minWidth: 54, minHeight: 34, padding: '4px 9px', borderRadius: 8,
-                  border: 'none', background: workspaceMode === layout ? GREEN : 'transparent',
-                  color: workspaceMode === layout ? PAPER : GREEN, cursor: 'pointer',
-                  fontSize: 12, fontWeight: 800, textTransform: 'capitalize',
-                }}
-              >
-                {layout === 'docked' ? 'Dock' : layout === 'floating' ? 'Float' : 'Tray'}
-              </button>
-            ))}
-          </div>
-        )}
         {canvasState && frame && canvasState.step === 'glossy' && glossyAutoBlocked ? (
           // THE HOLD ITSELF (see glossyAutoBlocked above). Every legacy sheet's thumbnail gets
           // backfilled the moment DesignGlossy mounts — fine once, dangerous stacked on top of a
@@ -3744,16 +3863,23 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           />
         ) : canvasState && frame ? (
           <>
-            {rivierMap && <RivierLayers dock={rivierDock} width={effectiveDesktopPanelLayout.layers}
-              maxWidth={rivierPanelLayout?.layersMax ?? DESKTOP_LAYERS_PANEL_MAX}
+            {rivierMap && (isPhone || bottomShow.tools) && <RivierLayers dock={rivierDock} width={effectiveDesktopPanelLayout.layers}
+              maxWidth={dockLayout?.layersMax ?? DESKTOP_LAYERS_PANEL_MAX}
               onAdvancedTarget={simple ? undefined : setRivierAdvancedLayers}
               wide={wide} onWide={setWide} alternative={alternative} onAlternative={canCompareImagery ? setAlternative : undefined}
               credit={aerial.image?.credit}
               onWidth={width => setDesktopPanelWidth('layers', width)}
               layers={activeLayers} toggle={key => setActiveLayers(prev => ({ ...prev, [key]: !prev[key] }))}
               satellite={satellite} onSatellite={setSatellite} failed={aerial.failed} retry={aerial.retry}
-              safe={safeMode.active} loading={!aerial.image} />}
+              safe={safeMode.active} loading={aerial.loading} imageryError={aerial.error} />}
+            {sketchScope && versionOwner && sketch && (
+              <MapNotes key={sketchScope} state={canvasState} siteName={siteName}
+                change={handleChange} locked={geometryLock || !saved || !!saveError}
+                controls={controls => setInk({scope:sketchScope, controls})} close={() => setInk(null)} />
+            )}
+            {!penInHeader && penButton}
             <DesignCanvas
+              sketch={sketch && versionOwner ? {...sketch, notes:readMapSketchNotes(canvasState.mapSketchNotes)} : undefined}
               historySession={!rivierPractice && !fieldEditSample && !authLoading && user && reviewReady?.uid === user.uid
                 && reviewReady.siteId === siteId && designBaseMode(canvasState) === 'satellite'
                 ? { user, siteId, requested: params.get('flight') ?? '' } : undefined}
@@ -3800,6 +3926,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               }
               slopeDeg={locationData?.elevation?.slopeDeg}
               aspectDeg={locationData?.elevation?.aspectDeg}
+              analysis={analysisControls?.view} lon={lon}
               sectorSite={glossySite}
               lat={rivierPractice ? undefined : lat}
               refLayers={refLayers}
@@ -3906,6 +4033,12 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         `}</style>
       </div>
 
+      {/* Keep the guide below the photo controls. A fixed guide and oversized
+          docks used to cover the alignment buttons when the window narrowed. */}
+      <div style={isPhone ? { display: 'contents' } : {
+        marginLeft: elementsReservedPx, marginRight: layersReservedPx,
+        maxHeight: '32dvh', overflowY: 'auto', overscrollBehavior: 'contain',
+      }}>
       {/* Import your own photo — Base step only. Lets a farmer use a drone/aerial photo of their
           own land as the base to draw on, instead of the fetched satellite tile. See
           components/design/BasePhotoImport.tsx and CustomBaseImage (lib/design-canvas.ts). */}
@@ -4200,13 +4333,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           // its tank calculator above the palette instead of hiding the prompt and source text.
           marginBottom: canvasState.step === 'water' ? 260 : 0,
         } : {
-          position: 'fixed',
-          left: elementsReservedPx + 8,
-          right: layersReservedPx + 8,
-          bottom: 10,
-          zIndex: 16,
           maxWidth: 560,
-          margin: '0 auto',
+          margin: '0 auto 10px',
         }}>
           <StepGuideLazy
             onHide={simple ? undefined : () => hideSection('stepGuide')}
@@ -4230,6 +4358,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           />
         </div>
       )}
+
+      </div>
 
       {/* Zone ADVICE (guided mode, zones step) — the guidance half of the hybrid. Lima's
           spatial suggestions as short text advice; tap a row to ARM that zone chip and draw
@@ -4367,10 +4497,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           </span>
         </div>
       )}
-      {!bottomShow.tools && (
+      {!bottomShow.tools && !sketch && (!simple || isPhone) && (
         <div style={{ position: 'fixed', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 4px)', left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 30, pointerEvents: 'none' }}>
           <span style={{ pointerEvents: 'auto', background: PAPER, borderRadius: 999, padding: '0 12px', boxShadow: '0 4px 14px -6px rgba(0,0,0,0.35)', border: '1px solid var(--border)' }}>
-            <ChromeHandle stop={bottomStop} stops={BOTTOM_STOPS} onChange={setBottomStop} label="Show the tools again" />
+            <ChromeHandle stop={effectiveBottomStop} stops={BOTTOM_STOPS} onChange={changePanelStop} label="Show the tools again" />
           </span>
         </div>
       )}
@@ -4386,9 +4516,14 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           component, so the panel comes back exactly where it was parked. */}
       {bottomShow.tools && canvasState && canvasState.step !== 'glossy' && !previewFilter && !phoneRivierOverview && (
         <DesignPalette
+          analysis={analysisControls && frame && canvasState.siteId===siteId ? {
+            ...analysisControls,
+            waterEdit:versionOwner ? {change:handleChange,locked:geometryLock || !saved || !!saveError} : undefined,
+            roofFrame:{state:canvasState,w:frame.imgW,h:frame.imgH,mPerPx:frame.mPerPx,house:refLayers.house},
+          } : analysisControls}
           phoneSheetRef={setPhonePaletteElement}
-          bottomStop={bottomStop}
-          onBottomStopChange={setBottomStop}
+          bottomStop={effectiveBottomStop}
+          onBottomStopChange={changePanelStop}
           hiddenSections={simple ? undefined : { count: dismissed.length, onRestore: showAllSections }}
           step={canvasState.step}
           tool={tool}
@@ -4427,7 +4562,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           }}
           desktopAside={!isPhone}
           desktopPanelLayout={effectiveDesktopPanelLayout}
-          onDesktopPanelWidthChange={simple && !rivierMap ? undefined : setDesktopPanelWidth}
+          onDesktopPanelWidthChange={setDesktopPanelWidth}
           workspaceMode={effectiveWorkspaceMode}
           textScaleControl={{ value: mapTextScale, onChange: setMapTextScale }}
           selectedIdentity={selectedIdentity}
@@ -4542,7 +4677,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           siteBiome={site?.biome}
           siteMinTempC={plantingColdMinimum(locationData?.climate)}
           simple={simple}
-          layerPanelTarget={rivierMap ? rivierAdvancedLayers : undefined}
+          layerPanelTarget={gardenLayers ? undefined : simple ? null : rivierAdvancedLayers}
         />
       )}
 

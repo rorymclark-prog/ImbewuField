@@ -1,9 +1,9 @@
 import { registerSiteAnalysis } from './site-analysis';
 import { productionRows } from './production-report';
-import { siteObservations } from './site-observations';
+import { productionReview, siteObservations } from './site-observations';
 import { reportPage, sharedReport } from './shared-report';
 import { matchesReportPin } from '../../../lib/assistant-report-record';
-import { funderBrief } from './funder-export';
+import { customFunderSummary, funderBrief, funderReportSections } from './funder-export';
 import { z } from 'zod';
 import { animatePlan } from './animated-plan';
 import { farmRecordsReport, farmRecordMonths } from './farm-report';
@@ -70,7 +70,7 @@ function period(from:string, through:string) {
     return Date.parse(value) >= Date.parse(from) && Date.parse(value) <= Date.parse(through);
   };
 }
-async function siteData(store:ConnectorStorage, c:Context, id:string) {
+export async function siteData(store:ConnectorStorage, c:Context, id:string) {
   const current = await store.requireSite(c,id);
   const read = async (name:string) => (await store.map(c.grant.uid,name).get()).data();
   const [places,surveys,canvas] = await Promise.all([read('places'), read('surveys'), read('design_canvas')]);
@@ -81,6 +81,32 @@ async function siteData(store:ConnectorStorage, c:Context, id:string) {
   const uniquePin = !!current.placeId && matchesReportPin(places?.places,current.placeId,id);
   return {current:{...current,uniquePin}, place, survey, design};
 }
+// Use the same permission-filtered gaps as the visit brief. A stored file
+// might be a PDF, and even a dated photo cannot settle present conditions.
+function designerChecklist(missing: readonly string[], hasDesign: boolean, hasPhoto: boolean, moreFiles: boolean, canAttach: boolean) {
+  const prompts = [
+    ...(missing.includes('goals') ? [{ topic:'goals', ask:'What should this place do first for the people using it?', examples:'Food for home, teaching or selling a surplus?' }] : []),
+    { topic:'access', ask:hasDesign ? 'What has changed since this drawing, and what must stay?' : 'Where do you enter the land you can use?', photo:'From the entrance looking across the site, include a fixed landmark. This helps locate the working area.' },
+    ...(missing.includes('waterSource') ? [{ topic:'waterSource', ask:'Where does water come from in the driest month?', examples:'A tap, a tank, another source, none or unsure?' }] : []),
+    ...(missing.includes('waterDelivery') ? [{ topic:'waterDelivery', ask:'How do you get water to the furthest bed?' }] : []),
+    { topic:'waterCheck', ask:'What happens at the far end when water is scarce?', photo:'Show the last water point and the bed it serves to help trace the gap.' },
+    { topic:'ground', ask:'After rain, where does water collect or carry soil away?', photo:'From a safe dry spot, show the wet patch and the land around it to locate runoff.' },
+    { topic:'exposure', ask:'Which part loses sun or takes the strongest wind when you want to grow?', photo:'Show the growing area and what casts shade. Include the time of day.' },
+    { topic:'work', ask:'Who can look after this on the busiest day?', examples:'Trace the route from the growing area to the kitchen or collection point.' },
+    { topic:'resources', ask:'What can you use now without buying anything or taking it from another job?' },
+    { topic:'trial', ask:'Which change could you try first and what would tell you it helped?' },
+  ];
+  return {
+    pace:'For guided design only. Check the conversation, authorised draft and files first. Skip known, irrelevant or declined topics. Ask one question in plain language, explain the decision it changes and accept unsure. Offer a provisional option without making up facts.',
+    prompts,
+    photos:{
+      first: hasPhoto ? 'review-existing' : moreFiles ? 'check-next-page' : 'offer-if-useful',
+      canAttach,
+      advice:'Check saved photos first. Ask for one optional permitted view tied to the current decision. Ask when and where it was taken. Avoid faces and private details. Offer a Pen mark or description instead. Saving a file requires permission and a verified receipt.',
+    },
+  };
+}
+
 async function reviewedBrief(store: ConnectorStorage, c: Context, siteId: string) {
   const { current, place, survey, design } = await siteData(store, c, siteId);
   const review = c.grant.scopes.includes('field:survey')
@@ -130,7 +156,7 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     }
     return {siteId,hasDesign:true,symbols:[...rows.values()],zones:design.zones?.length??0,lines:design.lines?.length??0};
   });
-  tool('prepare_site_visit','Create a private field checklist from gaps in the selected survey, saved design and evidence. No visit or measurements are recorded.',
+  tool('prepare_site_visit','Guide a design interview one question at a time with designerChecklist, optional photo prompts and gaps in the selected survey, drawing and evidence. No visit or measurements are recorded.',
     'field:read',sid,false,async({siteId},c)=>{
       const {current,survey,design,brief,review}=await reviewedBrief(store,c,siteId);
       const checks=[...brief.checks];
@@ -138,13 +164,18 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
       if (!survey?.waterStorage?.length) checks.push('Check storage and trace connections from source to point of use.');
       const page=await media.list(c,siteId);
       if (!page.assets.length && !page.nextCursor) checks.push('Ask permission to record the site and collect dated originals.');
-      return {siteId,status:'draft',name:current.name,checks,surveyReview:review,missingAnswers:review?.missing??surveyGaps(survey??{}),
+      const missingAnswers = review?.missing ?? surveyGaps(survey ?? {});
+      const hasPhoto = page.assets.some(a => typeof a.mime === 'string' && a.mime.startsWith('image/'));
+      return {siteId,status:'draft',name:current.name,checks,surveyReview:review,missingAnswers,
+        designerChecklist:designerChecklist(missingAnswers, !!design, hasPhoto, !!page.nextCursor,
+          !c.grant.gardenEditingPaused && c.grant.scopes.includes('field:write')),
         attachmentPage:{files:page.assets.length,nextCursor:page.nextCursor},visitRecorded:false};
     });
-  tool('get_site_conditions','Read site observations and owner-shared climate, terrain, soil and market evidence. For advice compare water, sun, wind, ecology, labour and market options. Keep reported facts, modelled estimates and external advice separate. No forecast.',
+  tool('get_site_conditions','Read site observations and owner-shared climate, terrain, soil and market evidence. For organic and agroecological advice use productionReview to compare water, soil, damage, labour and market constraints. Keep reported facts, modelled estimates and external advice separate. No forecast.',
     'field:read',sid,false,async({siteId},c)=>{
       const {current,survey,place,design}=await siteData(store,c,siteId);
-      return {siteId,observations:siteObservations(place,survey,design),
+      const observations = siteObservations(place,survey,design);
+      return {siteId,observations,productionReview:productionReview(observations.field),
         sharedReport:await sharedReport(store,c,current),
         interpretation:'Local readings apply only where observed. Do not infer earthworks suitability from slope, water supply from annual rain, or buyers and prices from market notes.',
         place:{elevation:place?.elevation??null,biome:place?.biome||null},
@@ -262,7 +293,9 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     const completed = [...new Set(progress.filter(r=>r.done===true && typeof r.module==='string').map(r=>r.module))];
     return {completed,assigned:assignments.filter(r=>typeof r.module==='string').map(r=>({module:r.module,due:typeof r.due_at==='string'?r.due_at:null}))};
   });
-  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{ format:z.enum(['summary','html']).default('summary') },false,async({format},c)=>{
+  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. Choose sections for a focused draft with evidence sources and gaps. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{
+    format:z.enum(['summary','html']).default('summary'), sections:funderReportSections,
+  },false,async({format,sections},c)=>{
     if (c.profile.role!=='funder' || !c.grant.orgId) fail('A connected funder organisation is required.',403);
     const funderId = c.grant.orgId;
     const programmes = await store.db.runTransaction(async tx => {
@@ -289,8 +322,8 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     }, { readOnly: true });
     const report = {status:'draft',programmes,coverage:'Published NGO production-area observations. No audited impact or financial claims.'};
     if (format==='html') return {
-      status:'draft', mimeType:'text/html;charset=utf-8', filename:'production-area-brief.html', html:funderBrief(report),
+      status:'draft', mimeType:'text/html;charset=utf-8', filename:'production-area-brief.html', html:funderBrief(report,sections),
     };
-    return report;
+    return sections ? customFunderSummary(report,sections) : report;
   });
 }

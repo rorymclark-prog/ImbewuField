@@ -257,6 +257,16 @@ async function tool(client, name, args = {}, expectError = false) {
     const registration = await tool(client, 'prepare_photo_registration', { siteId: fixture.siteA, assetId: finished.assetId, expectedRevision: currentDesign.revision, controls: [{source:[0,0],target:[0,0]},{source:[4000,0],target:[960,0]},{source:[0,3000],target:[0,640]}], note: 'Synthetic corner fit for connector testing, not an alignment claim about the real historical site.', retryKey: 'test-registration' });
     ok(registration.status === 'needs-visual-review' && registration.rmsPixels < 1e-8, 'registration persists as an explicitly unverified historical draft');
     const registrations = await tool(client, 'list_photo_registrations', { siteId: fixture.siteA }); ok(registrations.registrations.length === 1, 'historical draft is discoverable after save');
+    const aligned = await tool(client, 'get_site_imagery', { siteId:fixture.siteA, source:'registered-photo',
+      registrationId:registrations.registrations[0].id, expectedRevision:currentDesign.revision });
+    assert.equal(aligned.sha256,sha);
+    assert.equal(aligned.revision,currentDesign.revision);
+    assert.equal(aligned.status,'needs-visual-review');
+    for (const [axis, expected] of [['x',[1,0,0]],['y',[0,1,0]]]) {
+      assert.equal(aligned.photoToStudio[axis].length,3);
+      assert(aligned.photoToStudio[axis].every((n,i) => Math.abs(n-expected[i]) < 1e-8),
+        'the full-frame photo and drawing agree at all control points');
+    }
     ok((await tool(client, 'get_design', { siteId: fixture.siteA })).revision === currentDesign.revision, 'registration never moves the saved design');
     await db.doc('render_jobs/connector-progress-fixture').set({ uid: 'connector-a', siteId: fixture.siteA, status: 'running', engine: 'gemini', sheets: [{key:'base',label:'Existing Site',status:'running'}] });
     // An unrelated garden must not fill a whole page or leak its cursor to a selected garden.
@@ -280,7 +290,28 @@ async function tool(client, name, args = {}, expectError = false) {
     const assets = await tool(client, 'list_attachments', { siteId: fixture.siteA }); ok(assets.assets.length === 1 && assets.assets[0].source.authorisation.includes('Rory authorised'), 'provenance persists');
     const same = await tool(client, 'prepare_upload', { siteId: fixture.siteA, retryKey: 'same-original-again', name: 'same.jpg', mime: 'image/jpeg', size: bytes.length, sha256: sha, source: { kind: 'local_file', reference: 'Same test original', authorisation: 'Bounded test fixture' } }); ok(same.deduplicated && same.assetId === finished.assetId, 'content dedup prevents duplicate attachment');
     const b = await oauth(users['connector-b']); const clientB = await connect(b);
-    try { await tool(clientB, 'get_attachment', { assetId: finished.assetId }, true); } finally { await clientB.close(); }
+    const designRef = db.doc('user_map_data/connector-a/data/design_canvas');
+    const savedJson = (await designRef.get()).data().designCanvasJson;
+    const withNotes = JSON.parse(savedJson);
+    const privateNote = { id: 'a_private', points: [[0, 0], [1, 1]], text: 'Synthetic private sketch' };
+    withNotes[fixture.siteA].mapSketchNotes = [privateNote];
+    try {
+      await tool(clientB, 'get_attachment', { assetId: finished.assetId }, true);
+      await designRef.update({ designCanvasJson: JSON.stringify(withNotes) });
+      const views = { siteId: fixture.siteA, section: 'positions' };
+      assert.deepEqual((await tool(client, 'get_design', views)).mapSketchNotes, [privateNote]);
+      const inspect = { ...views, section: 'review' };
+      const aReview = await tool(client, 'get_design', inspect);
+      const bReview = await tool(clientB, 'get_design', inspect);
+      assert.ok(aReview.available && bReview.available);
+      assert.notEqual(aReview.revision, bReview.revision);
+      assert.ok(!JSON.stringify(aReview).includes(privateNote.text));
+      assert.deepEqual((await tool(clientB, 'get_design', views)).mapSketchNotes, [],
+        'matching site coordinates do not expose another account’s sketch');
+    } finally {
+      await designRef.update({ designCanvasJson: savedJson });
+      await clientB.close();
+    }
     const nonce = digest(a.access_token);
     await db.doc(`assistant_access/${nonce}`).update({ expiresAt: Date.now() - 1 });
     const expired = await request('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' }, a.access_token); ok(expired.res.status === 401, 'expired access refused');

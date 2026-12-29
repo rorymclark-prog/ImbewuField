@@ -66,7 +66,10 @@ export function registerPlanningReference(tool: Tool, store: ConnectorStorage, o
   tool('get_planting_calendar', 'Read South African catalogue sowing windows for a grower-selected calendar. A saved site requires grower-confirmed South African planning support. For a general lookup confirm the South African reference. No farm calendar, field suitability or harvest dates are inferred.', 'field:read', calendarInput, false,
     async (a: CalendarRequest, c) => {
       const context = await calendarContext(store, c, a);
-      const base = { context, source: 'ImbewuField South African crop catalogue', appUrl: new URL('/calendar', origin).href };
+      const planner = new URL('/facilitator/crops', origin);
+      if (a.siteId) planner.searchParams.set('canvasSite', a.siteId);
+      const base = { context, source: 'ImbewuField South African crop catalogue', appUrl: new URL('/calendar', origin).href,
+        ...(a.siteId ? { plannerUrl: planner.href } : {}) };
       if (!context.allowCataloguePlanning || !a.calendar) return {
         ...base, status: context.allowCataloguePlanning ? 'choose-calendar' : 'choose-supported-context',
         calendarOptions: context.allowCataloguePlanning || !a.siteId ? SOWING_CALENDAR_OPTIONS : [],

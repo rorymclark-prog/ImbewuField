@@ -320,17 +320,24 @@ export function countedLegendText(label: string, count: number, status?: 'existi
   return `${qualified} ×${count}`;
 }
 
+export const LEGEND_ROW_FONT_FLOOR = 9;
+const LEGEND_FOOTER_FONT_FLOOR = 12;
+
 /** A provenance note is still reading text; custom notes must not get a smaller private scale. */
 export function legendFooterFontSize(typeWidth: number): number {
-  return Math.max(12, Math.round(typeWidth * 0.036));
+  return Math.max(LEGEND_FOOTER_FONT_FLOOR, Math.round(typeWidth * 0.036));
 }
 
-/** Keep space for the Water key when rainfall data makes its printed budget run long.
- *  measureHeight includes wrapped facts, notes and box padding in the actual typeface. */
-export function waterBudgetFooterFontSize(
-  preferredSize: number, sharedHeight: number, measureHeight: (size: number) => number,
+/** The Water budget and Sector provenance can compete with the same panel's legend rows.
+ *  Measure the actual wrapping and box padding and leave room for the complete inventory. */
+export function fitLegendFooterFontSize(
+  preferredSize: number,
+  sharedHeight: number,
+  measureHeight: (size: number) => number,
+  minimumRowsHeight = 0,
 ): number {
-  return fitLegendFontSize(measureHeight, sharedHeight * 0.52, preferredSize, 12);
+  const footerBudget = Math.min(sharedHeight * 0.52, sharedHeight - minimumRowsHeight);
+  return fitLegendFontSize(measureHeight, footerBudget, preferredSize, LEGEND_FOOTER_FONT_FLOOR);
 }
 
 /** The regional-evidence marker belongs to its bearing, not on a line by itself. */

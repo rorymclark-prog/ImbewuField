@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {InMemoryTransport} = require('@modelcontextprotocol/sdk/inMemory.js');
 const {Client} = require('@modelcontextprotocol/sdk/client/index.js');
 const {connectorTools} = require('./lib/functions/src/connector/tools');
+const {ConnectorMedia} = require('./lib/functions/src/connector/media');
 const {ConnectorStorage} = require('./lib/functions/src/connector/storage');
 const {assertSite,hash,SCOPES} = require('./lib/functions/src/connector/policy');
 const {execFileSync} = require('node:child_process');
@@ -38,7 +39,8 @@ async function start(t,scopes=scopeList,role='farmer') {
   ]);
   let serial=0;
   const snapshot = key => ({id:key.split('/').pop(),data:()=>docs.get(key),exists:docs.has(key)});
-  const ref = key => ({key, get:async()=>snapshot(key),collection:k=>collection(key+'/'+k)});
+  const ref = key => ({key, get:async()=>snapshot(key),collection:k=>collection(key+'/'+k),
+    update:async value=>{assert(docs.has(key)); docs.set(key,{...docs.get(key),...value});}});
   function collection(k,filters=[],limit=Infinity) {
     return {doc:(id='auto'+(++serial))=>ref(k+'/'+id),
       where:(field,op,value)=>{assert.equal(op,'==');return collection(k,[...filters,[field,value]],limit);},
@@ -50,13 +52,14 @@ async function start(t,scopes=scopeList,role='farmer') {
     const result=await run({get:async r=>{assert.equal(writes.length,0);return r.get();},
       getAll:async (...refs)=>{assert.equal(writes.length,0);return Promise.all(refs.filter(r=>r.key).map(r=>r.get()));},
       create:(r,value)=>{assert(!docs.has(r.key));writes.push([r.key,value]);},
+      update:(r,value)=>{assert(docs.has(r.key));writes.push([r.key,{...docs.get(r.key),...value}]);},
       delete:r=>writes.push([r.key,undefined]),
       set:(r,value,opts)=>writes.push([r.key,opts?.merge?{...docs.get(r.key),...value}:value])});
     for (const [k,v] of writes) v===undefined ? docs.delete(k) : docs.set(k,v);
     return result;
   }});
   store.context=async()=>structuredClone(ctx);
-  const server=connectorTools(store,{},structuredClone(ctx),'https://app.example/api/assistant');
+  const server=connectorTools(store,new ConnectorMedia(store,'https://app.example'),structuredClone(ctx),'https://app.example/api/assistant');
   const client=new Client({name:'acceptance-test',version:'1'});
   const [a,b]=InMemoryTransport.createLinkedPair();
   await server.connect(b);
@@ -73,12 +76,24 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   const list=(await client.listTools()).tools;
   // The host must ask before every write, including a new tool added to an
   // existing permission. The old list predated survey, harvest and geometry writes.
+  // A chat attachment can write an original in one call. It must be
+  // advertised as a write even when the host only requests read access.
+  const attachment=list.find(t=>t.name==='import_chat_file');
+  assert.deepEqual(attachment._meta['openai/fileParams'],['file']);
+  const file=attachment.inputSchema.properties.file;
+  assert.deepEqual(Object.keys(file.properties).sort(),['download_url','file_id','file_name','mime_type']);
+  assert.deepEqual([...file.required].sort(),['download_url','file_id']);
+  assert.equal(attachment.annotations.openWorldHint,true);
   const writers = {
-    'field:write':['update_site_notes','update_feature','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes'],
+    // Saving a test result persists a private record even when the tested action only reads a map.
+    'field:write':['update_site_notes','update_feature','import_chat_file','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes','log_workflow_test'],
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
-    'field:design':['set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // Both create expiring review requests. Neither is a read, even though no drawing changes.
+    // A named snapshot also persists the grower's private Pen marks, even
+    // though saving a version leaves the working drawing untouched.
+    'field:design':['save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
@@ -95,6 +110,8 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     if(expected) assert.deepEqual(tool._meta.securitySchemes[0].scopes,[expected[0]],tool.name);
   }
   const before=structuredClone(docs);
+  assert.equal(list.find(action=>action.name==='list_design_versions').annotations.readOnlyHint,true);
+  await denied('save_design_version',{siteId:oldSite,name:'Walkover',expectedRevision:'a'.repeat(64),retryKey:'read-only-mark'});
   const initial=await call('prepare_new_site',{name:'Garden',goals:'A market garden'});
   assert.equal(initial.previewId,null);
   await denied('prepare_new_site',{...draft,apply:true});
@@ -106,6 +123,97 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   await denied('get_funder_report');
   await denied('inspect_site_photo',{url:'https://remote.example/photo.jpg'});
   assert.deepEqual(docs,before);
+});
+
+const testResult = {siteId:oldSite, workflow:'design', tool:'get_design', outcome:'failed',
+  issue:'wrong-result', userRequested:true, retryKey:'private-retry-marker'};
+
+test('workflow tests require an explicit request and cannot collect conversations or garden details',async t=>{
+  const {call,denied,docs,client}=await start(t,['field:read','field:write']);
+  const before=structuredClone(docs);
+  const {userRequested,...implicit}=testResult;
+  for (const invalid of [implicit, {...testResult,userRequested:false}, {...testResult,notes:'PRIVATE garden details'},
+    {...testResult,workflow:'PRIVATE'}, {...testResult,tool:'PRIVATE'}, {...testResult,issue:'PRIVATE'},
+    {...testResult,outcome:'PRIVATE'}, {...testResult,outcome:'passed'}, {...testResult,issue:'none'}]) {
+    await denied('log_workflow_test',{...invalid,apply:true});
+  }
+  const preview=await call('log_workflow_test',testResult);
+  assert.equal(preview.status,'preview');
+  assert.equal(preview.test.issue,testResult.issue);
+  assert.equal((await call('get_workflow_tests',{siteId:oldSite})).count,0);
+  assert.deepEqual(docs,before,'preview and invalid submissions leave no persisted log or retry receipt');
+
+  const submit={...testResult,apply:true};
+  const first=await call('log_workflow_test',submit);
+  assert.equal(first.status,'saved');
+  assert.ok(first.test.recordedAt);
+  const {recordedAt,...publicFields}=first.test;
+  assert.deepEqual(publicFields,{workflow:'design',tool:'get_design',outcome:'failed',issue:'wrong-result',
+    connectorVersion:client.getServerVersion().version});
+  const persisted=structuredClone(docs);
+  const replay=await call('log_workflow_test',submit);
+  assert.equal(replay.replayed,true);
+  assert.deepEqual(replay.test,first.test);
+  await denied('log_workflow_test',{...submit,issue:'sync'});
+  const history=await call('get_workflow_tests',{siteId:oldSite});
+  assert.deepEqual(history.tests,[first.test]);
+  assert.equal(history.count,1);
+  assert.deepEqual(docs,persisted,'a replay never creates another entry or replaces its timestamp');
+  for (const [key,value] of before) assert.deepEqual(docs.get(key),value,key+' stays unchanged');
+  const created=[...docs].filter(([key])=>!before.has(key));
+  assert.ok(created.some(([key])=>key.startsWith('assistant_workflow_tests/')));
+  const shared=JSON.stringify([created,preview,first,replay,history]);
+  for (const secret of [oldSite, '"Existing"', '"owner"', '"group"', 'PRIVATE', testResult.retryKey])
+    assert.ok(!shared.includes(secret),'private field leaked into history or receipt: '+secret);
+});
+
+test('workflow history is bounded and checking a retry still requires the live garden grant',async t=>{
+  const {call,denied,docs}=await start(t,['field:read','field:write']);
+  const save={...testResult,apply:true};
+  await call('log_workflow_test',save);
+  for (let i=1;i<=20;i++) await call('log_workflow_test',{...save,retryKey:'approved-check-'+i,
+    outcome:i===20?'blocked':'passed',issue:i===20?'access':'none'});
+  const read={siteId:oldSite};
+  const all=await call('get_workflow_tests',read);
+  assert.equal(all.tests.length,20);
+  assert.equal(all.count,20);
+  assert.equal(all.tests.filter(test=>test.outcome==='passed').length,19);
+  assert.equal(all.tests[0].outcome,'blocked');
+  assert.deepEqual((await call('get_workflow_tests',{...read,limit:1})).tests,[all.tests[0]]);
+  for (const limit of [0,21,1.5]) await denied('get_workflow_tests',{...read,limit});
+  assert.equal((await call('log_workflow_test',save)).replayed,true);
+  assert.deepEqual(await call('get_workflow_tests',read),all,'a late retry must not evict a newer report');
+  // The host session still has its original authorisation. Only the transaction
+  // sees the newer grant, so a receipt lookup before that check would leak it.
+  const key='assistant_grants/'+hash('g');
+  const grant=docs.get(key);
+  for (const change of [{siteIds:[]},{revoked:true},{expiresAt:0}]) {
+    docs.set(key,{...grant,...change});
+    await denied('get_workflow_tests',read);
+    await denied('log_workflow_test',save);
+  }
+});
+
+test('a garden recreated at the same pin cannot inherit workflow tests or replay the previous receipt',async t=>{
+  const {call,denied,docs}=await start(t,['field:read','field:write']);
+  const read={siteId:oldSite};
+  const save={...testResult,apply:true};
+  await call('log_workflow_test',save);
+  const places=docs.get('user_map_data/owner/data/places');
+  const original=places.places[0];
+  places.places=[{...original,id:'replacement'}];
+  assert.deepEqual((await call('get_workflow_tests',read)).tests,[]);
+  await denied('log_workflow_test',save);
+  places.places.push(original);
+  await denied('get_workflow_tests',read);
+  await denied('log_workflow_test',{...save,retryKey:'ambiguous-garden'});
+  places.places=[original];
+  const book=[...docs.keys()].find(key=>key.startsWith('assistant_workflow_tests/'));
+  docs.get(book).tests[0].notes='PRIVATE';
+  const before=structuredClone(docs);
+  await denied('get_workflow_tests',read);
+  await denied('log_workflow_test',{...save,retryKey:'malformed-book'});
+  assert.deepEqual(docs,before,'an unexpected private field cannot be silently stripped or overwritten');
 });
 
 test('one approved pin creates one named place, preserves tombstones and never selects itself or mutates a design',async t=>{
@@ -512,4 +620,135 @@ test('reading an image cannot bypass the active site selection or change the ori
     replace({mime,size:bytes.length,sha256:hash('wrong')});
     await assert.rejects(get);
   }
+});
+
+test('chat files stay in the selected grower account and a retry with a refreshed URL keeps one verified attachment',async t=>{
+  const {call,denied,docs,store}=await start(t,['field:read','field:write']);
+  const reader=await start(t,['field:read']);
+  const objects=new Map();
+  store.bucket=()=>({file:path=>({
+    save:async (bytes,opts)=>{assert.equal(opts.preconditionOpts.ifGenerationMatch,0); assert(!objects.has(path)); objects.set(path,Buffer.from(bytes));},
+    download:async()=>[objects.get(path)],
+  })});
+  const bytes=Buffer.concat([Buffer.from('%PDF-1.6\n'),Buffer.alloc(400*1024,65),Buffer.from('\n%%EOF')]);
+  const request={siteId:oldSite,retryKey:'attachment',expectedSha256:hash(bytes),
+    file:{file_name:'plan.pdf',mime_type:'application/pdf',file_id:'file-123',download_url:'https://files.oaiusercontent.com/file-123?sig=private-test'}};
+  const fetch=t.mock.method(globalThis,'fetch',async()=>new Response(bytes,{headers:{'content-type':'application/pdf'}}));
+  await reader.denied('import_chat_file',request);
+  await denied('import_chat_file',{...request,siteId:'site:-29.00000,30.00000'});
+  assert.equal(fetch.mock.callCount(),0);
+  await denied('import_chat_file',{...request,expectedSha256:hash('wrong')});
+  assert.equal(objects.size,0);
+  const result=await call('import_chat_file',request);
+  assert.equal(result.status,'complete');
+  assert.equal(result.verifiedAgainstSuppliedHash,true);
+  assert.equal(result.sha256,hash(bytes));
+  assert.equal(result.siteId,oldSite);
+  assert.deepEqual([...objects.values()][0],bytes);
+  const retry=await call('import_chat_file',{...request,file:{...request.file,download_url:request.file.download_url+'2'}});
+  assert.equal(retry.assetId,result.assetId);
+  assert.equal(retry.deduplicated,true);
+  assert.equal((await call('import_chat_file',{...request,retryKey:'different'})).deduplicated,true);
+  assert.equal([...docs.keys()].filter(k=>k.startsWith('assistant_assets/')).length,1);
+  assert.doesNotMatch(JSON.stringify([[...docs],result,retry]),/private-test|files\.oaiusercontent/);
+});
+
+test('a grower can withdraw file permission during the download before any attachment is stored',async t=>{
+  const {client,docs}=await start(t,['field:read','field:write']);
+  const fetch=t.mock.method(globalThis,'fetch',async()=>{
+    docs.get('assistant_grants/'+hash('g')).revoked=true;
+    return new Response(Buffer.from('%PDF-1.6\n%%EOF'));
+  });
+  const reply=await client.callTool({name:'import_chat_file',arguments:{siteId:oldSite,retryKey:'during-fetch',
+    file:{file_id:'file-123',download_url:'https://files.oaiusercontent.com/file-123'}}});
+  assert.equal(fetch.mock.callCount(),1);
+  assert.equal(reply.isError,true);
+  assert.equal(JSON.parse(reply.content[0].text).status,401);
+  assert.equal([...docs.keys()].some(k=>/^assistant_(assets|uploads|receipts)\//.test(k)),false);
+});
+
+test('farm advice follows submitted constraints, keeps conflicting needs visible and never certifies or edits a garden', async t => {
+  const { docs, call, denied } = await start(t, ['field:read']);
+  const survey = docs.get(siteKey + 'surveys').surveys[oldSite];
+  const conditions = () => call('get_site_conditions', {siteId:oldSite});
+  const first = await conditions();
+  assert.deepEqual(first.productionReview.checks, []);
+  assert.equal(first.productionReview.organicStatus, 'unverified');
+  Object.assign(survey, {
+    farmingPractice: 'organic', challenges: ['pests', 'water', 'drought', 'market', 'flooding', 'made-up private claim'],
+    productionConditions: { drainage:'stays-wet', drySeasonWater:'limited' },
+  });
+  const before = structuredClone(docs);
+  const review = (await conditions()).productionReview;
+  assert.equal(review.organicStatus, 'unverified');
+  assert.deepEqual(review.checks.map(x => x.topic).sort(), ['damage','drainage','dry-season','market','organic']);
+  assert.ok(!JSON.stringify(review).includes('made-up private claim'));
+  assert.ok(review.checks.every(x => x.ask.endsWith('?') && x.compare && x.reconsider));
+  assert.deepEqual(docs, before);
+  Object.assign(survey, { farmingPractice:'conventional', challenges:['soil','labour','funding'],productionConditions:{} });
+  const changed = await conditions();
+  assert.deepEqual(changed.productionReview.checks.map(x => x.topic).sort(), ['cash','soil','work']);
+  assert.equal(changed.observations.field.cultivation.farmingPractice, 'conventional');
+  await denied('get_site_conditions',{siteId:'site:-29.00000,30.00000'});
+});
+
+test('a water record follows the selected drawing and approved outlet without inventing a route',async t=>{
+  const {docs,call,denied}=await start(t);
+  const ref=siteKey+'design_canvas';
+  docs.set(ref,{designCanvasJson:JSON.stringify({neighbour:{unchanged:true}})});
+  await approve(call,'create_design',{...designInput,corners});
+  const all=JSON.parse(docs.get(ref).designCanvasJson);
+  const plan=all[oldSite];
+  plan.items.push({id:'store',defId:'jojo_2500',x:0.6,y:0.4,status:'existing'});
+  plan.zones.push({id:'roof',feature:'house',status:'existing',zone:0,points:[[0.2,0.2],[0.4,0.2],[0.3,0.5]]});
+  const original=JSON.stringify(all);
+  docs.set(ref,{designCanvasJson:original});
+  const read=()=>call('get_design',{siteId:oldSite,section:'positions'});
+  const before=await read();
+  assert.equal(before.drainageTargets.tanks[0].id,'store');
+  assert.equal(before.drainageTargets.roofs[0].id,'roof');
+  const waterRecord={period:'historical',date:'2019',roof:'Small roof',roofId:'roof',gutter:'broken',
+    downpipe:'unknown',destination:'tank',tankId:'store',overflow:'Check outlet',evidence:'Fixture only'};
+  const args={siteId:oldSite,expectedRevision:before.revision,retryKey:'water-record-test',source:'Fixture drawing',waterRecord};
+  const action='add_design_features';
+  await denied(action,{...args,apply:true,directDesignRevision:0});
+  await denied(action,{...args,waterRecord:{...waterRecord,tankId:'foreign'}});
+  const preview=await call(action,args);
+  assert.equal(preview.changes[0].waterRecord.gutter,'broken');
+  await denied(action,{...args,apply:true,previewId:preview.previewId,waterRecord:{...waterRecord,gutter:'working'}});
+  assert.equal(docs.get(ref).designCanvasJson,original);
+  await approve(call,action,args);
+  const saved=await read();
+  assert.equal(saved.roofDrainage[0].period,'historical');
+  assert.equal(saved.roofDrainage[0].linkWarning,null);
+  await denied(action,{...args,retryKey:'water-record-stale'});
+  const now={...waterRecord,period:'current',gutter:'working',date:'2026'};
+  await approve(call,action,{...args,waterRecord:now,retryKey:'water-record-new',expectedRevision:saved.revision});
+  const later=await read();
+  assert.deepEqual(later.roofDrainage.map(r=>r.gutter),['broken','working']);
+  await approve(call,action,{...args,waterRecord:{...now,recordId:later.roofDrainage[1].id,overflow:'Outlet unknown'},
+    expectedRevision:later.revision,retryKey:'water-record-edit'});
+  assert.deepEqual((await read()).roofDrainage.map(r=>r.overflow),['Check outlet','Outlet unknown']);
+  const result=JSON.parse(docs.get(ref).designCanvasJson);
+  assert.deepEqual(result.neighbour,all.neighbour);
+  for (const key of ['items','zones','lines','frame']) assert.deepEqual(result[oldSite][key],plan[key]);
+});
+
+test('site note previews and saves reject an intervening update through the MCP transport',async t=>{
+  const {docs,call,denied}=await start(t);
+  const key=siteKey+'places';
+  const input={siteId:oldSite,expectedUpdatedAt:0,notes:'New note',retryKey:'drainage-note-update'};
+  const before=structuredClone(docs.get(key));
+  const review=await call('update_site_notes',input);
+  assert.equal(review.status,'preview');
+  assert.deepEqual(docs.get(key),before);
+  const intervening={...before,places:[{...before.places[0],updatedAt:10,notes:'Another editor'}]};
+  docs.set(key,structuredClone(intervening));
+  await denied('update_site_notes',input);
+  await denied('update_site_notes',{...input,apply:true});
+  assert.deepEqual(docs.get(key),intervening);
+  const current={...input,expectedUpdatedAt:10,retryKey:'drainage-note-current'};
+  assert.equal((await call('update_site_notes',current)).status,'preview');
+  assert.equal((await call('update_site_notes',{...current,apply:true})).status,'saved');
+  assert.equal(docs.get(key).places[0].notes,input.notes);
 });

@@ -743,7 +743,13 @@ function sanitisePlanNotes(value: unknown): PlanNote[] {
     const bedIds = Array.isArray(note.bedIds)
       ? note.bedIds.filter((id): id is string => typeof id === 'string')
       : undefined;
+    // Auto-suggest stores the crops behind each "didn't fit" warning.
+    // Dropping their keys makes the next load look like a lossy edit.
+    const unplacedCropKeys = Array.isArray(note.unplacedCropKeys)
+      && note.unplacedCropKeys.every(key => typeof key === 'string' && key.trim())
+      ? [...note.unplacedCropKeys] : undefined;
     out.push({
+      ...(unplacedCropKeys ? { unplacedCropKeys } : {}),
       kind: note.kind as PlanNoteKind,
       text: note.text,
       ...(bedIds && bedIds.length ? { bedIds } : {}),

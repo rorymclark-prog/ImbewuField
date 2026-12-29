@@ -20,6 +20,7 @@ export type Connection = {
   directDesignEdits?: boolean;
   restoresSelection?: boolean;
   upgradeUntil?: number;
+  upgradeKind?: 'survey' | null;
 };
 export type Permissions = {
   projects?: Project[];
@@ -228,6 +229,16 @@ export function GardenChoice({
   );
 }
 
+function usePendingApproval(until = 0) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, until - Date.now()) + 100);
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  return until > now;
+}
+
 function FullGardenSwitch({
   connection: c,
   approved,
@@ -240,15 +251,10 @@ function FullGardenSwitch({
   save: Save;
 }) {
   const hint = useId();
-  const [now, setNow] = useState(Date.now);
-  const until = c.upgradeUntil ?? 0;
-  useEffect(() => {
-    if (!until) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, until - Date.now()) + 100);
-    return () => window.clearTimeout(timer);
-  }, [until]);
+  const pending = usePendingApproval(c.upgradeUntil);
   const on = approved && c.accessMode === 'all' && !c.gardenEditingPaused;
-  const waiting = !approved && until > now;
+  const surveyPending = pending && c.upgradeKind === 'survey';
+  const waiting = !approved && pending && !surveyPending;
   const change = (action: 'enable' | 'pause' | 'cancel') =>
     void save('garden-access', { id: c.id, expectedRevision: c.accessRevision ?? 0, action });
   return (
@@ -263,7 +269,7 @@ function FullGardenSwitch({
         role="switch"
         aria-checked={on}
         aria-describedby={hint}
-        disabled={busy || waiting}
+        disabled={busy || waiting || surveyPending}
         className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg text-left font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f4d2b]"
         onClick={() => change(on ? 'pause' : 'enable')}
       >
@@ -315,10 +321,54 @@ function FullGardenSwitch({
           </div>
         </div>
       ) : (
-        !approved && (
+        !approved && !surveyPending && (
           <p className="text-sm font-semibold">This connection needs one approval in your assistant.</p>
         )
       )}
+    </div>
+  );
+}
+
+function SelectedSurveyAccess({ connection: c, sites, busy, save }: {
+  connection: Connection;
+  sites: Site[];
+  busy: boolean;
+  save: Save;
+}) {
+  const pending = usePendingApproval(c.upgradeUntil);
+  const waiting = pending && c.upgradeKind === 'survey';
+  const active = c.scopes.includes('field:survey') && !c.gardenEditingPaused;
+  const selected = sites.filter(site => c.siteIds.includes(site.id));
+  const change = (action: 'survey' | 'cancel') =>
+    void save('garden-access', { id: c.id, expectedRevision: c.accessRevision ?? 0, action });
+  return (
+    <div className="space-y-2 rounded-xl border border-[#bcae91] bg-white/70 p-3">
+      <h4 className="font-semibold">Survey changes for selected gardens</h4>
+      {waiting ? <>
+        <p role="status">Survey approval is pending. Ask your assistant to check your ImbewuField connection and follow the approval prompt.</p>
+        <ul className="list-disc space-y-1 pl-5 text-sm" aria-label="Selected gardens">
+          {selected.map(site => <li key={site.id}>{site.name}</li>)}
+        </ul>
+        <p className="text-sm">
+          If no prompt appears, reconnect from your assistant. If the approval page asks you to choose gardens again,
+          choose Selected gardens, pick the same gardens and enable the survey permission.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={primary} disabled={busy} onClick={() => window.location.reload()}>
+            Refresh connections
+          </button>
+          <button type="button" className={button} disabled={busy} onClick={() => change('cancel')}>
+            Cancel survey request
+          </button>
+        </div>
+      </> : active ? (
+        <p className="text-sm">This assistant can prepare, discard and submit surveys for these gardens.</p>
+      ) : <>
+        <p className="text-sm">Approve a fresh connection so this assistant can prepare, discard and submit surveys for these gardens.</p>
+        <button type="button" className={button} disabled={busy || pending} onClick={() => change('survey')}>
+          Allow survey changes
+        </button>
+      </>}
     </div>
   );
 }
@@ -426,6 +476,9 @@ export function ConnectionPanel({
                 {gardens} · expires {new Date(c.expiresAt).toLocaleDateString('en-ZA')}
               </p>
               <FullGardenSwitch connection={c} approved={full} busy={busy} save={save} />
+              {(c.accessMode === 'selected' || c.accessMode === undefined) && c.siteIds.length > 0 && (
+                <SelectedSurveyAccess connection={c} sites={account.sites} busy={busy} save={save} />
+              )}
               {c.scopes.includes('field:design') && !c.gardenEditingPaused && (
                 <DirectDesignSwitch connection={c} busy={busy} save={save} />
               )}

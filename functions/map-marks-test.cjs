@@ -1,0 +1,103 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { mapMarks } = require('./lib/functions/src/connector/map-marks.js');
+
+const frame = { imgW: 600, imgH: 400, mPerPx: 0.25 };
+const project = (x, y) => [20 + x * 600, 30 + y * 400];
+const ring = [
+  [0.1, 0.1],
+  [0.8, 0.1],
+  [0.8, 0.8],
+  [0.1, 0.8],
+];
+const route = [
+  [0.2, 0.4],
+  [0.6, 0.4],
+];
+const fixture = {
+  frame,
+  items: [
+    { defId: 'jojo_1000', x: 0.2, y: 0.2, status: 'existing', label: '<script>private alias</script>' },
+    { defId: 'jojo_10000', x: 0.3, y: 0.3, status: 'proposed' },
+    { defId: 'jojo_1000', x: 0.4, y: 0.4 },
+    { defId: 'raised_bed', x: 0.4, y: 0.5, status: 'proposed', wM: 1.5, hM: 2, rot: 90 },
+  ],
+  lines: [
+    { kind: 'pipe', points: route, status: 'existing' },
+    { kind: 'swale', points: route, status: 'proposed', widthM: 1.5 },
+    { kind: 'bedpath', points: route },
+  ],
+  zones: [
+    { feature: 'boundary', points: ring, status: 'existing' },
+    { zone: 2, points: ring },
+    { feature: 'staple_garden', points: ring, status: 'proposed' },
+  ],
+};
+
+const labels = (sheet) => mapMarks(fixture, sheet, project).legend.map((row) => row.label);
+
+test('thematic maps paint the recorded systems and never place swales on the pipe sheet', () => {
+  assert.deepEqual(labels('water'), ['Property boundary', 'Water pipe', 'JoJo Tank 1000L', 'JoJo Tank 10000L']);
+  assert.deepEqual(labels('earthworks'), ['Property boundary', 'Swale', 'Raised Bed']);
+  assert.deepEqual(labels('planting'), ['Property boundary', 'Staple garden', 'Bed path', 'Raised Bed']);
+  assert.match(labels('zones').join(' '), /Zone 2/);
+  assert.deepEqual(labels('phasing'), [
+    'Property boundary',
+    'Staple garden',
+    'Swale',
+    'JoJo Tank 10000L',
+    'Raised Bed',
+  ]);
+  assert.deepEqual(labels('sector'), ['Property boundary']);
+  // A walk to check access to water must show the recorded tank. Neither the
+  // larger proposed tank nor the item with unknown status is evidence of supply.
+  assert.deepEqual(labels('opportunities'), ['Property boundary', 'JoJo Tank 1000L']);
+  const walk = mapMarks(fixture, 'opportunities', project);
+  assert.equal(walk.count, 2);
+  assert.ok(walk.legend.every(({count, recorded}) => count === recorded));
+  assert.ok(!labels('site').includes('Staple garden'));
+});
+
+test('tank diameters use the saved frame scale and missing status stays unknown', () => {
+  const before = JSON.stringify(fixture);
+  const water = mapMarks(fixture, 'water', project);
+  assert.equal(water.count, 5);
+  assert.match(water.svg, /<circle r="2" transform="matrix\(1 0 0 1 140 110\)"/);
+  assert.match(water.svg, /<circle r="4\.4"[^>]+stroke-dasharray="5 3"/);
+  assert.match(water.svg, /<circle r="2"[^>]+stroke="#6f7476"[^>]+stroke-dasharray="2 3"/);
+  assert.deepEqual(
+    water.legend.find((row) => row.label === 'JoJo Tank 1000L'),
+    {
+      label: 'JoJo Tank 1000L',
+      color: '#176d92',
+      count: 2,
+      proposed: 0,
+      recorded: 1,
+    },
+  );
+  assert.doesNotMatch(water.svg, /<svg|<image|<title|<text|<script|private alias/);
+  assert.equal(JSON.stringify(fixture), before);
+});
+
+test('measured marks retain rotation and width while a missing scale draws only item centres', () => {
+  const earthwork = mapMarks(fixture, 'earthworks', project);
+  assert.match(earthwork.svg, /<polyline points="140,190 380,190"[^>]+stroke-width="6"/);
+  assert.match(
+    earthwork.svg,
+    /<rect x="-3" y="-4" width="6" height="8" transform="matrix\([^ ]+ 1 -1 [^ ]+ 260 230\)"/,
+  );
+  const unscaled = mapMarks({ ...fixture, frame: { imgW: 600, imgH: 400 } }, 'water', project);
+  assert.match(unscaled.svg, /<circle cx="140" cy="110" r="3"/);
+  assert.doesNotMatch(unscaled.svg, /matrix\(/);
+  assert.equal(unscaled.count, 5);
+});
+
+test('a broken route is omitted rather than joined across the invalid vertex', () => {
+  const result = mapMarks(
+    { ...fixture, lines: [{ kind: 'pipe', points: [route[0], [-1, 0], route[1]] }] },
+    'water',
+    project,
+  );
+  assert.doesNotMatch(result.svg, /<polyline/);
+  assert.ok(!result.legend.some((row) => row.label === 'Water pipe'));
+});

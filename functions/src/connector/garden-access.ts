@@ -31,10 +31,10 @@ const accessForm = z
     access: choice,
   })
   .strict();
-const switchForm = accessForm
-  .pick({ id: true, expectedRevision: true })
+const connectionRevision = accessForm.pick({ id: true, expectedRevision: true });
+const switchForm = connectionRevision
   .extend({
-    action: z.enum(['enable', 'pause', 'cancel', 'direct-on', 'direct-off']),
+    action: z.enum(['enable', 'pause', 'cancel', 'direct-on', 'direct-off', 'survey']),
   })
   .strict();
 type Selection = { accessMode: 'selected' | 'project'; projectId: string | null; siteIds: string[] };
@@ -43,6 +43,7 @@ export type GardenAccess = {
   directDesignEdits?: boolean;
   previousSelection?: Selection | null;
   upgradeUntil?: number;
+  upgradeKind?: 'survey' | null;
   challengeRequested?: boolean;
   accessMode?: 'selected' | 'all' | 'project';
   projectId?: string | null;
@@ -52,6 +53,13 @@ export type GardenAccess = {
 type Owner = { uid: string; orgId: string | null };
 type Reader = Owner & GardenAccess;
 type Project = Owner & { id: string; name: string; revision: number; siteIds: string[] };
+
+const finishApproval = (accessRevision: number) => ({
+  accessRevision,
+  upgradeUntil: 0,
+  upgradeKind: null,
+  challengeRequested: false,
+});
 
 const projectView = (p: Project) => ({ id: p.id, name: p.name, revision: p.revision, siteIds: p.siteIds });
 async function project(store: ConnectorStorage, owner: Owner, key: string, tx?: Transaction) {
@@ -160,12 +168,10 @@ export async function changeGardens(store: ConnectorStorage, uid: string, body: 
     const gardens = await chooseGardens(store, tx, owner, input.siteIds, input.access);
     // Changing the list never changes the OAuth scopes or extends the connection.
     const update = {
+      ...finishApproval(input.expectedRevision + 1),
       ...gardens,
-      accessRevision: input.expectedRevision + 1,
       directDesignEdits: false,
       previousSelection: null,
-      upgradeUntil: 0,
-      challengeRequested: false,
     };
     tx.update(ref, update);
     return update;
@@ -216,12 +222,29 @@ export async function switchGardenAccess(store: ConnectorStorage, uid: string, b
       tx.update(ref, { accessRevision, directDesignEdits });
       return { status: input.action };
     }
-    const change = { accessRevision, upgradeUntil: 0, challengeRequested: false };
+    const change = finishApproval(accessRevision);
     const approved = GARDEN_SCOPES.every((s) => grant.scopes.includes(s));
     if (input.action === 'cancel') {
       tx.update(ref, change);
       return { status: 'cancelled' };
     }
+    if (input.action === 'survey') {
+      if (!hasSelectedGardens(grant))
+        fail('Choose at least one garden using Selected gardens before requesting survey access.', 403);
+      if (activeScopes(grant).includes('field:survey'))
+        fail('This connection already has survey permission.', 409);
+      if ((grant.upgradeUntil ?? 0) > Date.now())
+        fail('An approval is already pending for this connection.', 409);
+      tx.update(ref, {
+        ...change,
+        upgradeKind: 'survey',
+        upgradeUntil: Date.now() + 10 * 60_000,
+        challengeRequested: true,
+      });
+      return { status: 'survey-approval' };
+    }
+    if (input.action === 'enable' && grant.upgradeKind === 'survey' && (grant.upgradeUntil ?? 0) > Date.now())
+      fail('Cancel the survey access request before requesting full garden access.', 409);
     if (input.action === 'enable' && !approved) {
       // One challenge on the next assistant request, never a repeated login loop.
       tx.update(ref, {
@@ -265,6 +288,62 @@ export async function switchGardenAccess(store: ConnectorStorage, uid: string, b
   });
 }
 
+function hasSelectedGardens(grant: Grant) {
+  return (grant.accessMode === undefined || grant.accessMode === 'selected') && grant.siteIds.length > 0;
+}
+
+function surveyRenewalScopes(grant: Grant, requested: string[]) {
+  const consented = activeScopes(grant);
+  return requested.filter((s) => s === 'field:survey' || consented.includes(s));
+}
+
+function canRenewSurvey(grant: Grant, owner: Owner, clientId: string, requested: string[]) {
+  return grant.uid === owner.uid && grant.orgId === owner.orgId && grant.clientId === clientId &&
+    !grant.revoked && grant.expiresAt > Date.now() && grant.upgradeKind === 'survey' &&
+    (grant.upgradeUntil ?? 0) > Date.now() && hasSelectedGardens(grant) &&
+    supportsSelectedSurvey(requested);
+}
+
+function supportsSelectedSurvey(requested: string[]) {
+  return requested.includes('field:survey') && !requested.includes('field:operator');
+}
+
+export async function listSurveyRenewals(store: ConnectorStorage, uid: string, clientId: string, requested: string[]) {
+  if (!supportsSelectedSurvey(requested)) return [];
+  const profile = (await store.db.doc('profiles/' + uid).get()).data();
+  if (!profile) return [];
+  const owner = { uid, orgId: profile.org_id ?? null };
+  const history = await store.db.collection('assistant_grants').where('uid', '==', uid).limit(251).get();
+  if (history.size > 250) fail('This account needs a filtered connection history. Contact the platform owner.', 422);
+  return history.docs.flatMap((doc) => {
+    const grant = doc.data() as Grant;
+    return canRenewSurvey(grant, owner, clientId, requested) ? [{
+      id: doc.id,
+      expectedRevision: grant.accessRevision ?? 0,
+      siteIds: grant.siteIds,
+      scopes: surveyRenewalScopes(grant, requested),
+    }] : [];
+  });
+}
+
+export async function consentToSurveyRenewal(
+  store: ConnectorStorage,
+  tx: Transaction,
+  uid: string,
+  clientId: string,
+  requested: string[],
+  selection: unknown
+) {
+  const input = connectionRevision.safeParse(selection);
+  if (!input.success) fail('Check this survey access request.');
+  const { grant, owner, ref } = await currentConnection(store, tx, uid, input.data);
+  if (!canRenewSurvey(grant, owner, clientId, requested))
+    fail('Survey approval expired or this assistant needs a new garden selection.', 409);
+  const gardens = await chooseGardens(store, tx, owner, grant.siteIds, { mode: 'selected' });
+  tx.update(ref, finishApproval(input.data.expectedRevision + 1));
+  return { ...gardens, scopes: surveyRenewalScopes(grant, requested) };
+}
+
 // Read the flag again in a transaction in case another tab cancelled, or
 // another request already asked this host to renew the connection.
 export async function takeGardenChallenge(store: ConnectorStorage, grantId: string, grant: Grant) {
@@ -280,10 +359,11 @@ export async function takeGardenChallenge(store: ConnectorStorage, grantId: stri
       current.clientId !== grant.clientId ||
       current.orgId !== grant.orgId ||
       current.accessRevision !== grant.accessRevision ||
+      current.upgradeKind !== grant.upgradeKind ||
       !(Number(current.upgradeUntil) > Date.now())
     )
       return false;
     tx.update(ref, { challengeRequested: false });
-    return true;
+    return current.upgradeKind === 'survey' ? 'survey' : 'full';
   });
 }

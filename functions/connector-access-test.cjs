@@ -41,12 +41,42 @@ module.exports = async function accessTests({
     const guide = await tool(viewer, 'get_tool_coverage', {
       workflow: 'all', hostTools: visible.filter(n => n !== 'get_site_conditions')
     });
+    // A client with no installed skill should still discover the same routes,
+    // even on a read-only grant. Never recommend an invisible workflow.
+    const first = viewer.getInstructions().slice(0, 480);
+    assert.ok(first.includes(viewerAccess.fieldGuide.skill) && first.includes('get_tool_coverage'));
+    assert.match(first, /list_sites for garden work only/);
+    assert.match(viewerAccess.fieldGuide.audience, /published-only/);
+    assert.match(viewerAccess.fieldGuide.research, /without private details/);
+    for (const [task, guard] of [['visit-report', /never infer who/i],
+      ['organisation', /distinct people/], ['funder', /publishedOnly/]]) {
+      assert.match(guide.workflows.find(row => row.task === task).limit, guard);
+    }
+    assert.ok(viewerAccess.fieldGuide.workflows.includes('whole-site-plan'));
+    for (const key of viewerAccess.fieldGuide.workflows)
+      assert.ok(guide.workflows.some(row => row.task === key));
+    assert.deepEqual(viewerAccess.fieldGuide, coverage.fieldGuide);
+    const whole = guide.workflows.find(row => row.task === 'whole-site-plan');
+    for (const name of whole.fieldGuide.evidence)
+      assert.ok(whole.steps.some(step => step.name === name && step.scope === 'field:read'));
+    assert.equal(whole.steps.find(step => step.name === 'get_site_conditions').state, 'missing-from-host');
+    assert.equal(guide.workflows.find(row => row.task === 'funder').fieldGuide, undefined);
+    // A guide that omits an app-only step could suggest bypassing the device.
+    const manual = require('node:fs').readFileSync(require('node:path').join(__dirname,
+      '../plugins/imbewu-field/skills/field-work/references/decisions.md'), 'utf8');
+    const index = manual.split('## Extension visit')[0].split('## Choose a workflow')[1];
+    const topics = new Set(index.match(/[a-z]+(?:-[a-z]+)*/g));
+    for (const {task} of guide.workflows) assert.ok(topics.has(task), 'Missing workflow in guide: ' + task);
     const steps = guide.workflows.flatMap(g => g.steps);
     const action = name => steps.find(s => s.name === name);
     assert.deepEqual([...new Set(steps.map(a => a.name))].sort(), [...visible].sort());
     assert.equal(action('get_site_conditions').state, 'missing-from-host');
     assert.equal(action('move_proposed_items').state, 'needs-permission');
     assert.equal(action('get_design').state, 'scope-and-host-present');
+    const testGuide = guide.workflows.find(g => g.task === 'workflow-tests');
+    assert.equal(testGuide.appOnly, false);
+    assert.equal(testGuide.steps.find(s => s.name === 'get_workflow_tests').state, 'scope-and-host-present');
+    assert.equal(testGuide.steps.find(s => s.name === 'log_workflow_test').state, 'needs-permission');
     assert.equal(guide.workflows.find(g => g.task === 'access').appUrl, viewerAccess.manageAccessUrl);
     // Owners can share a dated copy. The device book still needs the app.
     for (const [task, name] of [['journal','get_shared_journal'],['crop-plan','get_shared_crop_plan']]) {
@@ -79,6 +109,8 @@ module.exports = async function accessTests({
     const ids = async (client) => (await tool(client, 'list_sites')).sites.map((s) => s.id);
     ok(saved.connected && (await ids(c)).includes(siteId), 'a new site is available in the same MCP session');
     await tool(viewer, 'get_site', { siteId }, true);
+    const photos = async () => (await tool(c, 'prepare_site_visit', {siteId})).designerChecklist.photos;
+    assert.equal((await photos()).first, 'offer-if-useful');
     const creation = {
       siteId,
       expectedRevision: 'new',
@@ -115,6 +147,19 @@ module.exports = async function accessTests({
     const draft = await tool(c, 'create_design', creation);
     await tool(c, 'create_design', { ...creation, previewId: draft.previewId, apply: true });
     ok((await tool(c, 'get_design', { siteId })).rev === 1, 'new garden is editable immediately');
+    // Test history follows the owner's garden permissions across assistant
+    // connections. The second connection can discover this garden only later.
+    const trial = {siteId, workflow:'design', tool:'get_design', outcome:'passed', issue:'none',
+      userRequested:true, retryKey:'review-design-result'};
+    const history = (client, denied=false) => tool(client,'get_workflow_tests',{siteId},denied);
+    assert.equal((await tool(c,'log_workflow_test',trial)).status,'preview');
+    assert.equal((await history(c)).count,0);
+    const confirmed = {...trial,apply:true};
+    const receipt = await tool(c,'log_workflow_test',confirmed);
+    assert.equal(receipt.status,'saved');
+    assert.equal((await tool(c,'log_workflow_test',confirmed)).replayed,true);
+    assert.deepEqual((await history(c)).tests,[receipt.test]);
+    await history(viewer,true);
     const beforeFit = await tool(c, 'get_design', { siteId });
     const bytes = require('node:fs').readFileSync(process.env.CONNECTOR_TEST_ORIGINAL);
     const transfer = await tool(c, 'prepare_upload', {
@@ -167,6 +212,7 @@ module.exports = async function accessTests({
     await device(pdf, 'image/jpeg', 422);
     ok((await tool(c, 'list_attachments', {siteId})).assets.length === 1,
       'a failed device transfer creates no record');
+    assert.equal((await photos()).first, 'review-existing');
     const same = await device(bytes, 'image/jpeg', 200);
     ok(same.deduplicated && same.assetId === image.assetId, 'the phone and MCP share one verified original');
     const sheet = await device(pdf, 'application/pdf', 200);
@@ -260,6 +306,25 @@ module.exports = async function accessTests({
     assert.ok(options.trees.some(t => t.name && t.tip));
     assert.ok(!options.trees.some(t => ['tree_other', 'tree_guava', 'tree_basin'].includes(t.defId)));
     await tool(c, 'get_site_conditions', { siteId });
+    const checkpointName = 'Aligned layout & access';
+    const checkpointArgs = {siteId,name:checkpointName,expectedRevision:applied.revision,retryKey:'before-planting'};
+    const checkpointPreview = await tool(c,'save_design_version',checkpointArgs);
+    const checkpoint = await tool(c,'save_design_version',{...checkpointArgs,apply:true,previewId:checkpointPreview.previewId});
+    assert.equal(checkpoint.revision,applied.revision);
+    const mapArgs = { siteId, versionId:checkpoint.versionId, expectedRevision:checkpoint.revision,
+      format:'map', sheet:'whole', registrationId:reg.id };
+    const exportTool = 'export_design_drawing';
+    // Compare the map pixels alone. A changed header or key would otherwise
+    // disguise an exporter silently rendering the working copy twice.
+    const picture = async args => {
+      const result = await c.callTool({name:exportTool,arguments:args});
+      assert.ok(!result.isError);
+      const photo = result.content.find(block=>block.type==='image' && block.mimeType==='image/jpeg');
+      assert.ok(photo,'the MCP client should receive a JPEG, not just map metadata');
+      return require('sharp')(Buffer.from(photo.data,'base64'))
+        .extract({left:32,top:112,width:920,height:832}).raw().toBuffer();
+    };
+    const beforePlanting = await picture(mapArgs);
     const rowPlan = { siteId, expectedRevision: applied.revision, source: 'Illustrative planting test',
       retryKey: 'garden-planting',
       trees: [{ defId: options.trees[0].defId, at: { x: 0.26, y: 0.22 } }],
@@ -270,6 +335,37 @@ module.exports = async function accessTests({
     assert.equal(layout.changes.length, 2);
     const planted = await tool(c, 'add_design_features', {...rowPlan, previewId:layout.previewId, apply:true});
     const treeId = layout.changes.find(ch => ch.defId).id;
+    // The historical comparison must still show the original design after
+    // planting has changed the working one. Never restore just to export.
+    const overlay = await tool(c, exportTool, mapArgs);
+    assert.equal(overlay.versionId,checkpoint.versionId);
+    assert.equal(overlay.versionName,checkpointName);
+    assert.equal(overlay.revision,applied.revision);
+    assert.equal(overlay.registrationId,reg.id);
+    assert.equal(overlay.sourceSha256,image.sha256);
+    assert.equal(overlay.count,4);
+    assert.equal(overlay.saved,false);
+    assert.equal(overlay.mime,'image/jpeg');
+    const working = await tool(c,exportTool,{...mapArgs,versionId:undefined,expectedRevision:planted.revision});
+    assert.equal(working.count,6);
+    assert.equal(working.versionId,undefined);
+    assert.equal(working.sourceSha256,overlay.sourceSha256);
+    assert.ok(beforePlanting.equals(await picture(mapArgs)),'a named map keeps the same drawing after a working edit');
+    assert.ok(!beforePlanting.equals(await picture({...mapArgs,versionId:undefined,expectedRevision:planted.revision})),
+      'the latest windbreak should be visible on the working map only');
+    const sector = await tool(c,exportTool,{...mapArgs,sheet:'sector'});
+    assert.equal(sector.versionId,checkpoint.versionId);
+    assert.equal(sector.sourceSha256,overlay.sourceSha256);
+    await tool(c,exportTool,{...mapArgs,expectedRevision:planted.revision},true);
+    await tool(c,exportTool,{...mapArgs,registrationId:'a'.repeat(64)},true);
+    await tool(c,exportTool,{...mapArgs,siteId:fixture.siteA},true);
+    await tool(viewer,exportTool,mapArgs,true);
+    if (actor === 'connector-a') {
+      const other = await tool(c,'list_photo_registrations',{siteId:fixture.siteA});
+      assert.ok(other.registrations.length);
+      await tool(c,exportTool,{...mapArgs,registrationId:other.registrations[0].id},true);
+    }
+    assert.equal((await tool(c,'get_design',{siteId})).revision,planted.revision);
     const centres = await tool(c,'get_design',{siteId,section:'positions'});
     const fixed = centres.features.find(row => row.defId === 'shade_house');
     const plannedCentre = centres.features.find(row => row.itemId === treeId);
@@ -377,6 +473,9 @@ module.exports = async function accessTests({
     const selected = { id, access: { mode: 'selected' }, siteIds: [fromApp], expectedRevision: 1 };
     await post('connection-sites', selected);
     assert.deepEqual(await ids(c), [fromApp]);
+    await history(c,true);
+    await tool(c,'log_workflow_test',confirmed,true);
+    assert.equal((await tool(c,'get_workflow_tests',{siteId:fromApp})).count,0);
     await post('connection-sites', {
       id: viewerId,
       access: { mode: 'all' },
@@ -385,6 +484,8 @@ module.exports = async function accessTests({
     });
     assert.deepEqual((await tool(viewer, 'get_connection')).scopes, ['field:read']);
     await tool(viewer, 'create_design', { ...creation, siteId: fromApp }, true);
+    assert.deepEqual((await history(viewer)).tests,[receipt.test]);
+    await tool(viewer,'log_workflow_test',{...confirmed,retryKey:'reader-trial'},true);
     ok(
       (await ids(viewer)).includes(siteId),
       'changing garden visibility cannot turn a read token into a writer'
@@ -417,6 +518,8 @@ module.exports = async function accessTests({
     const pauseGuide = await tool(c, 'get_tool_coverage', { workflow:'windbreak', hostTools:visible });
     assert.equal(pauseGuide.workflows[0].steps.find(s=>s.name==='add_design_features').state, 'paused');
     assert.equal(pauseGuide.workflows[0].steps.find(s=>s.name==='get_design').state, 'scope-and-host-present');
+    assert.deepEqual((await history(c)).tests,[receipt.test]);
+    await tool(c,'log_workflow_test',{...confirmed,retryKey:'paused-trial'},true);
     assert.deepEqual(paused.siteIds, before.siteIds);
     assert.equal(paused.expiresAt, before.expiresAt);
     const stopped = await tool(
@@ -586,6 +689,10 @@ module.exports = async function accessTests({
     assert.equal((await tool(c,'get_design',{siteId})).baseMode,'satellite');
     assert.deepEqual(await geometryCopy(),geometryBefore);
     ok(true,'registered aerial and satellite use the same metre scale and leave every stored feature unchanged');
+    await require('./connector-survey-renewal-test.cjs')({
+      user, otherUser: users['connector-ngo'], source: readonly, otherClientId: full.clientId,
+      viewer, viewerId, siteId, otherSiteId: fixture.siteA, request, connect, tool, ok,
+    });
   } finally {
     await c.close();
     await viewer.close();
