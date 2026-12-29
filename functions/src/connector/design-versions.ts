@@ -7,6 +7,21 @@ import { checkGarden } from './garden-access';
 import { fail, hash } from './policy';
 import type { ConnectorStorage, Context } from './storage';
 
+// A Studio link opens a preview. An assistant can still work from that snapshot
+// without asking the owner to swap the drawing used by the crop planner.
+export const copyAdvice = 'Keep the working drawing and crop plan unchanged. Use get_design with versionId, then preview a new named copy. Studio Restore replaces the working drawing. Never use it as a workaround.';
+
+export function nextCopyEdit(versionId: string, revision: string, allowed: boolean) {
+  if (!allowed) return { available: false, guidance: 'This connection cannot edit designs. Review the saved version without restoring it.' };
+  return {
+    available: true,
+    tools: ['add_design_features', 'move_proposed_items', 'reshape_proposed_features'],
+    expectedRevision: revision,
+    fromVersionId: versionId,
+    guidance: 'Use alternative: {name, fromVersionId} on preview, approval and retry. Each approved save creates a new version. Continue from its returned versionId and revision. Only eligible proposals can be moved or reshaped. For removal, relabelling or a historical reconstruction, explain the limit and offer a review without changing the working drawing.',
+  };
+}
+
 export const versionName = z.string().refine(value => !/[\u0000-\u001f\u007f-\u009f]/u.test(value), 'Use a name without control characters.')
   .trim().min(1).max(64);
 export const alternative = z.object({ name: versionName, fromVersionId: revision.optional() }).strict()
@@ -57,6 +72,7 @@ export async function withDesignVersions<T>(store: ConnectorStorage, c: Context,
 export async function listDesignVersions(store: ConnectorStorage, c: Context, siteId: string, origin: string) {
   return withDesignVersions(store, c, siteId, async (tx, uid, place) => ({
     siteId,
+    guidance: copyAdvice,
     versions: (await loadIndex(store, tx, uid, siteId, place)).entries.map(entry => ({
       ...entry, studioUrl: versionUrl(origin, place, entry.id),
     })),
@@ -75,13 +91,14 @@ export async function saveDesignVersion(store: ConnectorStorage, tx: Transaction
   };
   const { index, version } = checkedStorage(() => addVersion(entries, entry, canvasJson));
   const summary = {
-    siteId, name, sourceRevision, liveDesignChanged: false,
+    siteId, name, sourceRevision, liveDesignChanged: false, guidance: copyAdvice,
     items: entry.items, zones: entry.zones, lines: entry.lines,
   };
   if (!apply) return summary;
   tx.create(store.map(uid, versionKey(entry.id)), version);
   tx.set(ref, index);
   return { ...summary, versionId: entry.id, revision: entry.revision, rev: entry.rev,
+    nextCopyEdit: nextCopyEdit(entry.id, entry.revision, true),
     studioUrl: versionUrl(origin, place, entry.id) };
 }
 

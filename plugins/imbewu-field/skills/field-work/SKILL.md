@@ -590,6 +590,20 @@ interview instead. Never assume a drawn feature is there today.
 
 ## Keep multiple designs for one garden
 
+If asked “can we edit this saved version?”, distinguish the two paths.
+Studio previews a snapshot. Restore for editing replaces the working map.
+MCP can preview supported edits on a new named copy while the working
+design and its crop plan stay in place. Explain this before suggesting any
+switch. Follow nextCopyEdit when present and check host tools and access.
+Never offer a temporary swap to get around a missing action.
+
+A historical photo changes the view. It does not roll back later features.
+If the user needs a past layout, look for a matching earlier snapshot first.
+A copy inherits the source features. The three copy tools cannot remove
+later additions or change their recorded status. Where those actions would
+be necessary, offer a dated evidence review and a list of differences.
+Never label the later drawing as a confirmed earlier layout.
+
 For a separate AI exploration, an original and a collaborative layout, use
 `list_design_versions` and `get_design` with the chosen versionId. Identify
 the exact version by name and time. A question about options never grants

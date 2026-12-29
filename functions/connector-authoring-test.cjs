@@ -364,6 +364,8 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       const originalVersion = await save('save_design_version', snapshot);
       assert.equal(new URL(originalVersion.studioUrl).searchParams.get('versionId'), originalVersion.versionId);
       assert.equal(originalVersion.revision, current.revision);
+      assert.match(originalVersion.guidance, /Restore replaces the working drawing/);
+      assert.equal(originalVersion.nextCopyEdit.fromVersionId, originalVersion.versionId);
       const shortlist = await call('list_design_versions', { siteId });
       assert.deepEqual(shortlist.versions.map(row => row.id), [originalVersion.versionId]);
       await call('list_design_versions', { siteId: siteA }, true);
@@ -397,12 +399,29 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
         assert.deepEqual(await call('get_design', { ...named, section: 'positions' }), existing);
       } finally { await ref.update({ designCanvasJson: liveJson }); }
 
+      // Follow the saved-version hint without switching the grower's working map.
+      const copyEdit = existing.nextCopyEdit;
+      assert.deepEqual(copyEdit, originalVersion.nextCopyEdit);
+      assert.deepEqual(copyEdit, savedReview.nextCopyEdit);
+      assert.equal(copyEdit.available, true);
+      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features']);
+      assert.equal(copyEdit.expectedRevision, originalVersion.revision);
+      const viewer = await connect(readonly);
+      try {
+        const advice = (await tool(viewer, 'get_design', named)).nextCopyEdit;
+        assert.equal(advice.available, false);
+        assert.equal(advice.tools, undefined);
+      } finally { await viewer.close(); }
       const movedBed = existing.features.find(row => row.itemId === added.changed[1]);
       assert.equal(movedBed.x, 0.5);
       const forkRequest = { siteId, source, retryKey: 'moved-bed-alternative', expectedRevision: originalVersion.revision,
         alternative: { name: 'Beds near tank', fromVersionId: originalVersion.versionId },
         moves: [{ itemId: movedBed.itemId, at: { x: 0.45, y: 0.6 } }] };
+      assert.equal(forkRequest.alternative.fromVersionId, copyEdit.fromVersionId);
       const fork = await save('move_proposed_items', forkRequest);
+      assert.equal(fork.nextCopyEdit.fromVersionId, fork.versionId);
+      assert.notEqual(fork.nextCopyEdit.fromVersionId, copyEdit.fromVersionId);
+      assert.equal(fork.nextCopyEdit.expectedRevision, fork.revision);
       const child = await call('get_design', { siteId, versionId: fork.versionId, section: 'positions' });
       assert.equal(child.features.find(row => row.itemId === movedBed.itemId).x, 0.45);
       assert.deepEqual(child.mapSketchNotes, existing.mapSketchNotes);

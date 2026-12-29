@@ -1,6 +1,6 @@
 # ImbewuField assistant coverage
 
-Version 1.5.7 has 91 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
+Version 1.5.8 has 91 customer tools and 2 restricted operator tools. An installed chat may expose fewer actions. Start with the account, selected sites and current permissions. Check the host's own list before promising a task.
 
 ## Private test reviews
 
