@@ -3307,7 +3307,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             height: 44,
             borderRadius: 12,
             background: 'rgba(31,77,43,0.08)',
-            color: GREEN,
+            color: 'var(--color-forest-800)',
           }}
         >
           <ArrowLeft size={20} />
@@ -3333,8 +3333,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                 onClick={() => setSimpleLayers(open => !open)}
                 style={{
                   minHeight: 34, padding: '4px 10px', borderRadius: 8, cursor: 'pointer',
-                  border: '1px solid #cad6c9', background: simpleLayers ? GREEN : PAPER,
-                  color: simpleLayers ? PAPER : GREEN, fontSize: 12, fontWeight: 800,
+                  border: '1px solid var(--border)', background: simpleLayers ? 'var(--color-forest-800)' : PAPER,
+                  color: simpleLayers ? 'var(--on-forest-800)' : 'var(--color-forest-800)', fontSize: 12, fontWeight: 800,
                 }}
               >{t('designPaletteLayers')}</button>
             )}
@@ -3347,8 +3347,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                 onClick={() => changeWorkspaceMode(layout)}
                 style={{
                   minWidth: 54, minHeight: 34, padding: '4px 9px', borderRadius: 8,
-                  border: 'none', background: workspaceMode === layout ? GREEN : 'transparent',
-                  color: workspaceMode === layout ? PAPER : GREEN, cursor: 'pointer',
+                  border: 'none', background: workspaceMode === layout ? 'var(--color-forest-800)' : 'transparent',
+                  color: workspaceMode === layout ? 'var(--on-forest-800)' : 'var(--color-forest-800)', cursor: 'pointer',
                   fontSize: 12, fontWeight: 800, textTransform: 'capitalize',
                 }}
               >
@@ -3359,7 +3359,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               onClick={() => changePanelStop(bottomShow.tools ? 'hidden' : lastPanelStop.current)}
               style={{
                 whiteSpace: 'nowrap', minHeight: 34, padding: '4px 9px', borderRadius: 8,
-                border: '1px solid #cad6c9', background: PAPER, color: GREEN,
+                border: '1px solid var(--border)', background: PAPER, color: 'var(--color-forest-800)',
                 cursor: 'pointer', fontSize: 12, fontWeight: 800,
               }}
             >
@@ -3369,7 +3369,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         )}
         {versionOwner && <button type="button" onClick={() => setVersions('')}
           style={{flexShrink:0, minHeight:isPhone ? 44 : 32, padding:'5px 12px', borderRadius:10,
-            border:'1px solid rgba(31,77,43,0.20)', background:PAPER, color:GREEN, fontSize:13,
+            border:'1px solid var(--border)', background:PAPER, color:'var(--color-forest-800)', fontSize:13,
             cursor:'pointer', fontWeight:800}}>{tr('Versions', 'Izinguqulo')}</button>}
         {canvasState && canvasState.step !== 'glossy' && (
           <button
@@ -3386,7 +3386,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             style={{
               display: isPhone ? 'none' : 'inline-flex', alignItems: 'center', gap: 6,
               minHeight: 32, padding: '5px 12px', borderRadius: 10,
-              border: '1px solid rgba(31,77,43,0.20)', background: PAPER, color: GREEN,
+              border: '1px solid var(--border)', background: PAPER, color: 'var(--color-forest-800)',
               cursor: 'pointer', fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
             }}
           >
@@ -3403,7 +3403,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             style={{
               display: isPhone ? 'none' : 'inline-flex', alignItems: 'center', gap: 6,
               minHeight: 32, padding: '5px 12px', borderRadius: 10,
-              border: '1px solid rgba(31,77,43,0.20)', background: PAPER, color: GREEN,
+              border: '1px solid var(--border)', background: PAPER, color: 'var(--color-forest-800)',
               fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap',
             }}
           >
@@ -3423,9 +3423,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               minHeight: 32,
               padding: '5px 12px',
               borderRadius: 999,
-              border: `1px solid ${GREEN}`,
+              border: `1px solid var(--color-forest-800)`,
               background: 'transparent',
-              color: GREEN,
+              color: 'var(--color-forest-800)',
               cursor: 'pointer',
               fontSize: 12,
               fontWeight: 800,
@@ -3440,7 +3440,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             aria-expanded={phoneActionsOpen}
             aria-controls="design-studio-more-actions"
             onClick={() => setPhoneActionsOpen((open) => !open)}
-            style={{ flexShrink: 0, minHeight: 44, padding: '0 12px', borderRadius: 12, border: '1px solid #D8D0BB', background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}
+            style={{ flexShrink: 0, minHeight: 44, padding: '0 12px', borderRadius: 12, border: '1px solid #D8D0BB', background: PAPER, color: 'var(--color-forest-800)', fontWeight: 700, cursor: 'pointer' }}
           >
             {tr('More', 'Okunye')}
           </button>
@@ -3454,9 +3454,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               minHeight: 32,
               padding: '0 10px',
               borderRadius: 999,
-              border: '1px solid rgba(31,77,43,0.2)',
+              border: '1px solid var(--border)',
               background: 'rgba(31,77,43,0.04)',
-              color: GREEN,
+              color: 'var(--color-forest-800)',
               fontSize: 12,
               fontWeight: 800,
               letterSpacing: 0.2,
@@ -3488,13 +3488,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       {isPhone && canvasState && (
         <div id="design-studio-more-actions" hidden={!phoneActionsOpen} style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', background: PAPER }}>
           <div role="group" aria-label={tr('Other Studio actions', 'Ezinye izenzo zesitudiyo')} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <Link href="/farmer" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: GREEN, fontWeight: 700 }}>
+            <Link href="/farmer" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: 'var(--color-forest-800)', fontWeight: 700 }}>
               {tr('Back to map', 'Buyela kumephu')}
             </Link>
-            <Link href={`/facilitator/crops?canvasSite=${encodeURIComponent(canvasState.siteId)}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: GREEN, fontWeight: 700 }}>
+            <Link href={`/facilitator/crops?canvasSite=${encodeURIComponent(canvasState.siteId)}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, color: 'var(--color-forest-800)', fontWeight: 700 }}>
               {tr('Production plan', 'Uhlelo lokukhiqiza')}
             </Link>
-            {frame && <button type="button" onClick={() => { setPhoneActionsOpen(false); setPrintOpen(true); }} style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}>
+            {frame && <button type="button" onClick={() => { setPhoneActionsOpen(false); setPrintOpen(true); }} style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: 'var(--color-forest-800)', fontWeight: 700, cursor: 'pointer' }}>
               {tr('Print / Export', 'Phrinta / Khipha')}
             </button>}
             {canvasState.step !== 'glossy' && (
@@ -3509,7 +3509,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                     : canvasState.step === 'structures' ? 'structures' : 'all');
                 }}
                 aria-label={tr('Preview map and choose a plan sheet', 'Buka imephu kusengaphambili bese ukhetha ishidi lohlelo')}
-                style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: GREEN, fontWeight: 700, cursor: 'pointer' }}
+                style={{ minHeight: 44, padding: '0 12px', border: '1px solid #D8D0BB', borderRadius: 10, background: PAPER, color: 'var(--color-forest-800)', fontWeight: 700, cursor: 'pointer' }}
               >
                 <ImageIcon size={15} /> {tr('Preview map', 'Buka imephu')}
               </button>
@@ -3616,7 +3616,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           phone the familiar compact wizard remains available above the sheet. */}
       {canvasState && canvasState.step !== 'glossy' && !phoneRivierOverview && (
         <details style={isPhone ? undefined : { display: 'none' }}>
-          <summary style={{ cursor: 'pointer', color: GREEN, padding: '10px 16px', fontSize: 14, fontWeight: 700 }}>
+          <summary style={{ cursor: 'pointer', color: 'var(--color-forest-800)', padding: '10px 16px', fontSize: 14, fontWeight: 700 }}>
             {tr('Step guide', 'Umhlahlandlela wezinyathelo')}
           </summary>
           <DesignWizard
@@ -3658,13 +3658,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             </div>
           )}
           {isPhone && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: '1 1 auto', color: GREEN, fontSize: 12, fontWeight: 800 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: '1 1 auto', color: 'var(--color-forest-800)', fontSize: 12, fontWeight: 800 }}>
               <span style={{ flexShrink: 0 }}>{tr('Design views', 'Izingxenye zomklamo')}</span>
               <select
                 aria-label={tr('Choose a design view', 'Khetha ingxenye yomklamo')}
                 value={canvasState.step}
                 onChange={(event) => { setPhoneActionsOpen(false); setStep(event.target.value as WizardStep); }}
-                style={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%', minHeight: 44, padding: '0 6px', border: '1px solid #B9CCB4', borderRadius: 10, background: PAPER, color: GREEN, fontSize: 13, fontWeight: 700 }}
+                style={{ flex: '1 1 auto', minWidth: 0, maxWidth: '100%', minHeight: 44, padding: '0 6px', border: '1px solid #B9CCB4', borderRadius: 10, background: PAPER, color: 'var(--color-forest-800)', fontSize: 13, fontWeight: 700 }}
               >
                 {STEP_ORDER.map((step, index) => <option key={step} value={step}>{String(index + 1).padStart(2, '0')} · {stepName(step)}</option>)}
               </select>
@@ -3678,7 +3678,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             const navBtn = (disabled: boolean): React.CSSProperties => ({
               width: 30, height: 30, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               borderRadius: 8, border: '1px solid var(--border)', background: PAPER,
-              color: disabled ? 'var(--text-muted)' : GREEN, cursor: disabled ? 'default' : 'pointer',
+              color: disabled ? 'var(--text-muted)' : 'var(--color-forest-800)', cursor: disabled ? 'default' : 'pointer',
               opacity: disabled ? 0.5 : 1, flexShrink: 0, padding: 0,
             });
             return (
@@ -3686,7 +3686,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                 <button type="button" aria-label={tr('Previous step', 'Isinyathelo esedlule')} disabled={idx <= 0} onClick={() => idx > 0 && setStep(STEP_ORDER[idx - 1])} style={navBtn(idx <= 0)}>
                   <ChevronLeft size={16} />
                 </button>
-                <span style={{ fontSize: 13, fontWeight: 700, color: GREEN, whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-forest-800)', whiteSpace: 'nowrap' }}>
                   {stepName(canvasState.step)}
                   <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}> · {idx + 1}/{STEP_ORDER.length}</span>
                 </span>

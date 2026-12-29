@@ -45,7 +45,7 @@ export default function CardsStepper({ step, onStep }: CardsStepperProps) {
       role="tablist"
       aria-label="Design steps"
       style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+        display: 'flex', alignItems: 'center', justifyContent: 'safe center', gap: 4,
         width: '100%', minWidth: 0, flex: '1 1 auto',
         overflowX: 'auto', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch',
       }}
@@ -67,7 +67,7 @@ export default function CardsStepper({ step, onStep }: CardsStepperProps) {
               minHeight: 34, padding: active ? '3px 12px' : '3px 9px',
               borderRadius: 999, border: 'none', cursor: active ? 'default' : 'pointer',
               background: active ? GREEN : 'transparent',
-              color: active ? PAPER : '#6B6355',
+              color: active ? PAPER : 'var(--text-primary)',
               fontWeight: 700, fontSize: 12.5, whiteSpace: 'nowrap',
             }}
           >
@@ -77,7 +77,7 @@ export default function CardsStepper({ step, onStep }: CardsStepperProps) {
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 width: 20, height: 20, borderRadius: 999, flexShrink: 0,
                 background: active ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.06)',
-                color: active ? PAPER : '#755942',
+                color: active ? PAPER : 'var(--text-primary)',
                 fontSize: 10.5, fontWeight: 800, letterSpacing: '0.02em',
               }}
             >

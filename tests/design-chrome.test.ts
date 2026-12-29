@@ -268,3 +268,15 @@ test('both resize grips follow the arrow direction and Home gives the map the mo
     assert.equal(stepDesktopPanelWidth(panel, 304, 'Tab'), null);
   }
 });
+
+test('dark Studio keeps the layout switch, narrow view picker and inactive steps readable', () => {
+  const page = readFileSync(new URL('../app/design/page.tsx', import.meta.url), 'utf8');
+  const header = page.slice(page.indexOf('<header'), page.indexOf('{/* Canvas (middle)'));
+  assert.match(header, /Workspace layout/);
+  assert.match(header, /Choose a design view/);
+  assert.doesNotMatch(header, /\bGREEN\b|#1F4D2B/i, 'fixed dark green disappears on the dark paper surface');
+  assert.match(header, /simpleLayers \? 'var\(--on-forest-800\)' : 'var\(--color-forest-800\)'/);
+  const steps = readFileSync(new URL('../components/design/CardsStepper.tsx', import.meta.url), 'utf8');
+  assert.equal(steps.match(/color: active \? PAPER : 'var\(--text-primary\)'/g)?.length, 2);
+  assert.match(steps, /justifyContent: 'safe center'/, 'when the rail overflows, the first step must remain scrollable');
+});
