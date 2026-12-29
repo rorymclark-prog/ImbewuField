@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '516a4c519', changes: [
+    'Ask your assistant to compare layouts and suggest a field test for your garden.',
+  ] },
   { when: '29 December 2026', sha: '8df9f1a5b', changes: [
     'Design Studio buttons, steps and Layers are easier to read in dark mode.',
   ] },

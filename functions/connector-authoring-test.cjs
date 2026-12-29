@@ -40,6 +40,9 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       'a first plan can start without switching to Studio');
     const checklist = await call('prepare_site_visit', { siteId });
     ok(checklist.missingAnswers.includes('waterSource'), 'no water supply inferred from a pin');
+    const topics = visit => visit.designerChecklist.prompts.map(p => p.topic);
+    assert.equal(topics(checklist)[0], 'goals');
+    assert.ok(topics(checklist).includes('waterSource'));
     const survey = () => call('get_site_survey', { siteId });
     const early = {
       siteId,
@@ -53,12 +56,16 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
     const draftVisit = await call('prepare_site_visit',{siteId});
     const draftReport = await call('prepare_site_report',{siteId});
     assert.deepEqual(draftVisit.missingAnswers,draft.missing);
+    assert.ok(!topics(draftVisit).includes('goals'));
+    assert.ok(topics(draftVisit).includes('waterSource'));
     assert.deepEqual(draftReport.surveyReview.pending,['goals']);
     ok(!draftReport.surveyPresent && !draftReport.goals.length && !draftVisit.checks.some(c=>c.includes('Confirm the goals')),
       'a pending answer is flagged without presenting it as final or asking twice');
     const limited=await connect(readonly);
     try {
       const limitedVisit=await tool(limited,'prepare_site_visit',{siteId});
+      assert.ok(topics(limitedVisit).includes('goals'));
+      assert.equal(limitedVisit.designerChecklist.photos.canAttach, false);
       ok(limitedVisit.surveyReview===null && limitedVisit.missingAnswers.includes('goals') &&
         (await tool(limited,'prepare_site_report',{siteId})).surveyReview===null,'a separate read-only grant cannot infer pending answers');
     } finally { await limited.close(); }
@@ -67,6 +74,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
     try {
       await liveSurvey.set({surveys:{[siteId]:{siteId,hasGutters:false}}});
       const outdated=await call('prepare_site_visit',{siteId});
+      assert.ok(topics(outdated).includes('goals'));
       ok(outdated.surveyReview.status==='stale' && outdated.missingAnswers.includes('goals'),
         'an app edit invalidates draft answers for the visit');
     } finally { if(prior)await liveSurvey.set(prior);else await liveSurvey.delete(); }
@@ -103,6 +111,9 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       drainage: 'drains-well',
       sunlight: 'part-shade',
     });
+    const submittedTopics = topics(await call('prepare_site_visit', {siteId}));
+    assert.ok(!submittedTopics.some(k => ['goals','waterSource','waterDelivery'].includes(k)));
+    assert.ok(submittedTopics.includes('waterCheck'));
     const report = await call('prepare_site_report', { siteId });
     ok(
       report.surveyPresent && report.goals[0] === 'education' && report.waterSources[0] === 'rainwater',
@@ -303,6 +314,14 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.ok(!Object.hasOwn(current, 'mapSketchNotes'));
       const working = await call('get_design', { siteId, section: 'positions' });
       const review = await call('get_design', { siteId, section: 'review' });
+      // Follow the returned hint exactly, as a plain MCP host would.
+      const follow = ({fieldGuide}) => {
+        const {tool, ...args} = fieldGuide.forLayoutAdvice;
+        assert.equal(tool, 'get_design');
+        return call(tool, {siteId, ...args});
+      };
+      assert.deepEqual(await follow(current), review);
+      assert.ok(!JSON.stringify(current.fieldGuide).includes(sketch.text));
       assert.equal(review.revision, current.revision);
       assert.equal(review.available, true);
       assert.ok(!JSON.stringify(review).includes(sketch.text));
@@ -337,7 +356,11 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.equal((await call('get_design', named)).mapSketchNotesCount, 1);
       const existing = await call('get_design', { ...named, section: 'positions' });
       const savedReview = await call('get_design', { ...named, section: 'review' });
+      assert.deepEqual(await follow(await call('get_design', named)), savedReview);
       assert.equal(savedReview.versionId, named.versionId);
+      const wholePlan = await call('get_tool_coverage', { workflow:'whole-site-plan' });
+      assert.deepEqual(review.fieldGuide, wholePlan.workflows[0].fieldGuide);
+      assert.deepEqual(savedReview.fieldGuide, review.fieldGuide);
       assert.equal(savedReview.revision, existing.revision);
       assert.deepEqual(savedReview.symbols, review.symbols);
       await call('get_design', { siteId: siteA, section: 'review', versionId: named.versionId }, true);

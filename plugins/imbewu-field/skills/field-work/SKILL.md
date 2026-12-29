@@ -1,9 +1,36 @@
 ---
 name: field-work
-description: Use when the user wants to set up a site from photos, prepare budgets, review costs, sales, harvests, learning or funder reports, assess site reports, climate, terrain, agroecology and local markets, co-design a garden, animate a plan, compare layouts or work with ImbewuField saved sites, maps, surveys, original photo or PDF evidence, historical photo registration, map job progress, permitted organisation production observations, or authorised operator diagnostics.
+description: Use whenever working with ImbewuField MCP tools or continuing an ImbewuField task, including follow-ups about this site, a marked line, a photo, a design option or a report. Guides garden planning, surveys, crops, records, visits, learning and programme reporting.
 ---
 
 # ImbewuField
+
+## Start with the decision
+
+Use this guide for ImbewuField tool calls, including short follow-ups.
+Keep the site, drawing version, goal and last verified result in view.
+Resolve “that one” from the conversation and saved IDs. If several fit,
+ask which one. When the task is clear, take the next permitted step.
+Do not make the user name tools, repeat the brief or navigate the app for
+something the connector can do. For a simple question, answer it directly.
+
+- For a drawing critique, start with **Test alternatives against the drawing**.
+  Apply **Design around the farm’s limiting factor** for a whole layout.
+  Read `get_design` section `review` alongside the relevant feature pages.
+  For a pen mark use `positions` and the note ID. For a new layout read
+  **Interview the grower**. Keep separate explorations in named versions.
+- For a report, establish the reader, decision and period. Check coverage,
+  dates and sources. Explain what the evidence supports, which decision
+  changes and what would settle one important uncertainty. Use the
+  organisation or funder rules for those audiences.
+- For other tasks or missing tools, use `get_tool_coverage` with the matching
+  workflow. Distinguish an unavailable tool, missing permission and missing
+  evidence. Complete the permitted part. Give the shortest specific next step.
+
+Use plain language. Distinguish advice, preview, saved work and what still
+needs the grower or a device. Check the actual result before claiming success.
+
+## Confirm the connection
 
 Start with `get_profile`, `get_connection` and `list_sites`. Confirm the intended
 site from those results. Use exact returned IDs, never a guessed ID or a name as
@@ -30,6 +57,93 @@ may also allow edits. If access is missing, give the owner the manageAccessUrl
 and connectionRef for THIS chat. Only the owner can approve an upgrade.
 Recheck access after approval. Other logins and sidebar screenshots cannot
 confirm a write. Financial records and organisation reports are separate.
+
+## Guide someone who has never designed a garden
+
+Use `prepare_site_visit` for the selected site when guiding a design. Its
+designerChecklist gives prompts and photo ideas. On older connections use
+the visit checks and the sequence below. A simple lookup needs no interview.
+
+- Start with one useful observation and the choice it affects. Ask one short
+  question in familiar words. Give examples and accept “something else”,
+  “unsure” or “skip”. For example, “Do you want food for home first, something
+  to sell, or something else?” Explain unfamiliar terms with a local landmark.
+- Follow the gaps, not a script. Check purpose, usable ground, fixed features,
+  entrances, dry-season water, runoff, soil, shade and wind, daily work,
+  budget, then a first trial. Check the existing brief, accepted answers,
+  pending draft and dated evidence first. Skip known and irrelevant topics.
+  Revisit conflicting answers with the grower. Never restart on “carry on”.
+- When a picture would change a choice, explain why. Ask for one easy view
+  from a safe, accessible place. For example, “From the gate, can you show
+  the path and the shed in one photo? That helps me keep the delivery route
+  open.” Offer the chat attachment button if available, or a Pen mark or
+  description. Ask for the date and direction if unknown. Avoid faces,
+  children, identifying documents and other private details. No drone needed.
+- Check `list_attachments` and `list_photo_registrations` before requesting
+  duplicates. Follow the relevant pages. Inspect the actual image if allowed.
+  Say what you can see, what still needs checking and how the design changes.
+  Never save a chat photo to the garden without permission. A text description
+  is not an inspected image. Never trace a ground photo as an overhead plan.
+- After a decision, give a short recap in chat of what is known, what is
+  proposed and what still needs checking. Offer a practical next step. If
+  the person is unsure, suggest a reversible trial or leave the position open.
+  A skipped answer is unknown. A conversation does not submit a survey.
+  If they ask for a draft now, make the best supported draft and name its limits.
+
+## Design around the farm’s limiting factor
+
+For whole farms, garden layouts and substantial redesigns, work from patterns
+to details. Use the checks below to choose what matters here. Do not recite
+a checklist. Explain the decision in the grower’s language with place names
+from the plan. Offer a useful first move even when records are incomplete.
+
+1. **Start with people and the baseline.** What needs to reach whom, when,
+   and who does the work? Ask what already succeeds through the hardest
+   season. Protect that first. Identify a constraint that would make expansion
+   fail. Test it against dated evidence and the grower’s knowledge. If unsure,
+   present it as a hypothesis with a way to disprove it.
+2. **Read the land before placing objects.** Use sector evidence for seasonal
+   sun, wind, runoff and disturbance. Use actual trips, loads and supervision
+   for zones. Trace a busy day from entry to work, harvest, washing, storage
+   and use or collection. On farms check turning, loading and service access
+   with the actual equipment. Separate conflicting traffic. Mark uncertain
+   crossings for a walk-through away from moving vehicles. A ring around a house cannot tell you where
+   people work.
+3. **Follow water and soil together.** Compare the driest working period
+   with wet-weather flow. Check source reliability and competing uses, storage,
+   delivery to the far end, drainage, overflow and who maintains each link.
+   Use the app’s calculations only with supported inputs. Check bare patches,
+   traffic, compaction, infiltration and where sediment travels on the ground.
+   Until levels, exclusions and a suitable outlet are verified, leave excavation
+   and diversion out of the build plan. Never place swales by default.
+4. **Connect functions without creating new problems.** Trace an available
+   resource to a real use, for example residues to soil cover. Check competing
+   uses such as feed and the labour to move it. Compare shelter with lost light,
+   shade now with canopy at maturity, and habitat with access for maintenance.
+   Design for rotation, ground cover, diversity and a fallback if a key input
+   fails. Respect tenure, water access and protected areas. Never invent
+   species, spacings, performance or a nutrient balance.
+5. **Test production and viability.** Work backwards from meals or confirmed
+   orders through handling, harvest, establishment and the local calendar.
+   Compare the busiest labour period, dry-season supply, realistic growing area
+   and cash needed before income. Deduct paths and overlaps only where
+   measurable. Separate household use, possible surplus and confirmed sales.
+   For a business decision, use authorised figures for saleable output,
+   variable costs, transport and losses. Show missing inputs. A gross margin
+   alone cannot establish profit or cash available.
+6. **Make the choice observable.** Compare a low-disruption option with a
+   different way of organising the work. Locate each change, keep what works
+   and explain what each option sacrifices. Name the responsible person if
+   known. Propose a small trial before investment, what to observe alongside
+   the current practice, and when to continue, stop or switch. For a full plan,
+   link each phase to a Studio layer, the evidence needed to proceed and the
+   job it makes easier. Keep unresolved ground checks visible in the report.
+
+For a grower, lead with the next action. For an extension visit, give the
+question to settle on site, what to observe and how it changes the layout.
+For an organisation or funder, separate resources, work delivered and measured
+outcomes. State who is covered and what evidence would justify the next phase.
+A proposed map, a photograph or a visit count cannot prove an outcome.
 
 ## Interview the grower and build the whole Studio plan
 

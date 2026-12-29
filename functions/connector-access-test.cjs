@@ -41,6 +41,19 @@ module.exports = async function accessTests({
     const guide = await tool(viewer, 'get_tool_coverage', {
       workflow: 'all', hostTools: visible.filter(n => n !== 'get_site_conditions')
     });
+    // A client with no installed skill should still discover the same routes,
+    // even on a read-only grant. Never recommend an invisible workflow.
+    const first = viewer.getInstructions().slice(0, 480);
+    assert.ok(first.includes(viewerAccess.fieldGuide.skill) && first.includes('get_tool_coverage'));
+    assert.ok(viewerAccess.fieldGuide.workflows.includes('whole-site-plan'));
+    for (const key of viewerAccess.fieldGuide.workflows)
+      assert.ok(guide.workflows.some(row => row.task === key));
+    assert.deepEqual(viewerAccess.fieldGuide, coverage.fieldGuide);
+    const whole = guide.workflows.find(row => row.task === 'whole-site-plan');
+    for (const name of whole.fieldGuide.evidence)
+      assert.ok(whole.steps.some(step => step.name === name && step.scope === 'field:read'));
+    assert.equal(whole.steps.find(step => step.name === 'get_site_conditions').state, 'missing-from-host');
+    assert.equal(guide.workflows.find(row => row.task === 'funder').fieldGuide, undefined);
     const steps = guide.workflows.flatMap(g => g.steps);
     const action = name => steps.find(s => s.name === name);
     assert.deepEqual([...new Set(steps.map(a => a.name))].sort(), [...visible].sort());
@@ -79,6 +92,8 @@ module.exports = async function accessTests({
     const ids = async (client) => (await tool(client, 'list_sites')).sites.map((s) => s.id);
     ok(saved.connected && (await ids(c)).includes(siteId), 'a new site is available in the same MCP session');
     await tool(viewer, 'get_site', { siteId }, true);
+    const photos = async () => (await tool(c, 'prepare_site_visit', {siteId})).designerChecklist.photos;
+    assert.equal((await photos()).first, 'offer-if-useful');
     const creation = {
       siteId,
       expectedRevision: 'new',
@@ -167,6 +182,7 @@ module.exports = async function accessTests({
     await device(pdf, 'image/jpeg', 422);
     ok((await tool(c, 'list_attachments', {siteId})).assets.length === 1,
       'a failed device transfer creates no record');
+    assert.equal((await photos()).first, 'review-existing');
     const same = await device(bytes, 'image/jpeg', 200);
     ok(same.deduplicated && same.assetId === image.assetId, 'the phone and MCP share one verified original');
     const sheet = await device(pdf, 'application/pdf', 200);
