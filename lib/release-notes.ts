@@ -41,6 +41,28 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: '516a4c519', changes: [
+    'Ask your assistant to compare layouts and suggest a field test for your garden.',
+  ] },
+  { when: '29 December 2026', sha: '8df9f1a5b', changes: [
+    'Design Studio buttons, steps and Layers are easier to read in dark mode.',
+  ] },
+  { when: '29 December 2026', sha: '8da070069', changes: [
+    'In Simple, open Layers or hide panels to see more of your map.',
+    'Check beds, drip lines and paths with your connected assistant.',
+    'Share map estimates from Reports. Retry Esri without losing the map.',
+  ] },
+  { when: '29 December 2026', sha: 'cbd887f01', changes: [
+    'Use Pen to mark a line for discussion. Type or dictate a map note.',
+    'Hide panels for a wider view. Satellite comparisons can retry missing tiles.',
+    'Long Sector notes leave room for the full map key.',
+  ] },
+  { when: '29 December 2026', sha: '3d0f9e506', changes: [
+    'Save and compare named drawings in Versions. Restore keeps a backup.',
+  ] },
+  { when: '29 December 2026', sha: '29f7b3a91', changes: [
+    'Use the satellite button to switch between maps and dated drone photos.',
+  ] },
   { when: '29 December 2026', sha: '100a92341', changes: [
     'Share soil and climate estimates from your map without creating a report.',
   ] },

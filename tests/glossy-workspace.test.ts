@@ -124,21 +124,20 @@ function expectGalleryEscapeRoutes() {
 test('Glossy owns the whole studio width instead of inheriting the drawing rails', () => {
   assert.match(page, /canvasState && canvasState\.step !== 'glossy'/,
     'the drawing wizard must not stay mounted beside Preview & Export');
-  // Simple / All tools (swarm/design-simple) named these two margins after the reserved-space
-  // values instead of inlining the call, so the same numbers could also feed the StepGuide
-  // positioning below and be forced to 0 for a hidden Layers panel in Simple — but for All tools
-  // (simple === false) the regular Studio still uses the farmer-adjusted docks. Rivier's
-  // dedicated dock reserves its width even when the Elements panel floats.
+  // The farmer can now request Layers in Simple too. The actual visible docks determine
+  // these margins, including when a split window constrains both widths.
   assert.match(page, /marginLeft: isPhone \|\| canvasState\?\.step === 'glossy' \? 0 : elementsReservedPx/,
     'the drawing map must keep a gutter matching the farmer-adjusted Elements dock');
   assert.match(page, /marginRight: isPhone \|\| canvasState\?\.step === 'glossy' \? 0 : layersReservedPx/,
     'the drawing map must keep a gutter matching the farmer-adjusted Layers dock');
   assert.match(page, /const elementsReservedPx = reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.elements\)/,
     'elementsReservedPx must still be the real reserved-space calculation for All tools');
-  assert.match(page, /: simple \|\| rivierMap \? 0 : reservedDesktopPanelSpace\(effectiveWorkspaceMode, effectiveDesktopPanelLayout\.layers\)/,
-    'the regular dock must still reserve its real width, while overlays reserve none');
-  assert.match(page, /rivierPanelLayout \? reservedDesktopPanelSpace\('docked', rivierPanelLayout\.layers\)/,
-    'the dedicated Rivier desktop dock must reserve its actual width');
+  assert.match(page, /gardenDock = gardenLayers && !isPhone && effectiveWorkspaceMode === 'docked'/,
+    'a closed or floating garden panel must not take space away from the map');
+  assert.match(page, /dockLayout = rivierDock \|\| gardenDock \? computeRivierDesktopPanelLayout/,
+    'both gardens use the same available-width limit');
+  assert.match(page, /layersReservedPx = dockLayout \? reservedDesktopPanelSpace\('docked', dockLayout\.layers\) : 0/,
+    'reserve the actual width of the docked Layers panel only');
 });
 
 test('the live Glossy component, not the prototype route, owns all three preview rails', () => {

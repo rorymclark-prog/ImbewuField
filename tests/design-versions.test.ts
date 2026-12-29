@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { addVersion, readVersion, readVersionIndex, versionKey, versionIndexKey, type VersionEntry } from '../lib/design-versions.ts';
+import { versionForEditing } from '../lib/studio-version-restore.ts';
+import { changeMapNote, finishSketch, type MapSketchNote } from '../lib/map-sketch.ts';
+import type { DesignCanvasState } from '../lib/design-canvas.ts';
+
+const siteId = 'site:-29.00000,31.00000';
+const plan: DesignCanvasState = {
+  siteId, rev: 3, updatedAt: '2026-03-01T00:00:00Z', step: 'water',
+  frame: { centerLng:31, centerLat:-29, zoom:18, imgW:960, imgH:640, mPerPx:0.4 },
+  items: [{ id:'tank', defId:'jojo_2500', x:0.2, y:0.3 }], lines:[], zones:[],
+};
+const entry: VersionEntry = {
+  id:'a'.repeat(64), siteId, placeId:'one', name:'Original', createdAt:plan.updatedAt,
+  revision:'b'.repeat(64), sourceRevision:'b'.repeat(64), rev:3, author:'studio', items:1, zones:0, lines:0,
+};
+const original = JSON.stringify(plan);
+test('a later assistant layout can never evict a saved original or take over its identity', () => {
+  const first = addVersion([], entry, original);
+  const next = {...entry, id:'c'.repeat(64), author:'assistant' as const, name:'More shade'};
+  const second = addVersion(first.index.entries,next,original);
+  assert.deepEqual(readVersionIndex(second.index,siteId,'one'), [next,entry]);
+  assert.deepEqual(first.index.entries,[entry]);
+  assert.equal(readVersion(first.version,entry),original);
+  assert.throws(() => addVersion(second.index.entries,entry,original));
+  assert.throws(() => addVersion([],entry,JSON.stringify({...plan, notes:'x'.repeat(910000)})));
+  assert.notEqual(versionIndexKey(siteId), versionKey(entry.id));
+  assert.throws(() => versionKey('../design_canvas'));
+});
+test('refuse to restore when another place reuses coordinates or the snapshot metadata disagrees', () => {
+  const {index,version} = addVersion([],entry,original);
+  assert.throws(() => readVersionIndex(index,siteId,'recreated'));
+  assert.throws(() => readVersionIndex(index,'other','one'));
+  assert.throws(() => readVersion(version,{...entry,name:'Something else'}));
+  for (const patch of [{siteId:'other'}, {rev:4}, {items:[]}])
+    assert.throws(() => readVersion({...version,canvasJson:JSON.stringify({...plan,...patch})},entry));
+  assert.throws(() => readVersion({...version,canvasJson:'{"items":[],"items":[]}'},entry));
+});
+test('restoring keeps the current sync clock and navigation and leaves the original immutable', () => {
+  const current = {...plan, step:'review' as const, rev:13, items:[]};
+  const next = versionForEditing(current,plan);
+  assert.equal(next.rev,13);
+  assert.equal(next.step,'review');
+  assert.deepEqual(next.items,plan.items);
+  assert.equal(JSON.stringify(plan),original);
+  assert.deepEqual(current.items,[]);
+});
+test('switches reject other sites, calibration changes and projections clipping real features', () => {
+  assert.throws(() => versionForEditing(plan,{...plan,siteId:'elsewhere'}));
+  assert.throws(() => versionForEditing(plan,{...plan,scaleFactor:1.2}));
+  assert.throws(() => versionForEditing(plan,{...plan,baseMode:'blank'}));
+  assert.throws(() => versionForEditing(plan,{...plan,frame:{...plan.frame,centerLat:0}}),/outside/);
+  const wider = {...plan, frame:{...plan.frame,imgW:1920}};
+  const fitted = versionForEditing(wider,plan);
+  assert.ok(Math.abs(fitted.items[0].x - .35) < 1e-8);
+  assert.equal(fitted.frame.imgW,1920);
+});
+
+test('pencil notes follow the same ground as the plan when reopening a wider view', () => {
+  const note: MapSketchNote = {id:'n', text:'Swale?', points:[[.2,.3],[.6,.7]]};
+  const marked = changeMapNote(plan, plan, 'n', note);
+  assert.equal(marked.lines.length, 0);
+  assert.equal(marked.items, plan.items);
+  assert.equal(plan.mapSketchNotes, undefined);
+  const reopened = versionForEditing({...plan,frame:{...plan.frame,imgW:1920}}, marked);
+  assert.deepEqual(reopened.mapSketchNotes?.[0].points[0], [reopened.items[0].x,reopened.items[0].y]);
+  assert.equal(reopened.mapSketchNotes?.[0].text, note.text);
+  assert.deepEqual(changeMapNote(marked, marked, 'n', null).mapSketchNotes, []);
+  assert.throws(() => changeMapNote(marked, plan, 'n', note));
+  assert.throws(() => changeMapNote({...plan,rev:4}, plan, 'n', note));
+  assert.throws(() => changeMapNote({...plan,siteId:'elsewhere'}, plan, 'n', note));
+  assert.throws(() => changeMapNote(plan, plan, 'n', {...note, text:'  '}));
+});
+
+test('a pen tap is not a line and long strokes retain their ends and turns', () => {
+  assert.deepEqual(finishSketch([[.5,.5],[.5,.5]], 960,640), []);
+  assert.deepEqual(finishSketch([[.5,.5],[1.5,.5]], 960,640), []);
+  const path = Array.from({length:501}, (_,i): [number,number] => [i/500, i%2 ? .4 : .6]);
+  const reduced = finishSketch(path,960,640);
+  assert.ok(reduced.length <= 80 && reduced.length > 2);
+  assert.deepEqual(reduced.at(-1),path.at(-1));
+  assert.deepEqual(reduced[0],path[0]);
+  assert.deepEqual(finishSketch([[0,0],[.5,0],[1,0],[1,1]],960,640), [[0,0],[1,0],[1,1]]);
+});
+
+import { reviewDesignLayout } from '../lib/design-layout-review.ts';
+
+test('a historical symbol, a proposed strip and a rotated drip line describe one growing space', () => {
+  const box = (id:string, low:number, high:number) => ({
+    id, feature:'veg_garden', points:[[low,low],[high,low],[high,high],[low,high]],
+  });
+  const garden = {
+    frame:{ imgW:200, imgH:100, mPerPx:0.1 },
+    zones:[box('cover',0.1,0.9),box('strip',0.3,0.7)],
+    items:[
+      { id:'stone', defId:'raised_bed', status:'existing', x:0.5, y:0.5, wM:1, hM:4, rot:90 },
+      { id:'new', defId:'raised_bed', status:'proposed', x:0.15, y:0.15 },
+      { id:'curved', defId:'keyhole_bed', x:0.75, y:0.75 },
+    ],
+    lines:[
+      { id:'supply', kind:'pipe', points:[[0.5,0],[0.5,1]] },
+      { id:'across', kind:'drip', status:'proposed', points:[[0.35,0.5],[0.65,0.5]] },
+      { id:'miss', kind:'drip', status:'existing', points:[[0.5,0.25],[0.5,0.75]] },
+      { id:'channel', kind:'swale', points:[[0,0.6],[1,0.6]] },
+    ],
+  };
+  const saved = structuredClone(garden);
+  const review = reviewDesignLayout(garden);
+  assert.deepEqual(garden, saved);
+  assert.ok('nestedPlots' in review);
+  assert.deepEqual(review.nestedPlots,[{id:'strip', inside:['cover']}]);
+  assert.deepEqual(review.bedChecks?.[0], {
+    id:'stone',status:'existing',plotIds:['cover','strip'],check:'line-overlaps-symbol',
+    drip:[{id:'across',status:'proposed'}],
+  });
+  assert.equal(review.bedChecks?.[1].check,'no-matching-line');
+  assert.equal(review.bedChecks?.[2].check,'manual-review');
+  assert.deepEqual(review.pipeLines,{existing:0,proposed:0,unknown:1});
+  assert.deepEqual(review.earthworkOverlaps?.map(e=>e.zoneId),['cover','strip']);
+  // Crossing just the short side does not meet Studio's length rule.
+  // Turning a bed swaps which of two full-length lines runs along it.
+  garden.items[0].rot = 0;
+  const turned = reviewDesignLayout(garden);
+  assert.ok('bedChecks' in turned);
+  assert.ok('drip' in turned.bedChecks[0]);
+  assert.deepEqual(turned.bedChecks[0].drip.map(d=>d.id), ['miss']);
+});
+
+test('a path can cross a fence and growing area without reaching a building or proving a gate', () => {
+  const garden = {
+    frame:{imgW:400,imgH:100,mPerPx:1},
+    items:[{id:'west',x:0.05,y:0.5},{id:'north',x:0,y:0.4}],
+    lines:[
+      {id:'walk',kind:'path',points:[[0,0.5],[1,0.5]]},
+      {id:'barrier',kind:'fence',points:[[0.2,0],[0.2,1]]},
+    ],
+    zones:[
+      {id:'garden',feature:'veg_garden',points:[[0.3,0.2],[0.7,0.2],[0.5,0.8]]},
+      {id:'house',feature:'house',points:[[0,0],[1,0],[0.5,0.25]]},
+    ],
+  };
+  const result = reviewDesignLayout(garden);
+  assert.ok('walks' in result);
+  const path = result.walks[0];
+  assert.equal(path?.start.nearestItemId,'north');
+  assert.deepEqual(path?.buildingIds,[]);
+  assert.deepEqual(path?.crossingIds,['barrier']);
+  assert.deepEqual(path?.plotIds,['garden']);
+  assert.equal(reviewDesignLayout({...garden, items:Array.from({length:400},(_,i)=>({id:String(i),x:0,y:0}))}).available,false);
+});

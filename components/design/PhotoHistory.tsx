@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Satellite } from 'lucide-react';
+import type { DesignBaseMode } from '@/lib/design-canvas';
 import { createPortal } from 'react-dom';
 import { ImageryChoice, type useStudioComparison } from './StudioComparison';
-import { photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, type HistoricalPhoto } from '@/lib/studio-photo-history';
+import { flightLabel, photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, type HistoricalPhoto } from '@/lib/studio-photo-history';
 import { makeMercatorProjector, type StudioFrame } from '@/lib/studio-projection';
 
 export type PhotoSession = {
@@ -12,7 +14,13 @@ export type PhotoSession = {
   requested: string;
 };
 
-type Props = PhotoSession & { frame: StudioFrame; layer: SVGGElement | null; comparison: ReturnType<typeof useStudioComparison> };
+type Props = PhotoSession & {
+  frame: StudioFrame;
+  layer: SVGGElement | null;
+  comparison: ReturnType<typeof useStudioComparison>;
+  iconTop: number;
+  savedBase?: { hasPhoto: boolean; onSelect(mode: DesignBaseMode): void } | null;
+};
 
 export default function PhotoHistory(props: Props) {
   const key = photoViewKey(props.user.uid, props.siteId, props.requested);
@@ -39,8 +47,17 @@ export default function PhotoHistory(props: Props) {
         onClick={() => change({open:true})}>{status || (id ? 'Photos' : 'Photo history')}</button>
       {!status && toggle}
     </div>;
-  if (!open && !id) return compact();
-  return <Viewer {...props} view={view} change={change} toggle={toggle} compact={compact} />;
+  return <>
+    <button type="button" aria-expanded={open} aria-label="Satellite and drone photos"
+      title="Satellite and drone photos" onClick={() => change({open: !open})}
+      style={{position:'absolute', left:12, top:props.iconTop, width:40, height:40, borderRadius:20,
+        border:open ? '2px solid #ffcf73' : 'none', background:'#0b120bd9', color:'#fbf6ec',
+        display:'grid', placeItems:'center', boxShadow:'0 2px 8px #0005', cursor:'pointer'}}>
+      <Satellite size={17} aria-hidden />
+    </button>
+    {!open && !id ? compact() :
+      <Viewer {...props} view={view} change={change} toggle={toggle} compact={compact} />}
+  </>;
 }
 
 const dock = {
@@ -69,7 +86,7 @@ function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | 
 }
 
 type View = ReturnType<typeof readPhotoView>;
-function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact}: Props & {
+function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, savedBase}: Props & {
   compact(status?: string): React.ReactNode;
   view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
 }) {
@@ -84,6 +101,16 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
   const [started, setStarted] = useState(visible || open);
   useEffect(() => { if (visible || open) setStarted(true); }, [visible, open]);
   const [photo, setPhoto] = useState<{id: string; url: string}>();
+  // This viewer is keyed by account, garden and frame. Keep at most three
+  // verified flights here so comparing them doesn't fetch the originals again.
+  const cache = useRef(new Map<string, string>());
+  useEffect(() => {
+    const urls = cache.current;
+    return () => {
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
 
   const [error, setError] = useState('');
   const selected = list?.find(row => row.draft.id === id);
@@ -121,6 +148,11 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
 
   useEffect(() => {
     if (!selected) return;
+    const cached = cache.current.get(selected.draft.id);
+    if (cached) {
+      setPhoto({id:selected.draft.id, url:cached});
+      return;
+    }
     const controller = new AbortController();
     const {signal} = controller;
     let url = '';
@@ -135,7 +167,17 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
       if (image.naturalWidth !== draft.sourceWidth || image.naturalHeight !== draft.sourceHeight) {
         throw Error('Photo dimensions have changed.');
       }
+      const urls = cache.current;
+      if (urls.size >= 3) {
+        const oldest = urls.keys().next().value;
+        if (oldest) {
+          URL.revokeObjectURL(urls.get(oldest)!);
+          urls.delete(oldest);
+        }
+      }
+      urls.set(draft.id, url);
       setPhoto({id: draft.id, url});
+      url = '';
     }
     void show(selected).catch(() => { if (!signal.aborted) setError('Could not verify this photo. Try opening the original.'); });
     return () => {
@@ -145,32 +187,57 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
   }, [selected, user]);
 
   const ready = selected && photo && photo.id === selected.draft.id && !error;
+  const displayed = list?.find(row => row.draft.id === photo?.id);
+  const pick = (next: string) => {
+    if (comparison.busy) return;
+    if (!next) { change({visible:false}); return; }
+    setError('');
+    change({id:next, visible:true, opacity:opacity || 100});
+  };
+  const labels = list?.map(row => flightLabel(row.original.name)) ?? [];
+  const shortList = list && list.length <= 4 && labels.every(label => label.length <= 16)
+    && new Set(labels).size === list.length;
+  const stillShowing = displayed && visible && !ready ? ' Showing ' + displayed.original.name + '.' : '';
   return (
     <>
       {!open && compact(error ? 'Photo unavailable' : visible && !ready ? 'Checking photo…' : undefined)}
-      {ready && visible && layer && createPortal(
-        <image href={photo.url} width={selected.draft.sourceWidth} height={selected.draft.sourceHeight}
-          transform={'matrix(' + selected.draft.matrix.join(' ') + ')'} opacity={opacity / 100}
+      {photo && displayed && visible && layer && createPortal(
+        <image href={photo.url} width={displayed.draft.sourceWidth} height={displayed.draft.sourceHeight}
+          transform={'matrix(' + displayed.draft.matrix.join(' ') + ')'} opacity={opacity / 100}
           preserveAspectRatio="none" pointerEvents="none" />, layer)}
       {open && <section lang="en" aria-label="Photo history" style={{...dock,
         ...(atTop ? {top:'var(--photo-controls-top, 10px)', bottom:'auto'} : {}),
         width:'min(410px, calc(100% - 106px))', maxHeight:'max(100px, min(65%, calc(100% - var(--map-bottom-inset, 0px) - 78px)))',
         boxSizing:'border-box', overflowY:'auto', overscrollBehavior:'contain', padding:'6px 9px', lineHeight:1.3, cursor:'default'}}>
       <div style={{display:'flex', alignItems:'center', gap:6}}>
-        <select aria-label="Choose a historical photo" disabled={!list?.length}
-          value={selected ? id : ''} style={{flex:1,minWidth:0, fontSize: 16, background:'#fffdf5', color:'#173927', height:44, borderRadius:9, padding:'0 4px'}}
-          onChange={e => { setError(''); setPhoto(undefined); change({id:e.target.value, opacity:100, visible:true}); }}>
-          <option value="">{list || error ? 'Choose a photo' : 'Loading photos…'}</option>
+        {shortList ? <strong style={{flex:1, fontSize:15}}>Map imagery</strong> :
+        <select aria-label="Choose a historical photo" disabled={!list?.length || comparison.busy}
+          value={selected && visible ? id : ''} style={{flex:1,minWidth:0, fontSize: 16, background:'#fffdf5', color:'#173927', height:44, borderRadius:9, padding:'0 4px'}}
+          onChange={e => pick(e.target.value)}>
+          <option value="">{list || error ? 'Satellite only' : 'Loading photos…'}</option>
           {list?.map(row => <option value={row.draft.id} key={row.draft.id}>{row.original.name}</option>)}
-        </select>
+        </select>}
         <button type="button" aria-label={atTop ? 'Move controls down' : 'Move controls up'}
           onClick={() => change({top:!atTop})} style={{width:44, height:44, fontSize:20, color:'inherit', cursor:'pointer'}}>
           {atTop ? '↓' : '↑'}
         </button>
-        <button type="button" aria-label="Close photo history" title="Close controls and keep the photo" onClick={() => change({open:false})}
-          style={{width:44,height:44,fontSize:23,color:'inherit',cursor:'pointer'}}>×</button>
+        <button type="button" aria-label="Minimise photo controls" title="Minimise and keep the photo" onClick={() => change({open:false})}
+          style={{width:44,height:44,fontSize:23,color:'inherit',cursor:'pointer'}}>−</button>
       </div>
-      {error ? <div role="status">{error}</div> : selected && !ready ? <div role="status">Checking original…</div> : null}
+      {shortList && list.length > 0 && <div role="group" aria-label="Drone photos"
+        style={{display:'flex',flexWrap:'wrap',gap:5}}>
+        {list.map((row,i) => {
+          const active = row.draft.id === id && visible;
+          return <button key={row.draft.id} type="button" aria-pressed={active} title={row.original.name}
+            disabled={comparison.busy} onClick={() => pick(row.draft.id)}
+            style={{flex:'1 0 auto', padding:'0 7px', minHeight:44, borderRadius:9, border:'1px solid #ffffff80',
+              color:active ? '#173927' : 'inherit', background:active ? '#ffdf9a' : 'transparent', cursor:'pointer'}}>
+            {labels[i]}
+          </button>;
+        })}
+      </div>}
+      {error ? <div role="status">{error}{stillShowing}</div> :
+        selected && !ready ? <div role="status">Checking original…{stillShowing}</div> : null}
       {ready && <>
         <div style={{display:'flex', alignItems:'center', gap:8, marginTop:5, flexWrap:'wrap'}}>
           {toggle}
@@ -187,7 +254,13 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
           <p>The photo moves with the map. This view does not change the saved drawing or printed plans.</p>
         </details>
       </>}
-      <ImageryChoice value={comparison} />
+      <ImageryChoice value={comparison} photoVisible={!!(displayed && visible)} onSatellite={() => change({visible:false})} />
+      {savedBase && <details style={{marginTop:8}}>
+        <summary style={{cursor:'pointer',color:'#ffdf9a'}}>Change saved base</summary>
+        {savedBase.hasPhoto && <button type="button" style={{minHeight:44, marginRight:12}}
+          onClick={() => savedBase.onSelect('photo')}>Use calibrated photo</button>}
+        <button type="button" style={{minHeight:44}} onClick={() => savedBase.onSelect('blank')}>Use blank base</button>
+      </details>}
       <a style={{display:'flex', alignItems:'center', minHeight:44, color:'#ffdf9a', textDecoration:'underline'}}
         href={'/connect/imbewu?site=' + encodeURIComponent(siteId) + '#originals'}>Add photos or reports</a>
       </section>}

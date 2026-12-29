@@ -54,6 +54,7 @@ import PhotoHistory, { type PhotoSession } from './PhotoHistory';
 import { frameKey } from '@/lib/studio-photo-history';
 import { useStudioComparison } from './StudioComparison';
 import SectorOverlay from './SectorOverlay';
+import SketchOverlay, { type SketchCanvasControls } from './SketchOverlay';
 
 type ToolKind = 'select' | 'place' | 'zone' | 'line';
 
@@ -133,6 +134,7 @@ interface RefLayers {
 
 export interface DesignCanvasProps {
   frame: CanvasFrame;
+  sketch?: SketchCanvasControls;
   state: DesignCanvasState;
   onChange: (next: DesignCanvasState) => void;
   tool: ToolKind;
@@ -572,6 +574,7 @@ function adoptTracedLayer(
 
 export default function DesignCanvas({
   frame,
+  sketch,
   state,
   onChange,
   tool,
@@ -2410,6 +2413,7 @@ export default function DesignCanvas({
     }
   }
   const labelPositions = new Map(layoutCanvasLabels(labelInputs).map((label) => [label.id, label]));
+  const worldTransform = `translate(${view.tx.toFixed(2)} ${view.ty.toFixed(2)}) scale(${view.k})`;
 
   // touchAction 'none' whenever a two-finger pinch could occur (always, so the browser
   // never intercepts the gesture for native pinch-zoom/scroll) — panning/placing rely on
@@ -2483,7 +2487,7 @@ export default function DesignCanvas({
             </clipPath>
           )}
         </defs>
-        <g transform={`translate(${view.tx.toFixed(2)} ${view.ty.toFixed(2)}) scale(${view.k})`}>
+        <g transform={worldTransform}>
         {/* Satellite underlay */}
         {/* When the farmer is working on their own drone photo, the SATELLITE goes down first and
             the photo sits over it — that is what makes lining the two up possible at all. Before
@@ -4200,6 +4204,19 @@ export default function DesignCanvas({
         />
       )}
 
+      {/* The sketch surface owns drawing above the editable map and ruler, below the controls. */}
+      {sketch && (
+        <SketchOverlay
+          key={`${state.siteId}/${frameKey(frame)}`}
+          sketch={sketch}
+          width={imgW}
+          height={imgH}
+          worldTransform={worldTransform}
+          screenScale={effectiveScale}
+          worldFromClient={worldFromClient}
+        />
+      )}
+
       {/* Contours note — top-centre. Shown only when the layer is on so the farmer knows the
           lines are a slope-based guide (and why they're absent on flat ground). */}
       {activeLayers.contours && contours.status !== 'unavailable' && (
@@ -4368,7 +4385,7 @@ export default function DesignCanvas({
 
       {/* SATELLITE ⇄ BLANK on every farm; photo becomes the middle stop after upload. Blank
           retains the active ground scale, so this is the on-screen check of the printed plan. */}
-      {basePhoto && !rivierView && (
+      {basePhoto && !rivierView && !history && (
         <button
           type="button"
           aria-pressed={basePhoto.mode !== 'satellite'}
@@ -4530,6 +4547,8 @@ export default function DesignCanvas({
       )}
 
       {history && <PhotoHistory {...history} frame={frame} layer={historyLayer} comparison={comparison}
+        iconTop={(onToggleAdditive && tool === 'select' ? 156 : 108) + 48}
+        savedBase={basePhoto}
         key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame)])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds
           the iOS home-indicator safe area (see app/layout.tsx's viewport-fit=cover — without

@@ -21,12 +21,12 @@ const rows = [
 ] as const;
 
 export default function RivierLayers({ dock, width, maxWidth, onWidth, layers, toggle, satellite, onSatellite, failed, retry, safe, loading,
-  wide, onWide, alternative, onAlternative, credit, onAdvancedTarget }: {
+  wide, onWide, alternative, onAlternative, credit, imageryError, onAdvancedTarget }: {
   wide: boolean; onWide: (wide: boolean) => void; alternative: boolean; onAlternative?: (value: boolean) => void; credit?: string;
   dock: boolean; width: number; maxWidth: number; onWidth: (px: number) => void;
   layers: DesignLayerState; toggle: (key: keyof DesignLayerState) => void;
   satellite: boolean; onSatellite: (value: boolean) => void; failed: boolean;
-  retry: () => void; safe: boolean; loading: boolean;
+  retry: () => void; safe: boolean; loading: boolean; imageryError?: string;
   onAdvancedTarget?: (element: HTMLDivElement | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -62,8 +62,14 @@ export default function RivierLayers({ dock, width, maxWidth, onWidth, layers, t
     failed,
     alternative,
     canCompare: Boolean(onAlternative),
-    credit,
+    credit, imageryError,
   });
+  const chooseSource = (mapbox: boolean) => {
+    // The requested provider stays Esri after automatic failover. Setting the
+    // same state again would leave its button stuck until a page reload.
+    if (mapbox !== alternative) onAlternative?.(mapbox);
+    else if (!loading && provenance.active !== (mapbox ? 'mapbox' : 'esri')) retry();
+  };
 
   const contents = <>
       <header>
@@ -89,8 +95,8 @@ export default function RivierLayers({ dock, width, maxWidth, onWidth, layers, t
           <button type="button" aria-pressed={!satellite || failed || safe} onClick={() => onSatellite(false)}>Paper</button>
         </div>
         {satellite && !safe && onAlternative && <div className={styles.switcher} role="group" aria-label="Imagery provider">
-          <button type="button" aria-pressed={!alternative} onClick={() => { onAlternative(false); if (failed) retry(); }}>Esri</button>
-          <button type="button" aria-pressed={alternative} onClick={() => { onAlternative(true); if (failed) retry(); }}>Mapbox</button>
+          <button type="button" aria-pressed={provenance.active === 'esri'} onClick={() => chooseSource(false)}>Esri</button>
+          <button type="button" aria-pressed={provenance.active === 'mapbox'} onClick={() => chooseSource(true)}>Mapbox</button>
         </div>}
         <div className={styles.provenance} role="status" aria-live="polite">
           <strong>{provenance.providerLabel}</strong>

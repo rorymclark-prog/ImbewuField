@@ -42,7 +42,7 @@ export interface FlowInterceptors {
   rings: Array<Array<[number, number]>>;
 }
 
-function segIntersectT(
+export function segIntersectT(
   a: [number, number], b: [number, number],
   c: [number, number], d: [number, number],
 ): number | null {

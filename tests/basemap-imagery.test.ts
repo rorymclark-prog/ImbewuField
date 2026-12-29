@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   ARCGIS_API_KEY,
+  retryComparisonTile,
   ESRI_MAX_NATIVE_ZOOM,
   esriTileUrl,
   fetchEsriBasemapDataUrl,
@@ -271,4 +272,69 @@ test('Studio falls back once when every Esri tile fails and a Mapbox URL is conf
   assert.equal(loadCount, expectedTiles);
   assert.equal(toDataURL.mock.callCount(), 1, 'strict consumers must reject incomplete imagery before encoding');
   assert.equal(fetchMapbox.mock.callCount(), 1, 'strict consumers keep their existing provider policy');
+
+  // Rivier must identify a rejected key without replaying every failed tile.
+  // A later explicit comparison should bypass the cached denial and decode
+  // the fresh tiles, exactly once per missing patch.
+  const fetch = t.mock.method(globalThis, 'fetch', async (_: unknown, init?: RequestInit) => {
+    assert.equal(init?.cache, 'default');
+    return Response.json({ error: { code: '498', message: 'private-provider-diagnostic' } });
+  });
+  await assert.rejects(() => fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox, 'preview'),
+    (e: Error) => e.message.includes('denied') && !e.message.includes('private-provider-diagnostic'));
+  assert.equal(fetch.mock.callCount(), expectedTiles);
+  assert.equal(toDataURL.mock.callCount(), 1, 'unavailable tiles must leave the working frame intact');
+  fetch.mock.mockImplementation(async (_?: unknown, init?: RequestInit) => {
+    assert.equal(init?.cache, 'reload');
+    return new Response('fresh', { headers: { 'Content-Type': 'image/jpeg' } });
+  });
+  const decoded: string[] = [];
+  Object.defineProperty(globalThis, 'Image', {
+    configurable: true,
+    value: class {
+      onload?: () => void;
+      onerror?: () => void;
+      set src(url: string) {
+        if (url.startsWith('blob:')) { decoded.push(url); this.onload?.(); }
+        else this.onerror?.();
+      }
+    },
+  });
+  assert.equal(await fetchBasemapForFrame(frame, mapboxUrl, fetchMapbox, 'comparison'), 'data:image/jpeg;base64,esri');
+  assert.equal(fetch.mock.callCount(), 2 * expectedTiles);
+  assert.equal(decoded.length, expectedTiles);
+  assert.equal(fetchMapbox.mock.callCount(), 1, 'a successful retry must not fetch Mapbox');
+});
+
+test('copied line endings do not enable a blank Esri provider or corrupt a signed tile request', async () => {
+  const prior = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+  try {
+    for (const [index, raw] of ['  \r\n', 'fixture\n', 'fixture\\r\\n'].entries()) {
+      process.env.NEXT_PUBLIC_ARCGIS_API_KEY = raw;
+      const url = new URL('../lib/basemap-imagery.ts', import.meta.url);
+      url.searchParams.set('line-ending', String(index));
+      const imagery = await import(url.href) as typeof import('../lib/basemap-imagery.ts');
+      assert.equal(imagery.satelliteProvider(), index === 0 ? 'mapbox' : 'esri');
+      assert.equal(imagery.ARCGIS_API_KEY, index === 0 ? '' : 'fixture');
+    }
+  } finally {
+    if (prior === undefined) delete process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+    else process.env.NEXT_PUBLIC_ARCGIS_API_KEY = prior;
+  }
+});
+
+test('a failed satellite comparison retries outside cache and reports the cause without disclosing a signed URL', async t => {
+  const url = 'https://example.invalid/?token=test-only';
+  const fetch = t.mock.method(globalThis, 'fetch', async (_: unknown, init?: RequestInit) => {
+    assert.equal(init?.cache, 'reload');
+    assert.equal(init?.credentials, 'omit');
+    return new Response('fixture', { headers: { 'Content-Type': 'image/jpeg' } });
+  });
+  assert.equal(await (await retryComparisonTile(url)).text(), 'fixture');
+  for (const [status, code, cause] of [[200, 498, /denied/], [403, 403, /denied/], [429, 429, /limit/], [404, 404, /no image/]] as const) {
+    fetch.mock.mockImplementation(async () => Response.json({ error: { code, message: url } }, { status }));
+    await assert.rejects(retryComparisonTile(url), (e: Error) => cause.test(e.message) && !e.message.includes('test-only'));
+  }
+  fetch.mock.mockImplementation(async () => { throw new Error(url); });
+  await assert.rejects(retryComparisonTile(url), (e: Error) => /reach Esri/.test(e.message) && !e.message.includes('test-only'));
 });

@@ -18,6 +18,11 @@ import {
   persistableChrome,
 } from '../lib/design-chrome';
 import {
+  DESKTOP_ELEMENTS_PANEL_MIN,
+  DESKTOP_ELEMENTS_PANEL_MAX,
+  DESKTOP_LAYERS_PANEL_MIN,
+  DESKTOP_LAYERS_PANEL_MAX,
+  stepDesktopPanelWidth,
   DEFAULT_DESIGN_WORKSPACE_MODE,
   DEFAULT_DESKTOP_PANEL_LAYOUT,
   clampDesktopPanelWidth,
@@ -25,8 +30,11 @@ import {
   elementPanelColumns,
   reservedDesktopPanelSpace,
   restoreDesignWorkspaceMode,
+  visiblePanelMode,
+  DESIGN_WORKSPACE_MODES,
   restoreDesktopPanelLayout,
 } from '../lib/design-panel-layout';
+import { computeRivierDesktopPanelLayout, RIVIER_DOCK_MIN_WIDTH } from '../lib/rivier-satellite';
 
 // ── The shed order ────────────────────────────────────────────────────────────────────────────
 //
@@ -216,8 +224,67 @@ test('the balanced dock is the safe default and only docks reserve map gutters',
   assert.equal(reservedDesktopPanelSpace('tray', 304), 0);
 });
 
+test('hiding the tools reclaims both dock gutters and preserves the chosen layout for reopening', () => {
+  for (const mode of DESIGN_WORKSPACE_MODES) {
+    for (const width of [150, 320]) {
+      const folded = visiblePanelMode(mode, bottomVisibility('hidden').tools);
+      assert.equal(reservedDesktopPanelSpace(folded, width), 0);
+      const reopened = visiblePanelMode(mode, bottomVisibility('bar').tools);
+      assert.equal(reopened, mode);
+      assert.equal(reservedDesktopPanelSpace(reopened, width), mode === 'docked' ? width + 24 : 0);
+    }
+  }
+});
+
 test('desktop panel layout restores only valid persisted widths', () => {
   assert.deepEqual(restoreDesktopPanelLayout(JSON.stringify({ elements: 280, layers: 360 })), { elements: 280, layers: 360 });
   assert.deepEqual(restoreDesktopPanelLayout('bad json'), DEFAULT_DESKTOP_PANEL_LAYOUT);
   assert.deepEqual(restoreDesktopPanelLayout(JSON.stringify({ elements: 'wide', layers: 300 })), { elements: 304, layers: 300 });
+});
+
+test('two wide saved docks leave room for the drone picker when the studio is split beside chat', () => {
+  const limits = {
+    elementsMin: DESKTOP_ELEMENTS_PANEL_MIN, elementsMax: DESKTOP_ELEMENTS_PANEL_MAX,
+    layersMin: DESKTOP_LAYERS_PANEL_MIN, layersMax: DESKTOP_LAYERS_PANEL_MAX,
+  };
+  const saved = Object.freeze({ elements: limits.elementsMax, layers: limits.layersMax });
+  for (const width of [RIVIER_DOCK_MIN_WIDTH, 1024, 1152, 1280, 1440]) {
+    const { elements, layers } = computeRivierDesktopPanelLayout(width, saved, limits);
+    const space = width - reservedDesktopPanelSpace('docked', elements) - reservedDesktopPanelSpace('docked', layers);
+    assert.ok(space >= 380, `only ${space}px left at ${width}px`);
+    assert.ok(elements >= limits.elementsMin && layers >= limits.layersMin);
+    if (width === 1440) assert.deepEqual({ elements, layers }, saved);
+  }
+});
+
+test('both resize grips follow the arrow direction and Home gives the map the most room', () => {
+  for (const panel of ['elements', 'layers'] as const) {
+    const shrink = panel === 'elements' ? 'ArrowLeft' : 'ArrowRight';
+    const grow = panel === 'elements' ? 'ArrowRight' : 'ArrowLeft';
+    assert.ok(stepDesktopPanelWidth(panel, 304, shrink)! < 304);
+    assert.ok(stepDesktopPanelWidth(panel, 304, grow)! > 304);
+    assert.equal(stepDesktopPanelWidth(panel, 304, 'Home'), clampDesktopPanelWidth(panel, 0));
+    assert.equal(stepDesktopPanelWidth(panel, 304, 'End'), clampDesktopPanelWidth(panel, 1000));
+    assert.equal(stepDesktopPanelWidth(panel, 304, 'Tab'), null);
+  }
+});
+
+test('dark Studio keeps the layout switch, narrow view picker and inactive steps readable', () => {
+  const page = readFileSync(new URL('../app/design/page.tsx', import.meta.url), 'utf8');
+  const header = page.slice(page.indexOf('<header'), page.indexOf('{/* Canvas (middle)'));
+  assert.match(header, /Workspace layout/);
+  assert.match(header, /Choose a design view/);
+  assert.doesNotMatch(header, /\bGREEN\b|#1F4D2B/i, 'fixed dark green disappears on the dark paper surface');
+  assert.match(header, /simpleLayers \? 'var\(--on-forest-800\)' : 'var\(--color-forest-800\)'/);
+  const steps = readFileSync(new URL('../components/design/CardsStepper.tsx', import.meta.url), 'utf8');
+  assert.equal(steps.match(/color: active \? PAPER : 'var\(--text-primary\)'/g)?.length, 2);
+  assert.match(steps, /justifyContent: 'safe center'/, 'when the rail overflows, the first step must remain scrollable');
+});
+
+test('Layers size, fill and heading stay readable when the light sheet moves into a dark dock', () => {
+  const palette = readFileSync(new URL('../components/design/DesignPalette.tsx', import.meta.url), 'utf8');
+  const sheet = palette.slice(palette.indexOf("style={layerPanelTarget ? { display: 'contents'"), palette.indexOf('{/* Master switch'));
+  assert.match(sheet, /color: DARK,\s+background: PAPER,[\s\S]*?overflowY: 'auto'/,
+    'the inner scrolling sheet needs its own text colour even when the parent only supplies display contents');
+  assert.match(palette, /color: GREEN, marginRight: 'auto' \}\}>\s*\{t\('designPaletteLayers'\)\}/);
 });

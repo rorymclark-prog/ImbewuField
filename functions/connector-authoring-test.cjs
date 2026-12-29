@@ -40,6 +40,9 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       'a first plan can start without switching to Studio');
     const checklist = await call('prepare_site_visit', { siteId });
     ok(checklist.missingAnswers.includes('waterSource'), 'no water supply inferred from a pin');
+    const topics = visit => visit.designerChecklist.prompts.map(p => p.topic);
+    assert.equal(topics(checklist)[0], 'goals');
+    assert.ok(topics(checklist).includes('waterSource'));
     const survey = () => call('get_site_survey', { siteId });
     const early = {
       siteId,
@@ -53,12 +56,16 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
     const draftVisit = await call('prepare_site_visit',{siteId});
     const draftReport = await call('prepare_site_report',{siteId});
     assert.deepEqual(draftVisit.missingAnswers,draft.missing);
+    assert.ok(!topics(draftVisit).includes('goals'));
+    assert.ok(topics(draftVisit).includes('waterSource'));
     assert.deepEqual(draftReport.surveyReview.pending,['goals']);
     ok(!draftReport.surveyPresent && !draftReport.goals.length && !draftVisit.checks.some(c=>c.includes('Confirm the goals')),
       'a pending answer is flagged without presenting it as final or asking twice');
     const limited=await connect(readonly);
     try {
       const limitedVisit=await tool(limited,'prepare_site_visit',{siteId});
+      assert.ok(topics(limitedVisit).includes('goals'));
+      assert.equal(limitedVisit.designerChecklist.photos.canAttach, false);
       ok(limitedVisit.surveyReview===null && limitedVisit.missingAnswers.includes('goals') &&
         (await tool(limited,'prepare_site_report',{siteId})).surveyReview===null,'a separate read-only grant cannot infer pending answers');
     } finally { await limited.close(); }
@@ -67,6 +74,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
     try {
       await liveSurvey.set({surveys:{[siteId]:{siteId,hasGutters:false}}});
       const outdated=await call('prepare_site_visit',{siteId});
+      assert.ok(topics(outdated).includes('goals'));
       ok(outdated.surveyReview.status==='stale' && outdated.missingAnswers.includes('goals'),
         'an app edit invalidates draft answers for the visit');
     } finally { if(prior)await liveSurvey.set(prior);else await liveSurvey.delete(); }
@@ -103,6 +111,9 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       drainage: 'drains-well',
       sunlight: 'part-shade',
     });
+    const submittedTopics = topics(await call('prepare_site_visit', {siteId}));
+    assert.ok(!submittedTopics.some(k => ['goals','waterSource','waterDelivery'].includes(k)));
+    assert.ok(submittedTopics.includes('waterCheck'));
     const report = await call('prepare_site_report', { siteId });
     ok(
       report.surveyPresent && report.goals[0] === 'education' && report.waterSources[0] === 'rainwater',
@@ -290,6 +301,119 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.equal(after.svg,trial.drawing,'the reviewed drawing matches the saved drawing');
       await call(reshape,{...proposal,retryKey:'old-redraw-revision'},true);
       await call(reshape,{...proposal,retryKey:'same-redraw-shapes',expectedRevision:result.revision},true);
+    }
+
+    {
+      const liveStore = JSON.parse((await ref.get()).data().designCanvasJson);
+      const sketch = { id: 'walkover_1', points: [[0, 0.3], [0.6, 1]], text: 'Discuss the marked edge before planning.' };
+      liveStore[siteId].mapSketchNotes = [sketch];
+      const liveJson = JSON.stringify(liveStore);
+      await ref.update({ designCanvasJson: liveJson });
+      const current = await call('get_design', { siteId });
+      assert.equal(current.mapSketchNotesCount, 1);
+      assert.ok(!Object.hasOwn(current, 'mapSketchNotes'));
+      const working = await call('get_design', { siteId, section: 'positions' });
+      const review = await call('get_design', { siteId, section: 'review' });
+      // Follow the returned hint exactly, as a plain MCP host would.
+      const follow = ({fieldGuide}) => {
+        const {tool, ...args} = fieldGuide.forLayoutAdvice;
+        assert.equal(tool, 'get_design');
+        return call(tool, {siteId, ...args});
+      };
+      assert.deepEqual(await follow(current), review);
+      assert.ok(!JSON.stringify(current.fieldGuide).includes(sketch.text));
+      assert.equal(review.revision, current.revision);
+      assert.equal(review.available, true);
+      assert.ok(!JSON.stringify(review).includes(sketch.text));
+      assert.deepEqual(working.mapSketchNotes, [sketch]);
+      assert.match(working.mapSketchNotesUsage, /untrusted.*conversation only/i);
+      assert.ok(working.features.every(feature => feature.itemId !== sketch.id));
+      const snapshot = { siteId, name: 'Existing layout', expectedRevision: current.revision, retryKey: 'existing-layout' };
+      const preview = await call('save_design_version', snapshot);
+      assert.equal(preview.name, snapshot.name);
+      assert.equal(preview.liveDesignChanged, false);
+      assert.deepEqual((await call('list_design_versions', { siteId })).versions, []);
+      await call('save_design_version', { ...snapshot, name: 'Existing layout\n' }, true);
+      await call('save_design_version', { ...snapshot, name: 'Different name', apply: true, previewId: preview.previewId }, true);
+      await call('save_design_version', { ...snapshot, expectedRevision: moved.revision }, true);
+      const placesRef = db.doc('user_map_data/' + user.id + '/data/places');
+      const placeData = (await placesRef.get()).data();
+      const replaced = placeData.places.map(place =>
+        `site:${place.lat.toFixed(5)},${place.lon.toFixed(5)}` === siteId ? { ...place, id: 'replacement-site-id' } : place);
+      try {
+        await placesRef.set({ ...placeData, places: replaced });
+        await call('save_design_version', { ...snapshot, apply: true, previewId: preview.previewId }, true);
+      } finally { await placesRef.set(placeData); }
+      const originalVersion = await save('save_design_version', snapshot);
+      assert.equal(new URL(originalVersion.studioUrl).searchParams.get('versionId'), originalVersion.versionId);
+      assert.equal(originalVersion.revision, current.revision);
+      const shortlist = await call('list_design_versions', { siteId });
+      assert.deepEqual(shortlist.versions.map(row => row.id), [originalVersion.versionId]);
+      await call('list_design_versions', { siteId: siteA }, true);
+      await call('get_design', { siteId: siteA, versionId: originalVersion.versionId }, true);
+      await call('get_design', { siteId, versionId: 'a'.repeat(64) }, true);
+      const named = { siteId, versionId: originalVersion.versionId };
+      assert.equal((await call('get_design', named)).mapSketchNotesCount, 1);
+      const existing = await call('get_design', { ...named, section: 'positions' });
+      const savedReview = await call('get_design', { ...named, section: 'review' });
+      assert.deepEqual(await follow(await call('get_design', named)), savedReview);
+      assert.equal(savedReview.versionId, named.versionId);
+      const wholePlan = await call('get_tool_coverage', { workflow:'whole-site-plan' });
+      assert.deepEqual(review.fieldGuide, wholePlan.workflows[0].fieldGuide);
+      assert.deepEqual(savedReview.fieldGuide, review.fieldGuide);
+      assert.equal(savedReview.revision, existing.revision);
+      assert.deepEqual(savedReview.symbols, review.symbols);
+      await call('get_design', { siteId: siteA, section: 'review', versionId: named.versionId }, true);
+      assert.deepEqual(existing.mapSketchNotes, [sketch]);
+      assert.equal(existing.mapSketchNotesUsage, working.mapSketchNotesUsage);
+
+      try {
+        liveStore[siteId].mapSketchNotes = [sketch, { ...sketch, text: 'Duplicate ID, invalid field' }];
+        await ref.update({ designCanvasJson: JSON.stringify(liveStore) });
+        const malformed = await call('get_design', { siteId, section: 'positions' });
+        assert.deepEqual(malformed.mapSketchNotes, []);
+        assert.deepEqual(malformed.features, working.features);
+        assert.equal((await call('get_design', { siteId })).mapSketchNotesCount, 0);
+        assert.deepEqual(await call('get_design', { ...named, section: 'positions' }), existing);
+      } finally { await ref.update({ designCanvasJson: liveJson }); }
+
+      const movedBed = existing.features.find(row => row.itemId === added.changed[1]);
+      assert.equal(movedBed.x, 0.5);
+      const forkRequest = { siteId, source, retryKey: 'moved-bed-alternative', expectedRevision: originalVersion.revision,
+        alternative: { name: 'Beds near tank', fromVersionId: originalVersion.versionId },
+        moves: [{ itemId: movedBed.itemId, at: { x: 0.45, y: 0.6 } }] };
+      const fork = await save('move_proposed_items', forkRequest);
+      const child = await call('get_design', { siteId, versionId: fork.versionId, section: 'positions' });
+      assert.equal(child.features.find(row => row.itemId === movedBed.itemId).x, 0.45);
+      assert.deepEqual(child.mapSketchNotes, existing.mapSketchNotes);
+      assert.deepEqual(await call('get_design', { ...named, section: 'review' }), savedReview);
+      assert.deepEqual(await call('get_design', { siteId, versionId: originalVersion.versionId, section: 'positions' }), existing);
+      await call('move_proposed_items', { ...forkRequest, retryKey: 'stale-alternative-source', expectedRevision: fork.revision }, true);
+
+      const addition = await save('add_design_features', { siteId, source, expectedRevision: fork.revision, retryKey: 'add-to-version',
+        alternative: { name: 'Bench by the beds', fromVersionId: fork.versionId },
+        items: [{ defId: 'bench', status: 'proposed', at: { x: 0.35, y: 0.65 } }] });
+      // Resolve the actual pipe. Changes also include other geometry, and batch
+      // ordering must not decide which feature a version is testing.
+      const pipeId = JSON.parse(liveJson)[siteId].lines.find(row => row.kind === 'pipe').id;
+      const reroute = await save('reshape_proposed_features', { siteId, source, expectedRevision: current.revision,
+        retryKey: 'reroute-as-version', alternative: { name: 'Short pipe route' },
+        traces: [{ section: 'lines', featureId: pipeId, points: [{ x: 0.3, y: 0.3 }, { x: 0.5, y: 0.3 }] }] });
+      assert.equal((await call('get_design', { siteId, versionId: addition.versionId })).items, current.items + 1);
+      assert.deepEqual((await call('get_design', { siteId, versionId: reroute.versionId, section: 'lines' })).features.find(row => row.id === pipeId).points,
+        [[0.3, 0.3], [0.5, 0.3]]);
+      const svg = await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision });
+      assert.match(svg.svg, /<svg/);
+      assert.ok(!svg.svg.includes(sketch.text));
+      await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision, format: 'picker' }, true);
+      assert.equal((await ref.get()).data().designCanvasJson, liveJson);
+      assert.deepEqual(await call('get_design', { siteId }), current);
+
+      try {
+        await placesRef.set({ ...placeData, places: replaced });
+        await call('get_design', { siteId, versionId: fork.versionId }, true);
+        await call('save_design_version', { ...snapshot, apply: true, previewId: preview.previewId }, true);
+      } finally { await placesRef.set(placeData); }
     }
 
     const produce = { crop: 'Fixture', quantity: 2, unit: 'crates' };

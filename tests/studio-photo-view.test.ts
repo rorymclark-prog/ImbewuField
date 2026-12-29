@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { photoViewKey, readPhotoView } from '../lib/studio-photo-history.ts';
+import { compareFlightNames, flightLabel, photoViewKey, readPhotoView } from '../lib/studio-photo-history.ts';
+
+test('flight buttons keep the calendar day and never manufacture a date from an invalid filename', () => {
+  assert.equal(flightLabel('before_2019-07-07.png'), '7 Jul 2019');
+  assert.equal(flightLabel('2020-02-29.jpg'), '29 Feb 2020');
+  for (const name of ['north view.jpg', '2022-02-29.jpg', '02020-01-012.png']) assert.equal(flightLabel(name), name);
+});
+
+test('before, during and after flights appear in calendar order with undated views last', () => {
+  const names = ['after_2022-01-03.png', 'before_2019-07-07.png', 'during_2020-06-07.png', 'a.png'];
+  assert.deepEqual([...names].sort(compareFlightNames), [names[1], names[2], names[0], names[3]]);
+});
 
 test('a folded photo panel and a hidden layer are independent across a remount', () => {
   for (const open of [false, true]) for (const visible of [false, true]) {
