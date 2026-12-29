@@ -42,7 +42,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '29 December 2026', sha: '100a92341', changes: [
-    'In Site reports, review and share saved map estimates with your assistant without generating a report.',
+    'Share soil and climate estimates from your map without creating a report.',
   ] },
   { when: '28 December 2026', sha: '4073c9421', changes: [
     'Keep your drone photo on the map when you close the controls.',
