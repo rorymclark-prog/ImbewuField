@@ -74,6 +74,7 @@ The shared copy is on `codex/design-studio-backlog` until incorporated into `mai
 
 ## Verification log
 
+- 30 December 2026 · DS-02A · In progress on `codex/ds-02a-saved-version-overlay`, based on current main. PR and preview pending. Checking interaction with #1507.\n
 Record the ID, branch or PR, test outcome, visual check, Studio release, hosted MCP release if relevant, and remaining gaps. Only mark an item verified after checking the relevant user-facing result. Use test gardens for writes. Follow the project release rules.
 
 - 29 December 2026 · DS-01–03 · #1507 was an open draft at `0a3f916` when reviewed. Its description covers contour fallback, layer controls, wind sources and MCP analysis checks. The coding chat is handling verification. Production and hosted MCP results remain to be recorded.
