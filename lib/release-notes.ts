@@ -52,6 +52,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '29 December 2026', sha: '29f7b3a91', changes: [
     'Use the satellite button to switch between maps and dated drone photos.',
   ] },
+  { when: '29 December 2026', sha: '100a92341', changes: [
+    'Share soil and climate estimates from your map without creating a report.',
+  ] },
   { when: '28 December 2026', sha: '4073c9421', changes: [
     'Keep your drone photo on the map when you close the controls.',
     'Compare satellite sources in Photo history where available.',

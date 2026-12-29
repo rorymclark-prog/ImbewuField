@@ -49,12 +49,13 @@ function atlasEvidence(lat: number, report: Report) {
       ...(!temperatures ? ['Complete NASA POWER monthly mean temperatures'] : []),
       ...(!rainfall || annualFromMonthly === null ? ['Complete NASA POWER or Open-Meteo monthly rainfall normals'] : []),
     ],
-    provenance: 'January to December values come from the owner-shared historical report. Gridded climate classification describes a regional pattern. Check conditions on the ground.',
+    provenance: report?.origin === 'map' ? report.provenance
+      : 'January to December values come from the owner-shared historical report. Gridded climate classification describes a regional pattern. Check conditions on the ground.',
   };
 }
 
 export function registerSiteAtlas(tool: Tool, store: ConnectorStorage) {
-  tool('get_site_atlas', 'Recompute the Atlas climate class from both complete, sourced monthly series in an owner-shared report for an authorised saved garden. Read historical evidence and its gaps. No live lookup, forecasts or crop recommendations.',
+  tool('get_site_atlas', 'Recompute the Atlas climate class from both complete, sourced monthly series in an owner-shared report or map snapshot for an authorised saved garden. Read historical evidence and its gaps. No live lookup, forecasts or crop recommendations.',
     'field:read', siteInput, false, async ({ siteId }, context) => {
       const site = await store.requireSite(context, siteId);
       const places = (await store.map(context.grant.uid, 'places').get()).data()?.places;

@@ -46,7 +46,7 @@ function historicalRain<T extends number | number[]>(reading: { value: T; kind: 
   const { value, kind, source } = reading;
   const supported = kind === 'reported' && source === 'grower-entered'
     || kind === 'modelled' && (source === 'nasa-power' || source === 'open-meteo');
-  return supported ? { value, kind, source, basis: 'owner-shared-report', savedAt: report.savedAt } : null;
+  return supported ? { value, kind, source, basis: report.origin === 'map' ? 'owner-shared-map' : 'owner-shared-report', savedAt: report.savedAt } : null;
 }
 
 export function historicalMonthlyRain(report: Report) {
@@ -95,10 +95,10 @@ export function analyseSite({ current, place, survey, design }: SiteEvidence, re
       observedFrost: observations.field.productionConditions.frost, observedFrostMonths: observations.field.productionConditions.frostMonths },
     terrain: { growerZoneSlopes: observations.terrain.zoneSlopeReadings,
       growerZoneSlopesTruncated: observations.terrain.zoneSlopeReadingsTruncated,
-      modelledFall: sector.water && report ? { ...sector.water, basis: 'owner-shared-report', savedAt: report.savedAt } : null,
+      modelledFall: sector.water && report ? { ...sector.water, basis: report.origin === 'map' ? 'owner-shared-map' : 'owner-shared-report', savedAt: report.savedAt } : null,
       limits: 'An indicative grid slope or a single zone reading cannot establish drainage paths or earthworks suitability.' },
     soil: { observedCondition: observations.field.soilCondition, reportedAmendments: observations.field.soilAmendments },
-    sharedReport: report ? { savedAt: report.savedAt, provenance: report.provenance, climate: report.evidence.climate,
+    sharedReport: report ? { origin: report.origin, savedAt: report.savedAt, provenance: report.provenance, climate: report.evidence.climate,
       terrain: { ...report.evidence.terrain, aspectDeg: elevation ? report.evidence.terrain.aspectDeg : undefined },
       soil: report.evidence.soil, ecology: report.evidence.ecology } : null,
   };
