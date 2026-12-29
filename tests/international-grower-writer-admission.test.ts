@@ -379,3 +379,29 @@ test('an unchanged sample autosave keeps both open unit editors attached to the 
     samples.exitSampleMode();
   }
 });
+
+test('a calendar with unplaced crops reopens all 43 sowings and accepts the next edit without losing its warnings', async () => {
+  const { chosenButUnplacedNote, chosenWithNoSowingMonthNote } = await import('../lib/crop-autosuggest.ts');
+  const { initialiseCropPlanFixture } = await import('./crop-plan-storage-fixture.ts');
+  const plan: CropPlanState = {
+    version: 1, updatedAt: 1, planNotesAt: Date.UTC(2026, 11, 29),
+    planNotes: [chosenButUnplacedNote([CROPS[1]])!, chosenWithNoSowingMonthNote([CROPS[2], CROPS[3]], 'all-year')!],
+    plantings: Array.from({ length: 43 }, (_, i) => ({ id: 'sowing-' + i, cropKey: CROPS[0].key, bedId: 'bed-' + i, sowMonth: 1 })),
+  };
+  assert.ok(plan.planNotes!.every(n => n.unplacedCropKeys?.length));
+  assert.equal(crop.saveCropPlanWithReceipt(plan).saved, true);
+  await initialiseCropPlanFixture();
+  const reopened = crop.loadCropPlanWithWriteAdmission();
+  assert.deepEqual(reopened.book.plantings, plan.plantings);
+  assert.deepEqual(reopened.book.planNotes, plan.planNotes);
+  assert.equal(reopened.admission.status, 'ready');
+  assert.equal(crop.saveCropPlanWithReceipt({ ...reopened.book, updatedAt: 2 }).saved, true);
+  assert.deepEqual(crop.loadCropPlan().planNotes, plan.planNotes);
+  for (const invalid of [[42], [''], 'not-an-array']) {
+    const raw = JSON.stringify({ ...plan, planNotes: [{ ...plan.planNotes![0], unplacedCropKeys: invalid }] });
+    replaceCanonicalCropPlanFixtureRaw(raw);
+    assert.equal(crop.loadCropPlanWithWriteAdmission().admission.status, 'held');
+    assert.equal(crop.saveCropPlanWithReceipt(plan).saved, false);
+    assert.equal(readCanonicalCropPlanFixtureRaw(), raw);
+  }
+});

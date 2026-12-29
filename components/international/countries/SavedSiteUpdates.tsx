@@ -48,7 +48,7 @@ export function SavedSiteUpdatesProvider({ children }: { children: ReactNode }) 
 
 /** Standalone previews retain their own subscription; normal routes share the
  * provider rather than opening another cloud listener for every status line. */
-export default function SavedSiteUpdates({ onPlaces = noChange }: { onPlaces?: () => void }) {
+export default function SavedSiteUpdates({ onPlaces = noChange, cropPlanner = false }: { onPlaces?: () => void; cropPlanner?: boolean }) {
   const shared = useContext(SiteUpdatesContext);
   const local = usePlacesDelivery(!shared, onPlaces);
   useEffect(() => {
@@ -58,7 +58,8 @@ export default function SavedSiteUpdates({ onPlaces = noChange }: { onPlaces?: (
   }, [!!shared, onPlaces]);
   const { state, retry } = shared ?? local;
   return <div aria-live="polite" className="flex-shrink-0 px-3 py-1 font-sans text-xs text-[var(--text-secondary)] md:px-5">
-    {state === 'live' ? 'Saved-site account updates are being checked. Each cloud save is confirmed separately.'
+    {state === 'live' && cropPlanner ? 'Site details are checked online. Plantings stay in this browser. Share a crop plan snapshot for ChatGPT.'
+      : state === 'live' ? 'Saved-site account updates are being checked. Each cloud save is confirmed separately.'
       : state === 'syncing' ? 'Checking saved-site account updates…'
         : state === 'offline' ? 'Saved-site updates are offline. Country changes on another device may not have arrived.'
           : 'Country details are available from this device. Live account updates are unavailable.'}
