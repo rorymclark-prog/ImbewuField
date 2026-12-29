@@ -3314,7 +3314,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       </Suspense>}
       {fullVersion && versionOwner && user && fullVersion.owner === versionOwner && fullVersion.entry.siteId === siteId && <Suspense fallback={null}>
         <SavedVersionCanvas key={JSON.stringify([versionOwner,siteId])} initial={fullVersion} user={user}
-          flight={params.get('flight') ?? ''} selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion} />
+          flight={params.get('flight') ?? ''} currentFrame={canvasState && designBaseMode(canvasState) === 'satellite' ? frame : null}
+          selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion} />
       </Suspense>}
       {/* Header */}
       <header

@@ -5,6 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { compileActualComponent } from './account-ui-renderer.ts';
 import { DESIGN_LAYER_KEYS } from '../lib/design-elements.ts';
 import { designBaseMode } from '../lib/design-canvas.ts';
+import { frameKey } from '../lib/studio-photo-history.ts';
 
 const frame = { centerLng:31, centerLat:-29, zoom:18, imgW:960, imgH:640, mPerPx:0.4 };
 const siteId = 'site:-29.00000,31.00000';
@@ -16,7 +17,7 @@ const second = { id:'b'.repeat(64), siteId, name:'Future', rev:2 };
 test('switching a saved drawing keeps the original and uses read-only canvas props', async () => {
   const original = JSON.stringify(plan), calls:any[] = [], address:string[] = [];
   const Canvas = () => null;
-  const scope = { React, ...React, DESIGN_LAYER_KEYS, designBaseMode, DesignCanvas:Canvas,
+  const scope = { React, ...React, DESIGN_LAYER_KEYS, designBaseMode, frameKey, DesignCanvas:Canvas,
     listStudioVersions:async () => [first,second], openStudioVersion:async (_uid:string, entry:any) => entry.id === second.id ? another : plan,
     window:{location:{href:'https://example.test/design?flight=photo'},history:{state:null,replaceState:(_s:any,_t:any,url:string) => address.push(url)}}, URL };
   const Viewer = compileActualComponent('components/design/SavedVersionCanvas.tsx','SavedVersionCanvas',scope);
@@ -37,5 +38,20 @@ test('switching a saved drawing keeps the original and uses read-only canvas pro
   const water = renderer.root.findAllByType('button').find(b => b.children.includes('water'))!;
   await act(async () => water.props.onClick());
   assert.equal(renderer.root.findByType(Canvas).props.activeLayers.water,false);
+  await act(async () => renderer.unmount());
+});
+
+test('a satellite background is shown only when its coordinate frame matches the saved version', async () => {
+  const Canvas = () => null;
+  const scope = { React, ...React, DESIGN_LAYER_KEYS, designBaseMode, frameKey, DesignCanvas:Canvas,
+    listStudioVersions:async () => [first], openStudioVersion:async () => plan,
+    window:{location:{href:'https://example.test/design'},history:{state:null,replaceState:()=>{}}}, URL };
+  const Viewer = compileActualComponent('components/design/SavedVersionCanvas.tsx','SavedVersionCanvas',scope);
+  let renderer!:ReactTestRenderer;
+  const props = {initial:{entry:first,plan},user:{uid:'owner'},flight:'',selected:()=>{},close:()=>{}};
+  await act(async () => { renderer = create(React.createElement(Viewer,{...props,currentFrame:{...frame,satDataUrl:'safe-image'}})); });
+  assert.equal(renderer.root.findByType(Canvas).props.frame.satDataUrl,'safe-image');
+  await act(async () => renderer.update(React.createElement(Viewer,{...props,currentFrame:{...frame,centerLng:32,satDataUrl:'wrong-image'}})));
+  assert.equal(renderer.root.findByType(Canvas).props.frame.satDataUrl,null);
   await act(async () => renderer.unmount());
 });

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { designBaseMode, type DesignCanvasState } from '@/lib/design-canvas';
+import { designBaseMode, type CanvasFrame, type DesignCanvasState } from '@/lib/design-canvas';
+import { frameKey } from '@/lib/studio-photo-history';
 import { DESIGN_LAYER_KEYS, type DesignLayerState } from '@/lib/design-elements';
 import type { VersionEntry } from '@/lib/design-versions';
 import { listStudioVersions, openStudioVersion } from '@/lib/studio-version-store';
@@ -9,11 +10,11 @@ import DesignCanvas from './DesignCanvas';
 import type { PhotoSession } from './PhotoHistory';
 
 type Selection = { entry: VersionEntry; plan: DesignCanvasState };
-type Props = { initial: Selection; user: PhotoSession['user']; flight: string; selected(value: Selection): void; close(): void };
+type Props = { initial: Selection; user: PhotoSession['user']; flight: string; currentFrame: CanvasFrame | null; selected(value: Selection): void; close(): void };
 const initialLayers = Object.fromEntries(DESIGN_LAYER_KEYS.map(key => [key, key !== 'contours' && key !== 'sector'])) as DesignLayerState;
 
 /** A version is displayed in its own coordinate frame and has no path to a writer. */
-export default function SavedVersionCanvas({ initial, user, flight, selected: tellParent, close }: Props) {
+export default function SavedVersionCanvas({ initial, user, flight, currentFrame, selected: tellParent, close }: Props) {
   const [selected, setSelected] = useState(initial);
   const [entries, setEntries] = useState<VersionEntry[]>([initial.entry]);
   const [layers, setLayers] = useState(initialLayers);
@@ -48,11 +49,13 @@ export default function SavedVersionCanvas({ initial, user, flight, selected: te
     } finally { if (request === generation.current) setBusy(false); }
   }
   const { entry, plan } = selected;
-  const frame = { ...plan.frame, satDataUrl: null };
+  const satellite = currentFrame && frameKey(currentFrame) === frameKey(plan.frame) ? currentFrame : null;
+  const frame = { ...plan.frame, satDataUrl: satellite?.satDataUrl ?? null, satAttribution: satellite?.satAttribution };
   const compatible = designBaseMode(plan) === 'satellite';
   return <section aria-label="Saved design viewer" style={{position:'fixed', inset:0, zIndex:1000, background:'#fffdf5', display:'flex', flexDirection:'column'}}>
     <header style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, padding:8, color:'#173927'}}>
       <strong>Read-only saved design</strong>
+      {!flight && !satellite?.satDataUrl && <span>Select Photos to choose an aligned image.</span>}
       <label>Version <select aria-label="Choose saved design" value={entry.id} disabled={busy}
         onChange={event => void choose(event.target.value)} style={{minHeight:44,maxWidth:260}}>
         {entries.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
