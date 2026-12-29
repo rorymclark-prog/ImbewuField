@@ -71,11 +71,11 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
   const boundary = plan.zones.find(z=>z.feature==='boundary')?.points ?? [];
   const {imgW, imgH} = plan.frame;
   const shown = analysis?.view;
+  const roofFrame = {state:plan,w:imgW,h:imgH,mPerPx:activeBaseMPerPx(plan,scaledMPerPx(plan.frame.mPerPx,plan.scaleFactor))};
   const overlay = shown && model && (shown.sector || shown.water || shown.shade) ? <>
     {(shown.sector || shown.water) && <g opacity={shown.opacity/100}>
       <SectorOverlay showSector={shown.sector} showWater={shown.water} model={model} boundary={boundary} imgW={imgW} imgH={imgH}/></g>}
-    <AnalysisInk state={plan} view={shown} model={model} w={imgW} h={imgH}
-      mPerPx={activeBaseMPerPx(plan,scaledMPerPx(plan.frame.mPerPx,plan.scaleFactor))}/>
+    <AnalysisInk {...roofFrame} view={shown} model={model}/>
   </> : undefined;
   function restore() {
     if (!view || locked) return;
@@ -117,7 +117,7 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
       </div>
       <div className={styles.details}>
         <h3>Compare layouts</h3>
-        {analysis && <AnalysisSwitches {...analysis} />}
+        {analysis && <AnalysisSwitches {...analysis} roofFrame={roofFrame} />}
         <p>{view ? 'Preview only. Photos and crop records stay with the garden.' : 'Select a saved drawing to preview it.'}</p>
         <div className={styles.versionsList}>
           <button aria-pressed={!view} disabled={busy} onClick={() => {setView(undefined);setConfirm(undefined);setWarning('');setNotice('');}}>

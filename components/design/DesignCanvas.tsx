@@ -4147,7 +4147,7 @@ export default function DesignCanvas({
           </g>
         )}
 
-        {analysis && !sketch && <AnalysisInk state={state} view={analysis} model={sectorModel}
+        {analysis && !sketch && <AnalysisInk state={state} house={refLayers.house} view={analysis} model={sectorModel}
           w={imgW} h={imgH} mPerPx={mPerPx} />}
         </g>
         {/* End world-space transform group — everything below is a fixed screen-space overlay. */}

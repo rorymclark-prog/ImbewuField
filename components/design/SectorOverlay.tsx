@@ -254,9 +254,9 @@ export default function SectorOverlay({ model, imgW: W, imgH: H, boundary, showS
   // 1. Faint dashed compass ring + N/E/S/W ticks — orients the arrows as "entering the site".
   els.push(<circle key="ring" cx={cx} cy={cy} r={R} fill="none" stroke={RING} strokeWidth={1.5} strokeDasharray="6 6" />);
   els.push(
-    <g key="ticks" fontFamily="system-ui, sans-serif" fontWeight={700} fontSize={tickFont} fill={TICK} textAnchor="middle" dominantBaseline="central">
-      <text x={cx} y={cy - R - rowH * 0.5}>{t('designSectorNorth')}</text>
-      <text x={cx} y={cy + R + rowH * 0.5}>{t('designSectorSouth')}</text>
+    <g key="ticks" fontFamily="system-ui, sans-serif" fontWeight={700} fontSize={tickFont} fill={TICK} stroke={HALO} strokeWidth={3} paintOrder="stroke" textAnchor="middle" dominantBaseline="central">
+      <text x={cx} y={cy - R + rowH * 0.4}>{t('designSectorNorth')}</text>
+      <text x={cx} y={cy + R - rowH * 0.4}>{t('designSectorSouth')}</text>
       <text x={cx + R + rowH * 0.55} y={cy}>{t('designSectorEast')}</text>
       <text x={cx - R - rowH * 0.55} y={cy}>{t('designSectorWest')}</text>
     </g>,

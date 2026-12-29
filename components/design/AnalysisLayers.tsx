@@ -5,20 +5,34 @@ import { layerNames, noonOffset, type AnalysisView } from '@/lib/analysis-layers
 import { analysisMark, readMapSketchNotes } from '@/lib/map-sketch';
 import { designBaseMode, ringAreaOf, type DesignCanvasState } from '@/lib/design-canvas';
 import { ELEMENTS_BY_ID } from '@/lib/design-elements';
+import { authoritativeHouseFootprints, sameFootprint } from '@/lib/house-footprints';
 import type { SectorModel } from '@/lib/sector';
 import { deriveSolar, isValidEarthLatitude } from '@/lib/solar';
 
+type Pair = [number,number];
+type RoofFrame = { state:DesignCanvasState; w:number; h:number; mPerPx:number; house?:Pair[] };
+
+function tracedRoofs({state,w,h,mPerPx,house=[]}:RoofFrame) {
+  return authoritativeHouseFootprints(state,{house}).map(points=>{
+    const zone=state.zones.find(z=>z.feature==='house' && sameFootprint(z.points,points));
+    const area=ringAreaOf(points)*w*h*mPerPx*mPerPx;
+    return {points,status:zone?.status,area:area>0 && Number.isFinite(area) ? Number(area.toFixed(1))+' m²' : 'scale needed'};
+  });
+}
+
 export interface AnalysisControls {
+  roofFrame?: RoofFrame;
   view: AnalysisView;
   change: (view:AnalysisView) => void;
   lat: number;
 }
 
-export function AnalysisSwitches({view,change,lat}:AnalysisControls) {
+export function AnalysisSwitches({view,change,lat,roofFrame}:AnalysisControls) {
   const [previous, remember] = useState<AnalysisView>();
   const update = (patch:Partial<AnalysisView>) => { remember(view); change({...view,...patch}); };
   const solar = isValidEarthLatitude(lat) ? deriveSolar(lat) : null;
   const sun = solar?.[view.season];
+  const roofs = view.water && roofFrame ? tracedRoofs(roofFrame) : [];
   const any = layerNames.some(k=>view[k]);
   return <section aria-label="Site analysis" style={{width:'100%',flex:'0 0 100%',boxSizing:'border-box',padding:10,
     background:'#f1f5ed',color:'#19382f',borderRadius:12,fontSize:13,lineHeight:1.45}}>
@@ -36,7 +50,11 @@ export function AnalysisSwitches({view,change,lat}:AnalysisControls) {
           onChange={e=>update({opacity:Number(e.target.value)})}/>{view.opacity}%
       </label>
       {view.sector && <div>Wind and fire are estimates. Check local conditions.</div>}
-      {view.water && <div>Roof footprints and mapped water features. Check connections on site.</div>}
+      {view.water && <div>
+        {roofs.length ? <>Roof footprints (approx.)<div style={{overflowWrap:'anywhere',fontWeight:600}}>
+          {roofs.map(r=>r.area+(r.status==='proposed'?' proposed':'')).join(' · ')}
+        </div></> : 'No traced roof footprints.'} Check gutters, tanks and overflow on site.
+      </div>}
       {view.shade && <div>
         <label>Solar noon <select style={{color:'#183b30',background:'white',padding:6,fontSize:16}} value={view.season}
           onChange={e=>update({season:e.target.value as AnalysisView['season']})}>
@@ -57,9 +75,8 @@ export function AnalysisSwitches({view,change,lat}:AnalysisControls) {
   </section>;
 }
 
-type Pair = [number,number];
-export function AnalysisInk({state,view,model,w,h,mPerPx}:{
-  state:DesignCanvasState; view:AnalysisView; model:SectorModel|null; w:number; h:number; mPerPx:number;
+export function AnalysisInk({state,view,model,w,h,mPerPx,house}:RoofFrame & {
+  view:AnalysisView; model:SectorModel|null;
 }) {
   if (!layerNames.some(k=>view[k])) return null;
   const sun = model?.solar[view.season];
@@ -68,14 +85,13 @@ export function AnalysisInk({state,view,model,w,h,mPerPx}:{
   const points = (ps:Pair[])=>ps.map(([x,y])=>x*w+','+y*h).join(' ');
   const water='#005c95', shade='#523980';
   const scale=Math.min(w,h)/640;
-  const roofs=state.zones.filter(z=>z.feature==='house' && z.points.length>=3);
+  const roofs=tracedRoofs({state,w,h,mPerPx,house});
   const label = (x:number,y:number,text:string) => <text x={x} y={y} textAnchor="middle" fill="#102f2c" stroke="white"
     strokeWidth={3*scale} paintOrder="stroke" fontWeight="bold" fontSize={13*scale}>{text}</text>;
   return <g pointerEvents="none" opacity={view.opacity/100} data-analysis="true">
-    {(view.shade || view.water) && roofs.map(z=>{
-      const center=z.points.reduce(([x,y],[a,b])=>[x+a*w/z.points.length,y+b*h/z.points.length] as Pair,[0,0] as Pair);
-      const area=ringAreaOf(z.points)*w*h*mPerPx*mPerPx;
-      return <g key={z.id}>
+    {(view.shade || view.water) && roofs.map((z,index)=>{
+      return <g key={index}>
+        <title>{'Roof footprint ≈ '+z.area}</title>
         {shift!==null && shift!==0 && <g fill={shade} opacity=".42">
           {/* Project the walls as well as the roof so low winter sun cannot leave a gap. */}
           <polygon transform={'translate(0 '+shift+')'} points={points(z.points)}/>
@@ -86,7 +102,6 @@ export function AnalysisInk({state,view,model,w,h,mPerPx}:{
         </g>}
         <polygon points={points(z.points)} fill={view.water?water:shade} fillOpacity=".12" stroke={view.water?water:shade}
           strokeWidth={2*scale} strokeDasharray={z.status==='proposed'?'6 3':undefined}/>
-        {view.water && area>0 && Number.isFinite(area) && label(center[0],center[1]+16*scale,'≈ '+Number(area.toFixed(1))+' m²')}
       </g>;
     })}
     {view.water && state.lines.filter(l=>['pipe','drip','swale','greywater'].includes(l.kind)).map(l=>
