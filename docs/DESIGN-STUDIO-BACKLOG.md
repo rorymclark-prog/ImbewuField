@@ -6,9 +6,10 @@ The shared copy is on `codex/design-studio-backlog` until incorporated into `mai
 
 ## Priorities
 
-| ID | Status on 29 December 2026 | What the grower should see |
+| ID | Status on 30 December 2026 | What the grower should see |
 | --- | --- | --- |
-| DS-01 | Verify [#1507](https://github.com/rorymclark-prog/ImbewuField/pull/1507) first | Water and contour information when opening 03 Water |
+| **DS-02A** | **P0 · Do first · 30 December 2026** | Open a saved design over a chosen drone photo on the full Studio canvas |
+| DS-01 | Verify [#1507](https://github.com/rorymclark-prog/ImbewuField/pull/1507) | Water and contour information when opening 03 Water |
 | DS-02 | Verify #1507 in Studio and hosted MCP | Independent analysis layers on saved and future designs |
 | DS-03 | Check coverage in #1507 | Consistent seasonal winds and editable sector questions |
 | DS-04 | Check existing controls | Quick switching between dated photos and satellite imagery |
@@ -18,6 +19,15 @@ The shared copy is on `codex/design-studio-backlog` until incorporated into `mai
 | DS-08 | New · Water view | Find saved site observations in Studio and link a note to a roof without tracing a gutter |
 
 ## Acceptance checks
+
+### DS-02A · P0 · Show the saved layout on the chosen aerial
+
+- Owner priority for the coding chat. Take this next ahead of other Studio features. Check for overlapping work before starting. Record branch, PR and preview here when picked up.
+- Reproduce with two distinct versions on a test garden. Open a historical working drawing, select a later drone flight and open a saved future layout. Today only the tiny Versions preview changes. The main canvas still shows the historical drawing and Restore can be disabled. Switching layers cannot select a version.
+- Open the selected version read-only at full size from Versions and from a combined versionId and flight link. Keep both selections on reload. Use the saved version’s geometry and registered photo alignment. Show the version name, flight date, read-only state and a clear return to the working drawing. Explain missing or incompatible data instead of silently showing the wrong drawing.
+- Viewing must work while editing is locked. No restore, background change, writes to the garden or crop plan, or silent unlocking. Keep the separate editing issue in DS-02.
+- Verify visually on split-screen and desktop. Confirm the full-size 05 Zones polygons AND 06 Planting beds and teaching path over the dated photo, with pan, zoom and layer toggles. Check that the working drawing and originals remain unchanged. Compare against the same saved version’s photo export. Test a second garden and the hosted MCP link. Use no client data in repository fixtures or screenshots.
+- Report when ready for the design chat to verify the real saved proposal privately. A thumbnail, exported image or passing test suite alone does not close this item.
 
 ### DS-01 · Water and contours
 
