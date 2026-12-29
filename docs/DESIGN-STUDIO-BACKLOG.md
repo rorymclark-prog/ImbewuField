@@ -28,6 +28,7 @@ The shared copy is on `codex/design-studio-backlog` until incorporated into `mai
 
 ### DS-02 · Analysis layers and rollback
 
+- Reproduce with a historical working map, a saved proposal containing Zones 0–5 and a later registered flight. Opening the version shows a thumbnail without the photo. Closing it returns to the working geometry even with Zones enabled. Let growers open that version read-only at full size on the chosen flight, switch to 05 Zones, zoom and compare. Keep the active version name and photo date visible. Verify the polygons match the version-specific Zones export, including Zone 5, with no restore, autosave, crop change or background replacement.
 - Toggle Sector, Water, Shade and Contours independently over a historical version and a future design. Check opacity, hide all and return to the previous view. Verify geometry and the working revision remain unchanged after viewing another version.
 - Show the season, time and height assumptions for shade. Distinguish a photographed shadow from modelled seasonal shade.
 - Check hosted MCP discovery and actual calls separately from the web release. Verify version-specific view links, preview of analysis questions, approval and saved-copy recovery on test drawings.
