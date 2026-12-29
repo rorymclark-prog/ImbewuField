@@ -742,3 +742,26 @@ test('a local record edit cannot bless stale assumptions merely by queueing a ne
     assert.match(screen.text(), /The saved plan changed or could not be checked/);
   } finally { await screen.dispose(); }
 });
+
+test('switching tabs or unrelated storage activity during debounce preserves the queued edit only while the saved book is unchanged', async () => {
+  for (const external of [false, true]) {
+    const screen = await mount('KE', { auto: false });
+    try {
+      const editor = screen.boundaries('ProductionRecordsEditor')[0].props['data-props'];
+      const product = editor.products.find((item: { iconKey: string }) => item.iconKey === `crop:${crop.key}`);
+      await act(async () => editor.onProductionRecordsChange([{ id: 'pending', siteId, sourceIconKey: product.iconKey,
+        label: product.label, date: { year: 2026, month: 11 }, quantity: 0, unit: 'kg', status: 'actual', provenance: 'fictional-example' }]));
+      const newer = { ...fixturePlan, updatedAt: 300, plantings: [] };
+      if (external) screen.replaceSavedRaw(JSON.stringify(newer));
+      await act(async () => { window.dispatchEvent(new Event('storage')); window.dispatchEvent(new Event('focus')); });
+      await screen.flushSave();
+      if (external) {
+        assert.match(screen.text(), /The saved plan changed or could not be checked/);
+        assert.deepEqual(JSON.parse(screen.savedRaw()), newer);
+      } else {
+        assert.equal(JSON.parse(screen.savedRaw()).productionRecords?.[0]?.id, 'pending');
+        assert.doesNotMatch(screen.text(), /The saved plan changed or could not be checked/);
+      }
+    } finally { await screen.dispose(); }
+  }
+});

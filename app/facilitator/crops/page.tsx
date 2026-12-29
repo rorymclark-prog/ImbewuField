@@ -1449,6 +1449,7 @@ function FacilitatorCropsPageInner() {
     const base = planWriteBase.current;
     if (!base || !cropPlanWriteAdmissionMatches(base.admission, base.planKey, base.token)) { setPlanSaveConflict(true); return; }
     saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
       if (!base || planWriteBase.current !== base || !plannerActorIsCurrent(base.owner, base.sample)) return;
       // Local edits cannot re-authorise a stale book: compare the loaded/saved
       // base, not whatever happens to be stored when a later timer is queued.
@@ -1470,7 +1471,15 @@ function FacilitatorCropsPageInner() {
   function refreshAdmittedStoredPlan() {
     const base = planWriteBase.current;
     if (!plan || !base) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+    // Switching tabs and unrelated storage events also trigger this check.
+    // Leave the pending edit with its original timer only while that same
+    // account, editing lease and saved book still authorise the write.
+    if (saveTimer.current && JSON.stringify(plan) !== base.planKey
+      && plannerActorIsCurrent(base.owner, base.sample)
+      && cropPlanWriteAdmissionMatches(base.admission, base.planKey, base.token)
+      && base.token !== null && cropPlanWriteToken() === base.token
+      && planWriteBase.current === base) return;
+    if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
     // A newly acquired lease can refresh a clean view. It cannot turn edits
     // based on an older or unreadable book into authorised current records.
     if (!plannerActorIsCurrent(base.owner, base.sample) || !cropPlanWriteCandidateIsLossless(plan)
@@ -1500,7 +1509,15 @@ function FacilitatorCropsPageInner() {
   }
   useEffect(() => {
     const changed = () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+      // A revoked lease must cancel the old callback synchronously, even
+      // if another tab releases its lock before React gets to render.
+      const base = planWriteBase.current;
+      if (saveTimer.current && (!base || !plannerActorIsCurrent(base.owner, base.sample)
+        || !cropPlanWriteAdmissionMatches(base.admission, base.planKey, base.token)
+        || base.token === null || cropPlanWriteToken() !== base.token)) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
       setPlanStorageRevision(value => value + 1);
     };
     const events = [CROP_PLAN_CHANGED_EVENT, CROP_PLAN_STORAGE_EVENT, 'storage', 'focus'];
@@ -3071,8 +3088,8 @@ function FacilitatorCropsPageInner() {
       )}
 
       {rivierUitsigPractice
-        ? <details className="flex-shrink-0 px-3 text-xs md:px-5"><summary className="cursor-pointer py-1">Practice workspace · Site updates</summary><SavedSiteUpdates onPlaces={refreshCountryPlaces} /></details>
-        : <SavedSiteUpdates onPlaces={refreshCountryPlaces} />}
+        ? <details className="flex-shrink-0 px-3 text-xs md:px-5"><summary className="cursor-pointer py-1">Practice workspace · Site updates</summary><SavedSiteUpdates cropPlanner onPlaces={refreshCountryPlaces} /></details>
+        : <SavedSiteUpdates cropPlanner onPlaces={refreshCountryPlaces} />}
       {countrySaveNotice?.siteId === surveySiteId && <p role={countrySaveNotice.rejected ? 'alert' : 'status'} className="flex-shrink-0 px-3 py-2 font-sans text-sm md:px-5">{countrySaveNotice.message}</p>}
       <AssistantCropProposalReview siteId={canonicalCoordinateSiteId(canvasSiteParam)} beds={beds} prepare={prepareCropProposal} />
       {loading ? (
