@@ -619,6 +619,7 @@ function EmptyState() {
   );
 }
 
+const DesignVersions = React.lazy(() => import('@/components/design/DesignVersions'));
 const GardenOptions = React.lazy(() => import('@/components/design/GardenOptions'));
 
 function DesignStudioInner() {
@@ -652,6 +653,11 @@ function DesignStudioInner() {
   const fieldEditActor = useMemo(() => ({ owner: fieldEditSample ? null : user?.uid ?? null, sample: fieldEditSample, loading: authLoading }),
     [authLoading, user?.uid, fieldEditSample]);
   const params = useSearchParams();
+  const [versions, setVersions] = useState<string | null>(null);
+  const versionLink = params.get('versionId');
+  useEffect(() => {
+    setVersions(versionLink);
+  }, [versionLink, user?.uid, params.get('lat'), params.get('lon')]);
   const latRaw = params.get('lat');
   const lonRaw = params.get('lon');
   // Number(null) === 0 — a missing param must NOT masquerade as latitude 0 / longitude 0
@@ -3200,6 +3206,17 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
   // Saved-place name (effect-resolved) with coordinates as the fallback.
   const siteName = placeName ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   const stepName = (step: WizardStep) => isZulu ? translatedDesignStepLabel(t, step) : step === 'glossy' ? 'Preview & Export' : STEP_LABELS[step];
+  const versionOwner = !rivierPractice && !fieldEditSample && !authLoading && user &&
+    reviewReady?.uid === user.uid && reviewReady.siteId === siteId && canvasState?.siteId === siteId
+    ? user.uid : null;
+  function closeVersions() {
+    setVersions(null);
+    if (versionLink) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('versionId');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  }
   const phoneRivierOverview = rivierPractice && isPhone && canvasState?.step === 'review';
 
   return (
@@ -3224,6 +3241,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           owner={fieldEditActor.owner} locked={geometryLock || fieldEditSample} refs={refLayers}
           state={canvasState?.siteId === siteId ? canvasState : null} frame={frame} change={handleChange}
           loading={authLoading || (!!fieldEditActor.owner && (reviewReady?.uid !== fieldEditActor.owner || reviewReady?.siteId !== siteId))} />
+      </Suspense>}
+      {versionOwner && canvasState && versions !== null && reviewToken === null && <Suspense fallback={null}>
+        <DesignVersions key={JSON.stringify([versionOwner,siteId,versions])} uid={versionOwner} state={canvasState}
+          siteName={siteName} requested={versions} locked={geometryLock || !saved || !!saveError}
+          close={closeVersions} change={(update, done, reject) => handleChange(update, () => {
+            queueMicrotask(() => { setSelectedIds([]); setTool('select'); done(); });
+          }, reject)} />
       </Suspense>}
       {/* Header */}
       <header
@@ -3270,6 +3294,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           <LessonLink id="design:overview" label={tr('Learn', 'Funda')} />
         </span>
         <span style={{ marginLeft: 'auto' }} />
+        {versionOwner && <button type="button" onClick={() => setVersions('')}
+          style={{flexShrink:0, minHeight:isPhone ? 44 : 32, padding:'5px 12px', borderRadius:10,
+            border:'1px solid rgba(31,77,43,0.20)', background:PAPER, color:GREEN, fontSize:13,
+            cursor:'pointer', fontWeight:800}}>{tr('Versions', 'Izinguqulo')}</button>}
         {canvasState && canvasState.step !== 'glossy' && (
           <button
             type="button"

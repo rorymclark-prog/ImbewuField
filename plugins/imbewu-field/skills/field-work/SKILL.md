@@ -305,6 +305,26 @@ dates and gaps. `get_project_workflow` lists the reference templates. Use the
 exact templateId for steps and evidence requirements. Templates do not create
 a project or establish local suitability.
 
+## Keep multiple designs for one garden
+
+For a separate AI exploration, an original and a collaborative layout, use
+`list_design_versions` and `get_design` with the chosen versionId. Identify
+the exact version by name and time. A question about options never grants
+permission to save. For an explicitly requested checkpoint, preview
+`save_design_version` against the working revision. To build an alternative
+use `add_design_features`, `move_proposed_items` or `reshape_proposed_features`
+with alternative {name, fromVersionId}. Omit fromVersionId only to start from
+the working design. Use the exact source revision and keep alternative on
+every preview, save and retry. Each save creates a new copy. Group compatible
+changes together, preview before applying, and use the new versionId and
+revision for the next change. Direct edits do not apply to named copies.
+Never substitute an edit to the working design if the host lacks these tools.
+Verify the copy and the unchanged original. Offer the returned Studio link
+or `export_design_drawing` with versionId and SVG. Restore is the owner's
+choice in Studio under Versions. It makes a backup before editing. Photos,
+site survey and crop plans stay with the garden. Reports use the working
+design unless the tool explicitly accepts a versionId.
+
 ## Talk through a design or carry out a request
 
 Treat spoken and typed instructions alike. A question or a request to compare
@@ -317,7 +337,7 @@ amount is ambiguous, ask one focused question. Never guess which tree.
 
 Only the signed-in owner can turn on **Save requested design changes**.
 When `get_connection` returns an integer directDesignRevision, canEditDesign
-is true and the user clearly instructs you to make the change, use
+is true and the user clearly instructs you to edit the working design, use
 `move_proposed_items` or `add_design_features` with that directDesignRevision,
 apply=true, the latest expectedRevision, a fresh retryKey and no previewId.
 Only proposals qualify. Group the requested trees and windbreak line together.

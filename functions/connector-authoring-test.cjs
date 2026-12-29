@@ -292,6 +292,70 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       await call(reshape,{...proposal,retryKey:'same-redraw-shapes',expectedRevision:result.revision},true);
     }
 
+    {
+      const current = await call('get_design', { siteId });
+      const liveJson = (await ref.get()).data().designCanvasJson;
+      const snapshot = { siteId, name: 'Existing layout', expectedRevision: current.revision, retryKey: 'existing-layout' };
+      const preview = await call('save_design_version', snapshot);
+      assert.equal(preview.name, snapshot.name);
+      assert.equal(preview.liveDesignChanged, false);
+      assert.deepEqual((await call('list_design_versions', { siteId })).versions, []);
+      await call('save_design_version', { ...snapshot, name: 'Existing layout\n' }, true);
+      await call('save_design_version', { ...snapshot, name: 'Different name', apply: true, previewId: preview.previewId }, true);
+      await call('save_design_version', { ...snapshot, expectedRevision: moved.revision }, true);
+      const placesRef = db.doc('user_map_data/' + user.id + '/data/places');
+      const placeData = (await placesRef.get()).data();
+      const replaced = placeData.places.map(place =>
+        `site:${place.lat.toFixed(5)},${place.lon.toFixed(5)}` === siteId ? { ...place, id: 'replacement-site-id' } : place);
+      try {
+        await placesRef.set({ ...placeData, places: replaced });
+        await call('save_design_version', { ...snapshot, apply: true, previewId: preview.previewId }, true);
+      } finally { await placesRef.set(placeData); }
+      const originalVersion = await save('save_design_version', snapshot);
+      assert.equal(new URL(originalVersion.studioUrl).searchParams.get('versionId'), originalVersion.versionId);
+      assert.equal(originalVersion.revision, current.revision);
+      const shortlist = await call('list_design_versions', { siteId });
+      assert.deepEqual(shortlist.versions.map(row => row.id), [originalVersion.versionId]);
+      await call('list_design_versions', { siteId: siteA }, true);
+      await call('get_design', { siteId: siteA, versionId: originalVersion.versionId }, true);
+      await call('get_design', { siteId, versionId: 'a'.repeat(64) }, true);
+      const existing = await call('get_design', { siteId, versionId: originalVersion.versionId, section: 'positions' });
+      const movedBed = existing.features.find(row => row.itemId === added.changed[1]);
+      assert.equal(movedBed.x, 0.5);
+      const forkRequest = { siteId, source, retryKey: 'moved-bed-alternative', expectedRevision: originalVersion.revision,
+        alternative: { name: 'Beds near tank', fromVersionId: originalVersion.versionId },
+        moves: [{ itemId: movedBed.itemId, at: { x: 0.45, y: 0.6 } }] };
+      const fork = await save('move_proposed_items', forkRequest);
+      const child = await call('get_design', { siteId, versionId: fork.versionId, section: 'positions' });
+      assert.equal(child.features.find(row => row.itemId === movedBed.itemId).x, 0.45);
+      assert.deepEqual(await call('get_design', { siteId, versionId: originalVersion.versionId, section: 'positions' }), existing);
+      await call('move_proposed_items', { ...forkRequest, retryKey: 'stale-alternative-source', expectedRevision: fork.revision }, true);
+
+      const addition = await save('add_design_features', { siteId, source, expectedRevision: fork.revision, retryKey: 'add-to-version',
+        alternative: { name: 'Bench by the beds', fromVersionId: fork.versionId },
+        items: [{ defId: 'bench', status: 'proposed', at: { x: 0.35, y: 0.65 } }] });
+      // Resolve the actual pipe. Changes also include other geometry, and batch
+      // ordering must not decide which feature a version is testing.
+      const pipeId = JSON.parse(liveJson)[siteId].lines.find(row => row.kind === 'pipe').id;
+      const reroute = await save('reshape_proposed_features', { siteId, source, expectedRevision: current.revision,
+        retryKey: 'reroute-as-version', alternative: { name: 'Short pipe route' },
+        traces: [{ section: 'lines', featureId: pipeId, points: [{ x: 0.3, y: 0.3 }, { x: 0.5, y: 0.3 }] }] });
+      assert.equal((await call('get_design', { siteId, versionId: addition.versionId })).items, current.items + 1);
+      assert.deepEqual((await call('get_design', { siteId, versionId: reroute.versionId, section: 'lines' })).features.find(row => row.id === pipeId).points,
+        [[0.3, 0.3], [0.5, 0.3]]);
+      const svg = await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision });
+      assert.match(svg.svg, /<svg/);
+      await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision, format: 'picker' }, true);
+      assert.equal((await ref.get()).data().designCanvasJson, liveJson);
+      assert.deepEqual(await call('get_design', { siteId }), current);
+
+      try {
+        await placesRef.set({ ...placeData, places: replaced });
+        await call('get_design', { siteId, versionId: fork.versionId }, true);
+        await call('save_design_version', { ...snapshot, apply: true, previewId: preview.previewId }, true);
+      } finally { await placesRef.set(placeData); }
+    }
+
     const produce = { crop: 'Fixture', quantity: 2, unit: 'crates' };
     const date = '2025-01-10T12:00:00Z';
     await save('record_harvest', { ...produce, loggedAt: date, retryKey: 'confirmed-harvest' });

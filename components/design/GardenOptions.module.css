@@ -4,6 +4,14 @@
   background: #fffef9; color: #1d382b; overflow: auto; overscroll-behavior: contain;
   box-shadow: 0 15px 65px #0e241d40; font: 16px/1.45 system-ui,sans-serif;
 }
+.versionsList { display:grid; gap:6px; max-height:34dvh; overflow:auto; }
+@media (max-width:720px) {
+  .review.versions .map { min-height:150px; }
+  .review.versions .map svg { max-height:23dvh; }
+  .review.versions .details p { margin:6px 0; }
+  .review.versions .versionsList { max-height:25dvh; }
+  .review.versions footer { position:static; }
+}
 .review::backdrop { background: #122a20ad; }
 .review header, .review footer, .bar, .bar div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .review header, .bar { justify-content: space-between; }

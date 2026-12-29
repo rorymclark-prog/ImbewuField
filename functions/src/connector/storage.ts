@@ -66,13 +66,18 @@ export class ConnectorStorage {
       fail('Review the connection before editing.',403);
     await checkGarden(this,grant,siteId,tx);
   }
-  async once(c: Context, key: string, operation: string, input: object, run: (tx: Transaction) => Promise<object>) {
+  async once(c: Context, key: string, operation: string, input: object, run: (tx: Transaction) => Promise<object>,
+    checkReplay?: (tx: Transaction, result: object) => Promise<void>) {
     identifier(key);
     const ref = this.ref('receipts', `${c.grant.uid}:${operation}:${key}`);
     const fingerprint = hash(JSON.stringify(input));
     return this.db.runTransaction(async tx => {
       const old = (await tx.get(ref)).data();
-      if (old) { if (old.fingerprint !== fingerprint) fail('This retry key was already used for a different request.', 409); return old.result as object; }
+      if (old) {
+        if (old.fingerprint !== fingerprint) fail('This retry key was already used for a different request.', 409);
+        if (checkReplay) await checkReplay(tx, old.result as object);
+        return old.result as object;
+      }
       const currentGrant = (await tx.get(this.ref('grants', c.grantId))).data();
       const currentProfile = (await tx.get(this.db.doc(`profiles/${c.grant.uid}`))).data();
       if (!currentProfile || (currentProfile.org_id ?? null) !== c.grant.orgId) fail('Organisation membership changed. Reconnect.', 401);

@@ -257,6 +257,16 @@ async function tool(client, name, args = {}, expectError = false) {
     const registration = await tool(client, 'prepare_photo_registration', { siteId: fixture.siteA, assetId: finished.assetId, expectedRevision: currentDesign.revision, controls: [{source:[0,0],target:[0,0]},{source:[4000,0],target:[960,0]},{source:[0,3000],target:[0,640]}], note: 'Synthetic corner fit for connector testing, not an alignment claim about the real historical site.', retryKey: 'test-registration' });
     ok(registration.status === 'needs-visual-review' && registration.rmsPixels < 1e-8, 'registration persists as an explicitly unverified historical draft');
     const registrations = await tool(client, 'list_photo_registrations', { siteId: fixture.siteA }); ok(registrations.registrations.length === 1, 'historical draft is discoverable after save');
+    const aligned = await tool(client, 'get_site_imagery', { siteId:fixture.siteA, source:'registered-photo',
+      registrationId:registrations.registrations[0].id, expectedRevision:currentDesign.revision });
+    assert.equal(aligned.sha256,sha);
+    assert.equal(aligned.revision,currentDesign.revision);
+    assert.equal(aligned.status,'needs-visual-review');
+    for (const [axis, expected] of [['x',[1,0,0]],['y',[0,1,0]]]) {
+      assert.equal(aligned.photoToStudio[axis].length,3);
+      assert(aligned.photoToStudio[axis].every((n,i) => Math.abs(n-expected[i]) < 1e-8),
+        'the full-frame photo and drawing agree at all control points');
+    }
     ok((await tool(client, 'get_design', { siteId: fixture.siteA })).revision === currentDesign.revision, 'registration never moves the saved design');
     await db.doc('render_jobs/connector-progress-fixture').set({ uid: 'connector-a', siteId: fixture.siteA, status: 'running', engine: 'gemini', sheets: [{key:'base',label:'Existing Site',status:'running'}] });
     // An unrelated garden must not fill a whole page or leak its cursor to a selected garden.

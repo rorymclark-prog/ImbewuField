@@ -21,6 +21,7 @@ import {
   type StudioFrame,
 } from '../../../lib/studio-projection';
 import { edit, revision, savedPlace, selected, type Tool } from './authoring';
+import { alternative, checkDesignVersionReplay, designVersion, listDesignVersions, saveDesignVersion, versionName, withDesignVersions } from './design-versions';
 import { fail, hash, record } from './policy';
 import type { ConnectorStorage, Context } from './storage';
 
@@ -327,6 +328,10 @@ export function positionFor(row: Row) {
 export function designPositions(raw: unknown, siteId: string, offset: number, limit: number) {
   const state = readAll(raw ?? '{}')[siteId];
   if (!state) fail('This site has no saved canvas design.', 404);
+  return canvasPositions(state, siteId, offset, limit);
+}
+
+export function canvasPositions(state: Canvas, siteId: string, offset: number, limit: number) {
   frameFor(state, siteId);
   return {
     revision: content(state),
@@ -334,6 +339,12 @@ export function designPositions(raw: unknown, siteId: string, offset: number, li
     features: state.items.slice(offset, offset + limit).map(positionFor),
     nextOffset: offset + limit < state.items.length ? offset + limit : null,
   };
+}
+
+export function parseVersionCanvas(canvasJson: string, siteId: string): Canvas {
+  const state = JSON.parse(canvasJson) as Canvas;
+  frameFor(state, siteId);
+  return state;
 }
 
 export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string, media: ConnectorMedia) {
@@ -344,6 +355,22 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     if (state) frameFor(state, id);
     return { site, state };
   };
+  tool('list_design_versions', 'List private named Studio versions for one authorised garden. The current drawing is separate.',
+    'field:read', selected, false, ({ siteId }, c) => listDesignVersions(store, c, siteId, origin));
+  edit(tool, store, 'save_design_version', 'Save the current synchronised drawing as a new named version. Does not change the current drawing, its photos or the crop plan.',
+    'field:design', { ...selected, name: versionName, expectedRevision: revision }, async (a, c, tx) => {
+      const uid = c.grant.uid;
+      const place = await savedPlace(store, tx, uid, a.siteId);
+      const snap = await tx.get(store.map(uid, 'design_canvas'));
+      const state = readAll(snap.exists ? snap.data()?.designCanvasJson : '{}')[a.siteId];
+      if (!state || content(state) !== a.expectedRevision)
+        fail('The current drawing changed. Read it again before saving a version.', 409);
+      frameFor(state, a.siteId);
+      return saveDesignVersion(store, tx, uid, place, origin, a, state);
+    }, {
+      previewBinding: async (a, c, tx) => (await savedPlace(store, tx, c.grant.uid, a.siteId)).id,
+      checkReplay: (a, c, tx, result) => checkDesignVersionReplay(store, a.siteId, c, tx, result),
+    });
   tool(
     'get_design_catalogue',
     'List Studio cards, routes and proposed trees. Supply siteId to screen against the recorded biome. Also read get_site_conditions before suggesting a windbreak.',
@@ -481,11 +508,22 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
 
   tool(
     'export_design_drawing',
-    'Export a saved design. Default SVG uses drawing coordinates without imagery. Picker marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
+    'Export a saved design. Default SVG uses drawing coordinates without imagery and accepts a named version ID. Picker marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
     'field:read',
-    { ...selected, expectedRevision: revision, format: z.enum(['svg', 'picker', 'map']).default('svg'), ...mapInput },
+    { ...selected, expectedRevision: revision, versionId: revision.optional(), format: z.enum(['svg', 'picker', 'map']).default('svg'), ...mapInput },
     false,
     async (a, c) => {
+      if (a.versionId) {
+        if (a.format !== 'svg' || a.sheet || a.registrationId || a.rainfall)
+          fail('Choose an SVG drawing without imagery for a named version.', 422);
+        return withDesignVersions(store, c, a.siteId, async (tx, uid, place) => {
+          const { entry, canvasJson } = await designVersion(store, tx, uid, a.siteId, place, a.versionId);
+          if (a.expectedRevision !== entry.revision) fail('Read this version before exporting.', 409);
+          const drawing = exportDrawing(parseVersionCanvas(canvasJson, a.siteId));
+          return { versionId: entry.id, revision: entry.revision, coordinateSpace: 'drawing', counts: drawing.counts,
+            mime: 'image/svg+xml', svg: drawing.svg };
+        });
+      }
       const { site, state } = await load(c, a.siteId);
       if (!state || content(state) !== a.expectedRevision)
         fail('Read the current Studio design before exporting.', 409);
@@ -506,17 +544,28 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     }
   );
 
-  const change = (name: string, description: string, schema: z.ZodRawShape) => {
+  const change = (name: string, description: string, schema: z.ZodRawShape, canFork = false) => {
     edit(tool, store, name, description, 'field:design', schema, async (a, c, tx) => {
       const uid = c.grant.uid;
       const place = await savedPlace(store, tx, uid, a.siteId);
       const ref = store.map(uid, 'design_canvas');
-      const snap = await tx.get(ref);
-      const all = readAll(snap.exists ? snap.data()?.designCanvasJson : '{}');
-      const old = all[a.siteId];
+      const fromVersionId = a.alternative?.fromVersionId;
+      let all: Record<string, Canvas> = {};
+      let old: Canvas | undefined;
+      let sourceRevision = 'new';
+      if (fromVersionId) {
+        const { canvasJson, entry } = await designVersion(store, tx, uid, a.siteId, place, fromVersionId);
+        old = parseVersionCanvas(canvasJson, a.siteId);
+        sourceRevision = entry.revision;
+      } else {
+        const snap = await tx.get(ref);
+        all = readAll(snap.exists ? snap.data()?.designCanvasJson : '{}');
+        old = all[a.siteId];
+        if (old) sourceRevision = content(old);
+      }
       if (!old && Object.prototype.hasOwnProperty.call(all, a.siteId))
         fail('The existing design cannot be read safely. Review it in Studio.', 409);
-      if ((old ? content(old) : 'new') !== a.expectedRevision)
+      if (sourceRevision !== a.expectedRevision)
         fail('Design changed. Read the current revision before editing.', 409);
       const state: Canvas = old ?? {
         siteId: a.siteId,
@@ -618,7 +667,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       const studioUrl = origin + '/design?lat=' + place.lat + '&lon=' + place.lon;
       const preview = {
         siteId: a.siteId,
-        studioUrl,
+        ...(a.alternative ? {} : { studioUrl }),
         baseRevision: a.expectedRevision,
         changes: changed,
         created: !old,
@@ -631,6 +680,11 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       const previous = Date.parse(state.updatedAt);
       state.updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
       state.rev = (state.rev ?? 0) + 1;
+      if (a.alternative) {
+        const saved = await saveDesignVersion(store, tx, uid, place, origin,
+          { ...a, name: a.alternative.name }, state);
+        return a.apply ? { ...saved, changed: changed.map(row => row.id) } : { ...preview, ...saved, fromVersionId };
+      }
       all[a.siteId] = state;
       const json = JSON.stringify(all);
       if (Buffer.byteLength(json) > 900_000) fail('Design storage is full. Nothing was saved.', 413);
@@ -643,7 +697,12 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         rev: state.rev,
         changed: changed.map((r) => r.id),
       };
-    });
+    }, canFork ? {
+      previewBinding: async (a, c, tx) => a.alternative ? (await savedPlace(store, tx, c.grant.uid, a.siteId)).id : undefined,
+      checkReplay: async (a, c, tx, result) => {
+        if (a.alternative) await checkDesignVersionReplay(store, a.siteId, c, tx, result);
+      },
+    } : undefined);
   };
   change(
     'create_design',
@@ -658,7 +717,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
   change(
     'add_design_features',
     'Add proposed trees, infrastructure, ground areas, zones and routes (including a windbreak) together to an editable design. Use get_design_catalogue. Mark existing and proposed separately.',
-    { ...invariant, ...batch }
+    { ...invariant, ...batch, alternative }, true
   );
   change(
     'align_illustrative_design',
@@ -684,19 +743,20 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
   change(
     'reshape_proposed_features',
     'Preview replacement vertices for standalone proposed lines and areas using ordered drawing or geographic points. Keeps original IDs, widths, labels and status. Excludes boundaries, measured levels and generated field blocks. Include the optional SVG to inspect the proposed layout.',
-    { ...invariant, includeDrawing:z.boolean().default(false),
+    { ...invariant, alternative, includeDrawing:z.boolean().default(false),
       traces:z.array(z.object({ section:z.enum(['lines','zones']), featureId:z.string().min(1).max(160),
-        points:z.array(point).min(2).max(200) }).strict()).min(1).max(12) }
+        points:z.array(point).min(2).max(200) }).strict()).min(1).max(12) }, true
   );
   change(
     'move_proposed_items',
     'Move standalone proposed trees or infrastructure to reviewed centres. Preserve species and measurements. Recorded features and field blocks stay fixed.',
     {
       ...invariant,
+      alternative,
       moves: z
         .array(z.object({ itemId: z.string().min(1).max(160), at: point }).strict())
         .min(1)
         .max(50),
-    }
+    }, true
   );
 }
