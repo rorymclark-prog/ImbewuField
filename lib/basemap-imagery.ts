@@ -256,7 +256,7 @@ export async function fetchBasemapForFrame(
   frame: BasemapFrame,
   mapboxUrl: string,
   fetchMapbox: (url: string) => Promise<string>,
-  requireComplete = false,
+  requireComplete: boolean | 'comparison' = false,
 ): Promise<string> {
   if (satelliteProvider() === ESRI_PROVIDER) {
     // Phone-grade devices stitch at @1x (lib/device-grade.ts): the tile canvas and the decoded
@@ -288,6 +288,27 @@ export async function fetchStudioBasemap(
   }
 }
 
+export class ComparisonTileError extends Error {}
+
+export async function retryComparisonTile(url: string): Promise<Blob> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(url, { cache: 'reload', credentials: 'omit', signal: controller.signal });
+    if (res.ok && res.headers.get('content-type')?.startsWith('image/')) return await res.blob();
+    const error = await res.json().catch(() => null);
+    const code = error?.error?.code ?? res.status;
+    if ([401,403,498,499].includes(code))
+      throw new ComparisonTileError('Esri denied access. The site administrator should check the ArcGIS key and allowed websites.');
+    if (code === 429)
+      throw new ComparisonTileError('Esri has reached a request limit. Try again later.');
+    throw new ComparisonTileError('Esri returned no image for part of this view. The previous map is unchanged.');
+  } catch (error) {
+    if (error instanceof ComparisonTileError) throw error;
+    throw new ComparisonTileError('Could not reach Esri. Check the connection and retry. The previous map is unchanged.');
+  } finally { clearTimeout(timeout); }
+}
+
 /**
  * Stitch the Esri tiles covering a frame into one data URL matching the Mapbox still it replaces.
  *
@@ -305,7 +326,7 @@ export async function fetchEsriBasemapDataUrl(
   imgW: number,
   imgH: number,
   pixelRatio = 2,
-  requireComplete = false,
+  requireComplete: boolean | 'comparison' = false,
 ): Promise<string> {
   // Refuse before touching the network, not after. Firing tile requests with no token either 403s
   // or — worse — is accepted by some other tier, which would put the app back in the noncommercial
@@ -336,11 +357,22 @@ export async function fetchEsriBasemapDataUrl(
       img.src = url;
     });
 
+  async function tile(url: string) {
+    const initial = await load(url);
+    if (initial || requireComplete !== 'comparison') return initial;
+    // A previous broken <img> can be served immediately from the browser cache.
+    // Retry just the missing tiles once. Never show a signed URL in a message.
+    const blob = await retryComparisonTile(url);
+    const local = URL.createObjectURL(blob);
+    try { return await load(local); }
+    finally { URL.revokeObjectURL(local); }
+  }
+
   const jobs: Promise<boolean>[] = [];
   for (let ty = plan.ty0; ty <= plan.ty1; ty++) {
     for (let tx = plan.tx0; tx <= plan.tx1; tx++) {
       jobs.push(
-        load(esriTileUrl(plan.tileZoom, tx, ty, ARCGIS_API_KEY)).then((img) => {
+        tile(esriTileUrl(plan.tileZoom, tx, ty, ARCGIS_API_KEY)).then((img) => {
           if (!img && requireComplete) throw new Error('Satellite tile unavailable');
           if (!img) return false;
           const { dx, dy, dw, dh } = tileDestRect(plan, tx, ty);

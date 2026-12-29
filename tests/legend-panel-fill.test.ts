@@ -12,7 +12,7 @@ import {
   FULL_HEIGHT_LEGEND_MIN_ROWS,
   legendHeightFillRatio,
   legendFooterFontSize,
-  waterBudgetFooterFontSize,
+  fitLegendFooterFontSize,
   legendWrapWords,
   layoutLegendColumn,
   legendMaxFontSize,
@@ -410,8 +410,8 @@ test('a full Water budget leaves room for the phone’s six key rows without shr
   // budget occupied 449px. Keep this tied to what fits, not to one preferred point size.
   const sharedHeight = 939;
   const measuredHeight = (size: number) => size >= 27 ? 785 : size >= 20 ? 518 : 449;
-  const size = waterBudgetFooterFontSize(27, sharedHeight, measuredHeight);
+  const size = fitLegendFooterFontSize(27, sharedHeight, measuredHeight);
   assert.ok(size >= 12 && sharedHeight - measuredHeight(size) >= 399);
-  assert.equal(waterBudgetFooterFontSize(27, sharedHeight, () => 160), 27);
-  assert.equal(waterBudgetFooterFontSize(27, 0, measuredHeight), 12);
+  assert.equal(fitLegendFooterFontSize(27, sharedHeight, () => 160), 27);
+  assert.equal(fitLegendFooterFontSize(27, 0, measuredHeight), 12);
 });

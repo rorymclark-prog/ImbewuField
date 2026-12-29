@@ -176,6 +176,7 @@ import {
   DESIGN_WORKSPACE_MODES,
   reservedDesktopPanelSpace,
   restoreDesignWorkspaceMode,
+  visiblePanelMode,
   restoreDesktopPanelLayout,
   type DesignWorkspaceMode,
   type DesktopPanelLayout,
@@ -1208,12 +1209,16 @@ function DesignStudioInner() {
   }, []);
   // One obvious right-hand Layers panel for Rivier Uitsig across BOTH Simple and All-tools desktop
   // widths down to 960 px; narrower screens and phones use RivierLayers's scrollable drawer.
-  const rivierDock = rivierMap && !isPhone && viewportWidth >= RIVIER_DOCK_MIN_WIDTH;
+  const rivierDock = rivierMap && !isPhone && viewportWidth >= RIVIER_DOCK_MIN_WIDTH && bottomShow.tools;
   const [rivierAdvancedLayers, setRivierAdvancedLayers] = useState<HTMLDivElement | null>(null);
   const [wide, setWide] = useState(true);
   const [alternative, setAlternative] = useState(false);
   const aerial = useRivierSatellite(rivierMap && !safeMode.active && canvasState.step !== 'glossy' ? frame : null, wide, alternative);
-  const effectiveWorkspaceMode: DesignWorkspaceMode = simple ? DEFAULT_DESIGN_WORKSPACE_MODE : workspaceMode;
+  const effectiveWorkspaceMode = visiblePanelMode(simple ? DEFAULT_DESIGN_WORKSPACE_MODE : workspaceMode, bottomShow.tools);
+  const lastPanelStop = useRef<BottomStop>('full');
+  useEffect(() => {
+    if (bottomStop !== 'hidden') lastPanelStop.current = bottomStop;
+  }, [bottomStop]);
   const rivierPanelLayout = rivierDock ? computeRivierDesktopPanelLayout(viewportWidth, desktopPanelLayout, {
       elementsMin: DESKTOP_ELEMENTS_PANEL_MIN,
       elementsMax: DESKTOP_ELEMENTS_PANEL_MAX,
@@ -3648,7 +3653,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               boxShadow: '0 5px 18px rgba(11,18,11,0.14)', backdropFilter: 'blur(8px)',
             }}
           >
-            {DESIGN_WORKSPACE_MODES.map((layout) => (
+            {bottomShow.tools && DESIGN_WORKSPACE_MODES.map((layout) => (
               <button
                 key={layout}
                 type="button"
@@ -3665,6 +3670,16 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                 {layout === 'docked' ? 'Dock' : layout === 'floating' ? 'Float' : 'Tray'}
               </button>
             ))}
+            <button type="button"
+              onClick={() => setBottomStop(bottomShow.tools ? 'hidden' : lastPanelStop.current)}
+              style={{
+                whiteSpace: 'nowrap', minHeight: 34, padding: '4px 9px', borderRadius: 8,
+                border: '1px solid #cad6c9', background: PAPER, color: GREEN,
+                cursor: 'pointer', fontSize: 12, fontWeight: 800,
+              }}
+            >
+              {bottomShow.tools ? tr('Hide panels', 'Fihla amaphaneli') : tr('Show panels', 'Bonisa amaphaneli')}
+            </button>
           </div>
         )}
         {canvasState && frame && canvasState.step === 'glossy' && glossyAutoBlocked ? (
@@ -3746,7 +3761,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           />
         ) : canvasState && frame ? (
           <>
-            {rivierMap && <RivierLayers dock={rivierDock} width={effectiveDesktopPanelLayout.layers}
+            {rivierMap && (isPhone || bottomShow.tools) && <RivierLayers dock={rivierDock} width={effectiveDesktopPanelLayout.layers}
               maxWidth={rivierPanelLayout?.layersMax ?? DESKTOP_LAYERS_PANEL_MAX}
               onAdvancedTarget={simple ? undefined : setRivierAdvancedLayers}
               wide={wide} onWide={setWide} alternative={alternative} onAlternative={canCompareImagery ? setAlternative : undefined}
