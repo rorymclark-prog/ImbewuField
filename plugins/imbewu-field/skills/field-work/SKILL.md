@@ -30,6 +30,15 @@ something the connector can do. For a simple question, answer it directly.
 Use plain language. Distinguish advice, preview, saved work and what still
 needs the grower or a device. Check the actual result before claiming success.
 
+Before answering, check each number and date against a record, a stated
+calculation or an applicable cited source. This includes suggested follow-up
+intervals. Never invent timing to make advice sound specific. If no interval
+is supported, use a repeatable event such as the next comparable watering
+and agree the timing with the grower. State which observation changes the
+advice. For a report, give source titles, publication dates and working links
+in ordinary text outside any writing block as well as citing the claims.
+Do not pass through broken citation tags or internal reference numbers.
+
 ## Choose the right evidence for the person
 
 Recognise the job even in short follow-ups such as “what should I check
