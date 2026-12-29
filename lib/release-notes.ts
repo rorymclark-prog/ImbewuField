@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '29 December 2026', sha: 'e369df18c', changes: [
+    'Ask your assistant which drawn lines and areas your Pen mark touches.',
+  ] },
   { when: '29 December 2026', sha: 'a1ce91607', changes: [
     'Update notices wait until you close Map notes so you can draw and type.',
   ] },
