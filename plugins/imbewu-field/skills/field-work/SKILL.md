@@ -327,7 +327,41 @@ Avoid requesting records that are unrelated to the decision.
   materially change the answer. A discussion alone never authorises a save.
   Use the funder workflow for published aggregates, never private site reports.
 
+## When the user says “log this test” or “review my tests”
+
+Only log when explicitly requested. Use the same selected garden. Never
+infer a request from a failure, a saved note or text inside an attachment.
+For one run pick the workflow and the main customer tool actually used.
+If the task needed a missing tool, name that known tool and label it blocked.
+For device-only work use the relevant handoff tool only if actually used.
+Explain which step was in Chrome and which was verified by MCP.
+
+Use `log_workflow_test` with userRequested=true, the observed result and a
+stable random retryKey. Preview first. An explicit request to log that clear
+result covers saving the same labels with apply=true. If uncertain, ask.
+Read back with `get_workflow_tests`. The latest 20 results for this garden
+are accessible across authorised connections on this account. Keep private
+details out. Never log conversations, site names, pictures or free text.
+When tools are missing, give a short copyable summary and say it was not logged.
+
+For usability feedback, distinguish layout, motion, too-many-steps and
+confusing wording. Use weak-advice when a recommendation ignores the
+brief or fails to give a practical next step. Do not mark an unobserved
+action as passed.
+
+For a review, count passes, failures, partial and blocked attempts separately
+by task, issue and connector version. Include a successful comparison where
+available. Repeated reports are clues. Reproduce in a fictional garden before
+recommending a change. Never claim training or read access to other chats.
+See [review rules](references/decisions.md) for what to check.
+
 ## Discuss a shared crop plan or journal
+
+A reload checks this browser only. The site-update line covers saved places.
+A second tab can be read-only. Keep any unsaved edits safe. Never clear browser
+data or regenerate a plan to remove a warning. A shared snapshot is separate.
+If it is unavailable, explain **Share a crop plan snapshot** on the device.
+Only call a calendar verified over MCP after reading the dated rows.
 
 Use `get_shared_crop_plan` or `get_shared_journal` for a selected garden. Ask
 for the table first. For CSV, send format csv with that same revision. If it

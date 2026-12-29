@@ -90,6 +90,8 @@ const workflows = {
   exchange: task('/exchange', '', 'Explore example listings locally. The exchange is a demonstration.'),
   community: task('/community', '', 'If community is enabled, choose who will see a post and publish from the app.'),
   account: task('/account', '', 'Manage sign-in, subscriptions and privacy in your own account.'),
+  'workflow-tests': task('/connect/imbewu', 'log_workflow_test get_workflow_tests',
+    'Only record a result when the user explicitly requests it. Preview the workflow, tool, outcome and issue. Keep only the latest 20 results per account, organisation and saved garden. Never copy a prompt, garden details or evidence into the log.'),
   feedback: task('/feedback', '', 'Review the exact text before submitting feedback in the app.'),
   international: task('/international', 'get_country_reference', 'Review provisional country evidence and its gaps. A country dossier does not establish local crop planning support.'),
   projects: task('/international/projects', 'get_project_workflow', 'Review grower led project workflows and fictional evidence examples in the app.'),
