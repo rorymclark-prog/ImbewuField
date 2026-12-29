@@ -45,6 +45,13 @@ module.exports = async function accessTests({
     // even on a read-only grant. Never recommend an invisible workflow.
     const first = viewer.getInstructions().slice(0, 480);
     assert.ok(first.includes(viewerAccess.fieldGuide.skill) && first.includes('get_tool_coverage'));
+    assert.match(first, /list_sites for garden work only/);
+    assert.match(viewerAccess.fieldGuide.audience, /published-only/);
+    assert.match(viewerAccess.fieldGuide.research, /without private details/);
+    for (const [task, guard] of [['visit-report', /never infer who/i],
+      ['organisation', /distinct people/], ['funder', /publishedOnly/]]) {
+      assert.match(guide.workflows.find(row => row.task === task).limit, guard);
+    }
     assert.ok(viewerAccess.fieldGuide.workflows.includes('whole-site-plan'));
     for (const key of viewerAccess.fieldGuide.workflows)
       assert.ok(guide.workflows.some(row => row.task === key));
@@ -54,6 +61,12 @@ module.exports = async function accessTests({
       assert.ok(whole.steps.some(step => step.name === name && step.scope === 'field:read'));
     assert.equal(whole.steps.find(step => step.name === 'get_site_conditions').state, 'missing-from-host');
     assert.equal(guide.workflows.find(row => row.task === 'funder').fieldGuide, undefined);
+    // A guide that omits an app-only step could suggest bypassing the device.
+    const manual = require('node:fs').readFileSync(require('node:path').join(__dirname,
+      '../plugins/imbewu-field/skills/field-work/references/decisions.md'), 'utf8');
+    const index = manual.split('## Extension visit')[0].split('## Choose a workflow')[1];
+    const topics = new Set(index.match(/[a-z]+(?:-[a-z]+)*/g));
+    for (const {task} of guide.workflows) assert.ok(topics.has(task), 'Missing workflow in guide: ' + task);
     const steps = guide.workflows.flatMap(g => g.steps);
     const action = name => steps.find(s => s.name === name);
     assert.deepEqual([...new Set(steps.map(a => a.name))].sort(), [...visible].sort());

@@ -53,10 +53,10 @@ const workflows = {
     'Issue invoices and reconcile payments in the invoice book on the device.'),
   learning: task('/student', 'get_my_learning', 'Complete lessons and quizzes in the app.'),
   'visit-report': task('/mentor', 'prepare_field_visit_report',
-    'Use a separate visit permission. Mentors see their current assigned team. People managers see their linked organisation. Counts and printable drafts exclude names, notes and photos.'),
+    'Use a separate visit permission. Mentors see their current assigned team. People managers see their linked organisation. Counts and printable drafts exclude names, notes and photos. Distinguish assignments, people visited and visits. Check the reporting period and current follow-up date. Never infer who needs support from totals.'),
   organisation: task('/ngo', 'get_organization_production prepare_programme_report get_assessment_summary',
-    'Choose a summary, printable HTML or CSV. Use publishedOnly to review the published figures. Organisation role, membership, grants and publication controls still apply.'),
-  funder: task('/funder', 'get_funder_report get_organization_production prepare_programme_report get_assessment_summary', 'Choose production area, observation coverage, training or indicators with the relevant report. Requires an eligible funder and active grants. Only published aggregates and shared indicators may appear.'),
+    'Choose a summary, printable HTML or CSV. Use publishedOnly to review the published figures. Organisation role, membership, grants and publication controls still apply. Separate sessions, attendances and distinct people. Match observations to the project, cutoff, target unit and population. A reporting gap needs verification.'),
+  funder: task('/funder', 'get_funder_report get_organization_production prepare_programme_report get_assessment_summary', 'Choose production area, observation coverage, training or indicators with the relevant report. Requires an eligible funder and active grants. Only published aggregates and shared indicators may appear. For tools that accept publishedOnly set it to true. Start afresh after an internal review. Never infer hidden counts, yield from area or impact from attendance.'),
   operator: task('/account', 'get_platform_health set_ai_map_kill_switch', 'Requires the verified platform operator.'),
   'crop-proposal': task('/facilitator/crops', 'get_design get_planting_calendar prepare_crop_proposal get_crop_proposal_status',
     'Send proposed annual sowings to the device holding the plan. The grower checks the beds and saves in Crop Planner. Confirm the site country and calendar first. No access to the private crop book.'),
@@ -106,6 +106,8 @@ export const fieldGuide = {
   guidedDesign: 'Use prepare_site_visit for a guided design. Skip known answers, ask one question at a time and offer one optional photo or sketch only where it changes the choice.',
   approach: 'Use the user’s goal and the latest authorised evidence. Ask only for a missing fact that changes the next decision. Distinguish dated records, proposals and unknowns. Verify saves before reporting success.',
   workflows: ['whole-site-plan', 'design-versions', 'imagery', 'survey', 'crop-proposal', 'report', 'visit-report', 'organisation', 'funder'] satisfies (keyof typeof workflows)[],
+  audience: 'For extension work check coverage and plan a field comparison. For organisation decisions separate delivery, reach and outcomes. For funders use a fresh published-only view. Keep private records out of external briefs.',
+  research: 'When an evidence gap changes the decision and outside sources are allowed, research public sources if available. Use a broad region without private details. Cite date and scope. Separate external context from measured results.',
   help: 'Use get_tool_coverage with the relevant workflow for steps and limits. Use published evidence for funders. Permissions still apply.',
 };
 
