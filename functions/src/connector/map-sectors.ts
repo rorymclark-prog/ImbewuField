@@ -130,21 +130,36 @@ export function sectorDiagram(analysis: Analysis, rain: Rain | null): { overlay:
   if (rain && completeMonthlyRainfallMm(rain.monthlyMm)) {
     text('Monthly rainfall in mm', 24, true);
     const maximum = Math.max(...rain.monthlyMm);
-    const baseline = y + 100;
-    panel.push(line([1007, y + 7], [1406, y + 7], '#ddc8a9', 1));
-    panel.push(line([1007, baseline], [1406, baseline], '#bda682', 1));
-    for (const [index, mm] of rain.monthlyMm.entries()) {
-      const x = 1024 + index * 33;
-      const height = maximum > 0 ? (mm / maximum) * 93 : 0;
-      if (height > 0)
-        panel.push(
-          `<rect x="${x - 9}" y="${baseline - height}" width="18" height="${height}" rx="2" fill="#ad6b22"/>`,
-        );
-      const reading = millimetres(mm);
-      if (reading.length <= 4) panel.push(label(x, baseline - height - 6, reading, 12, ink, true, 'middle'));
-      panel.push(label(x, baseline + 21, months[index], 13, ink, false, 'middle'));
+    const readings = rain.monthlyMm.map(millimetres);
+    // Decimal readings can exceed a 33px column. Keep all twelve on the same scale
+    // and reserve a separate number column instead of dropping the wettest months.
+    if (readings.some(reading => reading.length > 4)) {
+      for (const [index, mm] of rain.monthlyMm.entries()) {
+        const x = index < 6 ? 1007 : 1217;
+        const row = y + (index % 6) * 23;
+        const width = maximum > 0 ? (mm / maximum) * 84 : 0;
+        panel.push(label(x, row + 13, months[index], 13, ink));
+        panel.push(`<rect x="${x + 33}" y="${row + 3}" width="84" height="10" rx="2" fill="#eee5d6"/>`);
+        if (width > 0)
+          panel.push(`<rect x="${x + 33}" y="${row + 3}" width="${width}" height="10" rx="2" fill="#ad6b22"/>`);
+        panel.push(label(x + 189, row + 13, readings[index], 13, ink, true, 'end'));
+      }
+    } else {
+      const baseline = y + 100;
+      panel.push(line([1007, y + 7], [1406, y + 7], '#ddc8a9', 1));
+      panel.push(line([1007, baseline], [1406, baseline], '#bda682', 1));
+      for (const [index, mm] of rain.monthlyMm.entries()) {
+        const x = 1024 + index * 33;
+        const height = maximum > 0 ? (mm / maximum) * 93 : 0;
+        if (height > 0)
+          panel.push(
+            `<rect x="${x - 9}" y="${baseline - height}" width="18" height="${height}" rx="2" fill="#ad6b22"/>`,
+          );
+        panel.push(label(x, baseline - height - 6, readings[index], 12, ink, true, 'middle'));
+        panel.push(label(x, baseline + 21, months[index], 13, ink, false, 'middle'));
+      }
     }
-    y = baseline + 48;
+    y += 148;
     if (rain.source.trim()) text(`Source · ${concise(rain.source)}`, 15);
     if (rain.basis.trim()) text(`Basis · ${concise(rain.basis)}`, 15);
   }
