@@ -54,6 +54,7 @@ import PhotoHistory, { type PhotoSession } from './PhotoHistory';
 import { frameKey } from '@/lib/studio-photo-history';
 import { useStudioComparison } from './StudioComparison';
 import SectorOverlay from './SectorOverlay';
+import SketchOverlay, { type SketchCanvasControls } from './SketchOverlay';
 
 type ToolKind = 'select' | 'place' | 'zone' | 'line';
 
@@ -133,6 +134,7 @@ interface RefLayers {
 
 export interface DesignCanvasProps {
   frame: CanvasFrame;
+  sketch?: SketchCanvasControls;
   state: DesignCanvasState;
   onChange: (next: DesignCanvasState) => void;
   tool: ToolKind;
@@ -572,6 +574,7 @@ function adoptTracedLayer(
 
 export default function DesignCanvas({
   frame,
+  sketch,
   state,
   onChange,
   tool,
@@ -2410,6 +2413,7 @@ export default function DesignCanvas({
     }
   }
   const labelPositions = new Map(layoutCanvasLabels(labelInputs).map((label) => [label.id, label]));
+  const worldTransform = `translate(${view.tx.toFixed(2)} ${view.ty.toFixed(2)}) scale(${view.k})`;
 
   // touchAction 'none' whenever a two-finger pinch could occur (always, so the browser
   // never intercepts the gesture for native pinch-zoom/scroll) — panning/placing rely on
@@ -2483,7 +2487,7 @@ export default function DesignCanvas({
             </clipPath>
           )}
         </defs>
-        <g transform={`translate(${view.tx.toFixed(2)} ${view.ty.toFixed(2)}) scale(${view.k})`}>
+        <g transform={worldTransform}>
         {/* Satellite underlay */}
         {/* When the farmer is working on their own drone photo, the SATELLITE goes down first and
             the photo sits over it — that is what makes lining the two up possible at all. Before
@@ -4197,6 +4201,19 @@ export default function DesignCanvas({
           onPointerMove={handleBackgroundPointerMove}
           onPointerUp={handleBackgroundPointerUp}
           style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: 'crosshair' }}
+        />
+      )}
+
+      {/* The sketch surface owns drawing above the editable map and ruler, below the controls. */}
+      {sketch && (
+        <SketchOverlay
+          key={`${state.siteId}/${frameKey(frame)}`}
+          sketch={sketch}
+          width={imgW}
+          height={imgH}
+          worldTransform={worldTransform}
+          screenScale={effectiveScale}
+          worldFromClient={worldFromClient}
         />
       )}
 

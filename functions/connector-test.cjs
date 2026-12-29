@@ -290,7 +290,22 @@ async function tool(client, name, args = {}, expectError = false) {
     const assets = await tool(client, 'list_attachments', { siteId: fixture.siteA }); ok(assets.assets.length === 1 && assets.assets[0].source.authorisation.includes('Rory authorised'), 'provenance persists');
     const same = await tool(client, 'prepare_upload', { siteId: fixture.siteA, retryKey: 'same-original-again', name: 'same.jpg', mime: 'image/jpeg', size: bytes.length, sha256: sha, source: { kind: 'local_file', reference: 'Same test original', authorisation: 'Bounded test fixture' } }); ok(same.deduplicated && same.assetId === finished.assetId, 'content dedup prevents duplicate attachment');
     const b = await oauth(users['connector-b']); const clientB = await connect(b);
-    try { await tool(clientB, 'get_attachment', { assetId: finished.assetId }, true); } finally { await clientB.close(); }
+    const designRef = db.doc('user_map_data/connector-a/data/design_canvas');
+    const savedJson = (await designRef.get()).data().designCanvasJson;
+    const withNotes = JSON.parse(savedJson);
+    const privateNote = { id: 'a_private', points: [[0, 0], [1, 1]], text: 'Synthetic private sketch' };
+    withNotes[fixture.siteA].mapSketchNotes = [privateNote];
+    try {
+      await tool(clientB, 'get_attachment', { assetId: finished.assetId }, true);
+      await designRef.update({ designCanvasJson: JSON.stringify(withNotes) });
+      const views = { siteId: fixture.siteA, section: 'positions' };
+      assert.deepEqual((await tool(client, 'get_design', views)).mapSketchNotes, [privateNote]);
+      assert.deepEqual((await tool(clientB, 'get_design', views)).mapSketchNotes, [],
+        'matching site coordinates do not expose another account’s sketch');
+    } finally {
+      await designRef.update({ designCanvasJson: savedJson });
+      await clientB.close();
+    }
     const nonce = digest(a.access_token);
     await db.doc(`assistant_access/${nonce}`).update({ expiresAt: Date.now() - 1 });
     const expired = await request('/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' }, a.access_token); ok(expired.res.status === 401, 'expired access refused');

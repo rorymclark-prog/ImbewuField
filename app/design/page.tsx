@@ -20,7 +20,11 @@ import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/l
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 import { useSearchParams } from 'next/navigation';
 import type { Position } from 'geojson';
-import { ArrowLeft, ArrowRight, MapPin, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Image as ImageIcon, Sprout, X, Printer, Lock, AlertTriangle, Droplets } from 'lucide-react';
+import MapNotes from '@/components/design/MapNotes';
+import type { SketchCanvasControls } from '@/components/design/SketchOverlay';
+import { readMapSketchNotes } from '@/lib/map-sketch';
+import { frameKey as sketchFrameKey } from '@/lib/studio-photo-history';
+import { Pencil, ArrowLeft, ArrowRight, MapPin, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Image as ImageIcon, Sprout, X, Printer, Lock, AlertTriangle, Droplets } from 'lucide-react';
 import { CRASH_LOOP_SETTLE_MS, designSafeMode, exitSafeMode, lastCrashPhase, markPageSettled, noteCrashPhase } from '@/lib/crash-loop';
 import { clearPulseCookie } from '@/lib/server-rescue';
 import { loadPlaces, type SavedPlace } from '@/lib/saved-places';
@@ -1164,7 +1168,16 @@ function DesignStudioInner() {
   const effectiveTopStop: TopStop = simple ? 'full' : topStop;
   const effectiveBottomStop: BottomStop = simple ? 'full' : bottomStop;
   const topShow = topVisibility(effectiveTopStop);
-  const rawBottomShow = bottomVisibility(effectiveBottomStop);
+  // A line in progress belongs to exactly one account and map frame.
+  const [ink, setInk] = useState<{scope: string; controls: SketchCanvasControls} | null>(null);
+  const sketchScope = !rivierPractice && !fieldEditSample && !authLoading && user &&
+    canvasState && frame && canvasState.step !== 'glossy' && reviewReady?.uid === user.uid &&
+    reviewReady.siteId === canvasState.siteId && versions === null && reviewToken === null
+    ? JSON.stringify([user.uid, canvasState.siteId, sketchFrameKey(frame), designBaseMode(canvasState),
+        canvasState.customBase?.url, canvasState.scaleFactor]) : null;
+  const sketch = ink && ink.scope === sketchScope ? ink.controls : undefined;
+  useEffect(() => { if (ink && ink.scope !== sketchScope) setInk(null); }, [ink, sketchScope]);
+  const rawBottomShow = bottomVisibility(sketch ? 'hidden' : effectiveBottomStop);
   const bottomShow = {
     ...rawBottomShow,
     droneTools: rawBottomShow.droneTools && (simple || !dismissed.includes('droneTools')),
@@ -3671,7 +3684,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             aria-label={tr('Workspace layout', 'Ukuhlelwa kwendawo yokusebenza')}
             style={{
               position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 24,
-              display: 'inline-flex', alignItems: 'center', gap: 3, padding: 4, borderRadius: 12,
+              display: sketch ? 'none' : 'inline-flex', alignItems: 'center', gap: 3, padding: 4, borderRadius: 12,
               background: 'rgba(255,253,248,0.94)', border: '1px solid rgba(11,18,11,0.16)',
               boxShadow: '0 5px 18px rgba(11,18,11,0.14)', backdropFilter: 'blur(8px)',
             }}
@@ -3783,7 +3796,24 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               layers={activeLayers} toggle={key => setActiveLayers(prev => ({ ...prev, [key]: !prev[key] }))}
               satellite={satellite} onSatellite={setSatellite} failed={aerial.failed} retry={aerial.retry}
               safe={safeMode.active} loading={!aerial.image} />}
+            {sketchScope && versionOwner && (sketch
+              ? <MapNotes key={sketchScope} state={canvasState} siteName={siteName}
+                  change={handleChange} locked={geometryLock || !saved || !!saveError}
+                  controls={controls => setInk({scope:sketchScope, controls})} close={() => setInk(null)} />
+              : <button type="button" aria-label={tr('Pen and map notes', 'Ipeni namanothi emephu')}
+                  title={tr('Trace a line and add a note', 'Dweba umugqa bese ufaka inothi')}
+                  onClick={() => {
+                    setTool('select'); setSelectedIds([]);
+                    setInk({scope:sketchScope, controls:{drawing:false, draft:[], notes:[], onStroke:() => {}}});
+                  }}
+                  style={{position:'absolute', left:12, top:252, zIndex:3, width:42, minHeight:46, padding:0,
+                    borderRadius:14, background:'#163e35', color:'white', border:'1px solid #ffffff99',
+                    display:'grid', justifyItems:'center', alignContent:'center', gap:2, cursor:'pointer',
+                    fontSize:11, fontWeight:700}}>
+                  <Pencil size={16} aria-hidden />{tr('Pen', 'Ipeni')}
+                </button>)}
             <DesignCanvas
+              sketch={sketch && versionOwner ? {...sketch, notes:readMapSketchNotes(canvasState.mapSketchNotes)} : undefined}
               historySession={!rivierPractice && !fieldEditSample && !authLoading && user && reviewReady?.uid === user.uid
                 && reviewReady.siteId === siteId && designBaseMode(canvasState) === 'satellite'
                 ? { user, siteId, requested: params.get('flight') ?? '' } : undefined}
@@ -4397,7 +4427,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           </span>
         </div>
       )}
-      {!bottomShow.tools && (
+      {!bottomShow.tools && !sketch && (
         <div style={{ position: 'fixed', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 4px)', left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 30, pointerEvents: 'none' }}>
           <span style={{ pointerEvents: 'auto', background: PAPER, borderRadius: 999, padding: '0 12px', boxShadow: '0 4px 14px -6px rgba(0,0,0,0.35)', border: '1px solid var(--border)' }}>
             <ChromeHandle stop={bottomStop} stops={BOTTOM_STOPS} onChange={setBottomStop} label="Show the tools again" />

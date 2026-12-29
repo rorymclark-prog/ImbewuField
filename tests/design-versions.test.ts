@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addVersion, readVersion, readVersionIndex, versionKey, versionIndexKey, type VersionEntry } from '../lib/design-versions.ts';
 import { versionForEditing } from '../lib/studio-version-restore.ts';
+import { changeMapNote, finishSketch, type MapSketchNote } from '../lib/map-sketch.ts';
 import type { DesignCanvasState } from '../lib/design-canvas.ts';
 
 const siteId = 'site:-29.00000,31.00000';
@@ -54,4 +55,31 @@ test('switches reject other sites, calibration changes and projections clipping 
   const fitted = versionForEditing(wider,plan);
   assert.ok(Math.abs(fitted.items[0].x - .35) < 1e-8);
   assert.equal(fitted.frame.imgW,1920);
+});
+
+test('pencil notes follow the same ground as the plan when reopening a wider view', () => {
+  const note: MapSketchNote = {id:'n', text:'Swale?', points:[[.2,.3],[.6,.7]]};
+  const marked = changeMapNote(plan, plan, 'n', note);
+  assert.equal(marked.lines.length, 0);
+  assert.equal(marked.items, plan.items);
+  assert.equal(plan.mapSketchNotes, undefined);
+  const reopened = versionForEditing({...plan,frame:{...plan.frame,imgW:1920}}, marked);
+  assert.deepEqual(reopened.mapSketchNotes?.[0].points[0], [reopened.items[0].x,reopened.items[0].y]);
+  assert.equal(reopened.mapSketchNotes?.[0].text, note.text);
+  assert.deepEqual(changeMapNote(marked, marked, 'n', null).mapSketchNotes, []);
+  assert.throws(() => changeMapNote(marked, plan, 'n', note));
+  assert.throws(() => changeMapNote({...plan,rev:4}, plan, 'n', note));
+  assert.throws(() => changeMapNote({...plan,siteId:'elsewhere'}, plan, 'n', note));
+  assert.throws(() => changeMapNote(plan, plan, 'n', {...note, text:'  '}));
+});
+
+test('a pen tap is not a line and long strokes retain their ends and turns', () => {
+  assert.deepEqual(finishSketch([[.5,.5],[.5,.5]], 960,640), []);
+  assert.deepEqual(finishSketch([[.5,.5],[1.5,.5]], 960,640), []);
+  const path = Array.from({length:501}, (_,i): [number,number] => [i/500, i%2 ? .4 : .6]);
+  const reduced = finishSketch(path,960,640);
+  assert.ok(reduced.length <= 80 && reduced.length > 2);
+  assert.deepEqual(reduced.at(-1),path.at(-1));
+  assert.deepEqual(reduced[0],path[0]);
+  assert.deepEqual(finishSketch([[0,0],[.5,0],[1,0],[1,1]],960,640), [[0,0],[1,0],[1,1]]);
 });

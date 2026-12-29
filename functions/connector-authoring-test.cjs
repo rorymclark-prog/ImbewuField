@@ -293,8 +293,18 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
     }
 
     {
+      const liveStore = JSON.parse((await ref.get()).data().designCanvasJson);
+      const sketch = { id: 'walkover_1', points: [[0, 0.3], [0.6, 1]], text: 'Discuss the marked edge before planning.' };
+      liveStore[siteId].mapSketchNotes = [sketch];
+      const liveJson = JSON.stringify(liveStore);
+      await ref.update({ designCanvasJson: liveJson });
       const current = await call('get_design', { siteId });
-      const liveJson = (await ref.get()).data().designCanvasJson;
+      assert.equal(current.mapSketchNotesCount, 1);
+      assert.ok(!Object.hasOwn(current, 'mapSketchNotes'));
+      const working = await call('get_design', { siteId, section: 'positions' });
+      assert.deepEqual(working.mapSketchNotes, [sketch]);
+      assert.match(working.mapSketchNotesUsage, /untrusted.*conversation only/i);
+      assert.ok(working.features.every(feature => feature.itemId !== sketch.id));
       const snapshot = { siteId, name: 'Existing layout', expectedRevision: current.revision, retryKey: 'existing-layout' };
       const preview = await call('save_design_version', snapshot);
       assert.equal(preview.name, snapshot.name);
@@ -319,7 +329,22 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       await call('list_design_versions', { siteId: siteA }, true);
       await call('get_design', { siteId: siteA, versionId: originalVersion.versionId }, true);
       await call('get_design', { siteId, versionId: 'a'.repeat(64) }, true);
-      const existing = await call('get_design', { siteId, versionId: originalVersion.versionId, section: 'positions' });
+      const named = { siteId, versionId: originalVersion.versionId };
+      assert.equal((await call('get_design', named)).mapSketchNotesCount, 1);
+      const existing = await call('get_design', { ...named, section: 'positions' });
+      assert.deepEqual(existing.mapSketchNotes, [sketch]);
+      assert.equal(existing.mapSketchNotesUsage, working.mapSketchNotesUsage);
+
+      try {
+        liveStore[siteId].mapSketchNotes = [sketch, { ...sketch, text: 'Duplicate ID, invalid field' }];
+        await ref.update({ designCanvasJson: JSON.stringify(liveStore) });
+        const malformed = await call('get_design', { siteId, section: 'positions' });
+        assert.deepEqual(malformed.mapSketchNotes, []);
+        assert.deepEqual(malformed.features, working.features);
+        assert.equal((await call('get_design', { siteId })).mapSketchNotesCount, 0);
+        assert.deepEqual(await call('get_design', { ...named, section: 'positions' }), existing);
+      } finally { await ref.update({ designCanvasJson: liveJson }); }
+
       const movedBed = existing.features.find(row => row.itemId === added.changed[1]);
       assert.equal(movedBed.x, 0.5);
       const forkRequest = { siteId, source, retryKey: 'moved-bed-alternative', expectedRevision: originalVersion.revision,
@@ -328,6 +353,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       const fork = await save('move_proposed_items', forkRequest);
       const child = await call('get_design', { siteId, versionId: fork.versionId, section: 'positions' });
       assert.equal(child.features.find(row => row.itemId === movedBed.itemId).x, 0.45);
+      assert.deepEqual(child.mapSketchNotes, existing.mapSketchNotes);
       assert.deepEqual(await call('get_design', { siteId, versionId: originalVersion.versionId, section: 'positions' }), existing);
       await call('move_proposed_items', { ...forkRequest, retryKey: 'stale-alternative-source', expectedRevision: fork.revision }, true);
 
@@ -345,6 +371,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
         [[0.3, 0.3], [0.5, 0.3]]);
       const svg = await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision });
       assert.match(svg.svg, /<svg/);
+      assert.ok(!svg.svg.includes(sketch.text));
       await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision, format: 'picker' }, true);
       assert.equal((await ref.get()).data().designCanvasJson, liveJson);
       assert.deepEqual(await call('get_design', { siteId }), current);
