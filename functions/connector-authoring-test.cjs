@@ -422,6 +422,18 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       const svg = await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision });
       assert.match(svg.svg, /<svg/);
       assert.ok(!svg.svg.includes(sketch.text));
+      const forkSummary = await call('get_design',{siteId,versionId:fork.versionId});
+      const {tool:mapTool,...mapArgs} = forkSummary.fieldGuide.forVersionMap;
+      assert.equal(mapTool,'export_design_drawing');
+      const mapRequest = {...mapArgs,siteId,expectedRevision:fork.revision};
+      const jpeg = await call(mapTool,mapRequest);
+      assert.equal(jpeg.versionId,fork.versionId);
+      assert.equal(jpeg.mime,'image/jpeg');
+      assert.equal(jpeg.registrationId,null);
+      assert.ok(!JSON.stringify(jpeg).includes(sketch.text));
+      await call(mapTool,{...mapRequest,expectedRevision:current.revision},true);
+      await call(mapTool,{...mapRequest,format:'svg'},true);
+      await call(mapTool,{...mapRequest,versionId:'f'.repeat(64)},true);
       await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision, format: 'picker' }, true);
       assert.equal((await ref.get()).data().designCanvasJson, liveJson);
       assert.deepEqual(await call('get_design', { siteId }), current);
@@ -429,6 +441,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       try {
         await placesRef.set({ ...placeData, places: replaced });
         await call('get_design', { siteId, versionId: fork.versionId }, true);
+        await call(mapTool,mapRequest,true);
         await call('save_design_version', { ...snapshot, apply: true, previewId: preview.previewId }, true);
       } finally { await placesRef.set(placeData); }
     }

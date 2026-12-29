@@ -515,21 +515,29 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
 
   tool(
     'export_design_drawing',
-    'Export a saved design. Default SVG uses drawing coordinates without imagery and accepts a named version ID. Picker marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
+    'Export a saved design. For a named version, pass its versionId and expectedRevision for SVG or JPEG maps. Default SVG uses drawing coordinates without imagery. Picker is only for the working design and marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
     'field:read',
     { ...selected, expectedRevision: revision, versionId: revision.optional(), format: z.enum(['svg', 'picker', 'map']).default('svg'), ...mapInput },
     false,
     async (a, c) => {
       if (a.versionId) {
-        if (a.format !== 'svg' || a.sheet || a.registrationId || a.rainfall)
-          fail('Choose an SVG drawing without imagery for a named version.', 422);
-        return withDesignVersions(store, c, a.siteId, async (tx, uid, place) => {
-          const { entry, canvasJson } = await designVersion(store, tx, uid, a.siteId, place, a.versionId);
-          if (a.expectedRevision !== entry.revision) fail('Read this version before exporting.', 409);
-          const drawing = exportDrawing(parseVersionCanvas(canvasJson, a.siteId));
-          return { versionId: entry.id, revision: entry.revision, coordinateSpace: 'drawing', counts: drawing.counts,
-            mime: 'image/svg+xml', svg: drawing.svg };
-        });
+        if (a.format === 'picker') fail('The position picker requires the working design.', 422);
+        if (a.format !== 'map' && (a.sheet || a.registrationId || a.rainfall))
+          fail('Choose format map for map options.', 422);
+        // Keep image downloads and rasterisation outside the retriable transaction.
+        // Never substitute the working drawing for an unavailable snapshot.
+        const { entry, canvasJson } = await withDesignVersions(store, c, a.siteId, (tx, uid, place) =>
+          designVersion(store, tx, uid, a.siteId, place, a.versionId));
+        if (a.expectedRevision !== entry.revision) fail('Read this version before exporting.', 409);
+        const state = parseVersionCanvas(canvasJson, a.siteId);
+        if (a.format === 'map') {
+          const site = await store.requireSite(c, a.siteId);
+          if (site.placeId !== entry.placeId) fail('Check this saved garden again.', 409);
+          return exportMap(store, media, c, site.name, state, satellite(state), a, entry);
+        }
+        const drawing = exportDrawing(state);
+        return { versionId: entry.id, revision: entry.revision, coordinateSpace: 'drawing', counts: drawing.counts,
+          mime: 'image/svg+xml', svg: drawing.svg };
       }
       const { site, state } = await load(c, a.siteId);
       if (!state || content(state) !== a.expectedRevision)

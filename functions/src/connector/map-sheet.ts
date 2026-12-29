@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { VersionEntry } from '../../../lib/design-versions';
 import { fitPhotoRegistration } from '../../../lib/assistant-registration';
 import { revision } from './authoring';
 import { AttachmentPreview, attachmentPreview } from './attachment-preview';
@@ -207,8 +208,11 @@ export async function exportMap(
   state: Drawing,
   northUp: boolean,
   options: Options,
+  version?: Pick<VersionEntry, 'id' | 'name' | 'revision' | 'placeId' | 'siteId'>,
 ) {
   const { sheet, registrationId, expectedRevision, rainfall } = options;
+  if (version && (version.siteId !== state.siteId || version.revision !== expectedRevision ||
+      hash(JSON.stringify(state)) !== version.revision)) fail('Read the saved version again.', 409);
   if (!sheet || !Object.hasOwn(titles, sheet)) fail('Choose a map sheet.', 422);
   if (!northUp && (registrationId || sheet === 'sector'))
     fail('Sector directions and photo overlays require the original satellite frame.', 409);
@@ -229,8 +233,13 @@ export async function exportMap(
   let rain = null;
   if (sheet === 'sector') {
     const site = await siteData(store, c, state.siteId);
-    if (!site.design || hash(JSON.stringify(site.design)) !== expectedRevision)
+    // A snapshot freezes geometry only. Use the garden's currently shared
+    // evidence and never borrow features or observations from a later drawing.
+    if (version) {
+      if (site.current.placeId !== version.placeId) fail('Check this saved garden again.', 409);
+    } else if (!site.design || hash(JSON.stringify(site.design)) !== expectedRevision) {
       fail('The drawing changed. Read the current design again.', 409);
+    }
     const report = await sharedReport(store, c, site.current);
     const historical = historicalMonthlyRain(report);
     rain = rainfall
@@ -238,7 +247,7 @@ export async function exportMap(
       : historical
         ? { monthlyMm: historical.value, source: historical.source, basis: 'Shared report · ' + historical.kind }
         : null;
-    const analysis = analyseSite(site, report);
+    const analysis = analyseSite({ ...site, design: state }, report);
     ({ panel, overlay } = sectorDiagram(analysis, rain));
     if (!rain) panel += label(1007, 770, 'No complete monthly rainfall series.', 18);
     if (!analysis.sun.usable) panel += label(1007, 118, 'Seasonal sunrise bearings unavailable.', 16);
@@ -250,11 +259,17 @@ export async function exportMap(
   const footer = photo
     ? 'Historical photograph · approximate alignment for review only'
     : 'Drawing only · no aerial photograph';
+  // Branches can have identical revision numbers and similar names.
+  // Keep the short version ID visible even when the map leaves the chat.
+  const heading = version
+    ? label(1418, 39, 'PRIVATE REVIEW    /    SAVED VERSION ' + version.id.slice(0, 10), 16, '#91511c', true, 'end') +
+      label(1418, 78, short(version.name, 32) + '  ·  Rev ' + revisionText, 18, '#143e33', true, 'end')
+    : label(1418, 69, 'PRIVATE REVIEW    /    REVISION ' + revisionText, 18, '#143e33', true, 'end');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1460" height="1000">
     <rect width="1460" height="1000" fill="#faf8ef"/><rect width="1460" height="8" fill="#143e33"/>
     ${label(34, 40, 'IMBEWUFIELD   /   ' + short(siteName, 40), 17, '#91511c', true)}
     ${label(34, 84, titles[sheet], 36, '#143e33', true)}
-    ${label(1418, 69, 'PRIVATE REVIEW    /    REVISION ' + revisionText, 18, '#143e33', true, 'end')}
+    ${heading}
     <defs><clipPath id="frame"><rect x="32" y="104" width="920" height="840"/></clipPath></defs>
     <g clip-path="url(#frame)"><rect x="32" y="104" width="920" height="840" fill="#e6e9df"/>
     ${base}${marks.svg}${overlay}</g>
@@ -274,6 +289,8 @@ export async function exportMap(
     {
       siteId: state.siteId,
       revision: expectedRevision,
+      ...(version ? { versionId:version.id, versionName:version.name,
+        evidenceBasis:'Saved drawing. Any site evidence and photo registrations are checked at export time and are separate from the snapshot.' } : {}),
       sheet,
       count,
       legend,

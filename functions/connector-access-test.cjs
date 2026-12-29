@@ -276,6 +276,25 @@ module.exports = async function accessTests({
     assert.ok(options.trees.some(t => t.name && t.tip));
     assert.ok(!options.trees.some(t => ['tree_other', 'tree_guava', 'tree_basin'].includes(t.defId)));
     await tool(c, 'get_site_conditions', { siteId });
+    const checkpointName = 'Aligned layout & access';
+    const checkpointArgs = {siteId,name:checkpointName,expectedRevision:applied.revision,retryKey:'before-planting'};
+    const checkpointPreview = await tool(c,'save_design_version',checkpointArgs);
+    const checkpoint = await tool(c,'save_design_version',{...checkpointArgs,apply:true,previewId:checkpointPreview.previewId});
+    assert.equal(checkpoint.revision,applied.revision);
+    const mapArgs = { siteId, versionId:checkpoint.versionId, expectedRevision:checkpoint.revision,
+      format:'map', sheet:'whole', registrationId:reg.id };
+    const exportTool = 'export_design_drawing';
+    // Compare the map pixels alone. A changed header or key would otherwise
+    // disguise an exporter silently rendering the working copy twice.
+    const picture = async args => {
+      const result = await c.callTool({name:exportTool,arguments:args});
+      assert.ok(!result.isError);
+      const photo = result.content.find(block=>block.type==='image' && block.mimeType==='image/jpeg');
+      assert.ok(photo,'the MCP client should receive a JPEG, not just map metadata');
+      return require('sharp')(Buffer.from(photo.data,'base64'))
+        .extract({left:32,top:112,width:920,height:832}).raw().toBuffer();
+    };
+    const beforePlanting = await picture(mapArgs);
     const rowPlan = { siteId, expectedRevision: applied.revision, source: 'Illustrative planting test',
       retryKey: 'garden-planting',
       trees: [{ defId: options.trees[0].defId, at: { x: 0.26, y: 0.22 } }],
@@ -286,6 +305,37 @@ module.exports = async function accessTests({
     assert.equal(layout.changes.length, 2);
     const planted = await tool(c, 'add_design_features', {...rowPlan, previewId:layout.previewId, apply:true});
     const treeId = layout.changes.find(ch => ch.defId).id;
+    // The historical comparison must still show the original design after
+    // planting has changed the working one. Never restore just to export.
+    const overlay = await tool(c, exportTool, mapArgs);
+    assert.equal(overlay.versionId,checkpoint.versionId);
+    assert.equal(overlay.versionName,checkpointName);
+    assert.equal(overlay.revision,applied.revision);
+    assert.equal(overlay.registrationId,reg.id);
+    assert.equal(overlay.sourceSha256,image.sha256);
+    assert.equal(overlay.count,4);
+    assert.equal(overlay.saved,false);
+    assert.equal(overlay.mime,'image/jpeg');
+    const working = await tool(c,exportTool,{...mapArgs,versionId:undefined,expectedRevision:planted.revision});
+    assert.equal(working.count,6);
+    assert.equal(working.versionId,undefined);
+    assert.equal(working.sourceSha256,overlay.sourceSha256);
+    assert.ok(beforePlanting.equals(await picture(mapArgs)),'a named map keeps the same drawing after a working edit');
+    assert.ok(!beforePlanting.equals(await picture({...mapArgs,versionId:undefined,expectedRevision:planted.revision})),
+      'the latest windbreak should be visible on the working map only');
+    const sector = await tool(c,exportTool,{...mapArgs,sheet:'sector'});
+    assert.equal(sector.versionId,checkpoint.versionId);
+    assert.equal(sector.sourceSha256,overlay.sourceSha256);
+    await tool(c,exportTool,{...mapArgs,expectedRevision:planted.revision},true);
+    await tool(c,exportTool,{...mapArgs,registrationId:'a'.repeat(64)},true);
+    await tool(c,exportTool,{...mapArgs,siteId:fixture.siteA},true);
+    await tool(viewer,exportTool,mapArgs,true);
+    if (actor === 'connector-a') {
+      const other = await tool(c,'list_photo_registrations',{siteId:fixture.siteA});
+      assert.ok(other.registrations.length);
+      await tool(c,exportTool,{...mapArgs,registrationId:other.registrations[0].id},true);
+    }
+    assert.equal((await tool(c,'get_design',{siteId})).revision,planted.revision);
     const centres = await tool(c,'get_design',{siteId,section:'positions'});
     const fixed = centres.features.find(row => row.defId === 'shade_house');
     const plannedCentre = centres.features.find(row => row.itemId === treeId);
