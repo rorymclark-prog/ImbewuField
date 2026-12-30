@@ -4517,7 +4517,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       {bottomShow.tools && canvasState && canvasState.step !== 'glossy' && !previewFilter && !phoneRivierOverview && (
         <DesignPalette
           analysis={analysisControls && frame && canvasState.siteId===siteId ? {
-            ...analysisControls, roofFrame:{state:canvasState,w:frame.imgW,h:frame.imgH,mPerPx:frame.mPerPx,house:refLayers.house},
+            ...analysisControls,
+            waterEdit:versionOwner ? {change:handleChange,locked:geometryLock || !saved || !!saveError} : undefined,
+            roofFrame:{state:canvasState,w:frame.imgW,h:frame.imgH,mPerPx:frame.mPerPx,house:refLayers.house},
           } : analysisControls}
           phoneSheetRef={setPhonePaletteElement}
           bottomStop={effectiveBottomStop}

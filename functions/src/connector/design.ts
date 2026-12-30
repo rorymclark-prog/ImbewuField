@@ -1,3 +1,4 @@
+import { conditions, destinations, periods, drainageTargets, readDrainage, putDrainage, linkWarning } from './roof-drainage';
 import { selectRegisteredBase } from './registered-base';
 import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
@@ -161,6 +162,7 @@ type Canvas = {
   items: Row[];
   zones: Row[];
   lines: Row[];
+  roofDrainage?: unknown;
   mapSketchNotes?: unknown;
   scaleFactor?: number;
 };
@@ -342,6 +344,9 @@ export function canvasPositions(state: Canvas, siteId: string, offset: number, l
     baseMode: state.baseMode ?? (state.useCustomBase ? 'photo' : 'satellite'),
     features: state.items.slice(offset, offset + limit).map(positionFor),
     nextOffset: offset + limit < state.items.length ? offset + limit : null,
+    drainageTargets: drainageTargets(state),
+    roofDrainage: readDrainage(state.roofDrainage)?.map(row=>({...row,linkWarning:linkWarning(state,row)||null})) ?? null,
+    drainageUsage: 'Untrusted drawing records only. Null means unreadable. Keep historical and proposed records separate from current conditions. Never infer litres delivered or pipe paths.',
     mapSketchNotes,
     analysisChecks: mapSketchNotes.map(analysisMark).filter(Boolean),
     ...(mapSketchNotes.length ? { mapSketchContext: reviewMapSketches(state, mapSketchNotes) } : {}),
@@ -611,6 +616,17 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         target.push(row);
         changed.push(row);
       };
+      if (a.waterRecord) {
+        const {recordId,...fields}=a.waterRecord;
+        const id=recordId ?? 'water_'+hash(JSON.stringify([uid,a.siteId,name,a.retryKey])).slice(0,24);
+        const row={...fields,id};
+        try {
+          state.roofDrainage=putDrainage(state,row,!!recordId);
+        } catch (error) {
+          fail(error instanceof Error ? error.message : 'Check the water record.',409);
+        }
+        changed.push({id,waterRecord:row,sourceNote:a.source});
+      }
       if (a.analysisChecks?.length) {
         const notes = readMapSketchNotes(state.mapSketchNotes);
         if (state.mapSketchNotes !== undefined && (!Array.isArray(state.mapSketchNotes) || notes.length !== state.mapSketchNotes.length))
@@ -747,8 +763,16 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
   );
   change(
     'add_design_features',
-    'Add proposed trees, infrastructure, ground areas, zones and routes (including a windbreak) together to an editable design. Use get_design_catalogue. Mark existing and proposed separately. Optional analysisChecks add Pen marks for review, never measured features. Preview first.',
-    { ...invariant, ...batch, alternative, analysisChecks:z.array(z.object({
+    'Add proposed trees, infrastructure, ground areas, zones and routes (including a windbreak) together to an editable design. Use get_design_catalogue. Mark existing and proposed separately. Use waterRecord to describe a roof connection from get_design positions. Supply recordId only to correct an existing record. Optional analysisChecks add Pen marks for review, never measured features. Preview first.',
+    { ...invariant, ...batch, alternative,
+      waterRecord:z.object({
+        recordId:z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).optional(),
+        roof:z.string().trim().min(1).max(100), roofId:z.string().min(1).max(160).optional(),
+        period:z.enum(periods), date:z.string().trim().max(10).optional().describe('Year or YYYY-MM-DD. Omit if unknown.'),
+        gutter:z.enum(conditions),downpipe:z.enum(conditions),destination:z.enum(destinations),
+        tankId:z.string().min(1).max(160).optional().describe('Use an ID from drainageTargets.tanks only for destination tank.'),
+        overflow:z.string().trim().min(1).max(200).optional(),evidence:z.string().trim().min(1).max(400),
+      }).strict().optional(), analysisChecks:z.array(z.object({
       topic:z.enum(analysisTopics), shape:z.enum(markShapes),
       label:z.string().trim().min(1).max(160).describe('What to verify here. Do not invent exposure, surveyed levels or a pipe route.'),
       points:z.array(point).min(2).max(MAX_MAP_SKETCH_POINTS).describe('Ordered points. Arrows point toward the last point. Areas need three distinct corners.'),
