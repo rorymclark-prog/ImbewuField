@@ -321,7 +321,10 @@ export default function Review() {
           </p>
           <h2>Maximum {money(q.ceilingMicros)} USD</h2>
           <p>
-            Estimated {money(q.estimateMicros)} USD. Approval expires {new Date(a.expiresAt).toLocaleString()}
+            Estimated {money(q.estimateMicros)} USD. Approval expires {new Date(a.expiresAt).toLocaleString('en-ZA', {
+              day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+              hourCycle: 'h23', timeZoneName: 'short',
+            })}
             .
           </p>
           <p>
