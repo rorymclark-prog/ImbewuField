@@ -16,8 +16,8 @@ import { getFirebase } from '@/lib/firebase/init';
 import { UserFacingError } from '@/lib/user-facing-error';
 import { geminiMapModelLabel, isMapModelId, openAiMapModelLabel } from './ai-render/model';
 import { isSampleMode, SAMPLE_MODE_RENDER_REFUSAL } from '@/lib/sample-mode';
-import { doc, onSnapshot, serverTimestamp, setDoc, Timestamp, type FirestoreError } from 'firebase/firestore';
-import { deleteObject, getDownloadURL, ref, uploadBytes, uploadString } from 'firebase/storage';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, Timestamp, type FirestoreError } from 'firebase/firestore';
+import { deleteObject, getBytes, getDownloadURL, ref, uploadBytes, uploadString } from 'firebase/storage';
 import { hasConflictingRenderAuthority } from '@/lib/render-policy';
 import { releaseCanvas, releaseImageSource } from '@/lib/release-canvas';
 import {
@@ -95,6 +95,7 @@ export interface RenderSheetState {
   useProtectMaskForEdit?: boolean;
   status: RenderSheetStatus;
   outputPath?: string;
+  flaggedPage?: { source: string; output: string };
   error?: string;
   showcase?: boolean; // see RenderSheetSpec.showcase
   geometryLock?: boolean; // see RenderSheetSpec.geometryLock
@@ -548,6 +549,10 @@ export function normaliseRenderJobDoc(jobId: string, value: unknown): RenderJobD
       || !SHEET_STATUSES.has(sheet.status as RenderSheetStatus)
     ) return null;
     seen.add(sheet.key);
+    const flagged = sheet.flaggedPage as { source?: unknown; output?: unknown } | undefined;
+    if (flagged !== undefined && (!flagged || sheet.status !== 'error' || sheet.resultKind !== 'ai-page'
+      || typeof flagged.source !== 'string' || typeof flagged.output !== 'string'
+      || !/^[a-f0-9]{64}$/.test(flagged.source) || !/^[a-f0-9]{64}$/.test(flagged.output))) return null;
 
     const root = `renders/${job.uid}/${jobId}`;
     if (sheet.inputPath !== `${root}/input-${sheet.key}.jpg`) return null;
@@ -597,6 +602,7 @@ export function normaliseRenderJobDoc(jobId: string, value: unknown): RenderJobD
       ...(sheet.useProtectMaskForEdit === undefined
         ? {}
         : { useProtectMaskForEdit: sheet.useProtectMaskForEdit }),
+      ...(flagged ? { flaggedPage: { source: flagged.source as string, output: flagged.output as string } } : {}),
       ...(sheet.outputPath === undefined ? {} : { outputPath: sheet.outputPath as string }),
       ...(sheet.error === undefined ? {} : { error: sheet.error }),
       ...(sheet.showcase === undefined ? {} : { showcase: sheet.showcase }),
@@ -674,4 +680,35 @@ export async function fetchRenderOutput(outputPath: string): Promise<string> {
     r.onerror = () => reject(new RenderJobError('Could not open the rendered image on this device. Please try again.'));
     r.readAsDataURL(blob);
   });
+}
+
+// A device remembers job IDs only. Re-read the owner-scoped job before opening
+// anything and derive both object paths here, never from a cached URL.
+export async function flaggedSheets(uid: string, siteId: string, jobId: string) {
+  const fb = getFirebase();
+  if (!fb || fb.auth.currentUser?.uid !== uid || !jobId.startsWith(uid + '_') || jobId.includes('/')) return [];
+  const snap = await getDoc(doc(fb.db, 'render_jobs', jobId));
+  const job = normaliseRenderJobDoc(jobId, snap.data());
+  if (!job || job.uid !== uid || job.siteId !== siteId || fb.auth.currentUser?.uid !== uid) return [];
+  return job.sheets.filter(s => s.flaggedPage).map(s => ({
+    jobId, engine: job.engine, key: s.key, label: s.label, proof: s.flaggedPage!,
+  }));
+}
+
+export async function openFlaggedSheet(uid: string, page: Awaited<ReturnType<typeof flaggedSheets>>[number]) {
+  const fb = getFirebase();
+  if (!fb || fb.auth.currentUser?.uid !== uid || !page.jobId.startsWith(uid + '_') ||
+    page.jobId.includes('/') || !SHEET_KEYS.has(page.key)) throw Error('Review unavailable.');
+  const root = `renders/${uid}/${page.jobId}`;
+  async function checkedImage(path: string, expected: string) {
+    const bytes = await getBytes(ref(fb!.storage, path), 32 * 1024 * 1024);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    if (fb!.auth.currentUser?.uid !== uid || Array.from(hash, n => n.toString(16).padStart(2,'0')).join('') !== expected) {
+      throw Error('Review unavailable.');
+    }
+    return new Blob([bytes], {type:'image/png'});
+  }
+  const exact = await checkedImage(`${root}/input-${page.key}.jpg`, page.proof.source);
+  const flagged = await checkedImage(`${root}/flagged-${page.key}.png`, page.proof.output);
+  return { exact, flagged };
 }
