@@ -89,9 +89,84 @@ test('assistant sign-in, site choice and connections share a keyboard-scrollable
   const page = readFileSync(new URL('../app/connect/imbewu/page.tsx', import.meta.url), 'utf8');
   const main = page.match(/<main\b([^>]*)>([\s\S]*?)<\/main>/);
   assert.ok(main);
-  for (const token of ['h-dvh', 'overflow-y-auto', 'tabIndex={0}']) assert.ok(main[1].includes(token), token);
+  for (const token of ['fixed', 'inset-0', 'h-dvh', 'overflow-y-auto', 'tabIndex={0}']) assert.ok(main[1].includes(token), token);
   for (const label of ['Continue with Google', 'Choose sites', 'Allow selected access', 'Cancel connection', 'Site originals']) {
     assert.ok(main[2].includes(label), label);
+  }
+});
+
+test('long connection editors keep Save and Cancel outside their only scrolling region and report failures inside the dialog', () => {
+  const source = readFileSync(new URL('../app/connect/imbewu/GardenAccess.tsx', import.meta.url), 'utf8');
+  const editor = source.slice(source.indexOf('export function ConnectionEditor'), source.indexOf('export function accessData'));
+  assert.match(editor, /<dialog ref=\{dialog\} aria-labelledby=\{titleId\}/);
+  assert.match(editor, /node\.showModal\(\)/);
+  assert.match(editor, /h-\[calc\(100dvh-1rem\)\] max-h-\[calc\(100dvh-1rem\)\].*overflow-hidden/);
+  assert.match(editor, /min-h-0 flex-1 .*overflow-y-auto/);
+  assert.match(editor, /\{children\}\s*<\/div>\s*<footer className="shrink-0/);
+  assert.match(editor, /<p role="alert"/);
+  assert.match(editor, /\{actions\}[\s\S]*?onClick=\{onCancel\}>Cancel<\/button>/);
+  assert.match(editor, /if \(!busy\) onCancel\(\)/);
+  assert.match(source, /<ConnectionEditor title=\{`Change gardens for \$\{c\.clientName\}`\}[\s\S]*?actions=\{[\s\S]*?Save garden access[\s\S]*?<GardenChoice/);
+  assert.match(source, /<ConnectionEditor title=\{title\}[\s\S]*?actions=\{[\s\S]*?Save project changes[\s\S]*?<GardenList/);
+  const page = readFileSync(new URL('../app/connect/imbewu/page.tsx', import.meta.url), 'utf8');
+  assert.match(page, /role=\{error\?'alert':'status'\}[^>]*bg-\[var\(--bg-1\)\][^>]*text-\[var\(--text-primary\)\]/);
+});
+
+test('opening, cancelling and saving the connection editor preserves explicit garden selection and revision', async () => {
+  const { registerHooks } = await import('node:module');
+  const React = (await import('react')).default;
+  const { act, create } = await import('react-test-renderer');
+  const ts = (await import('typescript')).default;
+  const url = new URL('../app/connect/imbewu/GardenAccess.tsx', import.meta.url).href;
+  const hook = registerHooks({ load(path, context, next) {
+    return path === url ? { shortCircuit: true, format: 'module', source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText } : next(path, context);
+  } });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { search: '' } } });
+  let renderer: import('react-test-renderer').ReactTestRenderer | undefined;
+  try {
+    const { ConnectionPanel } = await import('../app/connect/imbewu/GardenAccess.tsx');
+    const account = {
+      sites: Array.from({length: 100}, (_, i) => ({ id: `site-${i}`, name: `Garden ${i}`, lat: -27, lon: 31, hasDesign: true })),
+      projects: [], gardenScopes: ['field:read', 'field:design'],
+      connections: [{ id: 'synthetic', clientName: 'Test assistant', scopes: ['field:read', 'field:design'], siteIds: ['site-0'],
+        accessMode: 'selected' as const, accessRevision: 7, revoked: false, expiresAt: Date.now() + 60_000 }],
+    };
+    const calls: unknown[] = [];
+    const props = { account, busy: false, disconnect: () => { throw Error('Not a disconnect'); },
+      save: async (path: string, body: object) => { calls.push({path, body}); } };
+    act(() => { renderer = create(React.createElement(ConnectionPanel, props)); });
+    const click = (name: string) => {
+      const button = renderer!.root.findAllByType('button').find(node => node.children.join('') === name);
+      assert.ok(button, name); assert.equal(!!button.props.disabled, false); act(() => button.props.onClick());
+    };
+    click('Change gardens');
+    let modal = renderer!.root.findByType('dialog');
+    const checks = modal.findAllByType('input').filter(node => node.props.type === 'checkbox');
+    assert.equal(checks.length, 100);
+    act(() => checks[99].props.onChange({ target: { checked: true } }));
+    assert.equal(calls.length, 0, 'selection alone never saves permissions');
+    click('Cancel');
+    assert.equal(renderer!.root.findAllByType('dialog').length, 0);
+    assert.equal(calls.length, 0, 'Cancel never saves permissions');
+    click('Change gardens');
+    modal = renderer!.root.findByType('dialog');
+    const reopened = modal.findAllByType('input').filter(node => node.props.type === 'checkbox');
+    assert.equal(reopened[99].props.checked, false, 'Cancel discarded the draft');
+    act(() => reopened[99].props.onChange({ target: { checked: true } }));
+    click('Save garden access');
+    assert.deepEqual(calls, [{ path: 'connection-sites', body: { id: 'synthetic', expectedRevision: 7,
+      access: { mode: 'selected' }, siteIds: ['site-0','site-99'] } }]);
+    act(() => renderer!.update(React.createElement(ConnectionPanel, {...props, busy: true, error: 'Try again'})));
+    const footer = renderer!.root.findByType('footer');
+    assert.ok(footer.findAllByType('button').every(node => node.props.disabled));
+    assert.equal(footer.findByProps({role:'alert'}).children.join(''), 'Try again');
+  } finally {
+    if (renderer) act(() => renderer!.unmount());
+    hook.deregister();
+    if (previous) Object.defineProperty(globalThis, 'window', previous); else Reflect.deleteProperty(globalThis, 'window');
   }
 });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 export type Site = { id: string; name: string; lat: number; lon: number; hasDesign: boolean };
 type Project = { id: string; name: string; siteIds: string[]; revision: number };
@@ -29,11 +29,66 @@ export type Permissions = {
   connections: Connection[];
 };
 type Save = (path: string, body: object) => Promise<void>;
-export const card = 'rounded-2xl border border-[#bcae91] bg-white/40 p-4 sm:p-5';
+export const card = 'rounded-2xl border border-[#bcae91] bg-[var(--bg-1)] p-4 sm:p-5';
 export const button = 'min-h-12 rounded-xl border border-[#766d59] px-4 py-3 text-left disabled:opacity-50';
 export const primary =
   'min-h-12 rounded-xl bg-[#1f4d2b] text-white px-5 py-3 font-semibold disabled:opacity-50';
 export const empty: Choice = { mode: 'selected', siteIds: [] };
+
+/** A bounded editor, not a second page scroll lock. Its actions never scroll
+ * with a long garden list; the native modal also keeps keyboard focus out of
+ * the underlying permission controls. */
+export function ConnectionEditor({ title, children, actions, busy, onCancel, error }: {
+  title: string;
+  children: ReactNode;
+  actions: ReactNode;
+  busy: boolean;
+  onCancel: () => void;
+  error?: string;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    node.showModal();
+    heading.current?.focus();
+    return () => {
+      if (node.open) node.close();
+      // A successful save can replace the entire connection panel; in that
+      // case return to the page's keyboard-scrollable main region instead.
+      queueMicrotask(() => {
+        if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+        else if (!document.querySelector('dialog[open]') && document.activeElement === document.body) {
+          document.querySelector<HTMLElement>('main[aria-labelledby="connections-title"]')?.focus({ preventScroll: true });
+        }
+      });
+    };
+  }, []);
+  return (
+    <dialog ref={dialog} aria-labelledby={titleId}
+      onCancel={e => { e.preventDefault(); if (!busy) onCancel(); }}
+      className="fixed inset-0 m-auto h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-full max-w-none overflow-hidden border border-[var(--border)] bg-[var(--bg-1)] text-[var(--text-primary)] backdrop:bg-black/50 sm:h-[min(90dvh,48rem)] sm:w-[min(95vw,48rem)] sm:rounded-2xl">
+      <div className="flex h-full min-h-0 flex-col">
+        <header className="shrink-0 border-b border-[var(--border)] px-4 py-3">
+          <h2 id={titleId} ref={heading} tabIndex={-1} className="text-lg font-semibold">{title}</h2>
+        </header>
+        <div tabIndex={0} role="region" aria-label={`${title} options`}
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]">
+          {children}
+        </div>
+        <footer className="shrink-0 space-y-2 border-t border-[var(--border)] bg-[var(--bg-1)] px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {error && <p role="alert" className="max-h-[20dvh] overflow-y-auto rounded-lg border border-[var(--border)] p-2 text-sm">{error}</p>}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">{actions}
+            <button type="button" className={button} disabled={busy} onClick={onCancel}>Cancel</button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+  );
+}
 
 export function accessData(pick: Choice, account: Permissions) {
   if (pick.mode === 'project') {
@@ -84,63 +139,44 @@ function GardenList({
     </div>
   );
 }
-function ProjectForm({
-  account,
-  project,
-  busy,
-  save,
-}: {
+function ProjectForm({ account, project, busy, save, error }: {
   account: Permissions;
   project?: Project;
   busy: boolean;
   save: Save;
+  error?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState(project?.name ?? '');
-  const [ids, setIds] = useState(() =>
-    account.sites.filter((s) => project?.siteIds.includes(s.id)).map((s) => s.id)
-  );
+  const [ids, setIds] = useState(() => account.sites.filter(s => project?.siteIds.includes(s.id)).map(s => s.id));
   const connections = project
-    ? account.connections.filter((c) => c.projectId === project.id && !c.revoked && c.expiresAt > Date.now())
+    ? account.connections.filter(c => c.projectId === project.id && !c.revoked && c.expiresAt > Date.now())
     : [];
-  return (
-    <details className="rounded-xl border border-[#bcae91] p-3">
-      <summary className="cursor-pointer py-2 font-semibold">
-        {project ? 'Edit ' + project.name : 'Create a garden project'}
-      </summary>
-      <div className="mt-2 space-y-3">
-        <label className="block">
-          Project name
-          <input
-            className="block min-h-12 w-full rounded-lg border border-[#bcae91] bg-white/60 px-3"
-            maxLength={100}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <GardenList sites={account.sites} ids={ids} change={setIds} />
-        {connections.length > 0 && (
-          <p>
-            Changes apply immediately to every connection using this project (
-            {connections.map((c) => c.clientName).join(', ')}).
-          </p>
-        )}
-        <button
-          className={primary}
-          disabled={busy || !name.trim()}
-          onClick={() =>
-            void save('garden-project', {
-              projectId: project?.id,
-              name,
-              siteIds: ids,
-              expectedRevision: project?.revision ?? 0,
-            })
-          }
-        >
-          {project ? 'Save project changes' : 'Save new project'}
-        </button>
-      </div>
-    </details>
-  );
+  const title = project ? 'Edit ' + project.name : 'Create a garden project';
+  return <>
+    <button type="button" className={button+' w-full'} disabled={busy} onClick={() => {
+      setName(project?.name ?? '');
+      setIds(account.sites.filter(s => project?.siteIds.includes(s.id)).map(s => s.id));
+      setOpen(true);
+    }}>{title}</button>
+    {open && <ConnectionEditor title={title} busy={busy} error={error} onCancel={() => setOpen(false)} actions={
+      <button type="button" className={primary} disabled={busy || !name.trim()} onClick={() =>
+        void save('garden-project', {
+          projectId: project?.id,
+          name,
+          siteIds: ids,
+          expectedRevision: project?.revision ?? 0,
+        })
+      }>{project ? 'Save project changes' : 'Save new project'}</button>
+    }>
+      <label className="block">Project name
+        <input className="block min-h-12 w-full rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3"
+          maxLength={100} value={name} onChange={e => setName(e.target.value)} />
+      </label>
+      <GardenList sites={account.sites} ids={ids} change={setIds} />
+      {connections.length > 0 && <p>Changes apply immediately to every connection using this project ({connections.map(c => c.clientName).join(', ')}).</p>}
+    </ConnectionEditor>}
+  </>;
 }
 export function GardenChoice({
   account,
@@ -148,12 +184,14 @@ export function GardenChoice({
   setPick,
   busy,
   save,
+  error,
 }: {
   account: Permissions;
   pick: Choice;
   setPick: (p: Choice) => void;
   busy: boolean;
   save: Save;
+  error?: string;
 }) {
   const group = useId();
   const projects = account.projects ?? [];
@@ -171,7 +209,7 @@ export function GardenChoice({
           key={mode}
           className={
             'flex min-h-12 items-start gap-3 rounded-xl border p-3 ' +
-            (pick.mode === mode ? 'border-[#1f4d2b] bg-[#edf4e9]' : 'border-[#bcae91]')
+            (pick.mode === mode ? 'border-[#1f4d2b] bg-[var(--bg-2)]' : 'border-[#bcae91]')
           }
         >
           <input
@@ -200,7 +238,7 @@ export function GardenChoice({
             <label className="block">
               Choose a project
               <select
-                className="block min-h-12 w-full max-w-full rounded-xl border border-[#bcae91] bg-white/60 px-2"
+                className="block min-h-12 w-full max-w-full rounded-xl border border-[#bcae91] bg-[var(--input-bg)] px-2"
                 value={pick.projectId ?? ''}
                 onChange={(e) => setPick({ ...pick, projectId: e.target.value })}
               >
@@ -222,7 +260,7 @@ export function GardenChoice({
                 .join(', ') || 'None'}
             </p>
           )}
-          <ProjectForm key={projects.length} account={account} busy={busy} save={save} />
+          <ProjectForm key={projects.length} account={account} busy={busy} save={save} error={error} />
         </>
       )}
     </fieldset>
@@ -261,7 +299,7 @@ function FullGardenSwitch({
     <div
       className={
         'space-y-2 rounded-xl border p-3 ' +
-        (on ? 'border-[#73966c] bg-[#edf4e9]' : 'border-[#bcae91] bg-white/70')
+        (on ? 'border-[#73966c] bg-[var(--bg-2)]' : 'border-[#bcae91] bg-[var(--bg-1)]')
       }
     >
       <button
@@ -342,7 +380,7 @@ function SelectedSurveyAccess({ connection: c, sites, busy, save }: {
   const change = (action: 'survey' | 'cancel') =>
     void save('garden-access', { id: c.id, expectedRevision: c.accessRevision ?? 0, action });
   return (
-    <div className="space-y-2 rounded-xl border border-[#bcae91] bg-white/70 p-3">
+    <div className="space-y-2 rounded-xl border border-[#bcae91] bg-[var(--bg-1)] p-3">
       <h4 className="font-semibold">Survey changes for selected gardens</h4>
       {waiting ? <>
         <p role="status">Survey approval is pending. Ask your assistant to check your ImbewuField connection and follow the approval prompt.</p>
@@ -381,7 +419,7 @@ function DirectDesignSwitch({ connection: c, busy, save }: {
   const hint = useId();
   const on = c.directDesignEdits === true;
   return (
-    <div className="space-y-2 rounded-xl border border-[#bcae91] bg-white/70 p-3">
+    <div className="space-y-2 rounded-xl border border-[#bcae91] bg-[var(--bg-1)] p-3">
       <button
         type="button"
         role="switch"
@@ -417,11 +455,13 @@ export function ConnectionPanel({
   busy,
   disconnect,
   save,
+  error,
 }: {
   account: Permissions;
   busy: boolean;
   disconnect: (c: Connection) => void;
   save: Save;
+  error?: string;
 }) {
   const [editing, setEditing] = useState('');
   const [pick, setPick] = useState<Choice>(empty);
@@ -467,8 +507,8 @@ export function ConnectionPanel({
           return (
             <div key={c.id} id={target === c.id ? 'requested-assistant' : undefined}
               className={'space-y-2 border-b border-[#bcae91] pb-4' +
-                (target === c.id ? ' scroll-mt-4 rounded-xl bg-white p-3 ring-2 ring-[#284c2c]' : '')}>
-              {target === c.id && <p className="font-semibold text-[#284c2c]">Connection from your assistant link</p>}
+                (target === c.id ? ' scroll-mt-4 rounded-xl bg-[var(--bg-1)] p-3 ring-2 ring-[#284c2c]' : '')}>
+              {target === c.id && <p className="font-semibold text-[var(--text-primary)]">Connection from your assistant link</p>}
               <h3 className="font-semibold">
                 {c.clientName} · {c.id.slice(0, 8)}
               </h3>
@@ -502,29 +542,19 @@ export function ConnectionPanel({
                   .join(', ')}
               </details>
               {editing === c.id ? (
-                <div className="space-y-3">
-                  <GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={save} />
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className={primary}
-                      disabled={!data || busy}
-                      onClick={() =>
-                        void save('connection-sites', {
-                          id: c.id,
-                          expectedRevision: c.accessRevision ?? 0,
-                          ...data,
-                        })
-                      }
-                    >
-                      Save garden access
-                    </button>
-                    <button className={button} disabled={busy} onClick={() => setEditing('')}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
+                <ConnectionEditor title={`Change gardens for ${c.clientName}`} busy={busy} error={error}
+                  onCancel={() => setEditing('')} actions={
+                    <button type="button" className={primary} disabled={!data || busy}
+                      onClick={() => void save('connection-sites', {
+                        id: c.id,
+                        expectedRevision: c.accessRevision ?? 0,
+                        ...data,
+                      })}>Save garden access</button>
+                  }>
+                  <GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={save} error={error} />
+                </ConnectionEditor>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
                   <button
                     className={button}
                     disabled={busy}
@@ -542,8 +572,7 @@ export function ConnectionPanel({
                   <button className={button} disabled={busy} onClick={() => disconnect(c)}>
                     Disconnect {c.clientName}
                   </button>
-                </div>
-              )}
+              </div>
             </div>
           );
         })}
@@ -554,9 +583,9 @@ export function ConnectionPanel({
           Group gardens for your assistants. This does not share them with an organisation or another grower.
         </p>
         {(account.projects ?? []).map((p) => (
-          <ProjectForm key={p.id + '-' + p.revision} account={account} project={p} busy={busy} save={save} />
+          <ProjectForm key={p.id + '-' + p.revision} account={account} project={p} busy={busy} save={save} error={error} />
         ))}
-        <ProjectForm key={'new-' + account.projects?.length} account={account} busy={busy} save={save} />
+        <ProjectForm key={'new-' + account.projects?.length} account={account} busy={busy} save={save} error={error} />
       </section>
     </>
   );
