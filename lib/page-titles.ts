@@ -34,6 +34,7 @@ export type PageTitleLanguage='zu'|'st'|'ts'|'ve';
 export interface PageTitleDraft {english:string;zu?:string;st?:string;ts?:string;ve?:string}
 /** Unreviewed machine drafts. The packet records exact source metadata and reused UI authorities. */
 export const PAGE_TITLE_DRAFTS:readonly PageTitleDraft[]=[
+ {"english":"Review AI maps","zu":"Hlola amamephu e-AI","st":"Hlahloba dimmapa tsa AI","ts":"Kambela mimepe ya AI","ve":"Ṱolani mapa a AI"},
  // International review metadata: source-paired UNREVIEWED drafts; no fluent review claimed.
  {"english":"Country evidence review — ImbewuField","zu":"Ukubuyekeza ubufakazi bamazwe — ImbewuField","st":"Tlhahlobo ya bopaki ba dinaha — ImbewuField","ts":"Nkambisiso wa vumbhoni bya matiko — ImbewuField","ve":"U ṱola vhuṱanzi ha mashango — ImbewuField"},
  {"english":"Language draft review — ImbewuField","zu":"Ukubuyekeza izinhlaka zezilimi — ImbewuField","st":"Tlhahlobo ya meralo ya dipuo — ImbewuField","ts":"Nkambisiso wa mipfapfarhuto ya tindzimi — ImbewuField","ve":"U ṱola mvetamveto dza nyambo — ImbewuField"},
