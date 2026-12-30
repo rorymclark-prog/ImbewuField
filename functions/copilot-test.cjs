@@ -93,7 +93,9 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // Both create expiring review requests. Neither is a read, even though no drawing changes.
     // A named snapshot also persists the grower's private Pen marks, even
     // though saving a version leaves the working drawing untouched.
-    'field:design':['save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    // A quote persists a receipt. Submitting it can spend against the owner's
+    // separate approval. Neither may be available with a read-only grant.
+    'field:design':['preview_map_batch','submit_map_batch','save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
@@ -111,6 +113,13 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   }
   const before=structuredClone(docs);
   assert.equal(list.find(action=>action.name==='list_design_versions').annotations.readOnlyHint,true);
+  for (const name of ['list_map_packs','list_finished_maps','get_finished_map','inspect_render_artwork']) {
+    assert.equal(list.find(tool=>tool.name===name).annotations.readOnlyHint,true,name);
+  }
+  assert.equal(list.find(tool=>tool.name==='submit_map_batch').annotations.openWorldHint,true);
+  await denied('preview_map_batch',{siteId:oldSite,packId:'4135ab42-2651-480a-b2f6-994ab451bf81',
+    designRevision:'a'.repeat(64),sheets:['water'],engine:'gemini',quality:'low',retryKey:'read-only-quote'});
+  await denied('submit_map_batch',{batchId:'a'.repeat(64),digest:'b'.repeat(64)});
   await denied('save_design_version',{siteId:oldSite,name:'Walkover',expectedRevision:'a'.repeat(64),retryKey:'read-only-mark'});
   const initial=await call('prepare_new_site',{name:'Garden',goals:'A market garden'});
   assert.equal(initial.previewId,null);

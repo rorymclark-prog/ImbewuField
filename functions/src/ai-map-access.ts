@@ -30,7 +30,7 @@ export async function loadAiMapContext(db: Firestore, user: UserRecord, tx?: Tra
     orgRoles: Array.isArray(org?.roles) ? org.roles.filter((r: unknown) => typeof r === 'string' && (AI_MAP_ROLES as readonly string[]).includes(r)) : [],
     memberGrant: orgId && member.data()?.orgId === orgId && typeof member.data()?.granted === 'boolean' ? member.data()!.granted as boolean : null,
   };
-  return { policy, people: permissions.data()?.people ?? p?.role === 'ngo' };
+  return { policy, mapRates: config.data()?.mapRates, people: permissions.data()?.people ?? p?.role === 'ngo' };
 }
 
 export const aiMapAccess = onRequest({ region: 'europe-west1', invoker: 'public', maxInstances: 3, timeoutSeconds: 60 }, async (req, res) => {

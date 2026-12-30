@@ -6,7 +6,9 @@
  * the gallery keep those renders while saying plainly that a bitmap made before a framing or
  * compositing repair will not redraw itself after an app update.
  */
-export const SHEET_RENDER_RECIPE = 'r8';
+// r9 fits open gardens, separates the access keys and introduces complete AI pages.
+// Keep older purchases browsable with their original provenance.
+export const SHEET_RENDER_RECIPE = 'r9';
 
 export type SavedSheetFreshness = 'current' | 'older-plan' | 'older-render';
 

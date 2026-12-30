@@ -419,3 +419,16 @@ test('every offered finish has its own decodable-format garden sample before a f
     }
   }
 });
+
+test('phone previews keep the whole sheet and zoom hint above the caption', () => {
+  // At 375 px the button was taller than its centred frame. Its top was
+  // unreachable even by scrolling, while the bottom hid the legend.
+  const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
+  assert.match(phone, /\.mapStage\s*\{[^}]*flex-shrink:\s*0;/);
+  for (const selector of ['resultWrap', 'resultCard', 'resultImageFrame']) {
+    const rule = css.split('.' + selector + ' {')[1]?.split('}')[0] ?? '';
+    assert.match(rule, /flex:\s*1 0 auto;/, selector + ' must reserve the content height');
+  }
+  assert.match(css, /\.resultImageFrame img\s*\{[^}]*height:\s*auto !important;/);
+  assert.doesNotMatch(css.split('.stagePreviewHint {')[1].split('}')[0], /position:\s*absolute/);
+});

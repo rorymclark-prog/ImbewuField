@@ -188,6 +188,8 @@ export default function ChatWidget() {
     pathname === '/student' || pathname.startsWith('/student/guides/') ||
     pathname === '/samples/farm/simulate' ||
     pathname.startsWith('/login') || pathname.startsWith('/connect/') ||
+    // A fixed launcher obscured the price ceiling and map on a 375px phone.
+    pathname === '/map-review' || pathname.startsWith('/map-review/') ||
     pathname.startsWith('/home') || pathname.startsWith('/design') ||
     pathname.startsWith('/partners') || pathname.startsWith('/funder') ||
     pathname.startsWith('/ngo') || pathname.startsWith('/pitch') ||
@@ -383,6 +385,8 @@ function isLimaFabHiddenRoute(pathname: string): boolean {
     pathname === '/student' || pathname.startsWith('/student/guides/') ||
     pathname === '/samples/farm/simulate' ||
     pathname.startsWith('/login') || pathname.startsWith('/connect/') ||
+    // A fixed launcher obscured the price ceiling and map on a 375px phone.
+    pathname === '/map-review' || pathname.startsWith('/map-review/') ||
     pathname.startsWith('/home') || pathname.startsWith('/design') ||
     pathname.startsWith('/partners') || pathname.startsWith('/funder') ||
     pathname.startsWith('/ngo') || pathname.startsWith('/pitch') ||

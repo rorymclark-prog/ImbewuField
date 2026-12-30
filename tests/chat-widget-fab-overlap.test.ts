@@ -205,6 +205,11 @@ test('reference and language review pages replace the overlapping launcher only 
       '/international/locales', '/international/locales/', '/international/locales/nursery-field-planting']) {
       assert.equal(hidden(path), true, `${path} must never have a floating launcher over review text`);
     }
+    // The launcher covered the price ceiling on the map proof at phone width.
+    assert.equal(hidden('/map-review'), true);
+    assert.equal(hidden('/map-review/'), true);
+    assert.equal(hidden('/map-review-archive'), false);
+    assert.match(source('../app/map-review/layout.tsx'), /<LimaBar inPlace \/>/);
     for (const path of ['/international/sources', '/international/locales-archive', '/international/projects-archive',
       '/international/projects/future', '/internationally', '/farmer']) {
       assert.equal(hidden(path), false, `${path} must retain its existing floating-help behavior`);

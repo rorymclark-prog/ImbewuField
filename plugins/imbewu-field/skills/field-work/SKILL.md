@@ -986,9 +986,31 @@ If there is no eligible receipt or reliable match, keep the photo draft
 separate. A fit never establishes a measured boundary or surveyed position.
 
 `list_render_jobs`/`get_render_job` report actual asynchronous worker progress.
-A worker's complete state can still need app finishing and visual review.
+Read `status` separately from `workerStatus`. `unchanged`, `filtered-only` and
+`rejected` are not new maps; `unverified` and `awaiting-finishing` are not finished
+map claims. `inspect_render_artwork` checks one retained raw PNG against the
+submitted source without a provider call (including older jobs with no recorded
+verdict). The raw check does not verify planting counts, positions or final gallery
+persistence. Continue to compare the illustration against the exact saved design.
 Do not silently start or retry paid image generation. `get_ai_map_access` explains
-its current gate; use the existing app flow for paid generation.
+its current gate. Check actual tool coverage first. Use `list_map_packs` for the
+selected site. If missing, ask the owner to prepare the exact sheet set in Studio.
+Confirm the frozen revision, imagery, style, view, sheet selection and engine.
+Use `preview_map_batch` with a stable retry key. Show count, estimated USD cost,
+maximum USD spend and expiry. The signed-in owner must approve via the returned
+link. Only on the owner's request use `submit_map_batch` with that batch ID and
+digest. Check original jobs on uncertain outcomes. Never create a replacement
+approval or resubmit a failed image automatically. If pricing or quota blocks
+the batch, explain why. Do not silently split, degrade or substitute engines.
+Check `pricedOptions` in `get_ai_map_access` before requesting a batch.
+Use `list_finished_maps` and `get_finished_map` to retrieve private maps.
+Share the stable review link with the owner. The five-minute `downloadUrl`
+returns the original AI drawing including its labels and legend. Use `exactUrl`
+for the separate authoritative plan. Older comparisons may lack this link.
+Verified means the redraw and storage readback were checked. Visually check
+the AI labels, legend, positions and quantities against the exact plan.
+When a registered photo was prepared, the signed-in owner can choose Design on
+registered photo. Compare perspective illustrations side by side only.
 
 ## Organisation and operator work
 
