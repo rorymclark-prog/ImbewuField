@@ -46,7 +46,7 @@ function out(value: object) {
   const details = value instanceof AttachmentPreview ? value.details : value;
   const text = { type: 'text' as const, text: JSON.stringify(details) };
   const content = value instanceof AttachmentPreview
-    ? [text, {type:'image' as const,mimeType:'image/jpeg',data:value.data}] : [text];
+    ? [text, {type:'image' as const,mimeType:value.mimeType,data:value.data}] : [text];
   return {content,structuredContent:details as Record<string,unknown>};
 }
 const source = z.object({ kind: z.enum(['local_file', 'authorised_connector', 'public_archive']), reference: z.string().min(1).max(1500), authorisation: z.string().min(1).max(1000), sourceUrl: z.string().url().optional() }).strict();

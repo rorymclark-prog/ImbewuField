@@ -1,9 +1,19 @@
-import sharp from 'sharp';
-import { AttachmentPreview } from './attachment-preview';
-import { verifyArtwork } from '../artwork-verification';
+import { AttachmentPreview } from './image-response';
+import { verifyArtwork, rawArtworkPreview } from '../artwork-verification';
 import { RENDER_SHEET_KEYS } from '../render-job-contract';
 import { fail, identifier } from './policy';
-import type { ConnectorStorage, Context } from './storage';
+// The art reader needs only these capabilities, not the connector's auth/tenant
+// implementation or its dependencies. Production supplies the real storage and
+// requireSite gate; root CI exercises the same reader with synthetic fixtures.
+type ArtworkContext = { grant: { uid: string } };
+type ArtworkStore<C extends ArtworkContext> = {
+  db: { collection(name: string): { doc(id: string): { get(): Promise<{ data(): Record<string, any> | undefined }> } } };
+  requireSite(c: C, siteId: string): Promise<unknown>;
+  bucket(): { file(path: string): {
+    getMetadata(): Promise<[{ size?: string | number }, ...unknown[]]>;
+    download(): Promise<[Buffer, ...unknown[]]>;
+  } };
+};
 
 // Only the protected worker subdocument supplies a new verdict. Historical jobs have
 // no proof: their raw provider output is not a finished or verified gallery map.
@@ -32,7 +42,7 @@ export function jobSummary(id: string, j: Record<string, any>, evidence: Record<
 }
 
 /** Read-only legacy audit: never dispatch a provider or write anything to the garden. */
-export async function inspectRenderArtwork(store: ConnectorStorage, c: Context, jobId: string, sheetKey: string, preview?: 'source' | 'output') {
+export async function inspectRenderArtwork<C extends ArtworkContext>(store: ArtworkStore<C>, c: C, jobId: string, sheetKey: string, preview?: 'source' | 'output') {
   identifier(jobId);
   if (!(RENDER_SHEET_KEYS as readonly string[]).includes(sheetKey)) fail('Unknown render sheet.', 422);
   const job = (await store.db.collection('render_jobs').doc(jobId).get()).data();
@@ -61,10 +71,9 @@ export async function inspectRenderArtwork(store: ConnectorStorage, c: Context, 
     limits: 'No paid generation. Compares the stored provider PNG to its submitted source; neither cartographic accuracy nor final assembly is certified.' };
   if (!preview) return details;
   try {
-    const image = await sharp(preview === 'source' ? source : output, {limitInputPixels: 16 * 1024 * 1024, failOn: 'error'})
-      .resize({width:1280,height:1280,fit:'inside',withoutEnlargement:true}).flatten({background:'white'}).jpeg({quality:80}).toBuffer();
+    const image = rawArtworkPreview(preview === 'source' ? source : output);
     if (image.length > 1024 * 1024) throw Error();
-    return new AttachmentPreview({...details, preview, previewKind: 'raw-artwork-not-final-map'}, image.toString('base64'));
+    return new AttachmentPreview({...details, preview, previewKind: 'raw-artwork-not-final-map'}, image.toString('base64'), 'image/png');
   } catch {
     fail('Could not preview the raw artwork within the size limits.', 422);
   }

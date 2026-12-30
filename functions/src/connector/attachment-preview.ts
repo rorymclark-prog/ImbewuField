@@ -2,16 +2,8 @@ import type { ConnectorMedia } from './media';
 import type { ConnectorStorage, Context } from './storage';
 import { fail, hash, originalType } from './policy';
 
-// Only the connector can construct an image response. Customer text and arbitrary
-// Firestore objects must not be interpreted as MCP content blocks.
-export class AttachmentPreview {
-  readonly details: Record<string,unknown>;
-  readonly data: string;
-  constructor(details: Record<string,unknown>, data: string) {
-    this.details = details;
-    this.data = data;
-  }
-}
+import { AttachmentPreview } from './image-response';
+export { AttachmentPreview } from './image-response';
 
 export async function attachmentPreview(store:ConnectorStorage, media:ConnectorMedia, c:Context, assetId:string,
   expected?:{siteId:string;sha256:string}) {

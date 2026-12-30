@@ -46,7 +46,7 @@ test('legacy provider completion and successful raw redraw never certify final a
 
 test('inspection rechecks garden access and derives every private artifact path before reading', async () => {
   const {inspectRenderArtwork} = await import('../functions/src/connector/render-artwork.ts');
-  const {AttachmentPreview} = await import('../functions/src/connector/attachment-preview.ts');
+  const {AttachmentPreview} = await import('../functions/src/connector/image-response.ts');
   const owner='fixture-owner', jobId='fixture-job', root=`renders/${owner}/${jobId}`;
   const job={uid:owner,siteId:'garden2',engine:'gemini',sheets:[{key:'planting',status:'done',inputPath:'renders/another-owner/private/input-planting.jpg',outputPath:`${root}/output-planting.png`}]};
   const objects: Record<string,Buffer>={[`${root}/input-planting.jpg`]:base,[`${root}/output-planting.png`]:resized};
@@ -66,6 +66,9 @@ test('inspection rechecks garden access and derives every private artifact path 
   assert.ok(actual instanceof AttachmentPreview);
   assert.equal(actual.details.finalMapVerified,false);
   assert.equal(actual.details.previewKind,'raw-artwork-not-final-map');
+  assert.equal(actual.mimeType,'image/png');
+  const preview=PNG.sync.read(Buffer.from(actual.data,'base64'));
+  assert.deepEqual([preview.width,preview.height],[240,160]);
   assert.equal((actual.details.artwork as {status:string}).status,'unchanged');
   assert.deepEqual(reads,[`${root}/input-planting.jpg`,`${root}/output-planting.png`]);
   job.sheets[0].outputPath='renders/another-owner/private/output-planting.png';

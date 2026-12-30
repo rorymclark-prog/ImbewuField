@@ -1,7 +1,7 @@
 import { compareRenders, differenceMessage, type DifferenceReport } from '../../lib/render-difference';
 import { openAiMapRequestedSize } from '../../lib/ai-render/model';
 import { pngDims } from './image-dimensions';
-import sharp from 'sharp';
+import { PNG } from 'pngjs';
 import { createHash } from 'node:crypto';
 
 // This is an artwork gate, not a feature/geometry or final-sheet certification. The
@@ -22,6 +22,63 @@ function dimensions(bytes: Buffer) {
   const d = pngDims(bytes);
   if (!d || d.w < 1 || d.h < 1 || d.w * d.h > MAX_PIXELS) throw Error('Unsupported map PNG dimensions.');
   return d;
+}
+
+// Both the Functions bundle and the root CI suite already depend on pngjs. Keep
+// this decoder/resampler independent of the Functions-only image libraries.
+// Box resampling averages the same physical area of each frame. A resized copy
+// must not look like new artwork just because thin lines have different edges.
+function raster(bytes: Buffer, width: number, height: number, mask = false): Uint8ClampedArray {
+  const size = dimensions(bytes);
+  const png = PNG.sync.read(bytes);
+  if (png.width !== size.w || png.height !== size.h) throw Error('PNG frame changed during decoding.');
+  const result = new Uint8ClampedArray(width * height * 4);
+  const scaleX = size.w / width, scaleY = size.h / height;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (mask) {
+        const sx = Math.min(size.w - 1, Math.floor((x + 0.5) * scaleX));
+        const sy = Math.min(size.h - 1, Math.floor((y + 0.5) * scaleY));
+        const p = (sy * size.w + sx) * 4;
+        result[i + 3] = png.data[p + 3];
+        continue;
+      }
+      const left = x * scaleX, right = Math.min(size.w, (x + 1) * scaleX);
+      const top = y * scaleY, bottom = Math.min(size.h, (y + 1) * scaleY);
+      let r = 0, g = 0, b = 0, weight = 0;
+      for (let sy = Math.floor(top); sy < Math.ceil(bottom); sy++) {
+        const wy = Math.min(bottom, sy + 1) - Math.max(top, sy);
+        for (let sx = Math.floor(left); sx < Math.ceil(right); sx++) {
+          const w = wy * (Math.min(right, sx + 1) - Math.max(left, sx));
+          const p = (sy * size.w + sx) * 4;
+          const alpha = png.data[p + 3] / 255;
+          r += w * (png.data[p] * alpha + 255 * (1 - alpha));
+          g += w * (png.data[p + 1] * alpha + 255 * (1 - alpha));
+          b += w * (png.data[p + 2] * alpha + 255 * (1 - alpha));
+          weight += w;
+        }
+      }
+      result[i] = r / weight;
+      result[i + 1] = g / weight;
+      result[i + 2] = b / weight;
+      result[i + 3] = 255;
+    }
+  }
+  return result;
+}
+
+/** Bounded, clearly labelled raw preview, not a finished or full-resolution map. */
+export function rawArtworkPreview(bytes: Buffer): Buffer {
+  const size = dimensions(bytes);
+  // 512 x 512 RGB remains comfortably within the connector image response limit.
+  const scale = Math.min(1, 512 / Math.max(size.w, size.h));
+  const width = Math.max(1, Math.round(size.w * scale));
+  const height = Math.max(1, Math.round(size.h * scale));
+  const data = Buffer.from(raster(bytes, width, height));
+  const png = new PNG({ width, height });
+  png.data = data;
+  return PNG.sync.write(png, {colorType: 2, inputColorType: 6});
 }
 
 /** Compare both images on the same bounded grid, not raw buffers with different strides.
@@ -45,15 +102,9 @@ export async function verifyArtwork(source: Buffer, output: Buffer, engine: stri
     const scale = Math.min(1, CHECK_EDGE / Math.max(a.w, a.h), b.w / a.w, b.h / a.h);
     const width = Math.max(1, Math.round(a.w * scale));
     const height = Math.max(1, Math.round(a.h * scale));
-    const raster = async (bytes: Buffer, isMask = false) => {
-      const image = sharp(bytes, { limitInputPixels: MAX_PIXELS, failOn: 'error' });
-      const resized = image.resize(width, height, { fit: 'fill', kernel: isMask ? 'nearest' : 'lanczos3' });
-      const rgba = isMask ? resized.ensureAlpha() : resized.flatten({ background: 'white' }).ensureAlpha();
-      return new Uint8ClampedArray(await rgba.toColourspace('srgb').raw().toBuffer());
-    };
-    const before = await raster(source);
-    const after = await raster(output);
-    const protectMask = mask ? await raster(mask, true) : undefined;
+    const before = raster(source, width, height);
+    const after = raster(output, width, height);
+    const protectMask = mask ? raster(mask, width, height, true) : undefined;
     const difference = compareRenders(before, after, { protectMask });
     return {
       status: difference.verdict === 'content-erased' ? 'rejected' : difference.verdict,
