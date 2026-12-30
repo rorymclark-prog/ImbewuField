@@ -431,8 +431,9 @@ export const runRenderJob = onDocumentCreated(
             if (!prompt) throw new Error('empty prompt');
             // All source material must exist before a paid dispatch. A missing mask cannot
             // turn a protected job into an unprotected one (nor waste a provider call).
+            const protectMaskPath = `renders/${job.uid}/${jobId}/mask-${sheet.key}.png`;
             const scoreMask = sheet.protectMaskPath
-              ? (await bucket.file(`renders/${job.uid}/${jobId}/mask-${sheet.key}.png`).download())[0]
+              ? (await bucket.file(protectMaskPath).download())[0]
               : undefined;
             if (scoreMask) {
               const sourceDims = pngDims(buf), maskDims = pngDims(scoreMask);
