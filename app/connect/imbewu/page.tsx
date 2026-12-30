@@ -32,7 +32,7 @@ function ReviewSurveyAccess({ account, consent, busy, approve }: {
     const gardens = account.sites.filter(site => renewal.siteIds.includes(site.id));
     const ready = gardens.length === renewal.siteIds.length;
     return (
-      <div key={renewal.id} className="space-y-3 rounded-xl border border-[#8da47e] bg-[#edf4e9] p-4">
+      <div key={renewal.id} className="space-y-3 rounded-xl border border-[#8da47e] bg-[var(--bg-2)] p-4">
         <h2 className="text-lg font-semibold">Review survey access for selected gardens</h2>
         <p>Gardens on connection {renewal.id.slice(0, 8)}</p>
         <ul className="list-disc space-y-1 pl-5">
@@ -191,13 +191,13 @@ export default function ImbewuConnection() {
   }
   // The app shell locks body scrolling. Keep the whole viewport scrollable,
   // including the gutters beside the site list on a wide screen.
-  return <main tabIndex={0} aria-labelledby="connections-title" className="h-dvh overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
+  return <main tabIndex={0} aria-labelledby="connections-title" className="fixed inset-0 h-dvh overflow-y-auto overscroll-contain [scrollbar-gutter:stable] [overflow-wrap:anywhere]">
     <div className={'mx-auto max-w-3xl pb-32 '+(consent?'space-y-3 px-3 pt-2 sm:px-5 sm:pt-5':'space-y-6 px-5 pt-10')}>
     <a href="/account" className="inline-block min-h-11 py-3 underline">Back to Account</a>
     {!consent && <>
     <div className="flex items-center gap-4"><img src="/icon-192.png" width="64" height="64" alt="" /><div><p className="text-sm">ImbewuField</p><h1 id="connections-title" className="text-3xl font-semibold">Assistant connections</h1></div></div>
     <p>Choose what your assistant can do with your gardens. Change or stop access here at any time.</p></>}
-    {(error||message)&&<p role={error?'alert':'status'} className="sticky top-1 z-10 rounded-xl border bg-white p-3">{error||message}</p>}
+    {(error||message)&&<p role={error?'alert':'status'} className="sticky top-1 z-10 rounded-xl border border-[var(--border)] bg-[var(--bg-1)] p-3 text-[var(--text-primary)]">{error||message}</p>}
     {loading ? <p role="status">Checking your account…</p> : !user ? <section className="space-y-4 rounded-2xl border p-5">
       <h2 className="text-xl font-semibold">Sign in to your ImbewuField account</h2><p>Your assistant receives its own scoped connection. It does not receive your password.</p>
       <button className={button} onClick={() => { void signInWithGoogle().then(e => e && setError(e)); }}>Continue with Google</button>
@@ -219,7 +219,7 @@ export default function ImbewuConnection() {
             Choose different gardens or permissions
           </button>
         </div>:available&&!custom?<div className="space-y-4">
-          <div className="space-y-2 rounded-xl border border-[#8da47e] bg-[#edf4e9] p-4">
+          <div className="space-y-2 rounded-xl border border-[#8da47e] bg-[var(--bg-2)] p-4">
             <h3 className="text-lg font-semibold">All my gardens</h3>
             <p>Include my current and future gardens. Let this assistant create sites, edit plans and notes, attach files and save surveys.</p>
             <p className="text-sm">This leaves out financial records, harvests, learning and organisation data.</p>
@@ -229,8 +229,8 @@ export default function ImbewuConnection() {
         </div>:<>
           {surveyAvailable?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to survey approval</button>:
             available?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to full garden access</button>:
-            consent.scopes.every(s=>s.id==='field:read')&&<p className="rounded-xl bg-white p-3">This assistant requested read-only access. For editing, start a new connection from the assistant with the garden permissions enabled.</p>}
-          <GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={saveAccess}/>
+            consent.scopes.every(s=>s.id==='field:read')&&<p className="rounded-xl bg-[var(--bg-1)] p-3">This assistant requested read-only access. For editing, start a new connection from the assistant with the garden permissions enabled.</p>}
+          <GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={saveAccess} error={error}/>
           <ul className="list-disc space-y-2 pl-5">{consent.scopes.filter(s=>!s.optional).map(s=><li key={s.id}>{s.description}</li>)}</ul>
           {consent.scopes.some(s=>s.optional)&&<fieldset className="space-y-3" disabled={busy}>
             <legend className="mb-2 text-lg font-semibold">Optional permissions</legend>
@@ -246,7 +246,7 @@ export default function ImbewuConnection() {
         <button className={button} disabled={busy} onClick={()=>void decision(false)}>Cancel connection</button>
         <p className="text-sm">The connection expires after 90 days. It gives no access to your Gmail, Drive or computer.</p>
       </section> : <>
-        <ConnectionPanel key={panel} account={account} busy={busy} disconnect={disconnect} save={saveAccess}/>
+        <ConnectionPanel key={panel} account={account} busy={busy} disconnect={disconnect} save={saveAccess} error={error}/>
         <DeviceCopyHistory owner={user} />
         <section id="originals" className="space-y-3 rounded-2xl border p-5 scroll-mt-24"><h2 className="text-xl font-semibold">Site originals</h2><p>Save full-size photos and reports with a garden. Sign in with the same account to open them on another device.</p><label className="block">Site<select className="mt-1 block h-12 w-full max-w-full rounded-lg border bg-transparent px-3 text-base" value={site} onChange={e => setSite(e.target.value)}>{!site && <option value="">Choose a saved garden</option>}{account.sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           {account.profile.id === user.uid && account.sites.filter(s => s.id === site).map(s =>
