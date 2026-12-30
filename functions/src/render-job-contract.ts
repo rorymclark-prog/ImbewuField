@@ -26,6 +26,9 @@ interface UntrustedSheet {
   geometryLock?: unknown;
   useProtectMaskForEdit?: unknown;
   resultKind?: unknown;
+  protectMaskPath?: unknown;
+  correctionNotes?: unknown;
+  correctionFrame?: unknown;
 }
 
 /**
@@ -65,7 +68,7 @@ export function workerRenderJobContractError(job: UntrustedJob): string | null {
   if (job.sheets.length > MAX_RENDER_SHEETS_PER_JOB) return 'too many sheets';
 
   const known = new Set<string>(RENDER_SHEET_KEYS);
-  const resultKinds = new Set(['hybrid', 'ai-polished', 'legacy-ai']);
+  const resultKinds = new Set(['hybrid', 'ai-polished', 'legacy-ai', 'ai-page']);
   const seen = new Set<string>();
   for (const raw of job.sheets as UntrustedSheet[]) {
     if (!raw || typeof raw !== 'object' || typeof raw.key !== 'string' || !known.has(raw.key)) {
@@ -81,6 +84,9 @@ export function workerRenderJobContractError(job: UntrustedJob): string | null {
       && typeof raw.useProtectMaskForEdit !== 'boolean'
     ) return 'invalid mask mode';
     if (raw.showcase === true && raw.geometryLock === true) return 'conflicting render authority';
+    if (raw.resultKind === 'ai-page' && (raw.showcase !== true || raw.geometryLock !== false ||
+      raw.protectMaskPath || raw.useProtectMaskForEdit || raw.correctionNotes || raw.correctionFrame ||
+      !raw.prompt.startsWith('STUDIO_WHOLE_PAGE_V1\n'))) return 'invalid AI page';
     if (raw.resultKind !== undefined && !resultKinds.has(raw.resultKind as string)) {
       return 'invalid result kind';
     }

@@ -225,6 +225,7 @@ export function balancedLegendColumnRanges(
    * include a repeated section heading when a section continues at the top of a new column.
    */
   rangeCost?: (start: number, end: number) => number,
+  sections?: { names: (string | undefined)[]; available: number },
 ): LegendColumnRange[] {
   if (
     !Number.isSafeInteger(requestedColumns)
@@ -241,6 +242,7 @@ export function balancedLegendColumnRanges(
     return Number.isFinite(cost) && cost >= 0 ? cost : Number.POSITIVE_INFINITY;
   };
   let bestRanges: LegendColumnRange[] | null = null;
+  let bestSplits = Number.POSITIVE_INFINITY;
   let bestTallest = Number.POSITIVE_INFINITY;
   let bestSpread = Number.POSITIVE_INFINITY;
 
@@ -250,10 +252,16 @@ export function balancedLegendColumnRanges(
       const heights = candidate.map((range) => rangeHeight(range.start, range.end));
       const tallest = Math.max(...heights);
       const spread = tallest - Math.min(...heights);
-      if (
+      // Preserve whole groups when they fit at the same font size. An oversized
+      // group may continue with its heading repeated instead of shrinking the type.
+      const splits = !sections ? 0 : tallest > sections.available ? columnCount :
+        candidate.filter(({ start }) => start > 0 && sections.names[start] &&
+          sections.names[start] === sections.names[start - 1]).length;
+      if (splits < bestSplits || (splits === bestSplits && (
         tallest < bestTallest - 0.001
         || (Math.abs(tallest - bestTallest) <= 0.001 && spread < bestSpread)
-      ) {
+      ))) {
+        bestSplits = splits;
         bestRanges = candidate;
         bestTallest = tallest;
         bestSpread = spread;

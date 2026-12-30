@@ -17,7 +17,7 @@ function paidButtonCondition(message: string): string {
   const buttons: ts.JsxElement[] = [];
   function visit(node: ts.Node) {
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText(tree) === 'button'
-      && node.getText(tree).includes(`t('${message}')`)) buttons.push(node);
+      && node.getText(tree).includes(message)) buttons.push(node);
     ts.forEachChild(node, visit);
   }
   visit(tree);
@@ -154,15 +154,17 @@ test('Simple hides the paid AI finish buttons, the AI engine/quality controls an
     /\{aiRenderOn && selectedSheet && enginePicker\}\s*\n\s*\{aiRenderOn && selectedSheet && qualityPicker\}/,
     'the engine and quality pickers must both live inside the !simple wrapper',
   );
-  for (const message of ['designGlossyAiHybrid', 'designGlossyFullTreatment']) {
+  // The old hidden full-treatment purchase must no longer be reachable.
+  assert.doesNotMatch(GLOSSY, /onClick=\{\(\) => runLockedPolishFlow/);
+  for (const message of ["'AI-generated map'"]) {
     const condition = paidButtonCondition(message);
     const visible = new Function('simple', 'aiRenderOn', 'aiView', 'fullTreatmentVisible',
       `return Boolean(${condition});`) as (simple: boolean, allowed: boolean, view: string, full: boolean) => boolean;
     for (const view of ['top-down', 'oblique']) for (const full of [true, false]) {
       assert.equal(visible(true, true, view, full), false, `${message}: Simple hides both paid viewpoints`);
       assert.equal(visible(false, false, view, full), false, `${message}: no unapproved paid finish`);
-      assert.equal(visible(false, true, view, full), message === 'designGlossyAiHybrid' || (view === 'top-down' && full),
-        'approved full-mode users retain the offered single pass; the second pass stays top-down and shelved');
+      assert.equal(visible(false, true, view, full), true,
+        'approved users can review a single purchase regardless of legacy settings');
     }
     const withoutSimpleGate = new Function('simple', 'aiRenderOn', 'aiView', 'fullTreatmentVisible',
       `return Boolean(${condition.replace(/!simple/g, 'true')});`);

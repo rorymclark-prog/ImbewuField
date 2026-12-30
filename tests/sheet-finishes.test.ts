@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { aiPageSpec, assertPageContract, baseCandidates, withBaseLandmarks, pageExtent } from '../lib/ai-page.ts';
+import { balancedLegendColumnRanges } from '../lib/sheet-legend-layout.ts';
+import { workerRenderJobContractError } from '../functions/src/render-job-contract.ts';
+import type { DesignCanvasState } from '../lib/design-canvas.ts';
 
 // TWO FINISHES, AND ONLY TWO. Rory: "I just want an exact version for now and a ai render polished
 // version also those 2 because you haven't been able to fix the hybrid properly and messes the ai
@@ -23,48 +27,32 @@ const i18n =
   readFileSync(new URL('../lib/i18n.tsx', import.meta.url), 'utf8') +
   readFileSync(new URL('../lib/i18n-pending.ts', import.meta.url), 'utf8');
 
-test('the second paid pass is shelved, and the shelf has an escape hatch', () => {
-  assert.match(glossy, /const SECOND_POLISH_PASS_SHELVED = true;/,
-    'Full Treatment must stay unadvertised until someone deliberately un-shelves it');
-  // Without the hatch, looking at the shelved work again needs a code change and a deploy.
-  assert.match(glossy, /aifinish/,
-    'the studio must still be openable with the second pass revealed, for review');
+// The paid control used to be pinned to the hybrid dispatcher. The product
+// now requires a full AI page, including its type. A renamed hybrid must fail.
+test('all top-down purchases review a complete page before one explicit paid action', () => {
+  const ui = glossy.slice(glossy.indexOf('const visibleResultImage ='));
+  assert.doesNotMatch(ui, /runLockedPolishFlow\(|generateLegacyBatch\(|fullTreatmentVisible/);
+  assert.equal((ui.match(/setPageReview\('one'\)/g) ?? []).length, 2);
+  assert.match(glossy, /const generateAllViaQueue = \(\) => setPageReview\('batch'\)/);
+  const review = readFileSync(new URL('../components/design/AiPageReview.tsx', import.meta.url), 'utf8');
+  assert.match(review, /Preview exact reference · free/);
+  assert.equal((review.match(/await preview\.submit\(\)/g) ?? []).length, 1);
+  const prepare = glossy.slice(glossy.indexOf('async function prepareAiPages'),glossy.indexOf('const generateAllViaQueue ='));
+  assert.equal((prepare.match(/await enqueueRenderJobCapped\(/g) ?? []).length, 1);
+  assert.ok(prepare.indexOf('submit: async') > 0 && prepare.indexOf('submit: async') < prepare.indexOf('await enqueueRenderJobCapped'));
+  assert.match(prepare, /await Promise.all\(writes\)/);
+  assert.match(prepare, /aiPageSpec\(/);
+  assert.doesNotMatch(prepare, /hybrid|polishAfter|protectMask/);
 });
 
-test('the single AI render is a standing finish and never consults the shelf', () => {
-  // THE REGRESSION THIS EXISTS TO STOP. Shelving once took BOTH paid tiers away, which left the
-  // studio with no AI finish at all — Rory: "i wanted the hybrid shelved not the ai!!!! i didnt say
-  // remoe the ai". The offered finish must be reachable with no query string and no flag.
-  const sites = [...glossy.matchAll(/runLockedPolishFlow\('hybrid'\)/g)];
-  assert.ok(sites.length >= 2, 'the AI Polished button and the one-tap flip must both be present');
-  for (const site of sites) {
-    const before = glossy.slice(Math.max(0, site.index! - 900), site.index!);
-    assert.doesNotMatch(before, /fullTreatmentVisible/,
-      `the offered AI finish must not be gated on the shelf (near index ${site.index})`);
-  }
-});
-
-test('no second paid pass can be started while shelved, from ANY entry point', () => {
-  // EVERY call site, not one per mode: an earlier version of this test looked only at the first
-  // match and so missed a third entry point — the one-tap "polish this sheet" flip, which quietly
-  // started a TWO-render Full Treatment from a button labelled "1 AI render". A shelf with a door
-  // left open is not a shelf, and that leak was invisible until every site was enumerated.
-  const sites = [...glossy.matchAll(/runLockedPolishFlow\('full'\)/g)];
-  assert.ok(sites.length >= 1, 'every Full Treatment entry point must be accounted for here');
-  for (const site of sites) {
-    const before = glossy.slice(Math.max(0, site.index! - 900), site.index!);
-    assert.match(before, /fullTreatmentVisible/,
-      `a second paid pass can be started from an ungated control near index ${site.index}`);
-  }
-});
-
-test('the one-tap polish spends exactly what its label promises', () => {
-  // It reads "1 AI render" and used to start a Full Treatment, which is two. Whatever that button
-  // says about cost, it must dispatch the single-render flow.
-  const flip = glossy.slice(glossy.indexOf('AI-polish this exact map') - 2600);
-  assert.match(flip.slice(0, 2600), /runLockedPolishFlow\('hybrid'\)/,
-    'the one-tap polish must run the single paid render');
-  assert.doesNotMatch(flip.slice(0, 2600), /runLockedPolishFlow\('full'\)/);
+test('a resumed page goes straight to the gallery after validation with no app overpaint', () => {
+  const branch = glossy.slice(glossy.indexOf("if (sheet.resultKind === 'ai-page')"), glossy.indexOf("if (job.engine === 'openai') raw = await registerOpenAiMapOutput"));
+  assert.match(branch, /assertPageContract\(sheet\)/);
+  assert.match(branch, /measureRenderDifference\(sourceImage, raw/);
+  assert.match(branch, /diff.verdict !== 'redrawn'/);
+  assert.match(branch, /pushGalleryRef\.current\([\s\S]*positions', raw,/);
+  assert.match(branch, /assembled.add\(sheet.key\);\s*continue;/);
+  assert.doesNotMatch(branch, /composeStyleSheet|finishRef|restoreProtectedPixels|burnOverlay/);
 });
 
 test('shelving never hides a sheet a farmer has already paid for', () => {
@@ -107,4 +95,61 @@ test('a finished sheet is badged with the button the farmer pressed', () => {
   // The shelved second pass keeps a distinct name, so a sheet already paid for still says which of
   // the two produced it.
   assert.match(glossy, /AI Polished \+ 2nd pass/);
+});
+
+function garden(siteId: string) {
+  return {
+    siteId, frame:{centerLat:1,centerLng:2,imgW:1000,imgH:1000,zoom:17,mPerPx:0.1},
+    items:[{id:'a',defId:'shed',status:'existing',x:0.5,y:0.5,wM:10,hM:2,rot:90}],
+    lines:[{id:'north',kind:'fence',status:'existing',points:[[0.35,0.38],[0.65,0.38]]}],
+    zones:[],
+  } as unknown as DesignCanvasState;
+}
+
+test('include only approved landmarks from the same garden and frame, without restoring history', () => {
+  for (const id of ['one','two']) {
+    const current = garden(id);
+    const base = garden(id);
+    base.lines[0].id = 'reversed';
+    base.lines[0].points.reverse();
+    base.items.push({...base.items[0],id:'gate',defId:'gate',x:0.35},
+      {...base.items[0],id:'trial',status:'proposed',x:0.7});
+    const before = JSON.stringify([current,base]);
+    assert.deepEqual(baseCandidates(current,base,k=>k).map(x=>x.id), ['gate']);
+    assert.deepEqual(withBaseLandmarks(current,base,['gate']).items.map(x=>x.id), ['a','gate']);
+    assert.throws(()=>withBaseLandmarks(current,base,['trial']));
+    assert.throws(()=>withBaseLandmarks(current,garden('other'),[]));
+    assert.equal(JSON.stringify([current,base]),before);
+    base.frame.zoom++;
+    assert.throws(()=>withBaseLandmarks(current,base,['gate']));
+  }
+});
+
+test('open fence ends and the rotated shed determine the fit without a boundary', () => {
+  const plan = garden('fit');
+  const points = pageExtent(plan,plan.frame,{boundary:[],house:[],driveway:[]},()=>undefined);
+  assert.deepEqual(points, [[0.35,0.38],[0.65,0.38],[0.49,0.45],[0.51,0.55]]);
+});
+
+test('legend keeps a group together unless doing so clips its entries', () => {
+  const breaks = (available:number) => balancedLegendColumnRanges([10,10,10,10,10,10],2,undefined,
+    {names:['A','A','W','W','W','W'],available}).map(x=>x.end);
+  assert.deepEqual(breaks(40),[2,6]);
+  assert.deepEqual(breaks(30),[3,6]);
+});
+
+test('both workers accept whole AI pages and reject masks, corrections and geometry locking', () => {
+  for (const engine of ['openai','gemini']) {
+    const sheet = aiPageSpec('water','Water','reference','ink','paper',['Gate']);
+    const check = (s:object) => workerRenderJobContractError({uid:'u',siteId:'a',engine,style:'ink',sheets:[s]});
+    assert.equal(check(sheet),null);
+    assert.match(sheet.prompt,/legend/);
+    assert.match(sheet.prompt,/Gate/);
+    assertPageContract(sheet);
+    for (const invalid of [{geometryLock:true},{showcase:false},{prompt:'wrong'},{protectMaskPath:'mask'},
+      {useProtectMaskForEdit:true},{correctionNotes:['note']}]) {
+      assert.ok(check({...sheet,...invalid}));
+      assert.throws(()=>assertPageContract({...sheet,...invalid}));
+    }
+  }
 });

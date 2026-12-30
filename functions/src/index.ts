@@ -134,7 +134,7 @@ interface RenderSheet {
   error?: string;
   showcase?: boolean;
   geometryLock?: boolean;
-  resultKind?: 'hybrid' | 'ai-polished' | 'legacy-ai';
+  resultKind?: 'hybrid' | 'ai-polished' | 'legacy-ai' | 'ai-page';
 }
 interface RenderJob {
   uid: string;

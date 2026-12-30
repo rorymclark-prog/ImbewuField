@@ -35,7 +35,7 @@ import {
 
 export type RenderSheetStatus = 'queued' | 'running' | 'done' | 'error';
 export type RenderJobStatus = 'queued' | 'running' | 'complete' | 'failed' | 'error';
-export type RenderResultKind = 'hybrid' | 'ai-polished' | 'legacy-ai';
+export type RenderResultKind = 'hybrid' | 'ai-polished' | 'legacy-ai' | 'ai-page';
 export type RenderOutputMode = 'hybrid' | 'full';
 
 /** Max sheets per job and max bytes per composite — MUST match firestore.rules / storage.rules. */
@@ -234,7 +234,7 @@ export function resumeAttemptsExhausted(attempts: number): boolean {
 const IMAGE_DATA_URL = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
 const SHEET_STATUSES = new Set<RenderSheetStatus>(['queued', 'running', 'done', 'error']);
 const JOB_STATUSES = new Set<RenderJobStatus>(['queued', 'running', 'complete', 'failed', 'error']);
-const RESULT_KINDS = new Set<RenderResultKind>(['hybrid', 'ai-polished', 'legacy-ai']);
+const RESULT_KINDS = new Set<RenderResultKind>(['hybrid', 'ai-polished', 'legacy-ai', 'ai-page']);
 const SHEET_KEYS = new Set<string>(RENDER_SHEET_KEYS);
 
 function imageDataPayload(dataUrl: string): string | null {
@@ -278,6 +278,10 @@ export function renderJobRequestError(sheets: readonly RenderSheetSpec[]): strin
     }
     if (sheet.resultKind !== undefined && !RESULT_KINDS.has(sheet.resultKind)) {
       return `Sheet “${sheet.label}” has an invalid result kind.`;
+    }
+    if (sheet.resultKind === 'ai-page' && (sheet.geometryLock !== false || sheet.showcase !== true ||
+      sheet.protectMaskDataUrl || sheet.useProtectMaskForEdit || sheet.review || !sheet.prompt.startsWith('STUDIO_WHOLE_PAGE_V1\n'))) {
+      return 'Whole-page AI needs an unmasked, complete reference page.';
     }
     if (!validImageDataUrl(sheet.compositeDataUrl)) {
       return `Sheet “${sheet.label}” does not contain a valid image.`;
