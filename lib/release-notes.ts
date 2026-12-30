@@ -45,6 +45,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     'AI draws the whole map and legend. Check them against your exact plan.',
     'Prepare maps in Studio and check the spending limit before ChatGPT starts.',
   ] },
+  { when: '30 December 2026', sha: '4bbef9b41', changes: [
+    'In Layers, turn on Water to record roofs, gutters, downpipes, tanks and overflow.',
+  ] },
   { when: '30 December 2026', sha: 'c936789ba', changes: [
     'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',
     'See estimated contour guides in Water and Earthworks. Check levels on site.',
