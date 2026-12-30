@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '30 December 2026', sha: 'c936789ba', changes: [
+    'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',
+    'See estimated contour guides in Water and Earthworks. Check levels on site.',
+  ] },
   { when: '30 December 2026', sha: '52aa1a70a', changes: [
     'Save and Cancel stay visible when editing garden access or projects.',
     'Read connection save confirmations and errors in dark mode.',

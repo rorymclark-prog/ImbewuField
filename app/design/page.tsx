@@ -18,6 +18,7 @@ import { readFieldBlockAllocations, fieldBlockAllocatedIds, assertFieldBlockAllo
   assertFieldBlockLayoutReadable, fieldBlockSourceKey } from '@/lib/field-block-allocations';
 import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/lib/sample-mode';
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
+import { analysisView, type AnalysisView } from '@/lib/analysis-layers';
 import { useSearchParams } from 'next/navigation';
 import type { Position } from 'geojson';
 import MapNotes from '@/components/design/MapNotes';
@@ -354,7 +355,7 @@ const ELEMENT_LAYER_KEYS = ['water', 'earthworks', 'zones', 'planting', 'structu
 // Element layers are always set; the context layers `sector`/`references` are only present in the
 // return when a step actively FORCES them (today just the Sector step). Steps that omit them
 // leave `a.sector`/`a.references` untouched through the spread in setStep — the same "preserve what
-// the farmer toggled" rule contours already follow (see page.tsx guided-mode reset).
+// the farmer toggled" rule used in the guided-mode reset.
 type StepFocus = Record<(typeof ELEMENT_LAYER_KEYS)[number], boolean> & Partial<Record<'sector' | 'references', boolean>>;
 // PLACE-THEN-VANISH GUARD. An element with `alsoSteps` is OFFERED on a step outside its own
 // category — Banana Circle is category 'earthworks' but alsoSteps: ['planting'], so it appears in
@@ -1344,6 +1345,30 @@ function DesignStudioInner() {
     () => designSiteIdFromLocation(hasSite ? ({ lat, lon } as LocationData) : null),
     [hasSite, lat, lon],
   );
+
+  // Opening a shared analysis link only adjusts this view. The sync clock,
+  // drawing history and active photo stay entirely outside the controls.
+  const analysisQuery = params.get('analysis');
+  const [analysis, setAnalysis] = useState(() => analysisView(analysisQuery));
+  useEffect(() => {
+    const next = analysisView(analysisQuery);
+    setAnalysis(next);
+    if (analysisQuery !== null) setActiveLayers(prev => ({ ...prev, sector:next.sector, contours:next.contours }));
+  }, [analysisQuery, siteId, user?.uid]);
+  // A step change sets a starting view. A grower's manual switch then wins
+  // until they navigate again. A link can explicitly request any combination.
+  const terrainStep = canvasState?.step;
+  useEffect(() => {
+    if (rivierPractice || analysisQuery !== null || !terrainStep) return;
+    setActiveLayers(prev => ({...prev, contours:terrainStep==='water' || terrainStep==='earthworks'}));
+  },[terrainStep,siteId,rivierPractice,analysisQuery]);
+  const analysisControls = !rivierPractice && hasSite ? {
+    lat, view:{...analysis, sector:activeLayers.sector, contours:activeLayers.contours},
+    change:(view:AnalysisView) => {
+      setAnalysis(view);
+      setActiveLayers(prev => ({ ...prev, sector:view.sector, contours:view.contours }));
+    },
+  } : undefined;
 
   const site: SiteCtx | null = useMemo(() => {
     if (!locationData) return null;
@@ -3088,10 +3113,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
     setSelectedIds([]);
     // AUTO-FOCUS the step's own layer (Rory: "when we move to a layer, switch that layer on and
     // the others off"). Only the ELEMENT layers are focused; context layers (references, ground/
-    // Existing, labels, contours) are left exactly as the farmer set them — you always need the
+    // Existing, labels) are left exactly as the farmer set them — you always need the
     // satellite + existing site to place against. Fires once per explicit step tap (not on
     // re-render or remote sync), so a manual toggle mid-step is never stomped until the next tap.
-    setActiveLayers((a) => ({ ...a, ...applyStepFocus(step) }));
+    setActiveLayers((a) => ({ ...a, ...applyStepFocus(step), contours:step==='water' || step==='earthworks' }));
     // Water's detailed switches are for explaining an already-dense drawing, never a way to
     // strand the next thing a farmer places. Returning to the Water step restores every
     // sublayer before its placement tools are offered.
@@ -3279,6 +3304,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         color: DARK,
       }}
     >
+      {versionLink && versions && !authLoading && !user && <div role="status"
+        style={{background:'#fff3ce',color:'#473614',padding:'8px 14px',fontSize:14}}>
+        Sign in to open the saved version. This view only shows local data.
+      </div>}
       {reviewToken !== null && <Suspense fallback={null}>
         <GardenOptions key={reviewToken} token={reviewToken} close={closeReview} siteName={siteName}
           owner={fieldEditActor.owner} locked={geometryLock || fieldEditSample} refs={refLayers}
@@ -3287,6 +3316,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       </Suspense>}
       {versionOwner && canvasState && versions !== null && reviewToken === null && <Suspense fallback={null}>
         <DesignVersions key={JSON.stringify([versionOwner,siteId,versions])} uid={versionOwner} state={canvasState}
+          analysis={analysisControls} lon={lon} site={glossySite}
           siteName={siteName} requested={versions} locked={geometryLock || !saved || !!saveError}
           close={closeVersions} change={(update, done, reject) => handleChange(update, () => {
             queueMicrotask(() => { setSelectedIds([]); setTool('select'); done(); });
@@ -3896,6 +3926,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               }
               slopeDeg={locationData?.elevation?.slopeDeg}
               aspectDeg={locationData?.elevation?.aspectDeg}
+              analysis={analysisControls?.view} lon={lon}
               sectorSite={glossySite}
               lat={rivierPractice ? undefined : lat}
               refLayers={refLayers}
@@ -4485,6 +4516,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           component, so the panel comes back exactly where it was parked. */}
       {bottomShow.tools && canvasState && canvasState.step !== 'glossy' && !previewFilter && !phoneRivierOverview && (
         <DesignPalette
+          analysis={analysisControls && frame && canvasState.siteId===siteId ? {
+            ...analysisControls, roofFrame:{state:canvasState,w:frame.imgW,h:frame.imgH,mPerPx:frame.mPerPx,house:refLayers.house},
+          } : analysisControls}
           phoneSheetRef={setPhonePaletteElement}
           bottomStop={effectiveBottomStop}
           onBottomStopChange={changePanelStop}
