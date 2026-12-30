@@ -1,6 +1,7 @@
 import { getFirebase } from '@/lib/firebase/init';
 import { ref, uploadBytes } from 'firebase/storage';
 import { isSampleMode } from '@/lib/sample-mode';
+import { UserFacingError } from '@/lib/user-facing-error';
 import { releaseCanvas } from '@/lib/release-canvas';
 import type { PreparedRenderSceneSnapshot } from '@/lib/render-scene';
 
@@ -27,7 +28,7 @@ export async function prepareMapPack(
       !current() ||
       isSampleMode()
     )
-      throw Error('The active drawing or account changed. Prepare the sheets again.');
+      throw new UserFacingError('The drawing, background or account changed. Prepare the sheets again. No AI charge.');
     return { storage: fb.storage, user };
   }
   check();
@@ -40,7 +41,7 @@ export async function prepareMapPack(
       canvas.width = source.naturalWidth;
       canvas.height = source.naturalHeight;
       if (canvas.width * canvas.height > 16 * 1024 * 1024)
-        throw Error('Sheet exceeds the worker pixel limit.');
+        throw new UserFacingError('This sheet is too large. Choose Standard print quality and try again. No AI charge.');
       const ctx = canvas.getContext('2d');
       if (!ctx) throw Error('Canvas unavailable.');
       ctx.fillStyle = '#fff';
@@ -49,7 +50,7 @@ export async function prepareMapPack(
       const png = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob((b) => (b ? resolve(b) : reject(Error('PNG unavailable.'))), 'image/png'),
       );
-      if (png.size >= 12 * 1024 * 1024) throw Error('Sheet exceeds the private upload limit.');
+      if (png.size >= 12 * 1024 * 1024) throw new UserFacingError('This sheet is too large to upload. Try Standard print quality. No AI charge.');
       const digest = await crypto.subtle.digest('SHA-256', await png.arrayBuffer());
       const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
       await uploadBytes(ref(check().storage, `renders/${owner}/prepared-${packId}/${key}.png`), png, {
@@ -65,6 +66,7 @@ export async function prepareMapPack(
       reference = await upload('reference', image);
     },
     async add(cacheKey: string, image: string) {
+      check();
       const key = cacheKey.split(':')[0].replace(/-exact$/, '');
       const { sha256 } = await upload(key, image);
       sheets.push({ key, sha256 });
@@ -87,7 +89,7 @@ export async function prepareMapPack(
           designRevision: scene.designRevision,
         }),
       });
-      if (!response.ok) throw Error('Studio could not confirm the sheet set. No render was requested.');
+      if (!response.ok) throw new UserFacingError('Studio could not confirm the sheet set. No render was requested.');
       return sheets.length;
     },
   };

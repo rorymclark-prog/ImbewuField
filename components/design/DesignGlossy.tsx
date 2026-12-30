@@ -66,7 +66,7 @@ import {
 } from '@/lib/ai-render/model';
 import { enqueueRenderJob, mapSerially, subscribeRenderJob, fetchRenderOutput, fetchRenderJobScene, qualityCacheSuffix, recordResumeAttempt, clearResumeAttempts, resumeAttemptsExhausted, renderJobAttribution, type RenderQuality } from '@/lib/render-jobs';
 import { prepareMapPack } from '@/lib/prepare-map-pack';
-import { createRenderSceneSnapshot, decodeRenderSceneSnapshot, type RenderSceneSnapshot } from '@/lib/render-scene';
+import { createRenderSceneSnapshot, decodeRenderSceneSnapshot, mapPackSceneCheck, type RenderSceneInput, type RenderSceneSnapshot } from '@/lib/render-scene';
 import { buildObliquePrompt, obliqueAnchors, obliqueAnchorBrief, obliqueRoofGuides, obliqueRoofBrief, isObliqueJobStyle, obliqueJobStyle, obliqueStyleFromJob, obliqueStyleDescription, obliqueTerrainEvidence, paintObliqueReferenceBoard, OBLIQUE_BOARD, OBLIQUE_REVIEW_NOTICE, type AiMapView } from '@/lib/oblique-render';
 import type { RenderEngine } from '@/lib/render-job-contract';
 import { authoritativeHouseFootprints, sameFootprint } from '@/lib/house-footprints';
@@ -14226,8 +14226,8 @@ export default function DesignGlossy({
     setNotice(null);
     let made = 0;
     const step = async (label: string, image: string, cacheKey: string) => {
-      if (request && !request.current()) throw new Error('The active drawing changed. Request fresh maps.');
       if (request?.pack) { await request.pack.add(cacheKey, image); made++; return; }
+      if (request && !request.current()) throw new Error('The active drawing changed. Request fresh maps.');
       try { saveGlossy(state.siteId, cacheKey, { image, provider: 'exact', at: new Date().toISOString() }); } catch { /* cache full — gallery still holds it */ }
       pushGallery(`${label} · Design Map`, image, {
         resultKind: 'exact',
@@ -14285,7 +14285,9 @@ export default function DesignGlossy({
       setGalleryOpen(true);
       return true;
     } catch (err) {
-      setError(userFacingMessage(err, t('designGlossyRenderFailed'), t));
+      setError(userFacingMessage(err, request?.pack
+        ? 'Could not prepare the exact sheets for ChatGPT. No paid job was started.'
+        : t('designGlossyRenderFailed'), t));
       return false;
     } finally {
       setLoading(null);
@@ -16009,22 +16011,30 @@ export default function DesignGlossy({
 
   // Finishing always uses the job's saved scene. The live scene is used only to decide whether
   // that old result may replace the currently open preview or advance into another paid pass.
-  const captureCurrentRenderScene = useCallback(async () => createRenderSceneSnapshot({
-    state, frame:historicalActive && availableHistoricalBaseline ? await buildHistoricalBaselineFrame(frame,availableHistoricalBaseline) : frame,
+  const liveScene = useMemo<RenderSceneInput>(() => ({
+    state, frame,
     refLayers, site, placeName, labelMode, underlay:historicalActive ? 'photo' : underlay,
     outputScale: SCALE, renderRecipe: SHEET_RENDER_RECIPE, planVersion: PLAN_VERSION, cacheSuffix: underlaySuffix,
-  }), [state, frame, refLayers, site, placeName, labelMode, underlay, underlaySuffix, historicalActive, availableHistoricalBaseline]);
+  }), [state, frame, refLayers, site, placeName, labelMode, underlay, underlaySuffix, historicalActive]);
+  const liveSceneRef = useRef(liveScene);
+  liveSceneRef.current = liveScene;
+  const captureCurrentRenderScene = useCallback(async () => createRenderSceneSnapshot(
+    historicalActive && availableHistoricalBaseline
+      ? { ...liveScene, frame: await buildHistoricalBaselineFrame(liveScene.frame, availableHistoricalBaseline) }
+      : liveScene,
+  ), [liveScene, historicalActive, availableHistoricalBaseline]);
   const currentRenderSceneRef = useRef(captureCurrentRenderScene);
   currentRenderSceneRef.current = captureCurrentRenderScene;
   async function prepareForAssistant() {
     if (!renderUser || !aiRenderOn || loading || queueJobId || isSampleMode() || historicalActive) return;
     const owner = renderUser.uid;
-    const current = () => studioMounted.current && activeStudio.current.uid === owner &&
-      activeStudio.current.state === state && currentRenderSceneRef.current === captureCurrentRenderScene;
     setLoading('exact');
     try {
       if (underlay !== 'plain' && !frame.satDataUrl) throw Error('Wait for the selected background.');
       const scene = await captureCurrentRenderScene();
+      const sameScene = mapPackSceneCheck(scene);
+      const current = () => studioMounted.current && activeStudio.current.uid === owner &&
+        activeAccountUid() === owner && !isSampleMode() && sameScene(liveSceneRef.current);
       const pack = await prepareMapPack(owner, scene, producerStyle ?? DEFAULT_PRODUCER_STYLE, aiView, current);
       if (underlay === 'photo') {
         if (!hasFarmerPhoto(frame) || !frame.satDataUrl) throw Error('Registered photo unavailable.');
@@ -16036,8 +16046,8 @@ export default function DesignGlossy({
         await pack.addReference(await buildComposite(p.state, p.frame, p.refLayers, 'all', true));
       }
       await generateAllSheets({current,writes:[],pack});
-    } catch {
-      setError('Could not prepare the exact sheets for ChatGPT. No paid job was started.');
+    } catch (err) {
+      setError(userFacingMessage(err, 'Could not prepare the exact sheets for ChatGPT. No paid job was started.', t));
     } finally { setLoading(null); }
   }
   const pushGalleryRef = useRef(pushGallery);

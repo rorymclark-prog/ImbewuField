@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { OPENAI_MAP_MODEL, OPENAI_MAP_MODEL_LABEL } from '../lib/ai-render/model.ts';
 import {
   createRenderSceneSnapshot,
+  mapPackSceneCheck,
   decodeRenderSceneSnapshot,
   MAX_RENDER_SCENE_BYTES,
   parseRenderSceneJson,
@@ -477,6 +478,34 @@ test('a paid scene survives a reload without borrowing a moved tree, changed sca
   const again = await decodeRenderSceneSnapshot(prepared.sceneJson, prepared.designRevision, prepared.sourceDataUrl);
   assert.equal(again.state.items[0].x, 0.25, 'decoded copies must not share mutable geometry');
   await assert.rejects(decodeRenderSceneSnapshot(prepared.sceneJson, prepared.designRevision, input.frame.satDataUrl), /source image does not match/);
+});
+
+test('a Photo Plan upload survives repeated sync copies but stops for changed evidence or a different garden', async () => {
+  const input = sceneInput();
+  input.underlay = 'photo';
+  const matches = mapPackSceneCheck(await createRenderSceneSnapshot(input));
+  for (let rev = 4; rev <= 12; rev++) {
+    const reloaded = structuredClone(input);
+    reloaded.state = { ...reloaded.state, rev, step: 'planting', updatedAt: '2026-09-05T12:00:00Z' };
+    assert.equal(matches(reloaded), true);
+  }
+  for (const change of [
+    (s: RenderSceneInput) => { s.state.siteId = 'other'; },
+    (s: RenderSceneInput) => { s.state.zones[0].points[0][0] += 0.01; },
+    (s: RenderSceneInput) => { s.frame.satDataUrl = null; },
+    (s: RenderSceneInput) => { s.frame.satDataUrl = 'data:image/png;base64,TQ=='; },
+    (s: RenderSceneInput) => { s.frame.mPerPx *= 2; },
+    (s: RenderSceneInput) => { s.refLayers.boundary[0][0] += 0.01; },
+    (s: RenderSceneInput) => { s.state.items[0].x = NaN; },
+    (s: RenderSceneInput) => { s.underlay = 'plain'; },
+    (s: RenderSceneInput) => { s.outputScale = 3; },
+  ]) {
+    const live = structuredClone(input);
+    change(live);
+    assert.equal(matches(live), false, String(change));
+  }
+  input.state.items[0].x += 0.01;
+  assert.equal(matches(input), false, 'even an in-place edit must not change the frozen comparison');
 });
 
 test('a design revision ignores navigation and key insertion order but notices geometry, imagery and render settings', async () => {
