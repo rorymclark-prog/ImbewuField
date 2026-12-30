@@ -13,12 +13,19 @@ import { largestStudioRing } from '@/lib/base-layers';
 import type { SectorSite } from '@/lib/sector';
 import type { PhotoSession } from './PhotoHistory';
 
-type Selection = { entry: VersionEntry; plan: DesignCanvasState };
-type Props = { initial: Selection; user: PhotoSession['user']; flight: string; currentFrame: CanvasFrame | null; initialAnalysis?: AnalysisView; site?: SectorSite | null; lat?: number; lon?: number; selected(value: Selection): void; close(): void };
+export type SavedVersionSelection = { entry: VersionEntry; plan: DesignCanvasState };
+type Selection = SavedVersionSelection;
+// A preview-only fixture can supply its own read transport without authenticating or touching garden storage.
+export type SavedVersionReader = {
+  list(siteId: string): Promise<VersionEntry[]>;
+  open(entry: VersionEntry): Promise<DesignCanvasState>;
+  photos: NonNullable<PhotoSession['reader']>;
+};
+type Props = { reader?: SavedVersionReader; initial: Selection; user: PhotoSession['user']; flight: string; currentFrame: CanvasFrame | null; initialAnalysis?: AnalysisView; site?: SectorSite | null; lat?: number; lon?: number; selected(value: Selection): void; close(): void };
 const initialLayers = Object.fromEntries(DESIGN_LAYER_KEYS.map(key => [key, key !== 'contours' && key !== 'sector'])) as DesignLayerState;
 
 /** A version is displayed in its own coordinate frame and has no path to a writer. */
-export default function SavedVersionCanvas({ initial, user, flight, currentFrame, initialAnalysis, site, lat, lon, selected: tellParent, close }: Props) {
+export default function SavedVersionCanvas({ reader, initial, user, flight, currentFrame, initialAnalysis, site, lat, lon, selected: tellParent, close }: Props) {
   const [selected, setSelected] = useState(initial);
   const [entries, setEntries] = useState<VersionEntry[]>([initial.entry]);
   const [layers, setLayers] = useState(initialLayers);
@@ -38,10 +45,10 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
   const siteId = initial.entry.siteId;
   useEffect(() => {
     let live = true;
-    void listStudioVersions(user.uid, siteId).then(list => { if (live) setEntries(list); })
+    void (reader ? reader.list(siteId) : listStudioVersions(user.uid, siteId)).then(list => { if (live) setEntries(list); })
       .catch(() => { if (live) setError('Could not load the version list. Check your connection.'); });
     return () => { live = false; generation.current++; };
-  }, [user.uid, siteId]);
+  }, [user.uid, siteId, reader]);
   async function choose(id: string) {
     const entry = entries.find(item => item.id === id);
     if (!entry || entry.id === selected.entry.id) return;
@@ -49,7 +56,7 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
     setBusy(true); setError('');
     try {
       const saved = cache.current.get(entry.id);
-      const plan = saved && saved.entry.revision === entry.revision ? saved.plan : await openStudioVersion(user.uid, entry);
+      const plan = saved && saved.entry.revision === entry.revision ? saved.plan : await (reader ? reader.open(entry) : openStudioVersion(user.uid, entry));
       cache.current.set(entry.id, {entry, plan});
       if (request !== generation.current) return;
       setSelected({ entry, plan });
@@ -93,13 +100,13 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
       <AnalysisSwitches readOnly view={analysis} change={setAnalysis} lat={lat ?? frame.centerLat} roofFrame={roofFrame} terrainNote={guide.note}/>
     </details>
     <div style={{position:'relative', flex:1, minHeight:0}}>
-      {compatible ? <DesignCanvas frame={frame} state={plan} onChange={() => {}} tool="select" placeDefId={null} placeSpeciesId={null}
+      {compatible ? <DesignCanvas readOnly frame={frame} state={plan} onChange={() => {}} tool="select" placeDefId={null} placeSpeciesId={null}
         zoneDraw={0} lineKind="swale" activeLayers={{...layers,sector:analysis.sector,contours:analysis.contours}}
         analysis={analysis} sectorSite={site} lat={lat ?? frame.centerLat} lon={lon ?? frame.centerLng}
         slopeDeg={elevation?.slopeDeg} aspectDeg={elevation?.aspectDeg}
         refLayers={{boundary, house:[], driveway:[]}} selectedId={null} selectedIds={[]}
         onSelect={() => {}} onSelectMany={() => {}}
-        historySession={{user, siteId, requested:flight, registrationFrame:plan.frame, onFlightChange: id => {
+        historySession={{user, siteId, requested:flight, registrationFrame:plan.frame, reader:reader?.photos, onFlightChange: id => {
           const url = new URL(window.location.href);
           if (id) url.searchParams.set('flight', id); else url.searchParams.delete('flight');
           window.history.replaceState(null, '', url.pathname + url.search + url.hash);

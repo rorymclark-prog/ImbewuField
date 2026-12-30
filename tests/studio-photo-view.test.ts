@@ -144,3 +144,12 @@ test('a saved version selects only photos registered to its own frame and garden
     await act(async () => renderer.unmount());
   }
 });
+
+test('the preview-only transport still checks the exact original bytes', async () => {
+  const {originalChecksum,verifyOriginalBytes}=await import('../lib/studio-photo-history.ts');
+  const original=new Blob(['fixture image bytes'],{type:'image/png'});
+  const asset={size:original.size,sha256:await originalChecksum(original)};
+  assert.equal(await verifyOriginalBytes(asset,original),original);
+  await assert.rejects(verifyOriginalBytes(asset,new Blob(['other image bytes'])),/verification failed/);
+  await assert.rejects(verifyOriginalBytes({...asset,size:asset.size+1},original),/verification failed/);
+});

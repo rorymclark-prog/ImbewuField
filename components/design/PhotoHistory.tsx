@@ -5,10 +5,16 @@ import { Image as ShowImage, ImageOff, Satellite } from 'lucide-react';
 import type { DesignBaseMode } from '@/lib/design-canvas';
 import { createPortal } from 'react-dom';
 import { ImageryChoice, type useStudioComparison } from './StudioComparison';
-import { flightLabel, photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, type HistoricalPhoto } from '@/lib/studio-photo-history';
+import { flightLabel, photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, verifyOriginalBytes, type OriginalPhoto, type PhotoDraft, type HistoricalPhoto } from '@/lib/studio-photo-history';
 import { makeMercatorProjector, type StudioFrame } from '@/lib/studio-projection';
 
+// Read transport for isolated synthetic review. Real Studio never supplies it.
+export type PhotoReader = {
+  list(siteId: string, signal: AbortSignal): Promise<{ registrations: PhotoDraft[]; assets: OriginalPhoto[]; frame?: StudioFrame }>;
+  original(asset: OriginalPhoto, signal: AbortSignal): Promise<Blob>;
+};
 export type PhotoSession = {
+  reader?: PhotoReader;
   user: { uid: string; getIdToken(): Promise<string> };
   siteId: string;
   requested: string;
@@ -104,7 +110,7 @@ function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | 
 }
 
 type View = ReturnType<typeof readPhotoView>;
-function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange, registrationFrame}: Props & {
+function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange, registrationFrame, reader}: Props & {
   compact(status?: string): React.ReactNode;
   minimise(): void;
   view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
@@ -139,21 +145,25 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
     const controller = new AbortController();
     const {signal} = controller;
     async function load() {
-      const token = await user.getIdToken();
-      async function get(path: string) {
-        const response = await fetch('/api/assistant/' + path + '?site=' + encodeURIComponent(siteId), {
-          headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal,
-        });
-        if (!response.ok) throw Error('Could not load photo history. Check your connection and account.');
-        return response.json();
+      async function authenticated() {
+        const token = await user.getIdToken();
+        async function get(path: string) {
+          const response = await fetch('/api/assistant/' + path + '?site=' + encodeURIComponent(siteId), {
+            headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal,
+          });
+          if (!response.ok) throw Error('Could not load photo history. Check your connection and account.');
+          return response.json();
+        }
+        const [drafts, originals] = await Promise.all([get('site-registrations'), get('site-assets')]);
+        return { registrations: drafts.registrations as PhotoDraft[], assets: originals.assets as OriginalPhoto[], frame: drafts.design?.frame as StudioFrame | undefined };
       }
-      const [drafts, originals] = await Promise.all([get('site-registrations'), get('site-assets')]);
+      const source = await (reader ? reader.list(siteId, signal) : authenticated());
       if (signal.aborted) return;
       // A saved version may predate a reframed working drawing. Do not silently
       // use the working registration frame to approve or reject its photo.
-      const target = registrationFrame ?? drafts.design?.frame;
+      const target = registrationFrame ?? source.frame;
       const rows = target
-        ? studioPhotos(siteId, target, drafts.registrations, originals.assets)
+        ? studioPhotos(siteId, target, source.registrations, source.assets)
           .map(row => fitDisplay(row, display))
           .filter((row): row is HistoricalPhoto => !!row)
         : [];
@@ -161,12 +171,12 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
       if (requested && !rows.some(row => row.draft.id === requested)) {
         setError('That photo is unavailable on this map. Check the garden and map scale.');
       } else if (!rows.length) {
-        setError(drafts.registrations.length ? 'No photos match this map frame. Review the alignments.' : 'No aligned photos for this garden yet.');
+        setError(source.registrations.length ? 'No photos match this map frame. Review the alignments.' : 'No aligned photos for this garden yet.');
       }
     }
     void load().catch(() => { if (!signal.aborted) setError('Could not load photo history. Check your connection and account.'); });
     return () => controller.abort();
-  }, [siteId, user, display, requested, started, registrationFrame]);
+  }, [siteId, user, display, requested, started, registrationFrame, reader]);
 
   useEffect(() => {
     if (!selected) return;
@@ -179,7 +189,8 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
     const {signal} = controller;
     let url = '';
     async function show({ draft, original }: HistoricalPhoto) {
-      const blob = await verifiedOriginal(original, await user.getIdToken(), signal);
+      const blob = reader ? await verifyOriginalBytes(original, await reader.original(original, signal))
+        : await verifiedOriginal(original, await user.getIdToken(), signal);
       if (signal.aborted) return;
       url = URL.createObjectURL(blob);
       const image = new Image();
@@ -206,7 +217,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [selected, user]);
+  }, [selected, user, reader]);
 
   const ready = selected && photo && photo.id === selected.draft.id && !error;
   const displayed = list?.find(row => row.draft.id === photo?.id);
@@ -277,7 +288,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
           <p>The photo moves with the map. This view does not change the saved drawing or printed plans.</p>
         </details>
       </>}
-      <ImageryChoice value={comparison} photoVisible={!!(displayed && visible)} onSatellite={() => change({visible:false})} />
+      {!reader && <ImageryChoice value={comparison} photoVisible={!!(displayed && visible)} onSatellite={() => change({visible:false})} />}
       {savedBase && <details style={{marginTop:8}}>
         <summary style={{cursor:'pointer',color:'#ffdf9a'}}>Change saved base</summary>
         {savedBase.hasPhoto && <button type="button" style={{minHeight:44, marginRight:12}}

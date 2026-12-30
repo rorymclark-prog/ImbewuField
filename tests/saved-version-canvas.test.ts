@@ -38,6 +38,7 @@ test('switching a saved drawing keeps the original and uses read-only canvas pro
   assert.equal(JSON.stringify(plan),original);
   assert.equal(another.rev,2);
   assert.equal(canvas.props.selectedId,null);
+  assert.equal(canvas.props.readOnly,true);
   assert.equal(calls[0].entry.id,second.id);
   assert.match(address.at(-1)!, /flight=photo/);
   assert.match(address.at(-1)!, new RegExp('versionId='+second.id));
@@ -107,4 +108,30 @@ test('working drawing shortcuts cannot edit behind the saved design modal', () =
   const shortcuts=page.slice(page.indexOf('  // Desktop keyboard shortcuts for the canvas'),page.indexOf('  // Step navigation must NOT push an undo entry'));
   assert.match(shortcuts,/const onKey = \(e: KeyboardEvent\) => \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(document\.querySelector\('dialog\[open\]'\)\) return;/);
   assert.ok(shortcuts.indexOf("querySelector('dialog[open]')")<shortcuts.indexOf('handleUndo()'));
+});
+
+test('the preview fixture is isolated from accounts and uses the real read-only canvas', async () => {
+  const page=readFileSync(new URL('../app/design/saved-version-review/page.tsx',import.meta.url),'utf8');
+  assert.match(page,/process\.env\.VERCEL_ENV !== 'preview'\) notFound\(\)/);
+  const fixturePage=readFileSync(new URL('../app/design/saved-version-review/review.tsx',import.meta.url),'utf8');
+  assert.match(fixturePage,/synthetic review must never request an account token/i);
+  assert.doesNotMatch(fixturePage,/firebase\/|\/api\/assistant|fetch\(/);
+  const canvas=readFileSync(new URL('../components/design/DesignCanvas.tsx',import.meta.url),'utf8');
+  assert.match(canvas,/const canMoveLayers = .*=> !readOnly &&/);
+  assert.match(canvas,/if \(!readOnly && tool === 'select' && \(e\.shiftKey/);
+  assert.match(canvas,/opacity=\{readOnly \|\| owned \|\|/);
+  assert.match(canvas,/opacity=\{\(readOnly \|\| owned \? 1 : LOCKED_OPACITY\)/);
+  assert.match(canvas,/pointerEvents: !readOnly && owned \? 'auto' : 'none'/);
+  const {first,second}=JSON.parse(readFileSync(new URL('./fixtures/saved-version-review.json',import.meta.url),'utf8'));
+  const {mapMarks}=await import('../functions/src/connector/map-marks.ts');
+  for(const [plan,counts] of [[first,{zones:1,planting:1}],[second,{zones:2,planting:3}]] as const){
+    const original=JSON.stringify(plan);
+    const projector=(x:number,y:number):[number,number]=>[x*plan.frame.imgW,y*plan.frame.imgH];
+    const zones=mapMarks(plan,'zones',projector),planting=mapMarks(plan,'planting',projector);
+    assert.equal(zones.count,counts.zones);assert.equal(planting.count,counts.planting);
+    for(const z of plan.zones)assert.ok(zones.svg.includes('points="'+z.points.map(([x,y]:[number,number])=>projector(x,y).join(',')).join(' ')+'"'));
+    for(const bed of plan.items)assert.ok(planting.svg.includes(' '+projector(bed.x,bed.y).join(' ')+')"'));
+    for(const line of plan.lines)assert.ok(planting.svg.includes('points="'+line.points.map(([x,y]:[number,number])=>projector(x,y).join(',')).join(' ')+'"'));
+    assert.equal(JSON.stringify(plan),original);
+  }
 });

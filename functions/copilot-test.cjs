@@ -696,18 +696,13 @@ test('farm advice follows submitted constraints, keeps conflicting needs visible
 test('saved Zones and Planting exports link the exact version and validated registration, not the working drawing',async t=>{
   const {docs,call,denied,store}=await start(t);
   const ref=siteKey+'design_canvas';
-  const frame={centerLat:-30,centerLng:30,zoom:17,imgW:960,imgH:640,mPerPx:1};
-  const ring=[[0.2,0.2],[0.4,0.2],[0.4,0.4],[0.2,0.4]];
-  const plan={siteId:oldSite,frame,rev:1,step:'base',updatedAt:day,
-    zones:[{id:'one-zone',zone:1,points:ring,status:'existing'}],
-    items:[{id:'one-bed',defId:'veg_bed',x:0.3,y:0.3,status:'proposed'}],
-    lines:[]};
+  const {first:plan,second:next}=require('../tests/fixtures/saved-version-review.json');
+  const {frame}=plan;
+  assert.equal(plan.siteId,oldSite);
   const writeFixture=value=>docs.set(ref,{designCanvasJson:JSON.stringify({[oldSite]:value})});
   writeFixture(plan);
   const first=await approve(call,'save_design_version',{siteId:oldSite,name:'Original fixture',
     expectedRevision:hash(JSON.stringify(plan)),retryKey:'saved-link-first'});
-  const next={...plan,rev:2,items:[...plan.items,{...plan.items[0],id:'second-bed',x:0.7}],
-    zones:[...plan.zones,{id:'second-zone',zone:2,points:ring.map(([x,y])=>[x+0.4,y]),status:'proposed'}]};
   writeFixture(next);
   const second=await approve(call,'save_design_version',{siteId:oldSite,name:'Future fixture',
     expectedRevision:hash(JSON.stringify(next)),retryKey:'saved-link-second'});
@@ -724,7 +719,7 @@ test('saved Zones and Planting exports link the exact version and validated regi
     sourceWidth:96,sourceHeight:64,frameFingerprint:hash(JSON.stringify(frame)),controls,matrix:[10,0,0,10,0,0]});
   store.bucket=()=>({file:requested=>{assert.equal(requested,path);return {download:async()=>[Buffer.from(bytes)]};}});
   const before=structuredClone(docs);
-  for (const [version,count] of [[first,1],[second,2]]) {
+  for (const [version,counts] of [[first,{zones:1,planting:1}],[second,{zones:2,planting:3}]]) {
     for (const sheet of ['zones','planting']) {
       const args={siteId:oldSite,versionId:version.versionId,expectedRevision:version.revision,format:'map',sheet,registrationId};
       const jpeg=await call('export_design_drawing',args);
@@ -733,7 +728,7 @@ test('saved Zones and Planting exports link the exact version and validated regi
       assert.equal(url.searchParams.get('flight'),registrationId);
       assert.equal(jpeg.revision,version.revision);
       assert.equal(jpeg.sourceSha256,sha);
-      assert.equal(jpeg.count,count);
+      assert.equal(jpeg.count,counts[sheet]);
       const unregistered=await call('export_design_drawing',{...args,registrationId:undefined});
       assert.equal(new URL(unregistered.studioUrl).searchParams.get('flight'),null);
       await denied('export_design_drawing',{...args,registrationId:'c'.repeat(64)});
