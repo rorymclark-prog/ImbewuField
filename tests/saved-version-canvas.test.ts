@@ -5,13 +5,16 @@ import * as React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { compileActualComponent } from './account-ui-renderer.ts';
 import { DESIGN_LAYER_KEYS } from '../lib/design-elements.ts';
-import { designBaseMode } from '../lib/design-canvas.ts';
+import { designBaseMode, activeBaseMPerPx, scaledMPerPx } from '../lib/design-canvas.ts';
+import { analysisView } from '../lib/analysis-layers.ts';
 import { frameKey } from '../lib/studio-photo-history.ts';
 
 const frame = { centerLng:31, centerLat:-29, zoom:18, imgW:960, imgH:640, mPerPx:0.4 };
 const siteId = 'site:-29.00000,31.00000';
 const plan = { siteId, frame, rev:1, step:'water', updatedAt:'2026-01-01', items:[], zones:[], lines:[] };
 const another = { ...plan, frame:{...frame, zoom:19, mPerPx:0.2}, rev:2, zones:[{id:'zone-5', zone:5, points:[[0.1,0.1],[0.2,0.1],[0.2,0.2]]}] };
+const AnalysisSwitches = () => null;
+const sharedScope = {activeBaseMPerPx,scaledMPerPx,analysisView,AnalysisSwitches,largestStudioRing:()=>null,studioContours:()=>({note:'Synthetic contour guide'})};
 const first = { id:'a'.repeat(64), siteId, name:'2019', rev:1, revision:'c'.repeat(64) };
 const second = { id:'b'.repeat(64), siteId, name:'Future', rev:2, revision:'d'.repeat(64) };
 
@@ -19,7 +22,7 @@ test('switching a saved drawing keeps the original and uses read-only canvas pro
   const original = JSON.stringify(plan), calls:any[] = [], address:string[] = [];
   const location = {href:'https://example.test/design?flight=photo'};
   const Canvas = () => null;
-  const scope = { React, ...React, DESIGN_LAYER_KEYS, designBaseMode, frameKey, DesignCanvas:Canvas,
+  const scope = { ...sharedScope, React, ...React, DESIGN_LAYER_KEYS, designBaseMode, frameKey, DesignCanvas:Canvas,
     listStudioVersions:async () => [first,second], openStudioVersion:async (_uid:string, entry:any) => entry.id === second.id ? another : plan,
     window:{location,history:{state:{__NA:true},replaceState:(state:any,_t:any,url:string) => { assert.equal(state,null,'Next must receive a native history update, not its own router state'); address.push(url); location.href = new URL(url, location.href).href; }}}, URL };
   const Viewer = compileActualComponent('components/design/SavedVersionCanvas.tsx','SavedVersionCanvas',scope);
@@ -44,12 +47,23 @@ test('switching a saved drawing keeps the original and uses read-only canvas pro
   const water = renderer.root.findAllByType('button').find(b => b.children.includes('water'))!;
   await act(async () => water.props.onClick());
   assert.equal(renderer.root.findByType(Canvas).props.activeLayers.water,false);
+  const controls = renderer.root.findByType(AnalysisSwitches);
+  assert.equal(controls.props.roofFrame.state.rev,2);
+  const startView = controls.props.view;
+  await act(async()=>controls.props.change({...startView,sector:true,water:true,contours:true}));
+  const analyzed = renderer.root.findByType(Canvas).props;
+  assert.equal(analyzed.activeLayers.sector,true);
+  assert.equal(analyzed.activeLayers.contours,true);
+  assert.equal(analyzed.analysis.water,true);
+  assert.equal(analyzed.activeLayers.water,false,'map features and water analysis are independent');
+  assert.equal(startView.sector,false,'saved viewer changes only its own analysis preference');
+  assert.equal(JSON.stringify(plan),original);
   await act(async () => renderer.unmount());
 });
 
 test('a satellite background is shown only when its coordinate frame matches the saved version', async () => {
   const Canvas = () => null;
-  const scope = { React, ...React, DESIGN_LAYER_KEYS, designBaseMode, frameKey, DesignCanvas:Canvas,
+  const scope = { ...sharedScope, React, ...React, DESIGN_LAYER_KEYS, designBaseMode, frameKey, DesignCanvas:Canvas,
     listStudioVersions:async () => [first], openStudioVersion:async () => plan,
     window:{location:{href:'https://example.test/design'},history:{state:null,replaceState:()=>{}}}, URL };
   const Viewer = compileActualComponent('components/design/SavedVersionCanvas.tsx','SavedVersionCanvas',scope);
@@ -86,4 +100,11 @@ test('returning from a saved design synchronises the router and never reopens a 
   assert.match(close, /setFullVersion\(null\)/);
   assert.match(close, /searchParams\.delete\('versionId'\)/);
   assert.match(page, /versionLink !== new URLSearchParams\(window\.location\.search\)\.get\('versionId'\)/);
+});
+
+test('working drawing shortcuts cannot edit behind the saved design modal', () => {
+  const page = readFileSync(new URL('../app/design/page.tsx', import.meta.url), 'utf8');
+  const shortcuts=page.slice(page.indexOf('  // Desktop keyboard shortcuts for the canvas'),page.indexOf('  // Step navigation must NOT push an undo entry'));
+  assert.match(shortcuts,/const onKey = \(e: KeyboardEvent\) => \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(document\.querySelector\('dialog\[open\]'\)\) return;/);
+  assert.ok(shortcuts.indexOf("querySelector('dialog[open]')")<shortcuts.indexOf('handleUndo()'));
 });

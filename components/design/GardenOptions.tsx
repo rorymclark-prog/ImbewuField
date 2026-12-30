@@ -17,14 +17,14 @@ type Props = {
 const title = (item: PlacedItem) => item.label || ELEMENTS_BY_ID[item.defId]?.name || item.defId;
 type Ready = Props & { state: DesignCanvasState; frame: CanvasFrame; request: Comparison };
 
-export function GardenPlan({ plan, frame, refs, state, moved, anchor, versionLabel }: Pick<Ready,'frame'|'refs'|'state'> & {
-  plan: DesignCanvasState; moved: Set<string>; anchor?: PlacedItem; versionLabel?: string;
+export function GardenPlan({ plan, frame, refs, state, moved, anchor, versionLabel, overlay }: Pick<Ready,'frame'|'refs'|'state'> & {
+  plan: DesignCanvasState; moved: Set<string>; anchor?: PlacedItem; versionLabel?: string; overlay?: React.ReactNode;
 }) {
   const {imgW:w, imgH:h} = frame;
   const points = (ring: [number,number][]) => ring.map(([x,y]) => x*w + ',' + y*h).join(' ');
   // Drone frames can include far more countryside than garden. Fit the
   // boundary and proposed moves, keeping the old locations in view as well.
-  const extent = refs.boundary.length >= 3 ? [...refs.boundary] : [[0,0],[1,1]];
+  const extent = overlay ? [[0,0],[1,1]] : refs.boundary.length >= 3 ? [...refs.boundary] : [[0,0],[1,1]];
   for (const i of [...state.items,...plan.items]) {
     if (moved.has(i.id) || i === anchor) extent.push(...footprint(i,frame));
   }
@@ -63,6 +63,7 @@ export function GardenPlan({ plan, frame, refs, state, moved, anchor, versionLab
         <circle r={size} fill={i === anchor ? '#176594' : '#a9400b'} stroke="white" strokeWidth={size/7} />
         <text fill="white" textAnchor="middle" dy=".36em" fontWeight="bold" fontSize={size*1.35}>{i === anchor ? 'R' : Array.from(moved).indexOf(i.id)+1}</text>
       </g>)}
+    {overlay}
   </svg>;
 }
 

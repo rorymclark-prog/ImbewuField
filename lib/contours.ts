@@ -194,3 +194,37 @@ function niceInterval(raw: number): number {
   const step = norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10;
   return Math.max(0.5, step * pow);
 }
+
+// An old garden may have only straight fence runs. They can bound the ink
+// without becoming a property boundary. Never snap gaps, include proposals,
+// or pick one of several enclosures on the grower's behalf.
+type XY = [number, number];
+type Run = {kind:string; status?:string; points:XY[]};
+export function contourExtent(boundary:XY[], lines:Run[]):XY[] {
+  if (boundary.length) return hasUsableBoundary(boundary) ? boundary : [];
+  const runs=lines.filter(l=>l.kind==='fence' && l.status==='existing');
+  if (!runs.length || runs.some(l=>l.points.length<2)) return [];
+  const key=(p:XY)=>p.join(',');
+  const ends=new Map<string,XY[][]>();
+  for (const {points} of runs) {
+    for (const p of [points[0],points[points.length-1]]) {
+      const k=key(p);
+      const group=ends.get(k) ?? [];
+      group.push(points);
+      ends.set(k,group);
+    }
+  }
+  if ([...ends.values()].some(group=>group.length!==2)) return [];
+  const ring=[...runs[0].points];
+  const used=new Set([runs[0].points]);
+  while (used.size<runs.length) {
+    const k=key(ring[ring.length-1]);
+    const next=ends.get(k)?.find(points=>!used.has(points));
+    if (!next) return [];
+    used.add(next);
+    const ordered=key(next[0])===k ? next : [...next].reverse();
+    for (let i=1;i<ordered.length;i++) ring.push(ordered[i]);
+  }
+  if (key(ring[0])!==key(ring.pop()!)) return [];
+  return new Set(ring.map(key)).size===ring.length && hasUsableBoundary(ring) ? ring : [];
+}

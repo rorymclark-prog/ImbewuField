@@ -691,3 +691,54 @@ test('farm advice follows submitted constraints, keeps conflicting needs visible
   assert.equal(changed.observations.field.cultivation.farmingPractice, 'conventional');
   await denied('get_site_conditions',{siteId:'site:-29.00000,30.00000'});
 });
+
+
+test('saved Zones and Planting exports link the exact version and validated registration, not the working drawing',async t=>{
+  const {docs,call,denied,store}=await start(t);
+  const ref=siteKey+'design_canvas';
+  const frame={centerLat:-30,centerLng:30,zoom:17,imgW:960,imgH:640,mPerPx:1};
+  const ring=[[0.2,0.2],[0.4,0.2],[0.4,0.4],[0.2,0.4]];
+  const plan={siteId:oldSite,frame,rev:1,step:'base',updatedAt:day,
+    zones:[{id:'one-zone',zone:1,points:ring,status:'existing'}],
+    items:[{id:'one-bed',defId:'veg_bed',x:0.3,y:0.3,status:'proposed'}],
+    lines:[]};
+  const writeFixture=value=>docs.set(ref,{designCanvasJson:JSON.stringify({[oldSite]:value})});
+  writeFixture(plan);
+  const first=await approve(call,'save_design_version',{siteId:oldSite,name:'Original fixture',
+    expectedRevision:hash(JSON.stringify(plan)),retryKey:'saved-link-first'});
+  const next={...plan,rev:2,items:[...plan.items,{...plan.items[0],id:'second-bed',x:0.7}],
+    zones:[...plan.zones,{id:'second-zone',zone:2,points:ring.map(([x,y])=>[x+0.4,y]),status:'proposed'}]};
+  writeFixture(next);
+  const second=await approve(call,'save_design_version',{siteId:oldSite,name:'Future fixture',
+    expectedRevision:hash(JSON.stringify(next)),retryKey:'saved-link-second'});
+  writeFixture({...next,rev:3,zones:[],items:[]});
+
+  const sharp=require('sharp');
+  const bytes=await sharp({create:{width:96,height:64,channels:3,background:'#655c42'}}).jpeg().toBuffer();
+  const sha=hash(bytes),asset='a'.repeat(64),registrationId='b'.repeat(64);
+  const path='assistant/originals/owner/'+asset;
+  docs.set('assistant_assets/'+hash(asset),{id:asset,uid:'owner',siteId:oldSite,path,mime:'image/jpeg',size:bytes.length,sha256:sha});
+  const controls=[{source:[0,0],target:[0,0]},{source:[96,0],target:[960,0]},{source:[0,64],target:[0,640]}];
+  docs.set('assistant_registrations/'+hash(registrationId),{id:registrationId,uid:'owner',siteId:oldSite,
+    purpose:'historical-site-evidence',status:'needs-visual-review',assetId:asset,sourceSha256:sha,
+    sourceWidth:96,sourceHeight:64,frameFingerprint:hash(JSON.stringify(frame)),controls,matrix:[10,0,0,10,0,0]});
+  store.bucket=()=>({file:requested=>{assert.equal(requested,path);return {download:async()=>[Buffer.from(bytes)]};}});
+  const before=structuredClone(docs);
+  for (const [version,count] of [[first,1],[second,2]]) {
+    for (const sheet of ['zones','planting']) {
+      const args={siteId:oldSite,versionId:version.versionId,expectedRevision:version.revision,format:'map',sheet,registrationId};
+      const jpeg=await call('export_design_drawing',args);
+      const url=new URL(jpeg.studioUrl);
+      assert.equal(url.searchParams.get('versionId'),version.versionId);
+      assert.equal(url.searchParams.get('flight'),registrationId);
+      assert.equal(jpeg.revision,version.revision);
+      assert.equal(jpeg.sourceSha256,sha);
+      assert.equal(jpeg.count,count);
+      const unregistered=await call('export_design_drawing',{...args,registrationId:undefined});
+      assert.equal(new URL(unregistered.studioUrl).searchParams.get('flight'),null);
+      await denied('export_design_drawing',{...args,registrationId:'c'.repeat(64)});
+    }
+  }
+  assert.deepEqual(docs,before,'reading saved maps cannot change any drawing or registration');
+  assert.equal(hash(bytes),sha);
+});

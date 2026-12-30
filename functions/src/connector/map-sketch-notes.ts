@@ -32,3 +32,37 @@ export function readMapSketchNotes(raw: unknown): MapSketchNote[] {
   }
   return notes;
 }
+
+// A readable tag keeps older Studio clients and immutable versions compatible.
+// Marks never count as infrastructure, measurements or survey observations.
+export const analysisTopics = ['dust','noise','traffic','privacy','wildlife','smoke','fire','wind','runoff','overflow','catchment','shade'] as const;
+export type AnalysisTopic = typeof analysisTopics[number];
+export const markShapes = ['line','arrow','area'] as const;
+export type MarkShape = typeof markShapes[number];
+export type AnalysisLayer = 'sector' | 'water' | 'shade';
+export function layerForTopic(topic: AnalysisTopic): AnalysisLayer {
+  if (topic === 'shade') return 'shade';
+  if (topic === 'runoff' || topic === 'overflow' || topic === 'catchment') return 'water';
+  return 'sector';
+}
+
+export function taggedText(topic: AnalysisTopic, shape: MarkShape, label: string) {
+  return '[Check ' + topic + ' ' + shape + '] ' + label.trim();
+}
+
+export function analysisMark(note: MapSketchNote) {
+  const match = /^\[Check ([a-z]+) ([a-z]+)\] ([\s\S]+)$/.exec(note.text);
+  const topic = analysisTopics.find(value => value === match?.[1]);
+  const shape = markShapes.find(value => value === match?.[2]);
+  if (!match || !topic || !shape || !match[3].trim() || (shape === 'area' && note.points.length < 3)) return null;
+  return { id:note.id, layer:layerForTopic(topic), topic, shape, label:match[3].trim(), points:note.points };
+}
+
+export function analysisLink(origin: string, place: {lat:number; lon:number}, layers: (AnalysisLayer|'contours')[], versionId?: string) {
+  const url = new URL('/design', origin);
+  url.searchParams.set('lat', String(place.lat));
+  url.searchParams.set('lon', String(place.lon));
+  if (versionId) url.searchParams.set('versionId', versionId);
+  url.searchParams.set('analysis', [...new Set(layers)].join(','));
+  return url.href;
+}
