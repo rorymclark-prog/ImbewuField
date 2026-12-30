@@ -84,8 +84,10 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             transform: `translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`,
           }}
         >
+          {/* Never display the last layer with the new crop or provider label while its PNG loads. */}
           {reference ? (
             <img
+              key={primary.referenceUrl}
               alt="Saved design on the registered photo"
               draggable={false}
               src={primary.referenceUrl}
@@ -102,6 +104,7 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             />
           ) : (
             <img
+              key={m.downloadUrl}
               alt={choices[side]}
               onError={() => setUnavailable(true)}
               draggable={false}
