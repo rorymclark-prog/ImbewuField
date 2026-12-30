@@ -6,8 +6,8 @@ import type { Quote } from './map-batch';
 const settings = { limitInputPixels: 16 * 1024 * 1024 };
 // Keep the complete measured sheet visible. A model can invent a convincing
 // symbol, crop a label or move a fence even after a genuine redraw.
-export async function assembleReviewMap(input: Buffer, output: Buffer, engine: string) {
-  const check = await verifyArtwork(input, output, engine);
+export async function assembleReviewMap(input: Buffer, output: Buffer, engine: string, wholePage = false) {
+  const check = await verifyArtwork(input, output, engine, undefined, wholePage);
   if (check.status !== 'redrawn') throw Error('A new illustration was not verified.');
   const { width: w, height: h } = await sharp(input, settings).metadata();
   if (!w || !h) throw Error('Missing source dimensions.');

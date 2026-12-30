@@ -234,3 +234,24 @@ test('Gemini receives the reviewed illustration after the original plan', async 
     assert.deepEqual(seen,['original',Buffer.from('review').toString('base64')]);
   } finally {globalThis.fetch=previous;}
 });
+
+test('a whole-page legend survives at the edge of the requested Gemini frame without padding or trimming', async (t) => {
+  const source = PNG.sync.write(solidPng(192, 208, 42));
+  const page = solidPng(256, 256, 80);
+  for (let i = 3; i < page.data.length; i += 4) page.data[i] = 255;
+  page.data.set([10, 20, 30, 255], 0);
+  const expected = PNG.sync.write(page);
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.contents[0].parts[1].inlineData.data, source.toString('base64'));
+    assert.equal(body.generationConfig.responseFormat.image.aspectRatio, 'ASPECT_RATIO_ONE_BY_ONE');
+    return pngResponse(page);
+  });
+  const result = await renderGeminiMap('fixture', source, 'whole page', 'nano3', '1K', undefined, true);
+  assert.deepEqual(Buffer.from(result, 'base64'), expected);
+  const { verifyArtwork } = await import('../functions/src/artwork-verification.ts');
+  assert.equal((await verifyArtwork(source, expected, 'gemini')).status, 'rejected');
+  assert.equal((await verifyArtwork(source, expected, 'gemini', undefined, true)).status, 'redrawn');
+  const unrelated = PNG.sync.write(solidPng(240, 120, 82));
+  assert.equal((await verifyArtwork(source, unrelated, 'gemini', undefined, true)).status, 'rejected');
+});

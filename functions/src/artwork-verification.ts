@@ -1,3 +1,4 @@
+import { matchesGeminiCanvas } from './gemini';
 import { compareRenders, differenceMessage, type DifferenceReport } from '../../lib/render-difference';
 import { openAiMapRequestedSize } from '../../lib/ai-render/model';
 import { pngDims } from './image-dimensions';
@@ -85,7 +86,7 @@ export function rawArtworkPreview(bytes: Buffer): Buffer {
 /** Compare both images on the same bounded grid, not raw buffers with different strides.
  * Gemini can return a different resolution even for an identical drawing. A change in the
  * number of bytes, or encoding metadata, is not evidence that artwork changed. */
-export async function verifyArtwork(source: Buffer, output: Buffer, engine: string, mask?: Buffer): Promise<ArtworkEvidence> {
+export async function verifyArtwork(source: Buffer, output: Buffer, engine: string, mask?: Buffer, wholePage = false): Promise<ArtworkEvidence> {
   const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
   const provenance = { sourceSha256: digest(source), outputSha256: digest(output), ...(mask ? {maskSha256: digest(mask)} : {}) };
   try {
@@ -94,7 +95,8 @@ export async function verifyArtwork(source: Buffer, output: Buffer, engine: stri
     const drift = Math.abs(aspectA - aspectB) / Math.max(aspectA, aspectB);
     const tolerance = Math.min(0.005, 1 / Math.min(a.w, a.h, b.w, b.h));
     // Same exact 16-pixel request-grid exception as Studio's OpenAI registration.
-    if (drift > tolerance && !(engine === 'openai' && openAiMapRequestedSize(a.w, a.h) === `${b.w}x${b.h}`))
+    const completeGeminiPage = wholePage && !mask && engine === 'gemini' && matchesGeminiCanvas(a, b);
+    if (drift > tolerance && !completeGeminiPage && !(engine === 'openai' && openAiMapRequestedSize(a.w, a.h) === `${b.w}x${b.h}`))
       throw Error('Provider image aspect does not match the submitted map.');
     if (mask) {
       const m = dimensions(mask);

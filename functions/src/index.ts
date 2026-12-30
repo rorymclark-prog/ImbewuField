@@ -472,7 +472,7 @@ export const runRenderJob = onDocumentCreated(
             if (!currentAccess.allowed) throw new Error(currentAccess.message);
 
             if (job.engine === 'gemini') {
-              outB64 = await renderGeminiMap(geminiKey, buf, prompt, geminiModel, geminiImageSize(quality), review);
+              outB64 = await renderGeminiMap(geminiKey, buf, prompt, geminiModel, geminiImageSize(quality), review, sheet.resultKind === 'ai-page');
 
             } else {
               const styleReference = job.style === 'precision_atlas' && sheet.geometryLock === true && !maskB64
@@ -482,7 +482,7 @@ export const runRenderJob = onDocumentCreated(
             }
             
             const output = Buffer.from(outB64, 'base64');
-            let artwork = await verifyArtwork(buf, output, job.engine, scoreMask);
+            let artwork = await verifyArtwork(buf, output, job.engine, scoreMask, sheet.resultKind === 'ai-page');
             // Legacy Gemini masked edits additionally require the original full-resolution
             // protected pixels. Keep that existing rule; a raw difference score doesn't certify it.
             if (job.engine === 'gemini' && maskB64 && artwork.status === 'redrawn') {
@@ -518,7 +518,7 @@ export const runRenderJob = onDocumentCreated(
                   const [saved] = await original.download();
                   if (hash(saved)!==artwork.outputSha256) throw Error('Original page readback failed.');
                 }
-                const result = await assembleReviewMap(buf,output,job.engine);
+                const result = await assembleReviewMap(buf,output,job.engine,sheet.resultKind === 'ai-page');
                 const metadata = galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result);
                 const file = bucket.file(galleryPath(job.uid,id));
                 await file.save(result.page,{contentType:'image/png',preconditionOpts:{ifGenerationMatch:0}});

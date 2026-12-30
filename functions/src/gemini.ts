@@ -23,20 +23,7 @@ function boundedMapPngSize(bytes: Buffer) {
   return { width: dims.w, height: dims.h };
 }
 
-/**
- * Put the sheet on a supported Gemini canvas and remove the same margins afterwards.
- * The editable map isn't stretched to fit a fixed aspect, and the client still checks
- * registration before it restores protected pixels and measured geometry.
- */
-export async function renderGeminiMap(
-  key: string,
-  source: Buffer,
-  prompt: string,
-  model: GeminiImageModel,
-  imageResolution: '1K' | '2K',
-  review?: Buffer,
-): Promise<string> {
-  const { width, height } = boundedMapPngSize(source);
+function geminiCanvas(width: number, height: number) {
   let aspectRatio = '1:1';
   let canvasWidth = Math.max(width, height);
   let canvasHeight = canvasWidth;
@@ -50,13 +37,38 @@ export async function renderGeminiMap(
     canvasWidth = candidateWidth;
     canvasHeight = candidateHeight;
   }
+  return { aspectRatio, canvasWidth, canvasHeight };
+}
+
+export function matchesGeminiCanvas(source: {w:number; h:number}, output: {w:number; h:number}) {
+  const { canvasWidth, canvasHeight } = geminiCanvas(source.w, source.h);
+  const x = output.w / canvasWidth, y = output.h / canvasHeight;
+  return Math.abs(x - y) / Math.max(x, y) <= 1 / Math.min(output.w, output.h);
+}
+
+/**
+ * Put the sheet on a supported Gemini canvas and remove the same margins afterwards.
+ * The editable map isn't stretched to fit a fixed aspect, and the client still checks
+ * registration before it restores protected pixels and measured geometry.
+ */
+export async function renderGeminiMap(
+  key: string,
+  source: Buffer,
+  prompt: string,
+  model: GeminiImageModel,
+  imageResolution: '1K' | '2K',
+  review?: Buffer,
+  wholePage = false,
+): Promise<string> {
+  const { width, height } = boundedMapPngSize(source);
+  const { aspectRatio, canvasWidth, canvasHeight } = geminiCanvas(width, height);
   if (canvasWidth * canvasHeight > MAX_MAP_PIXELS) {
     throw new Error('The map is too large to frame for Gemini.');
   }
   const left = Math.floor((canvasWidth - width) / 2);
   const top = Math.floor((canvasHeight - height) / 2);
   let input = source;
-  if (canvasWidth !== width || canvasHeight !== height) {
+  if (!wholePage && (canvasWidth !== width || canvasHeight !== height)) {
     const canvas = new PNG({ width: canvasWidth, height: canvasHeight });
     canvas.data.fill(255);
     PNG.bitblt(PNG.sync.read(source), canvas, 0, 0, width, height, left, top);
@@ -70,9 +82,12 @@ export async function renderGeminiMap(
   // Gemini rounds some aspect ratios to whole pixels within its output grid.
   const scaleX = rendered.width / canvasWidth;
   const scaleY = rendered.height / canvasHeight;
-  if (Math.abs(scaleX - scaleY) / Math.max(scaleX, scaleY) > 1 / Math.min(rendered.width, rendered.height)) {
+  if (!matchesGeminiCanvas({w:width,h:height}, {w:rendered.width,h:rendered.height})) {
     throw new Error('Gemini returned a map with a different aspect ratio than requested.');
   }
+  // The key may reach the edge of a complete illustration. Only a registered
+  // layer can safely have the input padding removed from the returned image.
+  if (wholePage) return output;
   const scale = Math.min(scaleX, scaleY);
   const cropWidth = Math.max(1, Math.round(width * scale));
   const cropHeight = Math.max(1, Math.round(height * scale));
