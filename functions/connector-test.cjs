@@ -448,10 +448,10 @@ async function tool(client, name, args = {}, expectError = false) {
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}
-  const reader=await connect(await oauth(users['connector-b'],'field:read',[fixture.siteA]));
+  const mapReader = await connect(await oauth(users['connector-b'],'field:read',[fixture.siteA]));
   try {
-    await require('./connector-map-batch-flow.cjs')({db,seed,fixture,request,oauth,connect,tool,digest,reader});
-  } finally { await reader.close(); }
+    await require('./connector-map-batch-flow.cjs')({db,seed,fixture,request,oauth,connect,tool,digest,reader:mapReader});
+  } finally { await mapReader.close(); }
   for (const name of ['docs/ASSISTANT-TOOL-AUDIT.md','plugins/imbewu-field/skills/field-work/SKILL.md']) {
     const doc = fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
     for (const action of advertised) assert.ok(doc.includes('`'+action+'`'), name+' must cover '+action);
