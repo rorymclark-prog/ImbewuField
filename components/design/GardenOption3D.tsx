@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { buildSimScene, type TracedShape } from '@/lib/sim/scene';
 import type { CanvasFrame, DesignCanvasState } from '@/lib/design-canvas';
 import type { MapRefLayers } from '@/lib/base-layers';
+import { SIM_VIEW_DEFAULTS } from '@/lib/sim/types';
 import SimView3D from '@/components/sim/SimView3D';
 
 export default function GardenOption3D({ plan, frame, refs, name, focus, closeUp }: {
@@ -23,7 +24,7 @@ export default function GardenOption3D({ plan, frame, refs, name, focus, closeUp
   }, [plan, frame, refs, name]);
   return <>
     <SimView3D scene={scene} schedule={{}} onPick={setPicked} label={'3D preview of ' + name}
-      view={{ mode: 'stages', month: 360, dayOfYear: 355, hour: 12, windId: null,
+      view={{ ...SIM_VIEW_DEFAULTS, mode: 'stages', month: 360, dayOfYear: 355, hour: 12, windId: null,
         focus: picked ? [picked] : focus, camera: closeUp?.length ? { objectIds: closeUp } : 'overview' }} />
     <small>{scene.objects.find(o => o.id === picked)?.name ?? 'Drag to rotate. Pinch or scroll to zoom.'}</small>
   </>;

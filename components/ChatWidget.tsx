@@ -186,7 +186,7 @@ export default function ChatWidget() {
   if (
     // Studies and its task guides use inline help so the floating launcher cannot cover reading.
     pathname === '/student' || pathname.startsWith('/student/guides/') ||
-    pathname === '/samples/farm/simulate' ||
+    pathname === '/samples/farm/simulate' || pathname === '/design/simulate' ||
     pathname.startsWith('/login') || pathname.startsWith('/connect/') ||
     // A fixed launcher obscured the price ceiling and map on a 375px phone.
     pathname === '/map-review' || pathname.startsWith('/map-review/') ||
@@ -383,7 +383,7 @@ export default function ChatWidget() {
 function isLimaFabHiddenRoute(pathname: string): boolean {
   return (
     pathname === '/student' || pathname.startsWith('/student/guides/') ||
-    pathname === '/samples/farm/simulate' ||
+    pathname === '/samples/farm/simulate' || pathname === '/design/simulate' ||
     pathname.startsWith('/login') || pathname.startsWith('/connect/') ||
     // A fixed launcher obscured the price ceiling and map on a 375px phone.
     pathname === '/map-review' || pathname.startsWith('/map-review/') ||

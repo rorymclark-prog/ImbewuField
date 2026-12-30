@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SimEngine, SimObject, SimScene, SimView, StageId } from '../../lib/sim/types';
 import { buildObject, classify, makeTree, nearLine, pickProxy, type BuildCtx, type Built } from './engine-build';
 import { makeGround, type Carve } from './engine-ground';
+import { makeMaps } from './engine-maps';
 import { bladeGeo, leafMaterial, rosetteGeo, sprigGeo, tuftGeo, type TreeForm, type TreeTemplate } from './engine-plants';
 import { label, makeSectors, sunPosition } from './engine-sectors';
 import { bearing, clamp, freeGeometry, hashStr, inRing, lerp, mat, Pool, rng, smooth, walk, type Inst, type Pt } from './engine-util';
@@ -70,6 +71,8 @@ export function createSimEngine(host: HTMLElement, sim: SimScene, opts: SimEngin
   /* ---------- shared plant shapes, instanced ---------- */
   const sectors = makeSectors(sim, ground, reduced);
   scene.add(sectors.group);
+  const maps = makeMaps(sim, ground, reduced);
+  scene.add(maps.group);
   const swayU = { uTime: { value: 0 }, uWind: { value: new Vector2(0, 1) }, uAmp: { value: 0 }, uShelter: { value: sectors.shelter }, uE: { value: E } };
   const sways = <T extends MeshStandardMaterial>(m: T, amount: number, leafy: boolean, burns = false): T => {
     m.onBeforeCompile = (s) => {
@@ -146,6 +149,14 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     bush.fill(far);
   }
 
+  /** Plants off: the growing things go, the beds, basins, pipes and buildings stay. */
+  const PLANT_POOLS = ['sprigBig', 'sprigMid', 'sprigFine', 'sprigNeedle', 'tuft', 'rosette', 'blade', 'fruit'];
+  function showPlants(on: boolean) {
+    for (const k of PLANT_POOLS) { const m = pools.get(k)!.mesh; if (m) m.visible = on; }
+    for (const c of cache.values()) for (const o of c.built.objects) if (o.userData.shared) o.visible = on;
+    wildRoot.children.forEach((m) => { if (m === wild.mesh) m.visible = on; });
+  }
+
   function veld(list: Built[]) {
     const r = rng(17), out: Inst[] = [];
     const taken = (x: number, z: number) => list.some((b) => {
@@ -184,6 +195,10 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     return { p: month <= s.start ? 0 : (month - s.start) / Math.max(1e-6, s.end - s.start), age: 0 };
   };
 
+  // the order the stages begin in, for the phasing map
+  const stageStart = (s: StageId) => Math.min(Infinity, ...sim.objects.filter((o) => !o.existing && o.stage === s).map((o) => opts.schedule?.[o.id]?.start ?? fallback.get(s) ?? 0));
+  const stageOrder = STAGE_ORDER.slice(1).filter((s) => sim.objects.some((o) => !o.existing && o.stage === s)).sort((a, b) => stageStart(a) - stageStart(b));
+
   const cache = new Map<string, { key: string; built: Built; proxy: Mesh }>();
   let carveKey = '', layoutKey = '';
   const drop = (id: string) => { const c = cache.get(id); if (!c) return; for (const o of c.built.objects) { design.remove(o); if (!o.userData.shared) freeGeometry(o, sharedGeo); } c.proxy.geometry.dispose(); (c.proxy.material as Material).dispose(); proxies.remove(c.proxy); cache.delete(id); };
@@ -220,11 +235,17 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     }
     const gk = `${Math.round(green * 12)}`;
     const all = sim.objects.flatMap((o) => (cache.has(o.id) ? [cache.get(o.id)!] : []));
+    const plants = view.plants !== false;
     const lk = all.map((c) => c.key).join('~') + '#' + carveKey;
-    if (changed || lk !== layoutKey) {
-      layoutKey = lk;
+    const pk = `${lk}|${plants}`;
+    if (changed || pk !== layoutKey) {
+      layoutKey = pk;
       const lists = new Map<string, Inst[]>([...pools.keys()].map((k) => [k, []]));
-      for (const c of all) for (const i of c.built.inst) lists.get(i.pool)?.push(i);
+      // banana, pawpaw and palm stems share the post shape with the boundary markers
+      for (const id of cache.keys()) {
+        const c = cache.get(id)!, stem = !plants && /banana|pawpaw|tree/.test(classify(sim.objects.find((o) => o.id === id)!));
+        for (const i of c.built.inst) if (!stem || i.pool !== 'post') lists.get(i.pool)?.push(i);
+      }
       for (const [k, pool] of pools) pool.fill(lists.get(k)!);
       const built = all.map((c) => c.built);
       ground.paint((c2, px, ppm) => { for (const b of built) b.paint?.(c2, px, ppm); });
@@ -232,6 +253,9 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
       sectors.setSite(built, lk);
       changed = true;
     }
+    showPlants(plants);
+    const items = sim.objects.map((o) => ({ o, p: timing(o, month).p, built: cache.get(o.id)?.built }));
+    maps.setSite(items, `${layoutKey}|${items.map((i) => (i.p >= 1 ? 2 : i.p > 0 ? 1 : 0)).join('')}`, stageOrder);
     if (wild.mesh) wildMat.color.set('#b39a58').lerp(new Color('#5d8030'), smooth(0.2, 0.9, +gk / 12));
     bushMat.color.setRGB(1, 1, 1).lerp(new Color('#d6c08a'), 1 - smooth(0.2, 0.8, green));
     return changed;
@@ -253,11 +277,12 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     const pts: Vector3[] = [];
     for (const o of list) for (const [x, z] of points(o)) { const y = ground.height(x, z); pts.push(new Vector3(x, y, z)); if (ids) pts.push(new Vector3(x, y + (cache.get(o.id)?.built.height ?? 0.5), z)); }
     if (!ids) for (const c of cache.values()) if (c.built.height > 1.5) pts.push(new Vector3(c.built.centre[0], ground.height(...c.built.centre) + c.built.height, c.built.centre[1]));
+    if (!ids) pts.push(...maps.fit(camMaps));
     if (!pts.length) pts.push(new Vector3(-E / 2, 0, -E / 2), new Vector3(E / 2, 0, E / 2));
     const portrait = camera.aspect < 0.8;
     const polar = cam === 'plan' ? 0.001 : cam === 'low' ? 1.36 : ids ? 0.95 : 0.86;
     const bear = cam === 'plan' ? 180 : cam === 'low' ? (portrait ? 112 : 158) : portrait ? 108 : 156;
-    const sky = wide && !ids && cam !== 'plan';
+    const sky = wide && !ids && cam !== 'plan' && !camMaps.includes('sector');
     const fillX = sky ? 0.66 : ids ? 0.72 : 0.9, fillY = sky ? 0.5 : ids ? 0.68 : 0.8, shift = sky ? -0.2 : 0;
     const target = new Vector3(); for (const p of pts) target.add(p); target.divideScalar(pts.length);
     const b = bearing(bear), eye = new Vector3(b[0] * Math.sin(polar), Math.cos(polar), b[1] * Math.sin(polar));
@@ -270,7 +295,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
       for (const p of pts) { q.copy(p).project(probe); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
       right.setFromMatrixColumn(probe.matrixWorld, 0); up.setFromMatrixColumn(probe.matrixWorld, 1);
       target.addScaledVector(right, (x0 + x1) / 2 * r * tv * camera.aspect).addScaledVector(up, ((y0 + y1) / 2 - shift) * r * tv);
-      r = clamp(r * lerp(1, Math.max((x1 - x0) / 2 / fillX, (y1 - y0) / 2 / fillY), 0.8), ids ? 9 : 12, E * 5);
+      r = clamp(r * lerp(1, Math.max((x1 - x0) / 2 / fillX, (y1 - y0) / 2 / fillY), 0.8), ids ? 9 : 12, E * (camMaps.includes('sector') ? 10 : 5));
     }
     return { target, r, polar, bear };
   }
@@ -281,12 +306,15 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
   };
   const current = (): Pose => { const o = camera.position.clone().sub(controls.target), r = o.length(); return { target: controls.target.clone(), r, polar: Math.acos(clamp(o.y / r, -1, 1)), bear: Math.atan2(o.x, -o.z) * 180 / Math.PI }; };
   let tween: { a: Pose; b: Pose; t: number } | null = null, camKey = '', camView: SimView['camera'] = 'overview';
-  let wide = false;
+  let wide = false, camMaps: SimView['maps'] = [];
   function aim(c: SimView['camera'], instant: boolean) {
-    const key = (typeof c === 'string' ? c : c.objectIds.join(',')) + (wide ? '+sky' : '');
+    const key = (typeof c === 'string' ? c : c.objectIds.join(',')) + (wide ? '+sky' : '') + (camMaps.includes('sector') ? '+sector' : '');
     if (key === camKey) return;
     camKey = key; camView = c;
     const to = pose(c);
+    // a narrow screen has to stand further back to take in the sector wedges: let it, and keep the haze off
+    controls.maxDistance = Math.max(E * 4.5, to.r * 1.2);
+    const haze = scene.fog as Fog; haze.near = Math.max(E * 4, to.r * 1.15); haze.far = Math.max(E * 11, to.r * 2.6);
     if (instant || reduced) { tween = null; place(to); } else { const from = current(); const turn = ((to.bear - from.bear) % 360 + 540) % 360 - 180; tween = { a: from, b: { ...to, bear: from.bear + turn }, t: 0 }; }
   }
   controls.addEventListener('start', () => { tween = null; });
@@ -348,26 +376,47 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     const k = `${d.x.toFixed(3)},${d.y.toFixed(3)},${d.z.toFixed(3)}`;
     if (k !== sunKey) { sunKey = k; shadows = true; }
   }
-  const scaleLabels = (o: Object3D, h: number) => { const k = 2 * Math.tan(camera.fov * Math.PI / 360); o.traverse((c) => { if (c instanceof Sprite && c.userData.aspect) { const y = (h < 500 ? 20 : 24) / h * k; c.scale.set(y * c.userData.aspect, y, 1); } }); };
+  const scaleLabels = (o: Object3D, w: number, h: number) => { const k = 2 * Math.tan(camera.fov * Math.PI / 360); o.traverse((c) => { if (c instanceof Sprite && c.userData.aspect) { const y = (w < 600 ? 18 : h < 500 ? 20 : 24) / h * k; c.scale.set(y * c.userData.aspect, y, 1); } }); };
   const lp = new Vector3();
+  const shownUp = (c: Object3D) => { for (let p: Object3D | null = c.parent; p; p = p.parent) if (!p.visible) return false; return true; };
+  /** Names are kept apart: the important ones take their places first; a map name with no room is left off. */
   function keepLabels(w: number, h: number) {
     camera.updateMatrixWorld();
     const k = h / (2 * Math.tan(camera.fov * Math.PI / 360));
     const placed: Array<[number, number, number, number]> = [];
-    scene.traverse((c) => {
-      if (!(c instanceof Sprite) || !c.userData.aspect || !c.parent?.visible) return;
+    // the page's own card over the picture keeps its place, so that no name hides behind it
+    const frame = host.closest('[data-view-frame]'), at = frame && host.getBoundingClientRect();
+    if (frame && at) for (const el of frame.querySelectorAll('[data-over-view]')) {
+      const b = el.getBoundingClientRect();
+      if (b.width) placed.push([b.left - at.left, b.top - at.top, b.right - at.left, b.bottom - at.top]);
+    }
+    const all: Sprite[] = [];
+    scene.traverse((c) => { if (c instanceof Sprite && c.userData.aspect && shownUp(c)) all.push(c); });
+    all.sort((a, b) => (b.userData.priority ?? 200) - (a.userData.priority ?? 200));
+    for (const c of all) {
+      if (c.userData.off) { c.visible = false; continue; }
+      c.visible = true;
       c.getWorldPosition(lp).project(camera);
       const ax = (lp.x + 1) / 2 * w, ay = (1 - lp.y) / 2 * h, W = c.scale.x * k, Hh = c.scale.y * k;
-      if (lp.z > 1 || W <= 0) return;
-      const left = clamp(ax - W / 2, 6, Math.max(6, w - W - 6));
-      let top = clamp(ay - Hh / 2, 6, Math.max(6, h - Hh - 6));
-      for (let i = 0; i < 4; i++) { const hit = placed.find((b) => left < b[2] && left + W > b[0] && top < b[3] && top + Hh > b[1]); if (!hit) break; top = hit[3] + 3; }
+      if (lp.z > 1 || W <= 0) continue;
+      const mayDrop = !!c.userData.mayDrop;
+      if (mayDrop && (ax < -W / 2 || ax > w + W / 2 || ay < -Hh || ay > h + Hh)) { c.visible = false; continue; }
+      const left0 = clamp(ax - W / 2, 6, Math.max(6, w - W - 6)), top0 = clamp(ay - Hh / 2, 6, Math.max(6, h - Hh - 6));
+      const free = (l: number, t: number) => !placed.some((b) => l < b[2] + 2 && l + W > b[0] - 2 && t < b[3] + 2 && t + Hh > b[1] - 2);
+      const step = Hh + 3;
+      let spot: [number, number] | null = null;
+      for (const [dx, dy] of [[0, 0], [0, 1], [0, -1], [0.55, 0], [-0.55, 0], [0, 2], [0, -2], [0.55, 1], [-0.55, -1], [-0.55, 1], [0.55, -1], [0, 3], [0, -3]]) {
+        const l = clamp(left0 + dx * W, 6, Math.max(6, w - W - 6)), t = clamp(top0 + dy * step, 6, Math.max(6, h - Hh - 6));
+        if (free(l, t)) { spot = [l, t]; break; }
+      }
+      if (!spot) { if (mayDrop) { c.visible = false; continue; } spot = [left0, top0]; }
+      const [left, top] = spot;
       placed.push([left, top, left + W, top + Hh]);
       c.center.set((ax - left) / W, (top + Hh - ay) / Hh);
-    });
+    }
   }
   function render() {
-    scaleLabels(scene, host.clientHeight || 600);
+    scaleLabels(scene, host.clientWidth || 800, host.clientHeight || 600);
     keepLabels(host.clientWidth || 800, host.clientHeight || 600);
     if (shadows) { renderer.shadowMap.needsUpdate = true; shadows = false; }
     renderer.render(scene, camera);
@@ -387,6 +436,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     if (controls.enableDamping && controls.update()) moving = true;
     if (view) {
       if (sectors.step(dt)) moving = true;
+      if (maps.step(dt)) moving = true;
       if (!reduced) {
         if (view.mode === 'wind') swayU.uTime.value += dt;
         if (view.focus.length) { glowMat.uniforms.a.value = 0.72 + 0.28 * Math.sin(now / 280); moving = true; }
@@ -428,8 +478,11 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
     setView(v) {
       if (dead) return;
       const first = !view;
-      view = { ...v, focus: [...v.focus] };
-      if (layout(v)) shadows = true;
+      const plantsWere = view?.plants !== false;
+      view = { ...v, focus: [...v.focus], maps: [...(v.maps ?? [])] };
+      if (layout(view) || plantsWere !== (view.plants !== false)) shadows = true;
+      sectors.setOverlaid(view.maps.includes('sector'));
+      maps.setView(view);
       lights(v);
       sectors.setView(v);
       const wind = sim.winds.find((w) => w.id === v.windId) ?? sim.winds[0];
@@ -438,6 +491,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
       ground.uniforms.uWet.value = v.mode === 'rain' ? 1 : 0;
       focus(v.focus);
       wide = v.mode === 'sun';
+      camMaps = view.maps;
       aim(v.camera, first);
       dirty = true; wake();
     },
@@ -457,7 +511,7 @@ mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`)
       controls.dispose();
       for (const id of [...cache.keys()]) drop(id);
       focusKey = ''; freeGeometry(overlay, new Set()); overlay.traverse((o) => { if (o instanceof Sprite) { o.material.map?.dispose(); o.material.dispose(); } });
-      sectors.dispose();
+      sectors.dispose(); maps.dispose();
       for (const p of [...pools.values(), wild, bush]) p.drop();
       sharedGeo.forEach((g) => g.dispose());
       for (const m of [...Object.values(materials), leafMat, grassMat, wildMat, bushMat, plain, stoneMat, glowMat]) m.dispose();

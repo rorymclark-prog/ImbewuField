@@ -8,13 +8,15 @@ import { CloudRain, Download, Flame, Layers, Pause, Play, Sun, Wind, ChevronUp, 
 import { buildSimPlan, DEFAULT_PLAN_OPTIONS, type PlanOptions } from '@/lib/sim/plan';
 import { buildSimTour, compass } from '@/lib/sim/tour';
 import { useTourVoice } from '@/lib/sim/use-tour-voice';
-import type { Basis, SimMode, SimPlan, SimScene, SimStage, SimTour, SimView } from '@/lib/sim/types';
+import { SIM_VIEW_DEFAULTS, type Basis, type SimMapId, type SimMode, type SimPlan, type SimScene, type SimStage, type SimTour, type SimView } from '@/lib/sim/types';
 import SimView3D, { type Schedule } from './SimView3D';
 import SimWork, { type CrewFigures } from './SimWork';
 import SimMoney from './SimMoney';
 import { TourCaption, TourScript, TourStops } from './SimTourPanel';
 import { BasisTag, MONTHS, clockLabel, dayLabel, monthLabel } from './SimShared';
 import { exportReview } from './export-review';
+import { MapPanel, MapToggles } from './SimMaps';
+import { MAP_STRINGS, monthForMap, monthOfDay } from '@/lib/sim/map-facts';
 import styles from './Sim.module.css';
 
 const dayOfMonth = (month: number) => Math.round((Date.UTC(2001, month - 1, 15) - Date.UTC(2001, 0, 0)) / 86400000);
@@ -48,9 +50,15 @@ export interface SiteSimulationProps {
   planOptions?: PlanOptions;
   /** Public demo route the service worker can reopen; not a save of private design data. */
   offlinePath?: string;
+  /** Maps to show switched on when the screen opens. */
+  initialMaps?: SimMapId[];
 }
 
-export default function SiteSimulation({ scene, plan: given, tour: givenTour, planOptions, offlinePath }: SiteSimulationProps) {
+/** Maps that bring their own "Plants" switch, and maps that change with the season. */
+const PLANT_SWITCH: SimMapId[] = ['base', 'water', 'earthworks', 'zones', 'structures'];
+const SEASON_MAPS: SimMapId[] = ['water', 'planting', 'whole', 'sector'];
+
+export default function SiteSimulation({ scene, plan: given, tour: givenTour, planOptions, offlinePath, initialMaps }: SiteSimulationProps) {
   const start: CrewFigures = { crewSize: planOptions?.crewSize ?? DEFAULT_PLAN_OPTIONS.crewSize, dayRateRand: planOptions?.dayRateRand ?? DEFAULT_PLAN_OPTIONS.dayRateRand };
   const [crew, setCrew] = useState(start);
   const changed = crew.crewSize !== start.crewSize || crew.dayRateRand !== start.dayRateRand;
@@ -63,7 +71,9 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
   const schedule = useMemo<Schedule>(() => Object.fromEntries(plan.stages.filter(s => s.id !== 'today')
     .flatMap(s => s.objectIds.map(id => [id, { start: s.startMonth - 1, end: s.startMonth - 1 + s.months }]))), [plan]);
 
-  const [view, setView] = useState<SimView>({ mode: 'stages', month: 0, dayOfYear: 355, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview' });
+  // Opened from a map: start at a time when that map has something to show.
+  const opening = initialMaps?.length ? monthForMap(initialMaps[initialMaps.length - 1], scene, schedule, 0, build) : undefined;
+  const [view, setView] = useState<SimView>({ ...SIM_VIEW_DEFAULTS, maps: initialMaps ?? [], mode: 'stages', month: opening ?? 0, dayOfYear: 355, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview' });
   const change = useCallback((next: Partial<SimView>) => setView(v => ({ ...v, ...next })), []);
   const [tab, setTab] = useState<Tab>('work');
   const [sheet, setSheet] = useState(false);
@@ -155,6 +165,14 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
   }, [running, build]);
   useEffect(() => { if (view.month >= LAST - 0.01) setRunning(false); }, [view.month]);
 
+  // Maps over the picture.
+  const [shownMap, setShownMap] = useState<SimMapId | null>(null);
+  const [mapNote, setMapNote] = useState<{ map: SimMapId; text: string } | null>(opening !== undefined && initialMaps?.length ? { map: initialMaps[initialMaps.length - 1], text: MAP_STRINGS.movedTime(monthLabel(opening)) } : null);
+  const [mapSaid, setMapSaid] = useState('');
+  const current = shownMap && view.maps.includes(shownMap) ? shownMap : view.maps[view.maps.length - 1] ?? null;
+  /** The user's own maps, kept while the tour shows its own view. */
+  const kept = useRef<Pick<SimView, 'maps' | 'plants' | 'irrigate'> | null>(null);
+
   // Guided tour.
   const [index, setIndex] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -172,16 +190,17 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
     setActiveStage(null);
     setPicked(null);
     // A stop that names no month shows the plan once it is built.
-    setView(v => ({ mode: 'stages', month: buildEnd, dayOfYear: v.dayOfYear, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview', ...s.view }));
+    setView(v => ({ ...SIM_VIEW_DEFAULTS, mode: 'stages', month: buildEnd, dayOfYear: v.dayOfYear, hour: 12, windId: scene.winds[0]?.id ?? null, focus: [], camera: 'overview', ...s.view }));
   }, [tour, buildEnd, scene.winds]);
 
   const go = useCallback((i: number, play: boolean) => {
+    if (index === null) kept.current = { maps: view.maps, plants: view.plants, irrigate: view.irrigate };
     setIndex(i);
     setFinished(false);
     setPlaying(play);
     setSheet(false);
     stopView(i);
-  }, [stopView]);
+  }, [stopView, index, view.maps, view.plants, view.irrigate]);
 
   const { sentences, sentence, voice, restart } = useTourVoice({
     text: stop?.say ?? '', stopKey: stop?.id ?? null, playing, voiceOn,
@@ -191,6 +210,34 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
       else { setPlaying(false); setFinished(true); }
     },
   });
+
+  const toggleMap = (id: SimMapId) => {
+    const adding = !view.maps.includes(id);
+    const maps = adding ? [...view.maps, id] : view.maps.filter(m => m !== id);
+    const next: Partial<SimView> = { maps };
+    if (!maps.some(m => PLANT_SWITCH.includes(m)) || (adding && (id === 'planting' || id === 'whole'))) next.plants = true;
+    if (!maps.includes('water')) next.irrigate = false;
+    let note = '';
+    const later = adding ? monthForMap(id, scene, schedule, view.month, build) : undefined;
+    if (later !== undefined) {
+      next.month = later;
+      next.focus = [];
+      setRunning(false);
+      note = MAP_STRINGS.movedTime(monthLabel(later));
+    }
+    setPlaying(false);
+    setMapNote(note ? { map: id, text: note } : null);
+    setShownMap(adding ? id : null);
+    setMapSaid(`${(adding ? MAP_STRINGS.on : MAP_STRINGS.off)(MAP_STRINGS.labels[id])} ${note}`);
+    change(next);
+  };
+  const clearMaps = () => {
+    setPlaying(false);
+    setShownMap(null);
+    setMapNote(null);
+    setMapSaid(MAP_STRINGS.none);
+    change(SIM_VIEW_DEFAULTS);
+  };
 
   const openStage = (s: SimStage) => {
     setRunning(false);
@@ -214,8 +261,11 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
   const wind = scene.winds.find(w => w.id === view.windId) ?? scene.winds[0];
   const month = Math.round(view.month);
   const rainMonth = new Date(Date.UTC(2001, 0, view.dayOfYear)).getUTCMonth();
-  const season = view.mode === 'stages' || (view.mode === 'wind' && !wind?.months.length) ? null
-    : view.mode === 'sun' ? dayLabel(view.dayOfYear) : MONTHS[rainMonth];
+  const seasonMap = view.maps.some(m => SEASON_MAPS.includes(m));
+  const seasonMode = view.mode === 'sun' || view.mode === 'rain' || view.mode === 'fire';
+  const season = view.mode === 'sun' ? dayLabel(view.dayOfYear)
+    : view.mode === 'rain' || view.mode === 'fire' || (view.mode === 'wind' && wind?.months.length) || seasonMap ? MONTHS[monthOfDay(view.dayOfYear) - 1]
+      : null;
   const done = work.filter(s => s.startMonth - 1 + s.months <= view.month).length;
   const slope = `${Math.round(scene.slopePct * 10) / 10} percent`;
   const object = picked ? scene.objects.find(o => o.id === picked) : null;
@@ -243,28 +293,34 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
       : { text: 'No fire direction is recorded for this site.', basis: [] },
   };
 
+  // With a map on, the time slider and the map's key come first and the tour follows them.
+  const startBar = <div className={styles.startBar}>
+    <button type="button" className={`${styles.primary} ${styles.start}`} onClick={() => go(0, true)} disabled={!tour.stops.length}><Play size={20} aria-hidden="true" />Start the tour</button>
+    <button type="button" className={styles.button} onClick={() => setScript(true)}>Read the words first</button>
+  </div>;
+
   return <div className={styles.body}>
-    <div ref={main} className={styles.main} data-touring={index !== null && playing}>
-      <div className={styles.viewWrap}>
-        <SimView3D scene={scene} schedule={schedule} view={view} onPick={setPicked} label={`3D picture of ${scene.name}. ${explain[view.mode].text}`} />
-        <span className={styles.badge} data-testid="time-badge">{monthLabel(view.month)}{season && <span className={styles.season}>Shown for {season}</span>}</span>
+    <div ref={main} className={styles.main} data-touring={index !== null && playing} data-maps={view.maps.length > 0}>
+      <div className={styles.viewWrap} data-view-frame="">
+        <SimView3D scene={scene} schedule={schedule} view={view} onPick={setPicked} label={`3D picture of ${scene.name}. ${explain[view.mode].text}${view.maps.length ? ` ${MAP_STRINGS.others}: ${view.maps.map(m => MAP_STRINGS.labels[m]).join(', ')}.` : ''}`} />
+        <span className={styles.badge} data-testid="time-badge" data-over-view="">{monthLabel(view.month)}{season && <span className={styles.season}>Shown for {season}</span>}</span>
         {object && <button type="button" className={styles.picked} onClick={() => setPicked(null)}>
           {object.name}: {object.existing ? 'already there' : 'new in this plan'}
         </button>}
       </div>
 
-      {index === null
-        ? <div className={styles.startBar}>
-          <button type="button" className={`${styles.primary} ${styles.start}`} onClick={() => go(0, true)} disabled={!tour.stops.length}><Play size={20} aria-hidden="true" />Start the tour</button>
-          <button type="button" className={styles.button} onClick={() => setScript(true)}>Read the words first</button>
-        </div>
-        : <TourCaption tour={tour} index={index} sentences={sentences} sentence={sentence} playing={playing} finished={finished} voiceOn={voiceOn} voice={voice}
+      <div className={styles.mapsTop}>
+        <MapToggles on={view.maps} onToggle={toggleMap} onClear={clearMaps} />
+        <p className="sr-only" role="status">{mapSaid}</p>
+      </div>
+
+      {index === null ? !view.maps.length && startBar : <TourCaption tour={tour} index={index} sentences={sentences} sentence={sentence} playing={playing} finished={finished} voiceOn={voiceOn} voice={voice}
           onPlay={() => { if (finished) go(0, true); else { stopView(index); setPlaying(true); } }}
           onPause={() => setPlaying(false)}
           onBack={() => go(index - 1, playing)}
           onNext={() => go(index + 1, playing)}
           onVoice={() => { setVoiceOn(v => !v); restart(); }}
-          onEnd={() => { setPlaying(false); setIndex(null); change({ focus: [], camera: 'overview' }); }} />}
+          onEnd={() => { setPlaying(false); setIndex(null); change({ ...kept.current, focus: [], camera: 'overview' }); }} />}
 
       <div className={styles.controls}>
         <div className={styles.time}>
@@ -296,7 +352,7 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
           {MODES.map(({ id, label, Icon }) => <button key={id} type="button" aria-pressed={view.mode === id} onClick={() => setMode(id)}><Icon size={18} aria-hidden="true" />{label}</button>)}
         </div>
 
-        {(view.mode === 'sun' || view.mode === 'rain' || view.mode === 'fire') && <div className={styles.pair}>
+        {(seasonMode || seasonMap) && <div className={styles.pair}>
           <label className={styles.slider}>
             <span className={styles.sliderText}><span>Time of year</span><output>{dayLabel(view.dayOfYear)}</output></span>
             <input type="range" aria-label="Time of year" min={1} max={365} value={view.dayOfYear} aria-valuetext={dayLabel(view.dayOfYear)} onChange={e => change({ dayOfYear: Number(e.target.value) })} />
@@ -311,7 +367,12 @@ export default function SiteSimulation({ scene, plan: given, tour: givenTour, pl
         </div>}
 
         <p className={styles.explain} data-testid="explain">{explain[view.mode].text} {[...new Set(explain[view.mode].basis)].map(b => <BasisTag key={b} basis={b} />)}</p>
+
+        {current && <MapPanel scene={scene} plan={plan} schedule={schedule} view={view} shown={current} note={mapNote?.map === current ? mapNote.text : ''}
+          onShow={setShownMap} onView={next => { setPlaying(false); change(next); }} />}
       </div>
+
+      {index === null && view.maps.length > 0 && startBar}
 
       {index === null && <div className={`${styles.startBar} ${styles.extras}`}>
           <button type="button" className={styles.button} disabled={exporting} onClick={downloadReview}><Download size={18} aria-hidden="true" />{exporting ? 'Preparing A3 review…' : 'Download A3 review PDF'}</button>

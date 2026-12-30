@@ -114,16 +114,60 @@
 .scriptBody h3 { margin:18px 0 4px; font:600 18px var(--font-display),serif; }
 .scriptBody p { margin:6px 0; max-width:65ch; font-size:17px; }
 
+/* Maps over the picture. With one on, the picture stays in view while its panel scrolls. */
+.controls > * { min-width:0; }
+@media (min-height:620px) {
+  .main[data-maps="true"] .viewWrap { position:sticky; top:0; z-index:5; flex:0 0 clamp(300px,50dvh,520px); min-height:0; border-bottom:1px solid var(--border); background:var(--bg-1); }
+}
+.mapsTop { padding:12px 16px 0; min-width:0; }
+.mapsHead { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.mapsHead h2 { margin:0; }
+.mapRow,.mapTabs { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.dotKey { flex:none; width:12px; height:12px; border-radius:50%; box-shadow:0 0 0 1px var(--border); }
+/* Key marks take their colour from the text colour set on them. */
+.swatch { flex:none; display:inline-flex; align-items:center; justify-content:center; width:16px; height:14px; border-radius:4px; background:currentColor; box-shadow:0 0 0 1px var(--border); }
+.swatch[data-shape="line"] { height:5px; }
+.swatch[data-shape="dash"] { height:5px; border-radius:0; box-shadow:none; background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 6px); }
+.swatch[data-shape="dot"] { width:12px; height:12px; border-radius:50%; }
+.swatch[data-shape="arrow"] { background:none; box-shadow:none; }
+.mapPanel { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:12px 14px; border:1px solid var(--border); border-radius:14px; background:var(--bg-1); }
+.mapPanel > * { margin:0; min-width:0; }
+.mapTabs { margin-top:0; }
+.h3 { margin:0; font:600 17px/1.3 var(--font-display),serif; }
+.profile { padding-top:10px; border-top:1px solid var(--border); }
+.profile .figures { margin-top:6px; }
+.profile svg { cursor:default; }
+.soil { fill:color-mix(in srgb,var(--gold-dim) 18%,var(--bg-1)); }
+.groundLine { fill:none; stroke:var(--gold-dim); stroke-width:2; stroke-linejoin:round; }
+.water { fill:#2F7FC1; stroke:#1C5A9E; }
+.planned { fill:none; stroke:var(--text-muted); stroke-width:1.5; stroke-dasharray:4 3; }
+.planned line,.planned circle { fill:none; stroke:var(--text-muted); stroke-dasharray:3 2; }
+.block { fill:#8A8D91; stroke:var(--text-muted); }
+.tree line { stroke:var(--text-muted); stroke-width:2; }
+.tree circle { fill:#3E8B45; fill-opacity:.8; }
+.tick line { stroke:var(--text-muted); stroke-dasharray:2 4; }
+.chart text.end { fill:var(--text-primary); font-weight:700; }
+.profileKey { display:inline-block; width:14px; height:12px; box-sizing:border-box; border:2px solid var(--gold-dim); border-top:0; border-radius:0 0 8px 8px; }
+.profileKey[data-kind="tree"] { width:12px; border:0; border-radius:50%; background:#3E8B45; }
+.profileKey[data-kind="building"] { border:0; border-radius:2px; background:#8A8D91; }
+.profileKey[data-kind="pond"] { width:18px; }
+
 @media (max-width:899px) {
+  .main[data-maps="true"] .viewWrap { flex-basis:38dvh; }
+  .mapRow,.mapTabs { flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; margin-inline:-12px; padding:2px 12px 4px; scroll-padding-inline:12px; }
+  .mapRow button,.mapTabs button { flex:none; }
+  .mapTabs { margin-inline:-14px; padding-inline:14px; }
+  .mapPanel { max-width:100%; }
+
   .body { display:block; position:relative; }
   .main { height:100%; box-sizing:border-box; padding-bottom:72px; }
   .viewWrap { flex:0 0 46dvh; min-height:240px; }
   .controls { padding-inline:12px; }
-  .startBar { padding-inline:12px; }
+  .startBar,.mapsTop { padding-inline:12px; }
   .caption { margin-inline:12px; }
   /* While it plays, a phone shows the spoken sentence under the picture and nothing else; Pause brings it all back. */
   .caption[data-playing="true"] .words span:not([data-now]) { display:none; }
-  .main[data-touring="true"] .controls { display:none; }
+  .main[data-touring="true"] .controls,.main[data-touring="true"] .mapsTop { display:none; }
   .modes button { flex-direction:column; min-height:52px; font-size:13px; }
   .side { position:fixed; z-index:60; left:0; right:0; bottom:0; border-left:0; border-top:1px solid var(--border); border-radius:16px 16px 0 0; box-shadow:0 -6px 20px rgba(0,0,0,.18); padding-bottom:env(safe-area-inset-bottom,0px); }
   .side[data-open="true"] { height:72dvh; }

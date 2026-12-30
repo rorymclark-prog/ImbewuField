@@ -1,15 +1,18 @@
 // A made-up site with one of everything, for testing the engine. None of it is real data.
-import type { SimObject, SimPoint, SimScene, SimTree, StageId } from '../../lib/sim/types';
+import type { SimMapId, SimObject, SimPoint, SimScene, SimTree, StageId } from '../../lib/sim/types';
 
 type P = [number, number];
 const tree = (form: SimTree['form'], h: number, w: number, years: number, extra: Partial<SimTree> = {}): SimTree =>
   ({ matureHeightM: h, matureWidthM: w, yearsToMature: years, deciduous: false, form, fruitMonths: [], firstCropYear: 3, ...extra });
+const STAGE_MAPS: Record<StageId, SimMapId[]> = { today: ['base'], earthworks: ['earthworks'], water: ['water'], access: ['structures'], structures: ['structures'], trees: ['planting'], beds: ['planting'] };
+const mapsOf = (stage: StageId, kind: string): SimMapId[] =>
+  [...STAGE_MAPS[stage], ...(kind === 'swale' ? ['water' as const] : kind === 'house' ? ['structures' as const] : []), ...(stage === 'today' ? [] : ['phasing' as const]), 'whole'];
 const point = (id: string, kind: string, x: number, z: number, wM: number, dM: number, stage: StageId, extra: Partial<SimPoint> = {}): SimPoint =>
-  ({ type: 'point', id, name: id.replace(/-/g, ' '), kind, defId: kind, x, z, wM, dM, rotDeg: 0, stage, existing: stage === 'today', ...extra });
+  ({ type: 'point', id, name: id.replace(/-/g, ' '), kind, defId: kind, x, z, wM, dM, rotDeg: 0, stage, existing: stage === 'today', maps: mapsOf(stage, kind), ...extra });
 const area = (id: string, kind: string, ring: P[], stage: StageId, crop?: string): SimObject =>
-  ({ type: 'area', id, name: id.replace(/-/g, ' '), kind, ring, areaM2: 40, stage, existing: stage === 'today', ...(crop ? { crop } : {}) });
+  ({ type: 'area', id, name: id.replace(/-/g, ' '), kind, ring, areaM2: 40, stage, existing: stage === 'today', maps: mapsOf(stage, kind), ...(crop ? { crop } : {}) });
 const line = (id: string, kind: string, pts: P[], widthM: number, stage: StageId): SimObject =>
-  ({ type: 'line', id, name: id.replace(/-/g, ' '), kind, pts, widthM, stage, existing: stage === 'today' });
+  ({ type: 'line', id, name: id.replace(/-/g, ' '), kind, pts, widthM, stage, existing: stage === 'today', maps: mapsOf(stage, kind) });
 const rect = (x: number, z: number, w: number, d: number): P[] => [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]];
 
 export function fixtureScene(): SimScene {
@@ -64,6 +67,7 @@ export function fixtureScene(): SimScene {
   spots.forEach(([x, z], i) => { const [name, t] = kinds[i % kinds.length]; objects.push(point(`${name}-${i}`, 'tree', x, z, t.matureWidthM, t.matureWidthM, 'trees', { defId: `tree_${name}`, tree: t })); });
   return {
     siteId: 'fixture', name: 'Test farm (made up)', latDeg: -28, widthM: 56, depthM: 44, slopePct: 9, aspectDeg: 180, slopeBasis: 'example-assumption', objects,
+    effortZones: ([[1, 12], [2, 26], [3, 44]] as P[]).map(([zone, w]) => ({ id: `zone-${zone}`, zone, name: `Zone ${zone}`, ring: rect(0, 0, w, w * 0.78), areaM2: w * w * 0.78 })),
     monthlyRainMm: [129, 100, 85, 49, 18, 14, 16, 19, 39, 70, 112, 119],
     winds: [{ id: 'summer', name: 'Summer wind', fromDeg: 45, months: [11, 12, 1], basis: 'regional-assumption', note: '' }, { id: 'berg', name: 'Berg wind', fromDeg: 315, months: [6, 7, 8], basis: 'regional-assumption', note: '' }],
     fire: { fromDeg: 315, months: [6, 7, 8], basis: 'regional-assumption', note: '' },

@@ -5,11 +5,12 @@ import {
   activeBaseMPerPx, ringAreaOf, scaledMPerPx, statusOf,
   type DesignCanvasState, type ElementStatus, type GroundFeatureKind, type LineShape,
 } from '../design-canvas';
-import { ELEMENTS_BY_ID } from '../design-elements';
+import { itemLayerKeys, lineLayerKeys, zoneLayerKey } from '../design-layer-membership';
+import { ELEMENTS_BY_ID, ZONE_DEFS, type DesignLayerKey } from '../design-elements';
 import { resolveRegion } from '../regional-wind';
 import { COMPASS16_BEARING, type LocalWindObservation } from '../local-wind';
 import { treeInfo } from './tree-facts';
-import type { Basis, SimObject, SimScene, SimWind, StageId } from './types';
+import type { Basis, SimMapId, SimObject, SimScene, SimWind, SimZone, StageId } from './types';
 
 export const SIM_KINDS = [
   'tank', 'borehole', 'tap', 'trough', 'pump', 'diverter', 'outlet', 'water',
@@ -57,6 +58,13 @@ export function stageOfKind(kind: string): StageId {
   if (TREES.includes(k)) return 'trees';
   if (BEDS.includes(k)) return 'beds';
   return 'structures';
+}
+
+/** Which generated maps a saved shape is drawn on. The layer answer comes from the design studio itself. */
+export function mapsOfLayers(layers: DesignLayerKey[], existing: boolean): SimMapId[] {
+  const own = layers.flatMap((l): SimMapId[] => l === 'water' || l === 'earthworks' || l === 'planting' || l === 'structures' ? [l]
+    : l === 'animals' || l === 'access' ? ['structures'] : l === 'ground' ? ['base'] : []);
+  return [...new Set<SimMapId>([...own, ...(existing ? ['base' as const] : ['phasing' as const]), 'whole'])];
 }
 
 const FEATURE_NAME: Record<GroundFeatureKind, string> = {
@@ -166,6 +174,7 @@ export function buildSimScene(state: DesignCanvasState, site: SimSite): SimScene
     const area = {
       type: 'area' as const, id: s.id, name: s.name ?? FEATURE_NAME[s.feature], kind, ring, areaM2: ringAreaOf(ring),
       existing, stage: existing ? ('today' as const) : stageOfKind(kind),
+      maps: mapsOfLayers(s.feature === 'house' ? [zoneLayerKey(s), 'structures'] : [zoneLayerKey(s)], existing),
       // True only when the design itself says existing, not when it is the default.
       statedExisting: s.status === 'existing',
     };
@@ -179,6 +188,7 @@ export function buildSimScene(state: DesignCanvasState, site: SimSite): SimScene
     objects.push({
       type: 'line', id: l.id, name: l.name ?? LINE_NAME[l.kind], kind, pts: l.points.map(metres),
       widthM: l.widthM ?? LINE_WIDTH_M[l.kind], existing, stage: existing ? 'today' : stageOfKind(kind),
+      maps: mapsOfLayers(lineLayerKeys(l.kind), existing),
     });
   }
 
@@ -193,9 +203,16 @@ export function buildSimScene(state: DesignCanvasState, site: SimSite): SimScene
     objects.push({
       type: 'point', id: item.id, defId: item.defId, name: item.label ?? def?.name ?? item.defId, kind, x, z, wM, dM,
       rotDeg: item.rot ?? 0, existing, stage: existing ? 'today' : stageOfKind(kind),
+      maps: mapsOfLayers(itemLayerKeys(item.defId), existing),
       ...(grows ? { tree: treeInfo(item, def?.wM ?? wM).tree } : {}),
     });
   }
+
+  const effortZones: SimZone[] = state.zones.flatMap(z => {
+    if (z.feature || z.points.length < 3) return [];
+    const ring = z.points.map(metres);
+    return [{ id: z.id, zone: z.zone, name: z.name ?? ZONE_DEFS[z.zone].label, ring, areaM2: ringAreaOf(ring) }];
+  });
 
   const monthlyRainMm = site.monthlyRainMm?.length === 12 ? [...site.monthlyRainMm] : [];
   const slope = site.slope ?? EXAMPLE_SLOPE;
@@ -210,6 +227,7 @@ export function buildSimScene(state: DesignCanvasState, site: SimSite): SimScene
     aspectDeg: slope.aspectDeg,
     slopeBasis: slope.basis,
     objects,
+    effortZones,
     monthlyRainMm,
     ...windsFor(site, site.localWind ?? state.localWind, monthlyRainMm),
   };

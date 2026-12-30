@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import type { SimPlan, SimScene, SimView } from '@/lib/sim/types';
+import { SIM_VIEW_DEFAULTS, type SimPlan, type SimScene, type SimView } from '@/lib/sim/types';
 import type { Schedule } from './SimView3D';
 import { rand } from './SimShared';
 import { createSimEngine } from './engine';
@@ -34,7 +34,7 @@ export async function exportReview(scene: SimScene, plan: SimPlan, schedule: Sch
   try {
     engine = createSimEngine(host, scene, { schedule, reducedMotion: true });
     const shot = (month: number, camera: SimView['camera'] = 'overview') => {
-      engine!.setView({ mode: 'stages', month, camera, dayOfYear, hour: 12, windId: null, focus: [] });
+      engine!.setView({ ...SIM_VIEW_DEFAULTS, mode: 'stages', month, camera, dayOfYear, hour: 12, windId: null, focus: [] });
       // About 270 dpi at printed size; JPEG keeps the five rendered views portable.
       return engine!.snapshot({ format: 'image/jpeg', maxPixels: 2000, quality: .88 });
     };
