@@ -463,7 +463,7 @@ export const runRenderJob = onDocumentCreated(
             if (!currentAccess.allowed) throw new Error(currentAccess.message);
 
             if (job.engine === 'gemini') {
-              outB64 = await renderGeminiMap(geminiKey, buf, prompt, geminiModel, geminiImageSize(quality), review);
+              outB64 = await renderGeminiMap(geminiKey, buf, prompt, geminiModel, geminiImageSize(quality), review, sheet.resultKind === 'ai-page');
 
             } else {
               const styleReference = job.style === 'precision_atlas' && sheet.geometryLock === true && !maskB64

@@ -234,3 +234,23 @@ test('Gemini receives the reviewed illustration after the original plan', async 
     assert.deepEqual(seen,['original',Buffer.from('review').toString('base64')]);
   } finally {globalThis.fetch=previous;}
 });
+
+test('the worker preserves a complete Gemini legend at the outer edge even when the exact plan is narrower', async (t) => {
+  const source = PNG.sync.write(solidPng(192, 208, 42));
+  const page = solidPng(256, 256, 255);
+  page.data.set([10, 20, 30, 255], 0);
+  page.data.set([34, 57, 78, 255], page.data.length - 4);
+  const delivered = PNG.sync.write(page);
+  const worker = readFileSync(new URL('../functions/src/index.ts', import.meta.url), 'utf8');
+  assert.match(worker, /await renderGeminiMap\([^;]+sheet\.resultKind === 'ai-page'\)/,
+    'the worker must choose the page path from the validated job, never from text in a prompt');
+  const request = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.contents[0].parts[1].inlineData.data, source.toString('base64'));
+    assert.equal(body.generationConfig.responseFormat.image.aspectRatio, 'ASPECT_RATIO_ONE_BY_ONE');
+    return pngResponse(page);
+  });
+  const result = await renderGeminiMap('fixture', source, 'whole page', 'nano3', '1K', undefined, true);
+  assert.deepEqual(Buffer.from(result, 'base64'), delivered);
+  assert.equal(request.mock.callCount(), 1);
+});

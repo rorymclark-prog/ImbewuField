@@ -24,9 +24,8 @@ function boundedMapPngSize(bytes: Buffer) {
 }
 
 /**
- * Put the sheet on a supported Gemini canvas and remove the same margins afterwards.
- * The editable map isn't stretched to fit a fixed aspect, and the client still checks
- * registration before it restores protected pixels and measured geometry.
+ * Historical registered edits use temporary margins to preserve their original scale.
+ * A complete page owns every edge, including lettering beyond the reference frame.
  */
 export async function renderGeminiMap(
   key: string,
@@ -35,6 +34,7 @@ export async function renderGeminiMap(
   model: GeminiImageModel,
   imageResolution: '1K' | '2K',
   review?: Buffer,
+  wholePage = false,
 ): Promise<string> {
   const { width, height } = boundedMapPngSize(source);
   let aspectRatio = '1:1';
@@ -56,7 +56,7 @@ export async function renderGeminiMap(
   const left = Math.floor((canvasWidth - width) / 2);
   const top = Math.floor((canvasHeight - height) / 2);
   let input = source;
-  if (canvasWidth !== width || canvasHeight !== height) {
+  if (!wholePage && (canvasWidth !== width || canvasHeight !== height)) {
     const canvas = new PNG({ width: canvasWidth, height: canvasHeight });
     canvas.data.fill(255);
     PNG.bitblt(PNG.sync.read(source), canvas, 0, 0, width, height, left, top);
@@ -73,6 +73,7 @@ export async function renderGeminiMap(
   if (Math.abs(scaleX - scaleY) / Math.max(scaleX, scaleY) > 1 / Math.min(rendered.width, rendered.height)) {
     throw new Error('Gemini returned a map with a different aspect ratio than requested.');
   }
+  if (wholePage) return output;
   const scale = Math.min(scaleX, scaleY);
   const cropWidth = Math.max(1, Math.round(width * scale));
   const cropHeight = Math.max(1, Math.round(height * scale));
