@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '30 December 2026', sha: '9f7329d5e', changes: [
+    'Switch maps in 3D. Check possible water flow on the ground.',
+  ] },
   { when: '30 December 2026', sha: '4bbef9b41', changes: [
     'In Layers, turn on Water to record roofs, gutters, downpipes, tanks and overflow.',
   ] },
