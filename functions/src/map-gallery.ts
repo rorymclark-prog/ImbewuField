@@ -1,0 +1,61 @@
+import { pageShapeChanged } from '../../lib/ai-render/whole-page';
+import { pngDims } from './image-dimensions';
+import { verifyArtwork } from './artwork-verification';
+import { hash } from './connector/policy';
+import type { Quote } from './map-batch';
+
+// The key and labels belong to the model's page. Preserve every byte, including
+// margins at the native output size. The exact plan lives in a separate object.
+export async function assembleReviewMap(input: Buffer, output: Buffer, engine: string) {
+  const check = await verifyArtwork(input, output, engine, undefined, true);
+  const source = pngDims(input), art = pngDims(output);
+  if (!source || !art || check.status !== 'redrawn') throw Error('A new illustration was not verified.');
+  const exact = { width: source.w, height: source.h };
+  const pageSize = { width: art.w, height: art.h };
+  return {
+    page: output, exact: input, ...pageSize, exactWidth: source.w, exactHeight: source.h,
+    shapeChanged: pageShapeChanged(exact, pageSize),
+  };
+}
+export function galleryMetadata(
+  q: Quote,
+  jobId: string,
+  sheetKey: string,
+  source: Buffer,
+  output: Buffer,
+  result: Awaited<ReturnType<typeof assembleReviewMap>>,
+) {
+  const { siteId, designRevision, imagery, imageDigest, style, view, engine, model, quality, packId } = q;
+  return {
+    siteId,
+    designRevision,
+    imagery,
+    imageDigest,
+    ...(q.reference ? { reference: q.reference } : {}),
+    style,
+    view,
+    engine,
+    model,
+    quality,
+    packId,
+    jobId,
+    sheetKey,
+    sourceSha256: hash(source),
+    outputSha256: hash(output),
+    sha256: hash(result.page),
+    size: result.page.length,
+    resultKind: 'ai-page',
+    exactWidth: result.exactWidth,
+    exactHeight: result.exactHeight,
+    shapeChanged: result.shapeChanged,
+    width: result.width,
+    height: result.height,
+    mime: 'image/png',
+    name: `map-${sheetKey}-${engine}-${jobId}.png`,
+    status: 'verified',
+    verification:
+      'Visible redraw checked. The entire page including its legend is AI-generated. Check facts against the separate exact plan.',
+    visualReview: 'required',
+    createdAt: Date.now(),
+  };
+}

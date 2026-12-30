@@ -48,6 +48,12 @@ test('switching a saved drawing keeps the original and uses read-only canvas pro
   const water = renderer.root.findAllByType('button').find(b => b.children.includes('water'))!;
   await act(async () => water.props.onClick());
   assert.equal(renderer.root.findByType(Canvas).props.activeLayers.water,false);
+  assert.equal(water.props['aria-pressed'],false);
+  assert.equal(water.props.style.background,'white');
+  await act(async () => water.props.onClick());
+  assert.equal(water.props['aria-pressed'],true);
+  assert.equal(water.props.style.background,'#174b39');
+  await act(async () => water.props.onClick());
   const controls = renderer.root.findByType(AnalysisSwitches);
   assert.equal(controls.props.roofFrame.state.rev,2);
   const startView = controls.props.view;
@@ -134,4 +140,12 @@ test('the preview fixture is isolated from accounts and uses the real read-only 
     for(const line of plan.lines)assert.ok(planting.svg.includes('points="'+line.points.map(([x,y]:[number,number])=>projector(x,y).join(',')).join(' ')+'"'));
     assert.equal(JSON.stringify(plan),original);
   }
+});
+
+test('split-screen preview uses a genuine narrow viewport and the layer controls can scroll', () => {
+  const fixture = readFileSync(new URL('../app/design/saved-version-review/review.tsx',import.meta.url),'utf8');
+  assert.match(fixture,/src="\/design\/saved-version-review\?garden=b"/);
+  assert.match(fixture,/width:'min\(680px, 100%\)'/);
+  const viewer=readFileSync(new URL('../components/design/SavedVersionCanvas.tsx',import.meta.url),'utf8');
+  assert.match(viewer,/maxHeight:'min\(30vh, 156px\)',overflowY:'auto'/);
 });

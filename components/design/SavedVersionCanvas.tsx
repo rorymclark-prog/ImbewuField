@@ -79,21 +79,21 @@ export default function SavedVersionCanvas({ reader, initial, user, flight, curr
   const guide = studioContours(plan,boundary,elevation?.slopeDeg,elevation?.directionConfidence==='unconfirmed' ? undefined : elevation?.aspectDeg,roofFrame.mPerPx,frame.imgW,frame.imgH);
   return <dialog ref={dialog} aria-label="Saved design viewer" onCancel={event => {event.preventDefault(); close();}}
     style={{position:'fixed', inset:0, margin:0, border:0, width:'100%', height:'100%', maxWidth:'none', maxHeight:'none', boxSizing:'border-box', padding:0, background:'#fffdf5', display:'flex', flexDirection:'column'}}>
-    <header style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, padding:8, color:'#173927'}}>
+    <header style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, padding:8, color:'#173927', borderBottom:'1px solid #d5dacd', flexShrink:0}}>
       <strong>Read-only saved design</strong>
       {!flight && !satellite?.satDataUrl && <span>Select Photos to choose an aligned image.</span>}
       <label>Version <select aria-label="Choose saved design" value={entry.id} disabled={busy}
-        onChange={event => void choose(event.target.value)} style={{minHeight:44,maxWidth:260}}>
+        onChange={event => void choose(event.target.value)} style={{minHeight:44,maxWidth:'min(260px, 68vw)',background:'white',color:'#173927',border:'1px solid #517057',borderRadius:8,padding:'4px 8px'}}>
         {entries.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      <button type="button" onClick={close} style={{minHeight:44}}>Return to working drawing</button>
+      <button type="button" onClick={close} style={{minHeight:44,padding:'4px 10px',border:'1px solid #517057',borderRadius:8,background:'white',color:'#173927',fontWeight:600}}>Return to working drawing</button>
       {busy && <span role="status">Opening design…</span>}
       {error && <span role="alert">{error}</span>}
     </header>
-    <div style={{display:'flex', flexWrap:'wrap', gap:4, padding:'0 8px 6px'}} role="group" aria-label="Visible layers">
+    <div style={{display:'flex', flexWrap:'wrap', gap:4, padding:'6px 8px',maxHeight:'min(30vh, 156px)',overflowY:'auto',alignContent:'start',flexShrink:0}} role="group" aria-label="Visible layers">
       {DESIGN_LAYER_KEYS.filter(key=>key!=='sector' && key!=='contours').map(key =>
         <button type="button" key={key} aria-pressed={layers[key]} onClick={() => setLayers(value => ({...value,[key]:!value[key]}))}
-          style={{minHeight:44, textTransform:'capitalize', fontWeight:layers[key] ? 700 : 400}}>{key}</button>)}
+          style={{minHeight:44,padding:'4px 10px',border:'1px solid #517057',borderRadius:8,background:layers[key]?'#174b39':'white',color:layers[key]?'white':'#173927', textTransform:'capitalize', fontWeight:layers[key] ? 700 : 400}}>{key}</button>)}
     </div>
     <details style={{padding:'0 8px 6px',maxHeight:'40vh',overflowY:'auto'}}>
       <summary style={{minHeight:32,fontWeight:700}}>Site analysis</summary>

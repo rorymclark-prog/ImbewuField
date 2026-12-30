@@ -1,3 +1,7 @@
+import { pricedMapOptions } from '../map-batch';
+import { registerMapBatches } from './map-batches';
+import { registerMapLibrary } from './map-library';
+import { jobSummary, inspectRenderArtwork } from './render-artwork';
 import { registerWorkflowTests } from './test-log';
 import { registerNetworkSummary } from './network-summary';
 import { registerFieldVisitWrite } from './record-field-visit';
@@ -28,11 +32,11 @@ import { registerCopilot } from './copilot';
 import { compareLayouts, readComparison, reviewContent, MAX_REVIEW_LENGTH, REVIEW_PREFIX } from '../../../lib/garden-options';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type Transaction } from 'firebase-admin/firestore';
 import { ConnectorStorage, type Context } from './storage';
 import { ConnectorMedia } from './media';
 import { ConnectorRegistrations } from './registrations';
-import { fail, hash, identifier, parseStore, SCOPES } from './policy';
+import { connectorToolError, fail, hash, identifier, parseStore, SCOPES } from './policy';
 import { productionReport } from './production-report';
 import { visitReport } from './visit-report';
 import { loadAiMapContext } from '../ai-map-access';
@@ -45,7 +49,7 @@ function out(value: object) {
   const details = value instanceof AttachmentPreview ? value.details : value;
   const text = { type: 'text' as const, text: JSON.stringify(details) };
   const content = value instanceof AttachmentPreview
-    ? [text, {type:'image' as const,mimeType:'image/jpeg',data:value.data}] : [text];
+    ? [text, {type:'image' as const,mimeType:value.mimeType,data:value.data}] : [text];
   return {content,structuredContent:details as Record<string,unknown>};
 }
 const source = z.object({ kind: z.enum(['local_file', 'authorised_connector', 'public_archive']), reference: z.string().min(1).max(1500), authorisation: z.string().min(1).max(1000), sourceUrl: z.string().url().optional() }).strict();
@@ -77,7 +81,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   const catalogue = [{ name:'get_profile', scope:'field:read', write:false }];
   function tool(name: string, description: string, scope: keyof typeof SCOPES, schema: z.ZodRawShape, write: boolean, run: (args: any, c: Context) => Promise<object>, meta: Record<string, unknown> = {}) {
     catalogue.push({name,scope,write});
-    server.registerTool(name, { title: name.replace(/_/g, ' '), description, inputSchema: z.object(schema).strict(), annotations: { readOnlyHint: !write, destructiveHint: write, idempotentHint: !write || 'retryKey' in schema, openWorldHint: name === 'get_site_imagery' || name === 'import_chat_file' || name === 'prepare_upload' || name === 'get_attachment' }, _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }], ...meta } }, async args => {
+    server.registerTool(name, { title: name.replace(/_/g, ' '), description, inputSchema: z.object(schema).strict(), annotations: { readOnlyHint: !write, destructiveHint: write, idempotentHint: !write || 'retryKey' in schema, openWorldHint: name === 'submit_map_batch' || name === 'get_finished_map' || name === 'get_site_imagery' || name === 'import_chat_file' || name === 'prepare_upload' || name === 'get_attachment' }, _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }], ...meta } }, async args => {
       try {
         const c = await store.context(context.grantId);
         c.grant = { ...c.grant, scopes: c.grant.scopes.filter(s => context.grant.scopes.includes(s)) };
@@ -86,8 +90,9 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
         if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action. Check this connection at ${access(c).manageAccessUrl}` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(scope !== 'field:survey' && GARDEN_SCOPES.includes(scope) ? GARDEN_SCOPES : [scope])])].join(' ')}"`] } };
         return out(await run(args, c));
       } catch (e) {
-        const status = (e as { status?: number }).status ?? 503;
-        return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: status === 503 ? 'The app could not confirm this operation. Read its current state before retrying with the same retry key.' : (e as Error).message, status }) }], ...(status === 401 ? { _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="invalid_token", error_description="Reconnect ImbewuField"`] } } : {}) };
+        const failure = connectorToolError(e, write, 'retryKey' in schema);
+        const { status } = failure;
+        return { isError: true, content: [{ type: 'text', text: JSON.stringify(failure) }], ...(status === 401 ? { _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="invalid_token", error_description="Reconnect ImbewuField"`] } } : {}) };
       }
     });
   }
@@ -183,18 +188,21 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   tool('update_site_notes', 'Preview or save notes on an existing saved place. apply=true writes to the real app. Requires the current updatedAt value; geometry, climate and name are unchanged.', 'field:write', { siteId: sid, notes: z.string().max(4000), expectedUpdatedAt: z.number().nonnegative(), apply: z.boolean().default(false), retryKey: retry }, true, async (a, c) => {
     const site = await store.requireSite(c, a.siteId);
     if (!site.placeId) fail('Save this site as a named place in the app before editing its notes.', 409);
-    if (!a.apply) return { status: 'preview', siteId: a.siteId, notes: a.notes, next: 'Call with apply=true after the user requests this change.' };
-    return store.once(c, a.retryKey, 'site_notes', a, async tx => {
+    const update = async (tx: Transaction) => {
       await store.checkSiteWrite(c,tx,a.siteId);
       const ref = store.map(c.grant.uid, 'places');
       const doc = (await tx.get(ref)).data();
       const places = doc?.places ?? [];
       const p = places.find((p: any) => p.id === site.placeId);
       if (!p || p.lat!==site.lat || p.lon!==site.lon || (p.updatedAt ?? (Date.parse(p.savedAt) || 0)) !== a.expectedUpdatedAt) fail('Site changed. Read it again before saving.', 409);
+      if (!a.apply) return { status: 'preview', siteId: a.siteId, notes: a.notes, next: 'Call with apply=true after the user requests this change.' };
       const updatedAt = Math.max(Date.now(), a.expectedUpdatedAt + 1);
       tx.set(ref, { ...doc, places: places.map((p: any) => p.id === site.placeId ? { ...p, notes: a.notes, updatedAt } : p), updatedAt: FieldValue.serverTimestamp() });
       return { status: 'saved', siteId: a.siteId, updatedAt };
-    });
+    };
+    return a.apply
+      ? store.once(c, a.retryKey, 'site_notes', a, update)
+      : store.db.runTransaction(update);
   });
   tool('update_feature', 'Review feature status or a non-plant label. Items can be marked existing but cannot be reclassified as proposed. apply=true changes the actual saved design. No point, species, size or measurement can be edited. Requires get_design revision.', 'field:write', { siteId: sid, section: z.enum(['items', 'zones', 'lines']), featureId: z.string().max(128), status: z.enum(['existing', 'proposed']).optional(), label: z.string().min(1).max(160).optional(), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), apply: z.boolean().default(false), retryKey: retry }, true, async (a, c) => {
     await store.requireSite(c, a.siteId);
@@ -253,21 +261,36 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   const registrations = new ConnectorRegistrations(store, media, new URL(issuer).origin);
   tool('prepare_photo_registration', 'Save a historical-photo registration draft using 3–20 observed matching landmarks. Source and target are image pixels, never invented metres. Original bytes are retained; the saved design and current map base are unchanged. The draft includes fit error and an app preview; it does not certify a survey or generate an AI map.', 'field:write', { siteId: sid, assetId: z.string().max(128), controls: z.array(z.object({ source: z.array(z.number()).length(2), target: z.array(z.number()).length(2) }).strict()).min(3).max(20), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), note: z.string().min(10).max(1500), retryKey: retry }, true, async (a, c) => registrations.prepare(c, a));
   tool('list_photo_registrations', 'Read the selected site’s persisted historical photo registration drafts, matching controls, fit errors and limits. These are evidence drafts, not generated map sheets.', 'field:read', { siteId: sid }, false, async ({ siteId }, c) => registrations.list(c, siteId));
-  tool('list_render_jobs', 'Read background map generation status for the selected site. complete means the worker finished; raw outputs still need the app’s finishing and visual review. This action never queues or bills a render.', 'field:read', { siteId: sid, cursor: z.string().default('') }, false, async ({ siteId, cursor }, c) => {
+  registerMapBatches(tool,store,appOrigin);
+  registerMapLibrary(tool,store,media,appOrigin);
+  tool('list_render_jobs', 'Read artwork status for the selected site separately from provider completion. Unchanged, filtered-only and rejected artwork is not a finished map. No generation or billing.', 'field:read', { siteId: sid, cursor: z.string().default('') }, false, async ({ siteId, cursor }, c) => {
     await store.requireSite(c, siteId);
     let q = store.db.collection('render_jobs').where('uid', '==', c.grant.uid).where('siteId', '==', siteId).orderBy('__name__').limit(51);
     if (cursor) q = q.startAfter(identifier(cursor));
     const rows = (await q.get()).docs;
-    return { jobs: rows.slice(0, 50).filter(d => d.data().siteId === siteId).map(d => jobSummary(d.id, d.data())), nextCursor: rows.length > 50 ? rows[49].id : null };
+    const page = rows.slice(0, 50).filter(d => d.data().siteId === siteId);
+    const checks = page.length ? await store.db.getAll(...page.map(d => d.ref.collection('internal').doc('artwork'))) : [];
+    return { jobs: page.map((d, i) => jobSummary(d.id, d.data(), checks[i]?.data()?.jobCreatedAt === d.createTime?.toMillis() ? checks[i]?.data()?.sheets : undefined)), nextCursor: rows.length > 50 ? rows[49].id : null };
   });
   tool('get_render_job', 'Read one authorised job’s actual progress, per-sheet errors and raw-output availability. Finished provider output is not a verified final map.', 'field:read', { jobId: z.string().max(128) }, false, async ({ jobId }, c) => {
     const d = await store.db.collection('render_jobs').doc(identifier(jobId)).get();
     const j = d.data(); if (!j || j.uid !== c.grant.uid) fail('Job not found.', 404);
-    await store.requireSite(c, j.siteId); return jobSummary(d.id, j);
+    await store.requireSite(c, j.siteId);
+    const check = (await d.ref.collection('internal').doc('artwork').get()).data();
+    return jobSummary(d.id, j, check?.jobCreatedAt === d.createTime?.toMillis() ? check?.sheets : undefined);
   });
+  tool('inspect_render_artwork', 'Check the retained provider PNG against its exact submitted PNG, including the protection mask, for one authorised sheet. Useful for older jobs with no worker verdict. Never charges or changes a map; does not certify gallery persistence or feature accuracy.', 'field:read', { jobId: z.string().max(128), sheetKey: z.string().max(32), preview: z.enum(['source','output']).optional() }, false, async ({jobId, sheetKey, preview}, c) => inspectRenderArtwork(store, c, jobId, sheetKey, preview));
   tool('get_ai_map_access', 'Read the app’s current AI map permission, personal preference and platform/organisation controls. Does not enable AI or spend credits.', 'field:read', {}, false, async (_, c) => {
     const user = await getAuth().getUser(c.grant.uid);
-    return { access: decideManagedAiRenderAccess((await loadAiMapContext(store.db, user)).policy), generation: 'Use the existing Site design → Glossy flow; this connector does not bypass its paid-generation gates.' };
+    const { policy, mapRates } = await loadAiMapContext(store.db, user);
+    const pricedOptions = pricedMapOptions(mapRates, Date.now());
+    return {
+      access: decideManagedAiRenderAccess(policy),
+      pricedOptions,
+      generation: pricedOptions.length
+        ? 'Prepare exact sheets in Studio. Use preview_map_batch, signed-in spending approval and submit_map_batch once. No automatic retries.'
+        : 'No current price ceiling for ChatGPT batches. Exact maps remain available in Studio.',
+    };
   });
   tool('get_organization_production', 'Read recorded production areas for an authorised organisation or prepare a private HTML or CSV report. Funders receive published aggregates only. Staff can request publishedOnly. In a summary use periods for coverage of latest observations, never a growth trend.', 'field:org', {
     organizationId: z.string().max(128), format: z.enum(['summary','html','csv']).default('summary'), publishedOnly: z.boolean().default(false), periods: productionCoveragePeriods.optional(),
@@ -332,7 +355,4 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     });
   }
   return server;
-}
-function jobSummary(id: string, j: Record<string, any>) {
-  return { id, siteId: j.siteId, status: j.status, engine: j.engine ?? null, error: j.error ?? null, sheets: (j.sheets ?? []).map((s: any) => ({ key: s.key, label: s.label, status: s.status, error: s.error ?? null, rawOutputAvailable: Boolean(s.outputPath), resultKind: s.resultKind ?? null })), finalMapVerified: false, next: 'Open this site in the app to finish and visually review its maps.' };
 }

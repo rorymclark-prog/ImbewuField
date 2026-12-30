@@ -44,6 +44,11 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '30 December 2026', sha: 'ff8285a43', changes: [
     'Open saved designs full-screen over your aligned drone photos.',
   ] },
+  { when: '30 December 2026', sha: '6b0556ea1', changes: [
+    'AI draws the whole map and legend. Check them against your exact plan.',
+    'Prepare maps in Studio and check the spending limit before ChatGPT starts.',
+    'See the full map key on your phone and return to reviews by email sign-in.'
+  ] },
   { when: '30 December 2026', sha: '4bbef9b41', changes: [
     'In Layers, turn on Water to record roofs, gutters, downpipes, tanks and overflow.',
   ] },

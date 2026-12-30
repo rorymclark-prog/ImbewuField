@@ -364,3 +364,17 @@ export function paperSheetCanvas(width: number, height: number): { width: number
   if (ratio < PAPER_SHEET_RATIO) return { width: Math.round(height * PAPER_SHEET_RATIO), height };
   return { width, height };
 }
+
+/** The underlying photo has no legend or label gutters. Never stretch it over the
+ * legend, or imply registration with an older sheet of a different extent. */
+export function photoComparisonPlacement(
+  sheetKey: string,
+  photo: { width: number; height: number },
+  pageWidth: number,
+  pageHeight: number,
+) {
+  const size = calculateStyleSheetSize(photo.width, photo.height);
+  const placement = calculateSheetLegendPlacement(size, { includeLabelGutters: sheetKey !== 'all' });
+  if (placement.W !== pageWidth || placement.H !== pageHeight) return null;
+  return { x: placement.mapX, width: photo.width };
+}

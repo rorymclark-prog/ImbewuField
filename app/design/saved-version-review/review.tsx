@@ -90,6 +90,17 @@ async function prepare(garden:string) {
 type Fixture=Awaited<ReturnType<typeof prepare>>;
 
 export default function SavedVersionReview(){
+  const params=useSearchParams();
+  if(params.get('layout')==='split') return <main style={{display:'flex',flexWrap:'wrap',gap:12,padding:12,height:'100dvh',boxSizing:'border-box',overflow:'auto'}}>
+    <iframe title="Split-screen saved design review" src="/design/saved-version-review?garden=b"
+      style={{width:'min(680px, 100%)',height:'calc(100dvh - 24px)',border:'1px solid #758775',boxSizing:'border-box'}}/>
+    <aside style={{flex:1,minWidth:160}}><h1>Split-screen review</h1>
+      <p>Garden B in a narrow viewport. Synthetic data only.</p><a href="?garden=b">Open full-width fixture</a></aside>
+  </main>;
+  return <FixtureViewer/>;
+}
+
+function FixtureViewer(){
   const params=useSearchParams(), garden=params.get('garden')==='b'?'b':'a';
   const flight=params.get('flight');
   const [data,setData]=useState<Fixture>();
@@ -127,7 +138,7 @@ export default function SavedVersionReview(){
   return <main style={{padding:24,maxWidth:760,margin:'0 auto'}}>
     <h1>Saved design · synthetic visual review</h1>
     <p>Preview-only fixtures. No account, garden data, real photograph, paid imagery or edits.</p>
-    <p>Switch test garden: <a href="?garden=a">Garden A</a> · <a href="?garden=b">Garden B</a></p>
+    <p>Switch test garden: <a href="?garden=a">Garden A</a> · <a href="?garden=b">Garden B</a> · <a href="?layout=split">Split-screen review</a></p>
     {error&&<p role="alert">{error}</p>}
     {data?<><p>Garden {garden.toUpperCase()} · working revision 4 (fixture only)</p>
       <p>Original fixture revision: <code>{data.originalRevision.slice(0,12)}</code><br/>Photo checksum: <code>{data.asset.sha256.slice(0,12)}</code></p>
