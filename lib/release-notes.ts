@@ -41,8 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '29 December 2026', sha: '2a63cfa9d', changes: [
+  { when: '30 December 2026', sha: '5a6b68f53', changes: [
     'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',
+    'See estimated contour guides in Water and Earthworks. Check levels on site.',
   ] },
   { when: '29 December 2026', sha: '9b661919f', changes: [
     'See who gets your copy, even on a small screen or in dark mode.',
