@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '30 December 2026', sha: 'e0a42a4dd', changes: [
+  { when: '30 December 2026', sha: '87b646481', changes: [
     'Check the exact garden plan before asking AI to draw the whole page and legend.',
     'Compare both maps and download the original AI page separately.',
   ] },
