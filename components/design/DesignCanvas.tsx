@@ -136,6 +136,8 @@ interface RefLayers {
 
 export interface DesignCanvasProps {
   frame: CanvasFrame;
+  /** Viewing a saved snapshot is not an edit step. Gestures pan rather than move features. */
+  readOnly?: boolean;
   sketch?: SketchCanvasControls;
   state: DesignCanvasState;
   onChange: (next: DesignCanvasState) => void;
@@ -578,6 +580,7 @@ function adoptTracedLayer(
 
 export default function DesignCanvas({
   frame,
+  readOnly = false,
   sketch,
   state,
   onChange,
@@ -636,7 +639,7 @@ export default function DesignCanvas({
   const history = !rivierView && !onPaper && !baseAlign && historySession?.siteId === state.siteId
     ? historySession : undefined;
   // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
-  const comparison = useStudioComparison(history, frame);
+  const comparison = useStudioComparison(history?.reader ? undefined : history, frame);
   const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : comparison.image?.data ?? frame.satDataUrl;
   const underlayDataUrl = rivierView ? null : frame.underlayDataUrl ?? null;
   const imageryAttribution = rivierView?.image?.credit ?? comparison.credit
@@ -666,7 +669,7 @@ export default function DesignCanvas({
   const layerElementPresentation = (key: LayerElementVisibilityKey | null) => ({
     visible: !key || layerElements?.visibility[key] !== false,
   });
-  const canMoveLayers = (keys: Array<keyof ActiveLayers>) => keys.every((key) => movableLayers?.[key] !== false);
+  const canMoveLayers = (keys: Array<keyof ActiveLayers>) => !readOnly && keys.every((key) => movableLayers?.[key] !== false);
   const canMoveItem = (item: PlacedItem) => canMoveLayers(itemLayerKeys(item.defId));
   const canMoveZone = (zone: ZoneShape) => canMoveLayers([zoneLayerKey(zone)]);
   const canMoveLine = (line: LineShape) => canMoveLayers(lineLayerKeys(line.kind));
@@ -1110,7 +1113,7 @@ export default function DesignCanvas({
     // additiveSelect (the multiSelectMode toggle, phones have no Shift) is on starts a
     // drag-rectangle instead of the usual pan. Other tools keep their existing background tap
     // behaviour (place/draft-point) completely untouched.
-    if (tool === 'select' && (e.shiftKey || e.metaKey || e.ctrlKey || additiveSelect)) {
+    if (!readOnly && tool === 'select' && (e.shiftKey || e.metaKey || e.ctrlKey || additiveSelect)) {
       const pt = clientToNorm(e.clientX, e.clientY);
       if (pt) {
         marqueeState.current = {
@@ -1141,6 +1144,7 @@ export default function DesignCanvas({
   }
 
   async function runTapAction(e: React.PointerEvent<Element>) {
+    if (readOnly) return;
     if (tool === 'select') {
       onSelect(null);
       setActiveTracedId(null); // tapping empty canvas also dismisses a stray "Use in design" popup
@@ -2774,7 +2778,7 @@ export default function DesignCanvas({
             const leaderAnchor = nearestPointOnRing(effectivePoints, [labelCx, labelCy]);
             const labelVisible = feat ? featureLabelsOn : activeLayers.symbols;
             return (
-              <g key={z.id} opacity={owned || (practiceBank && state.step === 'review') ? 1 : LOCKED_OPACITY}>
+              <g key={z.id} opacity={readOnly || owned || (practiceBank && state.step === 'review') ? 1 : LOCKED_OPACITY}>
                 {/* Invisible fat hit-stroke along the edge — thin/narrow beds have little
                     fill area to tap, so a wide transparent perimeter catches the pointer
                     even when the interior fill is only a sliver. */}
@@ -3094,7 +3098,7 @@ export default function DesignCanvas({
             const pill = labelPositions.get(pillId);
             const linePill = linePills.get(line.id);
             return (
-              <g key={line.id} opacity={(owned ? 1 : LOCKED_OPACITY) * water.opacity}>
+              <g key={line.id} opacity={(readOnly || owned ? 1 : LOCKED_OPACITY) * water.opacity}>
                 {/* Invisible fat hit-stroke — thin visible lines are hard to tap precisely,
                     so a wide transparent duplicate underneath catches the pointer instead. */}
                 <polyline
@@ -3617,8 +3621,8 @@ export default function DesignCanvas({
               key={item.id}
               transform={`translate(${cx.toFixed(1)},${cy.toFixed(1)})`}
               onPointerDown={(e) => startDragItem(e, item.id)}
-              opacity={(owned || (rivierView && state.step === 'review' && item.id.startsWith('rivier-uitsig-bed-')) ? 1 : LOCKED_OPACITY) * water.opacity}
-              style={{ cursor: interactive ? 'grab' : 'default', pointerEvents: owned ? 'auto' : 'none' }}
+              opacity={(readOnly || owned || (rivierView && state.step === 'review' && item.id.startsWith('rivier-uitsig-bed-')) ? 1 : LOCKED_OPACITY) * water.opacity}
+              style={{ cursor: interactive ? 'grab' : 'default', pointerEvents: !readOnly && owned ? 'auto' : 'none' }}
             >
               {/* Footprint + selection outline rotate together (rect only); the icon disc,
                   label and action handles below stay upright/screen-aligned. */}
@@ -4521,7 +4525,8 @@ export default function DesignCanvas({
       {history && <PhotoHistory {...history} frame={frame} layer={historyLayer} comparison={comparison}
         iconTop={(onToggleAdditive && tool === 'select' ? 156 : 108) + 48}
         savedBase={basePhoto}
-        key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame)])} />}
+        key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame),
+          history.registrationFrame ? frameKey(history.registrationFrame) : null])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds
           the iOS home-indicator safe area (see app/layout.tsx's viewport-fit=cover — without
           it env() here is always 0) so this doesn't sit under/behind the gesture bar when the

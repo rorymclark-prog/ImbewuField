@@ -29,13 +29,14 @@ function tracedRoofs({state,w,h,mPerPx,house=[]}:RoofFrame) {
 export interface AnalysisControls {
   waterEdit?: WaterEdit;
   roofFrame?: RoofFrame;
+  readOnly?: boolean;
   terrainNote?: string;
   view: AnalysisView;
   change: (view:AnalysisView) => void;
   lat: number;
 }
 
-export function AnalysisSwitches({view,change,lat,roofFrame,terrainNote,waterEdit}:AnalysisControls) {
+export function AnalysisSwitches({view,change,lat,roofFrame,terrainNote,waterEdit,readOnly}:AnalysisControls) {
   const [previous, remember] = useState<AnalysisView>();
   const update = (patch:Partial<AnalysisView>) => { remember(view); change({...view,...patch}); };
   const solar = isValidEarthLatitude(lat) ? deriveSolar(lat) : null;
@@ -77,7 +78,7 @@ export function AnalysisSwitches({view,change,lat,roofFrame,terrainNote,waterEdi
           type="number" step="any" min="0" placeholder="Height" value={view.height} onChange={e=>update({height:e.target.value})}/></label>
         <div>One trial height for all outlined roofs and shade trees. Level ground, north up. Clear to hide projections.</div>
       </div>}
-      <div>Use Pen to mark a check. A ? marks a question. Dashed outlines show proposals.</div>
+      <div>{!readOnly && 'Use Pen to mark a check. '}A ? marks a question. Dashed outlines show proposals.</div>
     </>}
     <div style={{display:'flex',gap:12}}>
       {any && <button type="button" style={{minHeight:36,color:'inherit',textDecoration:'underline'}} onClick={()=>update({sector:false,water:false,shade:false,contours:false})}>Hide analysis</button>}

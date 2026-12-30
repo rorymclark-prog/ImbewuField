@@ -29,11 +29,12 @@ export const alternative = z.object({ name: versionName, fromVersionId: revision
 type Place = Awaited<ReturnType<typeof savedPlace>>;
 type CanvasSnapshot = { rev?: number; items: unknown[]; zones: unknown[]; lines: unknown[] };
 
-function versionUrl(origin: string, place: Place, versionId: string) {
+export function versionUrl(origin: string, place: Pick<Place, 'lat' | 'lon'>, versionId: string, registrationId?: string) {
   const url = new URL('/design', origin);
   url.searchParams.set('lat', String(place.lat));
   url.searchParams.set('lon', String(place.lon));
   url.searchParams.set('versionId', versionId);
+  if (registrationId) url.searchParams.set('flight', registrationId);
   return url.href;
 }
 
