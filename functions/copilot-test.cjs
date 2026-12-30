@@ -761,3 +761,49 @@ test('site note previews and saves reject an intervening update through the MCP 
   assert.equal((await call('update_site_notes',{...current,apply:true})).status,'saved');
   assert.equal(docs.get(key).places[0].notes,input.notes);
 });
+
+
+test('saved Zones and Planting exports link the exact version and validated registration, not the working drawing',async t=>{
+  const {docs,call,denied,store}=await start(t);
+  const ref=siteKey+'design_canvas';
+  const {first:plan,second:next}=require('../tests/fixtures/saved-version-review.json');
+  const {frame}=plan;
+  assert.equal(plan.siteId,oldSite);
+  const writeFixture=value=>docs.set(ref,{designCanvasJson:JSON.stringify({[oldSite]:value})});
+  writeFixture(plan);
+  const first=await approve(call,'save_design_version',{siteId:oldSite,name:'Original fixture',
+    expectedRevision:hash(JSON.stringify(plan)),retryKey:'saved-link-first'});
+  writeFixture(next);
+  const second=await approve(call,'save_design_version',{siteId:oldSite,name:'Future fixture',
+    expectedRevision:hash(JSON.stringify(next)),retryKey:'saved-link-second'});
+  writeFixture({...next,rev:3,zones:[],items:[]});
+
+  const sharp=require('sharp');
+  const bytes=await sharp({create:{width:96,height:64,channels:3,background:'#655c42'}}).jpeg().toBuffer();
+  const sha=hash(bytes),asset='a'.repeat(64),registrationId='b'.repeat(64);
+  const path='assistant/originals/owner/'+asset;
+  docs.set('assistant_assets/'+hash(asset),{id:asset,uid:'owner',siteId:oldSite,path,mime:'image/jpeg',size:bytes.length,sha256:sha});
+  const controls=[{source:[0,0],target:[0,0]},{source:[96,0],target:[960,0]},{source:[0,64],target:[0,640]}];
+  docs.set('assistant_registrations/'+hash(registrationId),{id:registrationId,uid:'owner',siteId:oldSite,
+    purpose:'historical-site-evidence',status:'needs-visual-review',assetId:asset,sourceSha256:sha,
+    sourceWidth:96,sourceHeight:64,frameFingerprint:hash(JSON.stringify(frame)),controls,matrix:[10,0,0,10,0,0]});
+  store.bucket=()=>({file:requested=>{assert.equal(requested,path);return {download:async()=>[Buffer.from(bytes)]};}});
+  const before=structuredClone(docs);
+  for (const [version,counts] of [[first,{zones:1,planting:1}],[second,{zones:2,planting:3}]]) {
+    for (const sheet of ['zones','planting']) {
+      const args={siteId:oldSite,versionId:version.versionId,expectedRevision:version.revision,format:'map',sheet,registrationId};
+      const jpeg=await call('export_design_drawing',args);
+      const url=new URL(jpeg.studioUrl);
+      assert.equal(url.searchParams.get('versionId'),version.versionId);
+      assert.equal(url.searchParams.get('flight'),registrationId);
+      assert.equal(jpeg.revision,version.revision);
+      assert.equal(jpeg.sourceSha256,sha);
+      assert.equal(jpeg.count,counts[sheet]);
+      const unregistered=await call('export_design_drawing',{...args,registrationId:undefined});
+      assert.equal(new URL(unregistered.studioUrl).searchParams.get('flight'),null);
+      await denied('export_design_drawing',{...args,registrationId:'c'.repeat(64)});
+    }
+  }
+  assert.deepEqual(docs,before,'reading saved maps cannot change any drawing or registration');
+  assert.equal(hash(bytes),sha);
+});

@@ -17,7 +17,7 @@ import styles from './GardenOptions.module.css';
 type Props = {
   analysis?: AnalysisControls; lon?:number; site?:SectorSite|null;
   uid: string; state: DesignCanvasState; siteName: string; requested: string;
-  locked: boolean; close(): void;
+  locked: boolean; close(): void; openFull(entry: VersionEntry, plan: DesignCanvasState): void;
   change(update: (state: DesignCanvasState) => DesignCanvasState, saved: () => void, reject: (message: string) => void): void;
 };
 const count = (s: DesignCanvasState) => s.items.length + s.zones.length + s.lines.length;
@@ -27,7 +27,7 @@ function checkPlan(plan: DesignCanvasState) {
   return plan;
 }
 
-export default function DesignVersions({ uid, state, siteName, requested, locked, close, change, analysis, lon, site:context }: Props) {
+export default function DesignVersions({ uid, state, siteName, requested, locked, close, change, openFull, analysis, lon, site:context }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [entries, setEntries] = useState<VersionEntry[]>([]);
   const [view, setView] = useState<{entry: VersionEntry; plan: DesignCanvasState}>();
@@ -49,7 +49,7 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
         const entry = all.find(x => x.id === requested);
         if (!entry) throw Error('That version is unavailable for this garden and account.');
         const plan = checkPlan(await openStudioVersion(uid,entry));
-        if (live) setView({ entry, plan });
+        if (live) { setView({ entry, plan }); openFull(entry, plan); }
       }
     })().catch(e => { if (live) setWarning(message(e)); })
       .finally(() => { if (live) setBusy(false); });
@@ -148,6 +148,7 @@ export default function DesignVersions({ uid, state, siteName, requested, locked
         ? 'Save a safety copy of the working design, then replace it with “' + view?.entry.name + '”?'
         : locked ? 'Unlock the drawing to restore a version.' : 'Saved copies stay unchanged as you edit.')}</span>
       {confirm && <button onClick={() => setConfirm(undefined)}>Cancel</button>}
+      {view && <button className={styles.primary} disabled={busy} onClick={() => openFull(view.entry, view.plan)}>Open full screen</button>}
       {view && <button className={styles.primary} disabled={busy || locked} onClick={restore}>
         {confirm ? 'Save backup and restore' : 'Restore for editing'}
       </button>}

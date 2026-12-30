@@ -22,7 +22,7 @@ import {
   type StudioFrame,
 } from '../../../lib/studio-projection';
 import { edit, revision, savedPlace, selected, type Tool } from './authoring';
-import { alternative, checkDesignVersionReplay, designVersion, listDesignVersions, saveDesignVersion, versionName, withDesignVersions } from './design-versions';
+import { alternative, checkDesignVersionReplay, designVersion, listDesignVersions, saveDesignVersion, versionName, versionUrl, withDesignVersions } from './design-versions';
 import { fail, hash, record } from './policy';
 import type { ConnectorStorage, Context } from './storage';
 import { reviewMapSketches } from '../../../lib/design-layout-review';
@@ -521,7 +521,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
 
   tool(
     'export_design_drawing',
-    'Export a saved design. For a named version, pass its versionId and expectedRevision for SVG or JPEG maps. Default SVG uses drawing coordinates without imagery. Picker is only for the working design and marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
+    'Export a saved design. For a named version, pass its versionId and expectedRevision for SVG or JPEG maps. Default SVG uses drawing coordinates without imagery. Picker is only for the working design and marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Saved-version map exports return a Studio link retaining the validated registration. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
     'field:read',
     { ...selected, expectedRevision: revision, versionId: revision.optional(), format: z.enum(['svg', 'picker', 'map']).default('svg'), ...mapInput },
     false,
@@ -539,7 +539,11 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         if (a.format === 'map') {
           const site = await store.requireSite(c, a.siteId);
           if (site.placeId !== entry.placeId) fail('Check this saved garden again.', 409);
-          return exportMap(store, media, c, site.name, state, satellite(state), a, entry);
+          const result = await exportMap(store, media, c, site.name, state, satellite(state), a, entry);
+          // Only offer the combined link after the saved revision and photo have
+          // passed the same garden, frame and original-byte checks as this export.
+          result.details.studioUrl = versionUrl(origin, site, entry.id, a.registrationId);
+          return result;
         }
         const drawing = exportDrawing(state);
         return { versionId: entry.id, revision: entry.revision, coordinateSpace: 'drawing', counts: drawing.counts,

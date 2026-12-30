@@ -38,7 +38,7 @@ export function readPhotoView(raw: string | null, requested: string): PhotoView 
   if (!raw) return initial;
   try {
     const value = JSON.parse(raw);
-    if (typeof value?.id !== 'string' || value.id.length > 160 ||
+    if ((requested && value?.id !== requested) || typeof value?.id !== 'string' || value.id.length > 160 ||
         typeof value.visible !== 'boolean' || typeof value.top !== 'boolean' || typeof value.open !== 'boolean' ||
         !Number.isInteger(value.opacity) || value.opacity < 0 || value.opacity > 100) return initial;
     return { id: value.id, visible: value.visible, opacity: value.opacity, top: value.top, open: value.open };
@@ -111,7 +111,11 @@ export async function verifiedOriginal(asset: Pick<OriginalPhoto,'id'|'size'|'sh
     headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal,
   });
   if (!r.ok) throw Error('The original could not be opened. Try again after signing in.');
-  const blob = await r.blob();
+  return verifyOriginalBytes(asset, await r.blob());
+}
+
+// Synthetic visual review and authenticated downloads must pass the same byte check.
+export async function verifyOriginalBytes(asset: Pick<OriginalPhoto,'size'|'sha256'>, blob: Blob) {
   const checksum = await originalChecksum(blob);
   if (checksum !== asset.sha256 || blob.size !== asset.size) throw Error('Original file verification failed.');
   return blob;
