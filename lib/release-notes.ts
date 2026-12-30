@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '30 December 2026', sha: '203597c36', changes: [
+  { when: '30 December 2026', sha: 'ec36adee9', changes: [
     'Switch maps in 3D. Check possible water flow on the ground.',
   ] },
   { when: '30 December 2026', sha: 'aa14d3a06', changes: [
