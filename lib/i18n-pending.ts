@@ -593,7 +593,7 @@ export const DESIGN_STUDIO_ENGLISH_PENDING: Dict = {
   designGlossyQualityMediumSub: 'about a quarter of the cost',
   designGlossyQualityLow: 'Low',
   designGlossyQualityLowSub: 'cheapest · for testing',
-  designGlossyQualityNote: 'AI draws the whole page, including labels and legend. Check positions, names and counts against your exact plan. Higher quality does not guarantee accuracy.',
+  designGlossyQualityNote: 'AI artwork can change or invent features. Source protections, labels and legend are applied afterwards, but compare positions and counts with your Exact Canvas map before using the illustration. Higher AI quality does not verify accuracy.',
   designGlossyFinishHeading: 'Map style',
   designGlossyExactCanvas: 'Design map',
   designGlossyExactCanvasHint: 'Your saved layout · ready to print',
@@ -662,7 +662,7 @@ export const DESIGN_STUDIO_ENGLISH_PENDING: Dict = {
   designGlossyRefreshing: 'Refreshing the current sheet…',
   designGlossyLostConnection: 'Lost connection to the background render — it may still finish in the background; reopen this step in a few minutes to check before paying for a re-run.',
   designGlossyAssembleError: 'The sheet rendered but could not be assembled on this device{detail} — tap Refresh to try again.',
-  designGlossyRenderIncomplete: 'No finished map is available. Check the job before generating again. A new request may cost money.',
+  designGlossyRenderIncomplete: 'The render did not complete — please try again.',
   designGlossyReconnecting: 'Reconnecting to your background render…',
   // Shown when the resume budget is spent (lib/render-jobs.ts): reopening this job crashed the
   // app repeatedly, so the app stopped retrying rather than stay stuck in a crash loop. Honest

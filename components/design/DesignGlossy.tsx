@@ -13203,7 +13203,7 @@ export default function DesignGlossy({
                 })}
               </div>
               <div style={{ fontSize: 10.5, opacity: 0.6, marginTop: 6, lineHeight: 1.4 }}>
-                {t('designGlossyQualityNote')}
+                <span lang="en">AI draws the whole page, including labels and legend. Check positions, names and counts against your exact plan. Higher quality does not guarantee accuracy.</span>
               </div>
             </div>
   );
@@ -16704,7 +16704,10 @@ export default function DesignGlossy({
             refreshPendingRef.current = false;
           } else {
             setNotice(null);
-            setError(flagged ? 'The AI page may have missed details. Open the private review below before spending again.' : t('designGlossyRenderIncomplete'));
+            setError(flagged ? 'The AI page may have missed details. Open the private review below before spending again.'
+              : failedSheets.some(s => s.resultKind === 'ai-page')
+              ? 'No finished AI page is available. Check the job before generating again. A new request may cost money.'
+              : t('designGlossyRenderIncomplete'));
             setHybridHandoffReady(false);
             setLockedPolishStage(null);
             refreshPendingRef.current = false;
