@@ -10,3 +10,15 @@ export function safeLoginRedirect(fromParam: string | null | undefined): string 
   }
   return fromParam;
 }
+
+// Review links can arrive from chat. Keep only the identifiers the review page reads
+// so unrelated query parameters and private download links never travel through login.
+export function mapReviewLoginHref(search: string): string {
+  const params = new URLSearchParams(search);
+  const target = new URLSearchParams();
+  for (const key of ['batch', 'map', 'compare']) {
+    const value = params.get(key);
+    if (value && /^[a-f0-9]{64}$/.test(value)) target.set(key, value);
+  }
+  return '/login?from=' + encodeURIComponent('/map-review' + (target.size ? '?' + target : ''));
+}

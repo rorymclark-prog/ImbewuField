@@ -1,6 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import AiPageReview from './AiPageReview';
+import { PAGE_MARKER, aiPageSpec, assertPageContract, pageExtent, pageShapeChanged } from '@/lib/ai-page';
+import { resolveBaseLayers } from '@/lib/base-layers';
 
 // Design Studio final plan-sheet renderer. The model may paint background texture, but
 // the app owns factual geometry, placed features, labels and sheet chrome. Satellite
@@ -62,6 +65,7 @@ import {
   geminiModelForQuality, OPENAI_MAP_MODEL_LABEL, openAiMapModelLabel,
 } from '@/lib/ai-render/model';
 import { enqueueRenderJob, mapSerially, subscribeRenderJob, fetchRenderOutput, fetchRenderJobScene, qualityCacheSuffix, recordResumeAttempt, clearResumeAttempts, resumeAttemptsExhausted, renderJobAttribution, type RenderQuality } from '@/lib/render-jobs';
+import { prepareMapPack } from '@/lib/prepare-map-pack';
 import { createRenderSceneSnapshot, decodeRenderSceneSnapshot, type RenderSceneSnapshot } from '@/lib/render-scene';
 import { buildObliquePrompt, obliqueAnchors, obliqueAnchorBrief, obliqueRoofGuides, obliqueRoofBrief, isObliqueJobStyle, obliqueJobStyle, obliqueStyleFromJob, obliqueStyleDescription, obliqueTerrainEvidence, paintObliqueReferenceBoard, OBLIQUE_BOARD, OBLIQUE_REVIEW_NOTICE, type AiMapView } from '@/lib/oblique-render';
 import type { RenderEngine } from '@/lib/render-job-contract';
@@ -592,18 +596,18 @@ const STYLE_TITLE: Record<AnalysisStyle, string> = {
 const PRODUCER_STYLES: Array<{ key: StylePreset; label: string; blurb: string; labelStyle: LabelStyle; recommended?: boolean }> = [
   // Rory is building two companion looks. Keep both visible before the older optional packs;
   // adding the editorial choice must never silently replace the accepted illustrated default.
-  { key: 'precision_atlas', label: 'Reference Blueprint', blurb: 'richly illustrated site · exact labels and key', labelStyle: 'reference', recommended: true },
+  { key: 'precision_atlas', label: 'Reference Blueprint', blurb: 'illustrated site · AI labels and key', labelStyle: 'reference', recommended: true },
   { key: 'editorial_atlas', label: 'Editorial Atlas', blurb: 'clean illustrated atlas · circular Sector diagram', labelStyle: 'reference' },
   // labelStyle is required by the type but unused here: this style always takes the showcase path,
   // which passes labels: [] because the MODEL letters the sheet itself.
   // Photo Plan remains available because it keeps the farmer's real aerial
   // photograph AND our exact labels, counts and legend. Every other AI style repaints the ground;
   // Satellite Overlay keeps it but hands the lettering to the model.
-  { key: 'photo_plan',          label: 'Photo Plan',          blurb: 'your real aerial photo · design drawn on top · exact labels', labelStyle: 'reference', recommended: true },
+  { key: 'photo_plan',          label: 'Photo Plan',          blurb: 'aerial background · illustrated features and key', labelStyle: 'reference', recommended: true },
   { key: 'watercolour', label: 'Watercolour', blurb: 'transparent colour washes on white paper', labelStyle: 'reference' },
   { key: 'graphite_pencil', label: 'Graphite Pencil', blurb: 'soft pencil shading · greyscale print', labelStyle: 'ink' },
   { key: 'pen_and_ink', label: 'Pen & Ink', blurb: 'open canopies · black linework on white', labelStyle: 'ink' },
-  { key: 'satellite_overlay',   label: 'Satellite Overlay',   blurb: 'experimental · AI controls the labels and layout', labelStyle: 'clean' },
+  { key: 'satellite_overlay',   label: 'Satellite Overlay',   blurb: 'illustrated aerial · compact legend', labelStyle: 'clean' },
   { key: 'field_ledger',        label: 'Field Ledger',        blurb: 'hand-inked surveyor plan',      labelStyle: 'ink' },
   { key: 'homestead_storybook', label: 'Homestead Storybook', blurb: 'warm illustrated garden map',   labelStyle: 'storybook' },
   { key: 'extension_blueprint', label: 'Extension Blueprint', blurb: 'clean plan for funders/mentors', labelStyle: 'blueprint' },
@@ -7435,7 +7439,7 @@ function historicalPresentationPhotoPoint(state:DesignCanvasState,frame:CanvasFr
   const [x,y]=historicalPhotoPoint(frame,point,baseline);
   // Presentation crops change image coordinates, not geographic frame metadata. Apply the same
   // crop as the photograph, rather than projecting against its resized width a second time.
-  const layout=calculateBoundaryPresentationLayout(presentationExtentRing(state,frame,refs.boundary),frame,SCALE);
+  const layout=calculateBoundaryPresentationLayout(presentationExtentRing(state,frame,refs),frame,SCALE);
   return layout?[(x-layout.cropX)/layout.cropWidth,(y-layout.cropY)/layout.cropHeight]:[x,y];
 }
 
@@ -7528,6 +7532,13 @@ async function composeHistoricalBaseSheet(baseImage:string|null,state:DesignCanv
   legendRows.push({swatch:BOUNDARY_LINE_GREEN,text:'Current design extent — not the historic fence',visual:'historical-extent'});
   return composeStyleSheet(drainCanvasToDataUrl(canvas,'image/png'),p.state,p.frame,p.refLayers,'all',placeName,styleLabel,'Existing Site — before works',false,true,
     {sheetNumber:'01',legendRows,aiArtwork,styleKey,imageAttribution:'Historic drone photograph: Imbewu project archive.',footerHeading:'HISTORICAL PHOTO',footerText:[baseline.provenance,baseline.alignment,baseline.coverage].join('\n'),footerBox:true});
+}
+
+function mappedBuildingName(state: DesignCanvasState, ring: Array<[number, number]>) {
+  // Promotion to the reference layer suppresses a duplicate zone label.
+  // Carry its authored name through the same footprint match.
+  return state.zones.find(zone => zone.feature === 'house' && zone.points.length >= 3 &&
+    sameFootprint(zone.points, ring))?.name?.trim() || 'Building';
 }
 
 export async function buildBlueprintBaseMap(
@@ -7630,7 +7641,7 @@ export async function buildBlueprintBaseMap(
     const pts = renderRefLayers.house;
     extraRows.push({
       id: 'reflayer-house',
-      text: GROUND_FEATURES.house.label.toUpperCase(),
+      text: mappedBuildingName(renderState, renderRefLayers.house).toUpperCase(),
       cx: (pts.reduce((s, p) => s + p[0], 0) / pts.length) * W,
       cy: (pts.reduce((s, p) => s + p[1], 0) / pts.length) * H,
     });
@@ -7653,7 +7664,7 @@ export async function buildBlueprintBaseMap(
     kind: 'ground',
   }));
   if (renderRefLayers.house.length >= 3) {
-    legendRows.unshift({ swatch: '#3E4648', text: 'House / building', kind: 'surface' });
+    legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house), kind: 'surface' });
   }
   if (renderRefLayers.driveway.length >= 2) {
     legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
@@ -7701,34 +7712,14 @@ interface ReferencePresentationContext {
  * sheet showed a tree sliced off by the edge of the page. Rory, on his own planting sheet: "icons
  * are clipped?"
  *
- * Item CENTRES are inside the plot by construction, so nothing here can run away with the framing —
- * the extent grows by at most one canopy radius, which is exactly the amount that was being cut.
- * Saved metres, not printed pixels: the presentation scale is what this feeds into, so using the
- * printed size would be circular.
+ * A garden may have only open fence lines and no surveyed boundary.
  */
 function presentationExtentRing(
   state: DesignCanvasState,
   frame: CanvasFrame,
-  boundary: Array<[number, number]>,
+  refs: DesignGlossyProps['refLayers'],
 ): Array<[number, number]> {
-  const frameWm = frame.imgW * frame.mPerPx;
-  const frameHm = frame.imgH * frame.mPerPx;
-  if (!(frameWm > 0) || !(frameHm > 0) || boundary.length < 3) return boundary;
-  const points: Array<[number, number]> = [...boundary];
-  for (const it of state.items) {
-    const def = ELEMENTS_BY_ID[it.defId];
-    if (!def || !Number.isFinite(it.x) || !Number.isFinite(it.y)) continue;
-    const halfX = ((it.wM ?? def.wM) / 2) / frameWm;
-    const halfY = ((it.hM ?? def.hM) / 2) / frameHm;
-    if (!Number.isFinite(halfX) || !Number.isFinite(halfY)) continue;
-    points.push([it.x - halfX, it.y - halfY], [it.x + halfX, it.y + halfY]);
-  }
-  // Clamped: the crop may never reach outside the source photograph, and a canopy hanging past the
-  // edge of the imagery cannot be framed however much the viewport would like to.
-  return points.map(([x, y]) => [
-    Math.min(1, Math.max(0, x)),
-    Math.min(1, Math.max(0, y)),
-  ] as [number, number]);
+  return pageExtent(state, frame, refs, id => ELEMENTS_BY_ID[id]);
 }
 
 interface ZonePhotoMatte { top: number; bottom: number }
@@ -7745,7 +7736,7 @@ function zonePhotoMatte(
   const photo = state.customBase;
   if (!photo || designBaseMode(state) !== 'photo' || !frame.satDataUrl
     || (underlay ? underlay !== 'photo' : !frame.underlayDataUrl || frame.satDataUrl === frame.underlayDataUrl)) return;
-  const extent = presentationExtentRing(state, frame, refs.boundary);
+  const extent = presentationExtentRing(state, frame, refs);
   const layout = calculateBoundaryPresentationLayout(extent, frame, SCALE);
   if (!layout) return;
   const { imgW, imgH } = frame;
@@ -7785,7 +7776,7 @@ async function boundaryPresentationContext(
   refLayers: DesignGlossyProps['refLayers'],
 ): Promise<ReferencePresentationContext> {
   const layout = calculateBoundaryPresentationLayout(
-    presentationExtentRing(state, frame, refLayers.boundary),
+    presentationExtentRing(state, frame, refLayers),
     frame,
     SCALE,
   );
@@ -9835,7 +9826,7 @@ function drawSectorContextLabels(
   const labels: Array<{ text: string; x: number; y: number; area: number }> = [];
   if (refLayers.house.length >= 3) {
     const [x, y] = centroidOf(refLayers.house);
-    labels.push({ text: 'HOUSE', x: x * W, y: y * H, area: 10 });
+    labels.push({ text: mappedBuildingName(state, refLayers.house).toUpperCase(), x: x * W, y: y * H, area: 10 });
   }
   if (refLayers.driveway.length >= 2) {
     const [x, y] = centroidOf(refLayers.driveway);
@@ -9891,7 +9882,7 @@ async function fetchSectorPresentationContours(state:DesignCanvasState,frame:Can
     const lines=illustrated?detailed:detailed.filter(line=>line.major);
     if(lines.length)overview={source:'mapbox-terrain-rgb',lines,intervalM:illustrated?2.5:5,tooFlat:false,status:'ok'};
   }
-  const layout=calculateBoundaryPresentationLayout(presentationExtentRing(state,frame,refs.boundary),frame,SCALE);
+  const layout=calculateBoundaryPresentationLayout(presentationExtentRing(state,frame,refs),frame,SCALE);
   return layout?{...overview,lines:overview.lines.map(line=>({...line,points:line.points.map(([x,y])=>[(x-layout.cropX)/layout.cropWidth,(y-layout.cropY)/layout.cropHeight] as [number,number])}))}:overview;
 }
 
@@ -9919,7 +9910,7 @@ async function buildSectorTerrainProfileSheet(state:DesignCanvasState,frame:Canv
   const sections=rasterTerrainSections(raster,refs.boundary,buildings,frame);
   const p=await boundaryPresentationContext(state,frame,refs);
   const contours=rasterTerrainContours(raster,refs.boundary,frame);
-  const layout=calculateBoundaryPresentationLayout(presentationExtentRing(state,frame,refs.boundary),frame,SCALE);
+  const layout=calculateBoundaryPresentationLayout(presentationExtentRing(state,frame,refs),frame,SCALE);
   const normalized=([x,y]:[number,number]):[number,number]=>layout?[(x-layout.cropX)/layout.cropWidth,(y-layout.cropY)/layout.cropHeight]:[x,y];
   const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=1273;
   const ctx=canvas.getContext('2d');if(!ctx){releaseCanvas(canvas);throw new Error('Terrain sections canvas unavailable');}
@@ -10958,12 +10949,13 @@ export function sheetLegendRows(
       siteRows.push({ swatch: '#5A5D57', text: EXACT_DRIVEWAY_LEGEND_TEXT, kind: 'surface', section: 'SITE EDGE' });
     }
     const allLineGroups = exactSheetLineLegendGroups(state, filter);
-    const accessLineGroup = allLineGroups.find((group) => !group.lineKind);
-    if (accessLineGroup) {
+    const accessKinds = new Set(['path','bedpath','fence','windbreak']);
+    for (const group of allLineGroups) {
+      if (!group.lineKind || !accessKinds.has(group.lineKind)) continue;
       siteRows.push({
-        swatch: '#8A6D3B',
-        text: countedLegendText(accessLineGroup.text, accessLineGroup.count),
-        lineKind: 'path',
+        swatch: LINE_COLORS[group.lineKind] ?? '#8A6D3B',
+        text: countedLegendText(group.text, group.count),
+        lineKind: group.lineKind,
         section: 'SITE EDGE',
       });
     }
@@ -10981,7 +10973,7 @@ export function sheetLegendRows(
       });
     }
     const waterRows: StyleLegendRow[] = allLineGroups
-      .filter((group): group is typeof group & { lineKind: LineShape['kind'] } => Boolean(group.lineKind))
+      .filter((group): group is typeof group & { lineKind: LineShape['kind'] } => !!group.lineKind && !accessKinds.has(group.lineKind))
       .map((group) => ({
         swatch: waterRouteStyleFor(group.lineKind)?.color ?? LINE_COLORS[group.lineKind] ?? '#8C8577',
         text: countedLegendText(group.text, group.count),
@@ -11905,6 +11897,7 @@ async function composeStyleSheet(
       measured.map(row => row.height),
       columnCount,
       (start, end) => prefix[end] - prefix[start + 1] + columnStarts[start].height,
+      { names: measured.map(r => r.row.section), available: height },
     );
     const lineH = Math.max(11, Math.round(fontSize * 1.22));
     return ranges.map((range, columnIndex) => {
@@ -12833,19 +12826,12 @@ export default function DesignGlossy({
    */
   const openingSettings = recommendedSheetSettings(initialFilter ?? 'all', frameProp, DEFAULT_PRODUCER_STYLE);
   const [underlay, setUnderlay] = useState<SheetUnderlay>(() => openingSettings.underlay);
+  const [pageReview, setPageReview] = useState<'one' | 'batch' | null>(null);
   const [aiView, setAiView] = useState<AiMapView>(() => openingSettings.view);
   useEffect(() => {
     if (underlay === 'photo' && !hasFarmerPhoto(frameProp)) setUnderlay('plain');
   }, [underlay, frameProp]);
   const underlayOptions = useMemo(() => sheetUnderlayOptions(frameProp), [frameProp]);
-  // Escape hatch so the shelved SECOND paid pass can be looked at again without a redeploy — the
-  // whole polish pipeline is still here, it is only unadvertised. See SECOND_POLISH_PASS_SHELVED.
-  // This gates Full Treatment ALONE: the single AI render is a standing finish and never consults it.
-  const fullTreatmentVisible = useMemo(() => {
-    if (!SECOND_POLISH_PASS_SHELVED) return true;
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('aifinish') === '1';
-  }, []);
   const frame = useMemo(() => frameForUnderlay(frameProp, underlay), [frameProp, underlay]);
   const [loading, setLoading] = useState<'gemini' | 'falgpt' | 'exact' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -14242,13 +14228,14 @@ export default function DesignGlossy({
   // Implementation & phasing sheet, dropping them all into the gallery ready to view or Print.
   // The illustrated AI Styles stay per-sheet (slow / experimental); the exact set IS the reliable
   // "all at once".
-  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]}) => {
+  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]; pack?: Awaited<ReturnType<typeof prepareMapPack>>}) => {
     setLoading('exact');
     setError(null);
     setNotice(null);
     let made = 0;
-    const step = (label: string, image: string, cacheKey: string) => {
+    const step = async (label: string, image: string, cacheKey: string) => {
       if (request && !request.current()) throw new Error('The active drawing changed. Request fresh maps.');
+      if (request?.pack) { await request.pack.add(cacheKey, image); made++; return; }
       try { saveGlossy(state.siteId, cacheKey, { image, provider: 'exact', at: new Date().toISOString() }); } catch { /* cache full — gallery still holds it */ }
       pushGallery(`${label} · Design Map`, image, {
         resultKind: 'exact',
@@ -14265,9 +14252,12 @@ export default function DesignGlossy({
     try {
       // Canonical 8-map order (docs/PLAN-SET-SPEC.md). Analysis (02 Sector) before design.
       // 01 — Existing site & base (satellite + boundary + existing features, no proposed design).
-      step('01 · Existing site & base', await buildBlueprintBaseMap(state, frame, refLayers, placeName), 'base');
+      // A paid pack is bound to the imagery in its receipt. The ordinary sheet
+      // defaults can select an archive photograph on sites with a historic survey.
+      const baseline = request?.pack ? null : undefined;
+      await step('01 · Existing site & base', await buildBlueprintBaseMap(state, frame, refLayers, placeName, baseline, labelMode), 'base');
       // 02 — Sector analysis (always: the sun is real content even before slope/climate load).
-      step('02 · Sector analysis', await buildBlueprintSectorMap(state, frame, refLayers, site, placeName), 'sector-exact');
+      await step('02 · Sector analysis', await buildBlueprintSectorMap(state, frame, refLayers, site, placeName, baseline), 'sector-exact');
       // 03–08 — every design layer that has content, driven off GLOSSY_FILTERS and the canonical
       // SHEET_NO rather than a hand-kept copy. The copy had gone stale twice over: EARTHWORKS was
       // missing outright (so "all exact" quietly produced a set with no sheet 05 in it), and the
@@ -14282,7 +14272,7 @@ export default function DesignGlossy({
         if (layerContentCount(state, refLayers, f) === 0) continue;
         const finish = exactFinishes[`${state.siteId}:${f}`] ?? 'detailed';
         const finishLabel = finish === 'detailed' ? '' : ' · ' + EXACT_PLANTING_FINISHES[finish];
-        step(
+        await step(
           `${SHEET_NO[f]} · ${GLOSSY_FILTERS.find((x) => x.key === f)?.label ?? f} map${finishLabel}`,
           await buildReferenceBlueprintMap(state, frame, refLayers, f, placeName, site, labelMode, finish),
           finish === 'detailed' ? f : `${f}:${finish}`,
@@ -14291,7 +14281,12 @@ export default function DesignGlossy({
       // 09 — Implementation & phasing (exact rules-engine sheet), when there's anything to phase.
       const plan = buildPhasePlan(state, refLayers, site);
       if (plan.phases.length > 0) {
-        step('09 · Implementation & phasing', await buildImplementationMap(state, frame, refLayers, site, placeName), 'implementation-exact');
+        await step('09 · Implementation & phasing', await buildImplementationMap(state, frame, refLayers, site, placeName), 'implementation-exact');
+      }
+      if (request?.pack) {
+        const count = await request.pack.finish();
+        setNotice(`${count} exact sheets ready in ChatGPT. No AI charge. Review the price before approving a batch.`);
+        return true;
       }
       setNotice(formatDesignTranslation(t('designGlossyDoneExact'), { count: made }));
       setGalleryViewId(null);
@@ -14896,7 +14891,7 @@ export default function DesignGlossy({
   // "AI · ALL sheets" when the engine is gpt-image-2: enqueue a background job for the model sheets
   // (Zones is satellite-only → produced exactly, here and now), then the subscription effect below
   // collects each finished sheet into the gallery as it lands.
-  const generateAllViaQueue = useCallback(async () => {
+  const generateLegacyBatch = useCallback(async () => {
     if (!aiRenderOn) {
       setError('AI rendering is available only to approved testers. Design Map is available to everyone.');
       return;
@@ -15307,7 +15302,7 @@ export default function DesignGlossy({
         releaseCanvas(board); releaseImageSource(designImage);
         if (photo) releaseImageSource(photo);
       }
-      const prompt = buildObliquePrompt({ style, terrain, roofBrief: obliqueRoofBrief(roofs), hasPhoto: Boolean(p.frame.satDataUrl),
+      const prompt = PAGE_MARKER + '\n' + buildObliquePrompt({ style, terrain, roofBrief: obliqueRoofBrief(roofs), hasPhoto: Boolean(p.frame.satDataUrl),
         elements: producerElementsText(p.state, p.refLayers, 'all', false),
         designBrief: [
           buildDesignBrief(p.state, p.refLayers, frozen.placeName, frozen.site),
@@ -15316,11 +15311,13 @@ export default function DesignGlossy({
           obliqueAnchorBrief(anchors),
         ].filter(Boolean).join('\n'),
       });
+      // Dropping the end of the inventory can leave the model drawing a partial key.
+      if (prompt.length > 16000) throw new UserFacingError('Too many details for one angled page. No AI render was requested.');
       const jobId = await enqueueRenderJobCapped({
         siteId: frozen.state.siteId, style: obliqueJobStyle(style), engine: queueEngine, quality,
-        sceneSnapshot, attemptId: crypto.randomUUID(), outputMode: 'hybrid',
+        sceneSnapshot, attemptId: crypto.randomUUID(),
         sheets: [{ key: 'all', label: 'Oblique design view', prompt, compositeDataUrl,
-          geometryLock: false, showcase: false, resultKind: 'hybrid' }],
+          geometryLock: false, showcase: true, resultKind: 'ai-page' }],
       });
       persistJobId(frozen.state.siteId, jobId);
       setQueueJobId(jobId);
@@ -15400,7 +15397,7 @@ export default function DesignGlossy({
         const pts = renderRefLayers.house;
         hybridExtraRows.push({
           id: 'reflayer-house',
-          text: GROUND_FEATURES.house.label.toUpperCase(),
+          text: mappedBuildingName(renderState, renderRefLayers.house).toUpperCase(),
           cx: (pts.reduce((s, p) => s + p[0], 0) / pts.length) * W,
           cy: (pts.reduce((s, p) => s + p[1], 0) / pts.length) * H,
         });
@@ -15429,7 +15426,7 @@ export default function DesignGlossy({
         kind: 'ground',
       }));
       if (renderRefLayers.house.length >= 3) {
-        legendRows.unshift({ swatch: '#3E4648', text: 'House / building', kind: 'surface' });
+        legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house), kind: 'surface' });
       }
       if (renderRefLayers.driveway.length >= 2) {
         legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
@@ -15748,6 +15745,12 @@ export default function DesignGlossy({
     // Mark the intent too, so late gallery metadata cannot reopen that historical row.
     autoPreviewHandledKeyRef.current = `${gallerySiteId}:${selectedNo}`;
     setGalleryViewId(null);
+    // A refresh or a restored style selection must also go through review.
+    // Saved jobs have their own recovery path and never enqueue from here.
+    if (selectedSheet && !isExactRender) {
+      setPageReview('one');
+      return;
+    }
     // Cross-check against the single routing authority (lib/sheet-render-route.ts): the dispatch
     // below must never independently drift from what sheetRenderRoute computes for the SAME
     // sheet+style — the exact drift pattern that has bitten repeatedly (see that file's header,
@@ -16021,6 +16024,30 @@ export default function DesignGlossy({
   }), [state, frame, refLayers, site, placeName, labelMode, underlay, underlaySuffix, historicalActive, availableHistoricalBaseline]);
   const currentRenderSceneRef = useRef(captureCurrentRenderScene);
   currentRenderSceneRef.current = captureCurrentRenderScene;
+  async function prepareForAssistant() {
+    if (!renderUser || !aiRenderOn || loading || queueJobId || isSampleMode() || historicalActive) return;
+    const owner = renderUser.uid;
+    const current = () => studioMounted.current && activeStudio.current.uid === owner &&
+      activeStudio.current.state === state && currentRenderSceneRef.current === captureCurrentRenderScene;
+    setLoading('exact');
+    try {
+      if (underlay !== 'plain' && !frame.satDataUrl) throw Error('Wait for the selected background.');
+      const scene = await captureCurrentRenderScene();
+      const pack = await prepareMapPack(owner, scene, producerStyle ?? DEFAULT_PRODUCER_STYLE, aiView, current);
+      if (underlay === 'photo') {
+        if (!hasFarmerPhoto(frame) || !frame.satDataUrl) throw Error('Registered photo unavailable.');
+        // Apply the same boundary crop as the exact sheets. The uncropped photograph
+        // has a different coordinate system and must never be stretched over them.
+        const p = await boundaryPresentationContext(state, frame, refLayers);
+        if (!p.frame.satDataUrl || (p.frame !== frame && p.frame.satDataUrl === frame.satDataUrl))
+          throw Error('Photo crop unavailable.');
+        await pack.addReference(await buildComposite(p.state, p.frame, p.refLayers, 'all', true));
+      }
+      await generateAllSheets({current,writes:[],pack});
+    } catch {
+      setError('Could not prepare the exact sheets for ChatGPT. No paid job was started.');
+    } finally { setLoading(null); }
+  }
   const pushGalleryRef = useRef(pushGallery);
   pushGalleryRef.current = pushGallery;
 
@@ -16126,12 +16153,12 @@ export default function DesignGlossy({
               }
               // Every sheet in this job shares the frozen export settings. Reloading with
               // the same mismatch cannot repair it and should never suggest buying a render.
-              settingsMessage = savedArtworkSettingsMessage(frozenScene);
+              settingsMessage = sheet.resultKind === 'ai-page' ? null : savedArtworkSettingsMessage(frozenScene);
               if (settingsMessage) break;
               const obliqueStyle = obliqueStyleFromJob(job.style);
               if (isObliqueJobStyle(job.style) && (!obliqueStyle || sheet.key !== 'all'
-                || sheet.geometryLock !== false || sheet.showcase !== false || sheet.resultKind !== 'hybrid'
-                || sheet.protectMaskPath || outputMode !== 'hybrid')) {
+                || (sheet.resultKind !== 'ai-page' && (sheet.geometryLock !== false || sheet.showcase !== false
+                  || sheet.resultKind !== 'hybrid' || sheet.protectMaskPath || outputMode !== 'hybrid')))) {
                 throw new UserFacingError('This oblique job has incompatible view settings. Its original artwork is retained.');
               }
               const auditContext = {
@@ -16157,6 +16184,41 @@ export default function DesignGlossy({
               // there is no mask; after a reload this Storage object is the only durable baseline.
               // Both paid stages use the durable input, including after a page reload.
               const sourceImage = await fetchRenderOutput(sheet.inputPath);
+              if (sheet.resultKind === 'ai-page') {
+                // Both the key and the map are already in the returned pixels. Registering
+                // against an exact layer here could crop a model-drawn legend.
+                assertPageContract(sheet);
+                const audit = { ...auditContext, checkPhase: 'raw' as const, at: new Date().toISOString(),
+                  sheetKey: sheet.key, stage: 'ai-page' as const, outputMode: 'ai-page' as const, style: styleKey };
+                let differentShape = false;
+                try {
+                  const before = await loadImage(sourceImage);
+                  try {
+                    const after = await loadImage(raw);
+                    try { differentShape = pageShapeChanged(before, after); } finally { releaseImageSource(after); }
+                  } finally { releaseImageSource(before); }
+                  const diff = await measureRenderDifference(sourceImage, raw, undefined);
+                  if (!active) return;
+                  recordRenderAudit(auditFromReport(audit, diff, diff.verdict === 'redrawn'));
+                  if (diff.verdict !== 'redrawn') {
+                    rejected.add(sheet.key);
+                    setPolishNoChange('This AI page did not pass the artwork check. The exact reference is saved. No automatic retry.');
+                    continue;
+                  }
+                } catch (error) {
+                  recordRenderAudit({ ...audit, outcome: 'unscored' });
+                  throw error;
+                }
+                lastAssembledGalleryId = pushGalleryRef.current(
+                  sheet.label + (differentShape ? ' · AI page proportions changed · check edges and legend'
+                    : ' · AI-generated page · check legend and positions'), raw,
+                  { resultKind: 'ai-illustrated', provider: attribution.gallery, model: job.model,
+                    geometryLock: false, showcase: true, underlay: frozenScene.underlay, ...auditContext,
+                    validationStatus: 'needs-review', rawOutputPath: sheet.outputPath },
+                  comparisonSource(job, sheet, frozenScene.frame.satDataUrl));
+                assembled.add(sheet.key);
+                continue;
+              }
               if (job.engine === 'openai') raw = await registerOpenAiMapOutput(sourceImage, raw);
               const protectMask = sheet.correctionFrame ? correctionScoreMask(sheet.correctionFrame)
                 : sheet.protectMaskPath ? await fetchRenderOutput(sheet.protectMaskPath) : undefined;
@@ -16243,6 +16305,7 @@ export default function DesignGlossy({
                 assembled.add(sheet.key);
                 continue;
               }
+              // Only older perspective jobs omitted their key and still need a presentation sheet.
               if (obliqueStyle) {
                 // Perspective artwork has no top-down pixel correspondence. Restoring the
                 // overhead photograph, boundary or labels here would cut it into ghost strips.
@@ -16620,7 +16683,9 @@ export default function DesignGlossy({
           // diagnostics; the farmer sees the failed count and the app's own retry guidance.
           if (job.error || failedSheets.length) console.error('[glossy] queued render failed', job.error, failedSheets);
           if (done > 0) {
-            setNotice(obliqueStyleFromJob(job.style)
+            setNotice(job.sheets.some(s => s.resultKind === 'ai-page')
+              ? `${done} AI page(s) ready for review. Check labels, landmarks and legend against the exact reference. ${job.sheets.length - done} unavailable.`
+              : obliqueStyleFromJob(job.style)
               ? 'Oblique illustration ready in Saved maps. Review positions, heights and terrain against your measured top-down plan.'
               : refreshPendingRef.current
               ? `AI POLISH COMPLETE — the new ${attribution.label} result is open now — review it against the exact map. The exact no-AI master remains separately saved.`
@@ -16715,6 +16780,99 @@ export default function DesignGlossy({
   // maps, but never present it in the main preview while the paid style pass is still running:
   // doing that made the selected style look as though it had silently degraded to Geometry Lock.
   const visibleResultImage = lockedPolishStage === null ? resultImage : null;
+  const pageStyle = producerStyle ?? DEFAULT_PRODUCER_STYLE;
+  const pageStyleLabel = PRODUCER_STYLES.find(s => s.key === pageStyle)?.label ?? pageStyle;
+  const preparingPage = useRef(false);
+  async function prepareAiPages(drawing: DesignCanvasState, selected: string[]) {
+    const owner = renderUser?.uid;
+    const check = () => {
+      if (!aiRenderOn || !owner || activeAccountUid() !== owner || isSampleMode() ||
+        activeStudio.current.uid !== owner || activeStudio.current.state !== state ||
+        gallerySiteIdRef.current !== state.siteId || activeStudio.current.loading || activeStudio.current.queueJobId) {
+        throw Error('The active drawing or account changed. Reopen the preview before generating.');
+      }
+    };
+    check();
+    if (historicalActive) throw Error('Switch off the historical reconstruction to illustrate the current plan. The historical record remains available as an exact map.');
+    if (underlay !== 'plain' && (!frame.satDataUrl || (underlay === 'photo' && !hasFarmerPhoto(frameProp)))) {
+      throw Error('Wait for the selected photo or choose plain paper.');
+    }
+    const refs = resolveBaseLayers(drawing, refLayers);
+    const sceneSnapshot = await createRenderSceneSnapshot({
+      state: drawing, frame, refLayers: refs, site, placeName, labelMode, underlay,
+      outputScale: SCALE, renderRecipe: SHEET_RENDER_RECIPE, planVersion: PLAN_VERSION, cacheSuffix: underlaySuffix,
+    });
+    const scene = await decodeRenderSceneSnapshot(sceneSnapshot.sceneJson, sceneSnapshot.designRevision, sceneSnapshot.sourceDataUrl);
+    const { state: plan, frame: ground, refLayers: layers } = scene;
+    const specs: ReturnType<typeof aiPageSpec>[] = [];
+    for (const no of selected) {
+      check();
+      const entry = DESIGN_SHEETS.find(s => s.no === no);
+      if (!entry) throw Error('Choose a supported sheet.');
+      const key = 'exact' in entry ? entry.exact : entry.filter;
+      if ('filter' in entry && !layerContentCount(plan, layers, entry.filter)) throw Error(emptyLayerMessage(entry.filter,t));
+      if (key === 'implementation' && !buildPhasePlan(plan, layers, scene.site).phases.length) throw Error('Nothing to phase yet.');
+      const image = key === 'base' ? await buildBlueprintBaseMap(plan, ground, layers, scene.placeName, null, labelMode)
+        : key === 'sector' ? await buildBlueprintSectorMap(plan, ground, layers, scene.site, scene.placeName, null)
+        : key === 'implementation' ? await buildImplementationMap(plan, ground, layers, scene.site, scene.placeName)
+        : await buildReferenceBlueprintMap(plan, ground, layers, key, scene.placeName, scene.site, labelMode,
+          exactFinishes[`${plan.siteId}:${key}`] ?? 'detailed');
+      const label = entry.no + ' · ' + (key === 'all' ? 'Whole design' : entry.label);
+      const features: string[] = [];
+      if (key === 'all' || key === 'base' || key === 'structures') {
+        const extent = calculateBoundaryPresentationLayout(presentationExtentRing(plan,ground,layers),ground,SCALE);
+        const point = (x: number, y: number) => {
+          const u = extent ? (x - extent.cropX) / extent.cropWidth : x;
+          const v = extent ? (y - extent.cropY) / extent.cropHeight : y;
+          return (u*100).toFixed(1) + '%, ' + (v*100).toFixed(1) + '%';
+        };
+        for (const item of plan.items) {
+          if (statusOf(item) !== 'existing') continue;
+          const def = ELEMENTS_BY_ID[item.defId];
+          if (key === 'structures' && def?.category !== 'structure' && def?.category !== 'access') continue;
+          features.push((item.label || def?.name || item.defId).slice(0,80) + ' at ' + point(item.x,item.y));
+        }
+        for (const line of plan.lines) {
+          if (line.kind !== 'fence' || !line.points.length || (key === 'base' && statusOf(line) !== 'existing')) continue;
+          features.push('Fence from ' + point(...line.points[0]) + ' to ' + point(...line.points[line.points.length-1]) + ', follow reference bends');
+        }
+        if (layers.driveway.length) features.push('Keep the mapped driveway and its entrance open.');
+      }
+      specs.push(aiPageSpec(key, label, image, pageStyleLabel, SHEET_UNDERLAY_LABEL[underlay], features));
+    }
+    if (!specs.length) throw Error('Select at least one sheet.');
+    check();
+    const sheets = specs;
+    return {
+      pages: sheets.map(s => ({label:s.label, image:s.compositeDataUrl})),
+      submit: async () => {
+        check();
+        if (preparingPage.current) throw Error('A submission is already in progress.');
+        preparingPage.current = true;
+        try {
+          const writes: Promise<boolean>[] = [];
+          for (const sheet of sheets) pushGallery(sheet.label + ' · Exact reference', sheet.compositeDataUrl,
+            { resultKind:'exact', provider:'exact', geometryLock:true, designRevision:sceneSnapshot.designRevision }, undefined, writes);
+          if (!(await Promise.all(writes)).every(Boolean)) throw Error('Could not save your exact reference. No AI job started.');
+          check();
+          setLoading('falgpt'); setError(null); setPolishNoChange(null);
+          const jobId = await enqueueRenderJobCapped({
+            siteId: plan.siteId, style: pageStyle, engine: queueEngine, quality,
+            sceneSnapshot, attemptId: crypto.randomUUID(), sheets,
+          });
+          persistJobId(plan.siteId, jobId);
+          if (activeStudio.current.state.siteId === plan.siteId && activeAccountUid() === owner) {
+            setQueueJobId(jobId);
+            setNotice('AI is drawing the complete page including the legend. The exact reference is saved separately.');
+          }
+        } catch (e) {
+          setLoading(null);
+          throw new Error(userFacingMessage(e, t('designGlossyCouldNotStart'), t));
+        } finally { preparingPage.current = false; }
+      },
+    };
+  }
+  const generateAllViaQueue = () => setPageReview('batch');
   const selectedEngineLabel = engine === 'gemini' ? geminiQualityLabel(quality) : OPENAI_MAP_MODEL_LABEL;
   const lockedPolishStyleLabel =
     PRODUCER_STYLES.find((style) => style.key === polishStyleRef.current)?.label ?? 'selected style';
@@ -16733,12 +16891,12 @@ export default function DesignGlossy({
     .filter(Boolean).join(' · ') || t(stageIsExact ? 'designGlossyExactAlt' : 'designGlossyAiAlt'));
   const stageResultBadge = galleryViewItem
     ? `${galleryViewChip?.text ?? 'SAVED'}${galleryViewItem.freshness === 'current' ? '' : ' · OLDER'}`
-    : stageIsExact ? 'Design Map' : 'AI-polished';
+    : stageIsExact ? 'Design Map' : 'AI illustration';
   const stageStyleLabel = galleryViewItem
     ? (galleryViewItem.resultKind === 'exact'
       ? t('designGlossyExactCanvas')
       : PRODUCER_STYLES.find((style) => galleryViewItem.label.includes(style.label))?.label
-        ?? t('designGlossyAiHybrid'))
+        ?? 'AI-generated map')
     : selectedStyleLabel;
   const comparisonItem = galleryViewItem ?? (visibleResultImage && !isExactRender
     ? gallery.find(item => item.image === visibleResultImage && item.resultKind !== 'exact') : null);
@@ -16749,14 +16907,16 @@ export default function DesignGlossy({
       throw new Error('Reopen the illustration for the active farm and account.');
     }
   };
+  const wholePageComparison = comparisonItem?.resultKind === 'ai-illustrated' && comparisonItem.showcase === true;
   const compareButton = comparisonItem && ['hybrid', 'ai-polished', 'ai-illustrated'].includes(comparisonItem.resultKind) ? (
     <SavedPlanComparison key={`${comparisonOwner}:${comparisonSample}:${gallerySiteId}:${comparisonItem.id}`}
       loadIllustration={() => {checkReviewOwner(); return resolveGalleryImage(comparisonItem);}}
       review={{
         pins: () => {checkReviewOwner(); return editSheetPins(comparisonItem.id, gallerySiteId);},
         save: change => {checkReviewOwner(); return editSheetPins(comparisonItem.id, gallerySiteId, change);},
-        renderLabel: !aiRenderOn || gallerySiteId !== state.siteId ? 'Open the farm with AI access to render a corrected illustration.' : `${selectedEngineLabel} · ${quality} quality`,
-        render: aiRenderOn && gallerySiteId === state.siteId ? async (selected, illustration) => {
+        renderLabel: wholePageComparison ? 'Save notes here. To redraw a complete page, review the plan in Studio.' :
+          !aiRenderOn || gallerySiteId !== state.siteId ? 'Open the farm with AI access to render a corrected illustration.' : `${selectedEngineLabel} · ${quality} quality`,
+        render: !wholePageComparison && aiRenderOn && gallerySiteId === state.siteId ? async (selected, illustration) => {
           if (startingCorrection.current || loading || queueJobId) throw new Error('Wait for the active render to finish.');
           const item = comparisonItem, owner = renderUser?.uid;
           const stillHere = () => !!owner && activeAccountUid() === owner && !isSampleMode() && gallerySiteIdRef.current === gallerySiteId;
@@ -17307,6 +17467,14 @@ export default function DesignGlossy({
         )}
       </div>
 
+      {pageReview && selectedSheet && renderUser && aiRenderOn && !simple && (
+        <AiPageReview key={JSON.stringify([renderUser.uid,state.siteId,state.rev,selectedNo,producerStyle,quality,engine,underlay,pageReview])}
+          uid={renderUser.uid} state={state} close={()=>setPageReview(null)}
+          choices={pageReview === 'one' ? [selectedSheet] : DESIGN_SHEETS.filter(s =>
+            'filter' in s ? layerContentCount(state,refLayers,s.filter)>0 : !historicalActive)}
+          details={`${pageReview === 'one' ? selectedSheet.label + ' · ' : ''}${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL[underlay]} · ${pageStyleLabel}`}
+          prepare={prepareAiPages}/>
+      )}
       <section className={compact ? undefined : styles.mapStage} aria-label={t('designGlossyMapPreview')}>
       {!compact && !simple && (
         <div className={styles.stageToolbar}>
@@ -17437,21 +17605,17 @@ export default function DesignGlossy({
             ? 'Create your Existing Site sheet with the site image and boundary, ready to compare with your finished design.'
             : exactSheet === 'sector'
             ? "Draw your Sector Analysis sheet (plan-set 02) — sun geometry, slope, drainage, contours and traced access are computed for this property. Named winds and fire are sourced regional context, clearly identified as assumptions and checked against coarse climate-grid data for these coordinates. Confirm wind and fire on site before building. Confirm regional assumptions against your own observations."
-            : restyleAiKind === 'base'
-            ? `Generate an AI-styled Existing Site sheet (plan-set 01) in the ${PRODUCER_STYLES.find((s) => s.key === producerStyle)?.label} style — the model repaints the ground only; your boundary, roof and access stay exactly where they are, and nothing is designed onto it. Renders in the background (~mins).`
-            : sectorAiMode
-            ? `Create a paid AI-polished Sector Analysis sheet (plan-set 02) in the ${PRODUCER_STYLES.find((s) => s.key === producerStyle)?.label} style. The exact computed sheet is saved first, then GPT Image paints the site artwork. The app adds the measured analysis, labels and legend afterwards. All visible Sector styles support this route; Satellite Overlay is intentionally unavailable here.`
-            : phasingAiMode
-            ? `Generate the Phasing artwork in the ${PRODUCER_STYLES.find((s) => s.key === producerStyle)?.label} style. The app adds the saved phase pins, scale and complete schedule after painting; the exact plan remains the measurement reference.`
+            : restyleAiKind === 'base' || sectorAiMode || phasingAiMode
+            ? 'The AI draws the full page, including its key and labels. Check all facts against the exact reference before using the plan.'
             : exactSheet === 'implementation'
             ? 'Draw your Implementation & Phasing sheet (plan-set 09) — the build order, week ranges, hold points, critical order and site rules, all worked out from your real design by the rules engine (permaculture Scale of Permanence + your rainfall). Review the schedule against your site survey and available resources.'
             : producerStyle
-            ? `Generate your ${filter === 'all' ? 'whole design' : GLOSSY_FILTERS.find((f) => f.key === filter)?.label} map in the ${PRODUCER_STYLES.find((s) => s.key === producerStyle)?.label} style. ${engine === 'falgpt' ? (effectiveModelChrome ? `${OPENAI_MAP_MODEL_LABEL} paints the whole sheet with its own legend & labels. Renders in the background (~mins); it lands in your gallery.` : `${OPENAI_MAP_MODEL_LABEL} paints the map artwork in the background (~mins); source protections, labels, legend, north arrow and scale are applied afterwards. Compare AI-drawn features with your exact map before using the illustration.`) : 'Gemini paints the map artwork in the background (~mins); source protections, labels, legend, north arrow and scale are applied afterwards. Compare AI-drawn features with your exact map before using the illustration. It lands in your gallery.'}`
+            ? 'Preview the exact reference. AI draws the entire page, including its legend and labels.'
             : analysisStyle
               ? `Generate the ${GLOSSY_STYLES.find((s) => s.key === analysisStyle)?.label} analysis map — an illustrated Gemini render (sun/wind, opportunities, phasing) over your real site. These are freer than the design maps: great to look at, less exact on geometry. Takes about a minute.`
               : filter === 'all'
-                ? `Draw your whole design map — your real satellite with every zone, element, line and label placed exactly where you put them. Drawn from your saved design, ready to review and print.${aiLayerMode ? ' Want an artist’s impression? Pick a Style above.' : ''}`
-                : `Draw your ${GLOSSY_FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} map — your real satellite with just that layer drawn exactly as you placed it. Ready to review and print.${aiLayerMode ? ' For an illustrated version, pick a Style above.' : ''}`}
+                ? `Preview your saved design on ${UNDERLAY_LABEL[underlay].toLowerCase()}. Check zones, features and labels before printing.${aiLayerMode ? ' Want an artist’s impression? Pick a Style above.' : ''}`
+                : `Draw your ${GLOSSY_FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} map on ${UNDERLAY_LABEL[underlay].toLowerCase()}. Check this layer before printing.${aiLayerMode ? ' For an illustrated version, pick a Style above.' : ''}`}
         </p>
         </div>
       )}
@@ -17532,14 +17696,13 @@ export default function DesignGlossy({
                   </span>
                 )}
               </button>
-              {/* Beta pill ON the AI preview (mockup) — honesty without a screen-wide banner. */}
+            </div>
+            <div style={{ padding: '10px 14px', background: DARK, color: PAPER, fontSize: 12 }}>
               {!stageIsExact && (
-                <span style={{ position: 'absolute', left: 10, bottom: 10, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderRadius: 999, background: 'rgba(20,16,10,0.72)', color: '#F5E9CE', fontSize: 11.5, fontWeight: 700 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginRight: 8, fontWeight: 700 }}>
                   <FlaskConical size={12} /> {t('designGlossyBeta')}
                 </span>
               )}
-            </div>
-            <div style={{ padding: '10px 14px', background: DARK, color: PAPER, fontSize: 12, opacity: 0.75 }}>
               {stageIsExact
                 ? 'Design Map — drawn from your saved design and site data.'
                 : 'AI artist’s impression of YOUR design — the canvas is the exact version.'}
@@ -17561,18 +17724,13 @@ export default function DesignGlossy({
               <Play size={15} aria-hidden /> {simulateText('Simulate this map', 'Lingisa le mephu')}
             </button>
           )}
-          {/* Flip the SAME sheet between its AI and exact renders. From an exact result this is a
-              true one-tap polish: switch modes and immediately start the geometry-locked queue.
-              It spends ONE render, matching both the offered finish and the label on this button —
-              it used to start a Full Treatment while saying "1 AI render", which is two.
-              Flipping BACK to exact from an older AI result spends nothing, and a farmer looking at
-              a sheet they already paid for must always be able to leave it. */}
+          {/* Review is free. Only the explicit purchase in the dialog may enqueue a page. */}
           {aiRenderOn && aiView === 'top-down' && selectedSheet && !galleryViewItem && (
             <button
               type="button"
               onClick={() => {
                 if (mode === 'exact') {
-                  runLockedPolishFlow('hybrid');
+                  setPageReview('one');
                   return;
                 }
                 setMode('exact');
@@ -17598,7 +17756,7 @@ export default function DesignGlossy({
             >
               {mode === 'ai' ? 'Open current exact map →' : (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Sparkles size={13} style={{ flexShrink: 0 }} /> AI-polish this exact map · 1 AI render →
+                  <Sparkles size={13} style={{ flexShrink: 0 }} /> Preview full AI page · 1 paid render after review →
                 </span>
               )}
             </button>
@@ -17709,7 +17867,7 @@ export default function DesignGlossy({
                   }}
                 >
                   <Gem size={17} />
-                  {loading !== null && loading !== 'exact' ? 'Styling every sheet… hang on' : `Style all sheets — ${PRODUCER_STYLES.find((s) => s.key === (producerStyle ?? DEFAULT_PRODUCER_STYLE))?.label}`}
+                  {loading !== null && loading !== 'exact' ? 'Styling every sheet… hang on' : `Choose AI pages — ${PRODUCER_STYLES.find((s) => s.key === (producerStyle ?? DEFAULT_PRODUCER_STYLE))?.label}`}
                 </button>
                 <div style={{ fontSize: 11, opacity: 0.72, lineHeight: 1.5, marginTop: 6 }}>
                   {`${selectedEngineLabel} renders in the background. The sheets appear in Saved maps when ready. Print / Export builds the exact plan set.`}
@@ -17768,15 +17926,16 @@ export default function DesignGlossy({
           )}
           </>
           )}
+          {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
+            <button type="button" className={styles.quietButton} disabled={loading !== null || Boolean(queueJobId)}
+              onClick={() => void prepareForAssistant()} lang="en" style={{minHeight:44}}>
+              Prepare exact sheets for ChatGPT · no AI charge
+            </button>
+          )}
           {selectedSheet && !simple && <WorkflowHeading number={aiRenderOn ? 6 : 4} title={t('designGlossyFinishHeading')} />}
           {selectedSheet && simple && <WorkflowHeading number={2} title={t('designGlossyFinishHeading')} />}
           {selectedSheet ? (
-          // TWO finishes, always: Exact Canvas (free, instant) and AI Polished (one paid render —
-          // the model paints the map artwork, the app locks your labels, legend, boundary, title,
-          // north arrow and scale back on top). Full Treatment — the SECOND paid pass over that
-          // finished sheet — is shelved; see SECOND_POLISH_PASS_SHELVED for what it broke and why
-          // it is still here rather than deleted. Both offered buttons run the same guided flow, so
-          // the exact master is saved before a single cent is spent.
+          // A new top-down purchase always starts with a free, frozen page preview.
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
             <button
               type="button"
@@ -17809,7 +17968,7 @@ export default function DesignGlossy({
             <>
             {aiRenderOn && (<button
               type="button"
-              onClick={() => aiView === 'oblique' ? generateObliqueViaQueue() : runLockedPolishFlow('hybrid')}
+              onClick={() => aiView === 'oblique' ? generateObliqueViaQueue() : setPageReview('one')}
               disabled={loading !== null}
               style={{
                 display: 'flex',
@@ -17832,44 +17991,11 @@ export default function DesignGlossy({
                 opacity: loading !== null ? 0.7 : 1,
               }}
             >
-              <span lang={aiView === 'oblique' ? 'en' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{resultImage ? <RefreshCw size={16} /> : <Gem size={16} />} {aiView === 'oblique' ? 'Generate oblique view' : t('designGlossyAiHybrid')}</span>
+              <span lang={aiView === 'oblique' ? 'en' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{resultImage ? <RefreshCw size={16} /> : <Gem size={16} />} {aiView === 'oblique' ? 'Generate oblique view' : 'AI-generated map'}</span>
               <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.72, textAlign: 'center' }}>
-                {aiView === 'oblique' ? 'Whole design · 1 paid AI render · saved illustration' : t('designGlossyAiHybridHint')}
+                {aiView === 'oblique' ? 'Whole design and AI legend · 1 paid render' : 'Whole page with AI legend · preview before paying'}
               </span>
             </button>)}
-            {aiView === 'top-down' && (<>
-            {aiRenderOn && fullTreatmentVisible && (
-            <button
-              type="button"
-              onClick={() => runLockedPolishFlow('full')}
-              disabled={loading !== null}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 3,
-                minHeight: 72,
-                padding: '11px 14px',
-                borderRadius: 12,
-                // Deliberately the quieter button: it is only reachable behind ?aifinish=1, for
-                // reviewing the shelved second pass, and must not out-shout the offered finish.
-                border: `2px solid ${DARK}`,
-                background: 'rgba(31,77,43,0.06)',
-                color: DARK,
-                fontWeight: 800,
-                fontSize: 14,
-                cursor: loading !== null ? 'default' : 'pointer',
-                opacity: loading !== null ? 0.55 : 1,
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{resultImage ? <RefreshCw size={16} /> : <Gem size={16} />} {t('designGlossyFullTreatment')}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.78, textAlign: 'center' }}>
-                {t('designGlossyFullTreatmentHint')}
-              </span>
-            </button>
-            )}
-            </>)}
             </>
             )}
           </div>
@@ -17929,8 +18055,8 @@ export default function DesignGlossy({
               {t('designGlossyHowFinishesWork')}
             </summary>
             <p style={{ margin: '0 0 10px', fontSize: 12.5, lineHeight: 1.45 }}>
-              {aiRenderOn ? aiView === 'oblique' ? <span lang="en">{OBLIQUE_REVIEW_NOTICE} One paid render creates the whole view; Exact Canvas remains the measured top-down drawing.</span> : <><strong>{t('designGlossyChooseFinish')}</strong> {t('designGlossyFinishHelp')}
-              {fullTreatmentVisible ? ` ${t('designGlossyFinishHelpFullTreatment')}` : ''}</> : t('designGlossyExactFootnote')}
+              {aiRenderOn ? aiView === 'oblique' ? <span lang="en">AI draws the angled view, labels and legend together. It is not to scale. Check hidden features and positions on the exact plan.</span> : <>The exact plan is free. AI draws the complete sheet including text and key. Check counts, positions and units against the reference.
+              </> : t('designGlossyExactFootnote')}
             </p>
           </details>
         )}

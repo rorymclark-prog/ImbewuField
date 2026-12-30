@@ -286,7 +286,7 @@ async function tool(client, name, args = {}, expectError = false) {
     await cleanup.commit();
     const running = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(running.status === 'running' && !running.finalMapVerified, 'async job accurately reports running');
     await db.doc('render_jobs/connector-progress-fixture').update({ status: 'complete', sheets: [{key:'base',label:'Existing Site',status:'done',outputPath:'renders/connector-a/connector-progress-fixture/output-base.png'}] });
-    const completed = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(completed.status === 'complete' && !completed.finalMapVerified, 'worker completion never claims final visual approval');
+    const completed = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(completed.status === 'unverified' && completed.workerStatus === 'complete' && !completed.finalMapVerified, 'worker completion never claims final visual approval');
     const assets = await tool(client, 'list_attachments', { siteId: fixture.siteA }); ok(assets.assets.length === 1 && assets.assets[0].source.authorisation.includes('Rory authorised'), 'provenance persists');
     const same = await tool(client, 'prepare_upload', { siteId: fixture.siteA, retryKey: 'same-original-again', name: 'same.jpg', mime: 'image/jpeg', size: bytes.length, sha256: sha, source: { kind: 'local_file', reference: 'Same test original', authorisation: 'Bounded test fixture' } }); ok(same.deduplicated && same.assetId === finished.assetId, 'content dedup prevents duplicate attachment');
     const b = await oauth(users['connector-b']); const clientB = await connect(b);
@@ -448,6 +448,10 @@ async function tool(client, name, args = {}, expectError = false) {
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}
+  const mapReader = await connect(await oauth(users['connector-b'],'field:read',[fixture.siteA]));
+  try {
+    await require('./connector-map-batch-flow.cjs')({db,seed,fixture,request,oauth,connect,tool,digest,reader:mapReader});
+  } finally { await mapReader.close(); }
   for (const name of ['docs/ASSISTANT-TOOL-AUDIT.md','plugins/imbewu-field/skills/field-work/SKILL.md']) {
     const doc = fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
     for (const action of advertised) assert.ok(doc.includes('`'+action+'`'), name+' must cover '+action);

@@ -45,9 +45,9 @@ export interface RenderAuditEntry extends RenderAuditContext {
   at: string;
   /** Which of the nine sheets (free-form key, not a union — Earthworks (05) needs no change here). */
   sheetKey: string;
-  stage: PaidRenderStage;
+  stage: PaidRenderStage | 'ai-page';
   /** What the farmer asked for; missing follow-up records are incomplete evidence, not proof of a cause. */
-  outputMode: SheetOutputMode;
+  outputMode: SheetOutputMode | 'ai-page';
   style: string;
   outcome: RenderAuditOutcome;
   /** Separate checks of one paid output are not separate charges. The composed check records
@@ -150,6 +150,11 @@ export function explainSheet(
   }
 
   const last = entries[entries.length - 1];
+  if (last.stage === 'ai-page') {
+    if (last.outcome === 'kept') return 'The full AI page passed the image-change check. Check the legend and positions against the exact reference.';
+    if (last.outcome === 'unscored') return 'The full AI page could not be compared. Review the retained artwork.';
+    return 'The AI page failed the image-change check. The exact reference remains available.';
+  }
   const hybrid = [...entries].reverse().find((e) => e.stage === 'hybrid');
   const polish = [...entries].reverse().find((e) => e.stage === 'polish');
 

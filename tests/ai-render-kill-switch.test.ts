@@ -181,6 +181,10 @@ test('the Design Studio controls are driven by the same switch', () => {
   assert.match(src, /\{aiRenderOn && selectedSheet && qualityPicker\}/);
   assert.match(src, /\{aiRenderOn && \(<button/,
     'the paid finish button must be hidden for ordinary users');
-  assert.match(src, /\{aiRenderOn && fullTreatmentVisible && \(/,
-    'the developer finish toggle must not bypass tester approval');
+  assert.doesNotMatch(src, /fullTreatmentVisible/, 'the old developer bypass stays unavailable');
+  assert.match(src, /\{pageReview && selectedSheet && renderUser && aiRenderOn && !simple && \(/,
+    'the new page review must require tester approval');
+  const pages = src.slice(src.indexOf('async function prepareAiPages'), src.indexOf('const generateAllViaQueue ='));
+  assert.match(pages, /!aiRenderOn \|\| !owner \|\| activeAccountUid\(\) !== owner \|\| isSampleMode\(\)/);
+  assert.match(pages, /submit: async \(\) => \{\s*check\(\)/, 'recheck before submitting the preview');
 });
