@@ -143,6 +143,12 @@ test('legend keeps a group together unless doing so clips its entries', () => {
     {names:['A','A','W','W','W','W'],available}).map(x=>x.end);
   assert.deepEqual(breaks(40),[2,6]);
   assert.deepEqual(breaks(30),[3,6]);
+  const grouped = {names:['A','A','W','W'],available:40};
+  const rows = [10,10,10,10];
+  assert.deepEqual(balancedLegendColumnRanges(rows,2,()=>NaN,grouped),[]);
+  // A bad measurement at the preferred section break must lose to a valid split.
+  const ranges = balancedLegendColumnRanges(rows,2,(start,end)=>end===2 ? NaN : 10*(end-start),grouped);
+  assert.deepEqual(ranges.map(x=>x.end),[1,4]);
 });
 
 test('both workers accept whole AI pages and reject masks, corrections and geometry locking', () => {

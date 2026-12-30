@@ -251,6 +251,8 @@ export function balancedLegendColumnRanges(
       const candidate = [...ranges, { start, end: rowHeights.length }];
       const heights = candidate.map((range) => rangeHeight(range.start, range.end));
       const tallest = Math.max(...heights);
+      // An unmeasurable slice must never win on group count alone.
+      if (!Number.isFinite(tallest)) return;
       const spread = tallest - Math.min(...heights);
       // Preserve whole groups when they fit at the same font size. An oversized
       // group may continue with its heading repeated instead of shrinking the type.
