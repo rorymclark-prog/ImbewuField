@@ -41,8 +41,8 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '30 December 2026', sha: '8705d3814', changes: [
-    'Open saved designs full-screen over your aligned drone photos.',
+  { when: '30 December 2026', sha: '4bbef9b41', changes: [
+    'In Layers, turn on Water to record roofs, gutters, downpipes, tanks and overflow.',
   ] },
   { when: '30 December 2026', sha: 'c936789ba', changes: [
     'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',

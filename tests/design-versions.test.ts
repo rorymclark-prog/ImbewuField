@@ -292,3 +292,20 @@ test('contours can be requested on their own or with any set of analysis layers'
   }
   assert.equal(analysisView('contours').water,false);
 });
+
+import { putDrainage, readDrainage, linkWarning, type DrainageRecord } from '../functions/src/connector/roof-drainage.ts';
+
+test('a removed tank or a proposed roof cannot silently become an observed connection',()=>{
+  const row:DrainageRecord={id:'a',roof:'West side',period:'current',gutter:'unknown',downpipe:'partial',
+    destination:'tank',tankId:'tank',evidence:'Test observation'};
+  const state={items:[{id:'tank',defId:'jojo_5000'}],zones:[{id:'roof',feature:'house',status:'proposed'}]};
+  const records=putDrainage(state,row,false);
+  assert.deepEqual(readDrainage(JSON.parse(JSON.stringify(records))),[row]);
+  assert.match(linkWarning({...state,items:[]},row),/tank/);
+  assert.throws(()=>putDrainage(state,{...row,roofId:'roof'},false),/Proposed/);
+  assert.throws(()=>putDrainage(state,{...row,date:'2026-02-31'},false));
+  assert.throws(()=>putDrainage({...state,roofDrainage:[row,row]},row,true),/Unreadable/);
+  assert.throws(()=>putDrainage({...state,items:[{id:'tank',defId:'tap'}]},row,false),/tank/);
+  assert.deepEqual(readDrainage(undefined),[]);
+  assert.equal(readDrainage([{...row,unexpected:'lost'}]),null);
+});

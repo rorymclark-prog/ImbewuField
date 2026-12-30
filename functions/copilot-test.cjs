@@ -692,6 +692,48 @@ test('farm advice follows submitted constraints, keeps conflicting needs visible
   await denied('get_site_conditions',{siteId:'site:-29.00000,30.00000'});
 });
 
+test('a water record follows the selected drawing and approved outlet without inventing a route',async t=>{
+  const {docs,call,denied}=await start(t);
+  const ref=siteKey+'design_canvas';
+  docs.set(ref,{designCanvasJson:JSON.stringify({neighbour:{unchanged:true}})});
+  await approve(call,'create_design',{...designInput,corners});
+  const all=JSON.parse(docs.get(ref).designCanvasJson);
+  const plan=all[oldSite];
+  plan.items.push({id:'store',defId:'jojo_2500',x:0.6,y:0.4,status:'existing'});
+  plan.zones.push({id:'roof',feature:'house',status:'existing',zone:0,points:[[0.2,0.2],[0.4,0.2],[0.3,0.5]]});
+  const original=JSON.stringify(all);
+  docs.set(ref,{designCanvasJson:original});
+  const read=()=>call('get_design',{siteId:oldSite,section:'positions'});
+  const before=await read();
+  assert.equal(before.drainageTargets.tanks[0].id,'store');
+  assert.equal(before.drainageTargets.roofs[0].id,'roof');
+  const waterRecord={period:'historical',date:'2019',roof:'Small roof',roofId:'roof',gutter:'broken',
+    downpipe:'unknown',destination:'tank',tankId:'store',overflow:'Check outlet',evidence:'Fixture only'};
+  const args={siteId:oldSite,expectedRevision:before.revision,retryKey:'water-record-test',source:'Fixture drawing',waterRecord};
+  const action='add_design_features';
+  await denied(action,{...args,apply:true,directDesignRevision:0});
+  await denied(action,{...args,waterRecord:{...waterRecord,tankId:'foreign'}});
+  const preview=await call(action,args);
+  assert.equal(preview.changes[0].waterRecord.gutter,'broken');
+  await denied(action,{...args,apply:true,previewId:preview.previewId,waterRecord:{...waterRecord,gutter:'working'}});
+  assert.equal(docs.get(ref).designCanvasJson,original);
+  await approve(call,action,args);
+  const saved=await read();
+  assert.equal(saved.roofDrainage[0].period,'historical');
+  assert.equal(saved.roofDrainage[0].linkWarning,null);
+  await denied(action,{...args,retryKey:'water-record-stale'});
+  const now={...waterRecord,period:'current',gutter:'working',date:'2026'};
+  await approve(call,action,{...args,waterRecord:now,retryKey:'water-record-new',expectedRevision:saved.revision});
+  const later=await read();
+  assert.deepEqual(later.roofDrainage.map(r=>r.gutter),['broken','working']);
+  await approve(call,action,{...args,waterRecord:{...now,recordId:later.roofDrainage[1].id,overflow:'Outlet unknown'},
+    expectedRevision:later.revision,retryKey:'water-record-edit'});
+  assert.deepEqual((await read()).roofDrainage.map(r=>r.overflow),['Check outlet','Outlet unknown']);
+  const result=JSON.parse(docs.get(ref).designCanvasJson);
+  assert.deepEqual(result.neighbour,all.neighbour);
+  for (const key of ['items','zones','lines','frame']) assert.deepEqual(result[oldSite][key],plan[key]);
+});
+
 
 test('saved Zones and Planting exports link the exact version and validated registration, not the working drawing',async t=>{
   const {docs,call,denied,store}=await start(t);
