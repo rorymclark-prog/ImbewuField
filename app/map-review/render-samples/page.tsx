@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 
 import { photoComparisonPlacement } from '@/lib/reference-presentation';
-import styles from '../map-review/review.module.css';
+import styles from '../review.module.css';
 
 type MapPage = {
   id: string;
@@ -84,8 +84,10 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             transform: `translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`,
           }}
         >
+          {/* Never display the last layer with the new crop or provider label while its PNG loads. */}
           {reference ? (
             <img
+              key={primary.referenceUrl}
               alt="Saved design on the registered photo"
               draggable={false}
               src={primary.referenceUrl}
@@ -102,6 +104,7 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             />
           ) : (
             <img
+              key={m.downloadUrl}
               alt={choices[side]}
               onError={() => setUnavailable(true)}
               draggable={false}
@@ -312,7 +315,7 @@ function AiPageReview({uid, state, choices, details, close, prepare}: Props) {
   }} style={{background:'#fffdf8',color:'#19382b',border:0,borderRadius:18,width:'min(94vw, 940px)',maxHeight:'92dvh',padding:18,boxSizing:'border-box'}}>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
       <h2 id="ai-page-heading" style={{margin:0,fontSize:21}}>{preview ? 'Check the exact reference' : 'AI-generated map'}</h2>
-      <button type="button" style={action} disabled={!!busy} onClick={close}>Close</button>
+      <button type="button" style={{...action,flexShrink:0,whiteSpace:'nowrap'}} disabled={!!busy} onClick={close}>Close</button>
     </div>
     <p>{details}</p>
     {!preview ? <>
@@ -324,8 +327,8 @@ function AiPageReview({uid, state, choices, details, close, prepare}: Props) {
         </label>)}
       </fieldset>}
       <p>Check buildings, trees, gates, fences and access. A photo alone does not identify which features still exist.</p>
-      <label>Include landmarks from a saved base map
-        <select style={{display:'block',width:'100%',padding:10,marginTop:6}} value={base?.entry.id ?? ''} disabled={!!busy}
+      <label style={{display:'block'}}>Include landmarks from a saved base map
+        <select style={{display:'block',width:'100%',boxSizing:'border-box',padding:10,marginTop:6}} value={base?.entry.id ?? ''} disabled={!!busy}
           onChange={e => {const id=e.target.value; void run('Checking the saved frame…',()=>load(id));}}>
           <option value="">Current drawing only</option>
           {versions.map(v=><option key={v.id} value={v.id}>{v.name} · R{v.rev}</option>)}

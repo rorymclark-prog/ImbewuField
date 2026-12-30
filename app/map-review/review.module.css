@@ -1,10 +1,21 @@
+.review {
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  background: #faf9f2;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+.help {
+  max-width: 1100px;
+  margin: 0 auto;
+}
 .root {
   max-width: 1100px;
   margin: 0 auto;
   padding: clamp(16px, 4vw, 48px);
   /* The global Back control floats above pages without an in-page toolbar. */
   padding-top: calc(68px + env(safe-area-inset-top, 0px));
-  padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: 20px;
   background: #faf9f2;
   color: #163b31;
   line-height: 1.55;
