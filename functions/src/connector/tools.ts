@@ -32,11 +32,11 @@ import { registerCopilot } from './copilot';
 import { compareLayouts, readComparison, reviewContent, MAX_REVIEW_LENGTH, REVIEW_PREFIX } from '../../../lib/garden-options';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type Transaction } from 'firebase-admin/firestore';
 import { ConnectorStorage, type Context } from './storage';
 import { ConnectorMedia } from './media';
 import { ConnectorRegistrations } from './registrations';
-import { fail, hash, identifier, parseStore, SCOPES } from './policy';
+import { connectorToolError, fail, hash, identifier, parseStore, SCOPES } from './policy';
 import { productionReport } from './production-report';
 import { visitReport } from './visit-report';
 import { loadAiMapContext } from '../ai-map-access';
@@ -90,8 +90,9 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
         if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action. Check this connection at ${access(c).manageAccessUrl}` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(scope !== 'field:survey' && GARDEN_SCOPES.includes(scope) ? GARDEN_SCOPES : [scope])])].join(' ')}"`] } };
         return out(await run(args, c));
       } catch (e) {
-        const status = (e as { status?: number }).status ?? 503;
-        return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: status === 503 ? 'The app could not confirm this operation. Read its current state before retrying with the same retry key.' : (e as Error).message, status }) }], ...(status === 401 ? { _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="invalid_token", error_description="Reconnect ImbewuField"`] } } : {}) };
+        const failure = connectorToolError(e, write, 'retryKey' in schema);
+        const { status } = failure;
+        return { isError: true, content: [{ type: 'text', text: JSON.stringify(failure) }], ...(status === 401 ? { _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="invalid_token", error_description="Reconnect ImbewuField"`] } } : {}) };
       }
     });
   }
@@ -187,18 +188,21 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   tool('update_site_notes', 'Preview or save notes on an existing saved place. apply=true writes to the real app. Requires the current updatedAt value; geometry, climate and name are unchanged.', 'field:write', { siteId: sid, notes: z.string().max(4000), expectedUpdatedAt: z.number().nonnegative(), apply: z.boolean().default(false), retryKey: retry }, true, async (a, c) => {
     const site = await store.requireSite(c, a.siteId);
     if (!site.placeId) fail('Save this site as a named place in the app before editing its notes.', 409);
-    if (!a.apply) return { status: 'preview', siteId: a.siteId, notes: a.notes, next: 'Call with apply=true after the user requests this change.' };
-    return store.once(c, a.retryKey, 'site_notes', a, async tx => {
+    const update = async (tx: Transaction) => {
       await store.checkSiteWrite(c,tx,a.siteId);
       const ref = store.map(c.grant.uid, 'places');
       const doc = (await tx.get(ref)).data();
       const places = doc?.places ?? [];
       const p = places.find((p: any) => p.id === site.placeId);
       if (!p || p.lat!==site.lat || p.lon!==site.lon || (p.updatedAt ?? (Date.parse(p.savedAt) || 0)) !== a.expectedUpdatedAt) fail('Site changed. Read it again before saving.', 409);
+      if (!a.apply) return { status: 'preview', siteId: a.siteId, notes: a.notes, next: 'Call with apply=true after the user requests this change.' };
       const updatedAt = Math.max(Date.now(), a.expectedUpdatedAt + 1);
       tx.set(ref, { ...doc, places: places.map((p: any) => p.id === site.placeId ? { ...p, notes: a.notes, updatedAt } : p), updatedAt: FieldValue.serverTimestamp() });
       return { status: 'saved', siteId: a.siteId, updatedAt };
-    });
+    };
+    return a.apply
+      ? store.once(c, a.retryKey, 'site_notes', a, update)
+      : store.db.runTransaction(update);
   });
   tool('update_feature', 'Review feature status or a non-plant label. Items can be marked existing but cannot be reclassified as proposed. apply=true changes the actual saved design. No point, species, size or measurement can be edited. Requires get_design revision.', 'field:write', { siteId: sid, section: z.enum(['items', 'zones', 'lines']), featureId: z.string().max(128), status: z.enum(['existing', 'proposed']).optional(), label: z.string().min(1).max(160).optional(), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), apply: z.boolean().default(false), retryKey: retry }, true, async (a, c) => {
     await store.requireSite(c, a.siteId);

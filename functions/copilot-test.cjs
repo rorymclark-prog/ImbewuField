@@ -742,3 +742,22 @@ test('a water record follows the selected drawing and approved outlet without in
   assert.deepEqual(result.neighbour,all.neighbour);
   for (const key of ['items','zones','lines','frame']) assert.deepEqual(result[oldSite][key],plan[key]);
 });
+
+test('site note previews and saves reject an intervening update through the MCP transport',async t=>{
+  const {docs,call,denied}=await start(t);
+  const key=siteKey+'places';
+  const input={siteId:oldSite,expectedUpdatedAt:0,notes:'New note',retryKey:'drainage-note-update'};
+  const before=structuredClone(docs.get(key));
+  const review=await call('update_site_notes',input);
+  assert.equal(review.status,'preview');
+  assert.deepEqual(docs.get(key),before);
+  const intervening={...before,places:[{...before.places[0],updatedAt:10,notes:'Another editor'}]};
+  docs.set(key,structuredClone(intervening));
+  await denied('update_site_notes',input);
+  await denied('update_site_notes',{...input,apply:true});
+  assert.deepEqual(docs.get(key),intervening);
+  const current={...input,expectedUpdatedAt:10,retryKey:'drainage-note-current'};
+  assert.equal((await call('update_site_notes',current)).status,'preview');
+  assert.equal((await call('update_site_notes',{...current,apply:true})).status,'saved');
+  assert.equal(docs.get(key).places[0].notes,input.notes);
+});
