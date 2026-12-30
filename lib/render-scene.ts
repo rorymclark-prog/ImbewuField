@@ -162,24 +162,48 @@ async function sourceDigest(sourceDataUrl: string): Promise<string> {
   return digest(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
 }
 
-function sceneRevisionBytes(scene: StoredRenderScene): Uint8Array<ArrayBuffer> {
+function sceneRevisionJson(scene: StoredRenderScene): string {
   // Opening Review or receiving an identical sync copy changes these fields, but does not change
   // the farm. Keep them for recovery without labelling the same drawing as a different design.
   const { step: _step, updatedAt: _updatedAt, rev: _rev, ...design } = scene.state;
-  return new TextEncoder().encode(JSON.stringify(canonicalCopy({ ...scene, state: design })));
+  return JSON.stringify(canonicalCopy({ ...scene, state: design }));
+}
+
+function sceneRevisionBytes(scene: StoredRenderScene): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(sceneRevisionJson(scene));
+}
+
+function sceneFields(input: RenderSceneInput): StoredRenderScene {
+  return {
+    ...input,
+    state: { ...input.state, frame: frameWithoutImages(input.state.frame) },
+    frame: frameWithoutImages(input.frame),
+    schemaVersion: SCENE_VERSION,
+    sourceImageDigest: null,
+  };
+}
+
+/** A storage event in another tab can rebuild every object while a sheet is being
+ * encoded. Use the same revision fields as the receipt, comparing the original
+ * immutable photo directly so the final check before each write stays synchronous. */
+export function mapPackSceneCheck(frozen: PreparedRenderSceneSnapshot) {
+  const saved: StoredRenderScene = JSON.parse(frozen.sceneJson);
+  const expected = sceneRevisionJson({ ...saved, sourceImageDigest: null });
+  return (live: RenderSceneInput): boolean => {
+    if ((live.frame.satDataUrl ?? undefined) !== frozen.sourceDataUrl) return false;
+    try {
+      return sceneRevisionJson(sceneFields(live)) === expected;
+    } catch {
+      return false;
+    }
+  };
 }
 
 export async function createRenderSceneSnapshot(input: RenderSceneInput): Promise<PreparedRenderSceneSnapshot> {
   // Copy before the first await: a drag or a new background arriving while hashing must not leak
   // into the paid attempt. Images are immutable strings and are captured in the same turn.
   const sourceDataUrl = input.frame.satDataUrl ?? undefined;
-  const detached = canonicalCopy({
-    ...input,
-    state: { ...input.state, frame: frameWithoutImages(input.state.frame) },
-    frame: frameWithoutImages(input.frame),
-    schemaVersion: SCENE_VERSION,
-    sourceImageDigest: null,
-  }) as StoredRenderScene;
+  const detached = canonicalCopy(sceneFields(input)) as StoredRenderScene;
   if (!validScene(detached)) throw new Error('The render scene has invalid geometry or settings.');
   if (sourceDataUrl) detached.sourceImageDigest = await sourceDigest(sourceDataUrl);
   const sceneJson = JSON.stringify(canonicalCopy(detached));

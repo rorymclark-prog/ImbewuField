@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '30 December 2026', sha: 'd92193a8d', changes: [
+    'Keep preparing maps for ChatGPT while another tab syncs the same drawing.',
+  ] },
   { when: '30 December 2026', sha: 'aa14d3a06', changes: [
     'Compare a flagged AI page privately with its exact plan before paying again.',
     'Reach the map preview buttons even with larger text.'
