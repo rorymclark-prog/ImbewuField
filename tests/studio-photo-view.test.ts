@@ -26,6 +26,12 @@ test('another garden, signed-in user or flight link cannot inherit this photo se
   assert.equal(new Set(keys.map(([uid, site, requested]) => photoViewKey(uid, site, requested))).size, keys.length);
 });
 
+test('a flight link is not overridden by a different flight remembered in the tab', () => {
+  const requested = 'a'.repeat(64), other = 'b'.repeat(64);
+  const old = JSON.stringify({id:other, opacity:20, visible:false, open:false, top:false});
+  assert.deepEqual(readPhotoView(old, requested), {id:requested, opacity:100, visible:true, open:true, top:true});
+});
+
 test('corrupt tab settings fall back to the requested flight with visible controls', () => {
   const flight = 'f'.repeat(64);
   const initial = { id: flight, opacity: 100, visible: true, open: true, top: true };
@@ -82,4 +88,68 @@ test('folding a drone photo leaves its toggle against the satellite tool and the
     if (original) Object.defineProperty(globalThis, 'window', original);
     else Reflect.deleteProperty(globalThis, 'window');
   }
+});
+
+
+// Exercise the real history component using authenticated synthetic response
+// shapes. No original files, credentials, garden writes or network calls.
+test('a saved version selects only photos registered to its own frame and garden', async () => {
+  const React = await import('react');
+  const {act, create} = await import('react-test-renderer');
+  const {compileActualComponent} = await import('./account-ui-renderer.ts');
+  const {studioPhotos} = await import('../lib/studio-photo-history.ts');
+  const {makeMercatorProjector} = await import('../lib/studio-projection.ts');
+  const frame = {centerLat:-29,centerLng:31,zoom:18,imgW:960,imgH:640,mPerPx:0.4};
+  const working = {...frame,zoom:19,mPerPx:0.2};
+  const hash = 'f'.repeat(64);
+  const original = (siteId:string, id:string) => ({
+    siteId,id,name:'fixture_2022-06-01.png',sha256:hash,size:10,mime:'image/png',
+  });
+  const draft = (siteId:string, id:string, assetId:string, targetFrame:typeof frame) => ({
+    siteId,id,assetId,targetFrame,sourceWidth:960,sourceHeight:640,sourceSha256:hash,
+    status:'needs-visual-review',purpose:'historical-site-evidence',
+    controls:[{target:[100,100]},{target:[200,100]},{target:[100,200]}],
+    matrix:[1,0,0,1,0,0],note:'Synthetic alignment.',
+  });
+  const firstSite = 'fixture-a', otherSite = 'fixture-b';
+  const firstFlight = 'a'.repeat(64), secondFlight = 'b'.repeat(64), workingFlight = 'c'.repeat(64);
+  const registrations = [draft(firstSite,firstFlight,'a',frame),
+    draft(otherSite,secondFlight,'b',frame),draft(firstSite,workingFlight,'c',working)];
+  const assets = [original(firstSite,'a'),original(otherSite,'b'),original(firstSite,'c')];
+  for (const [site,requested,target,expected] of [
+    [firstSite,firstFlight,frame,'a'], [otherSite,secondFlight,frame,'b'],
+    [firstSite,secondFlight,frame,null], [firstSite,firstFlight,working,null],
+    // The existing working viewer must still validate against the server frame.
+    [firstSite,workingFlight,undefined,'c'],
+  ] as const) {
+    const inspected:string[] = [];
+    const scope = {React,...React,photoViewKey,readPhotoView,flightLabel,studioPhotos,makeMercatorProjector,
+      ShowImage:()=>null,ImageOff:()=>null,Satellite:()=>null,ImageryChoice:()=>null,
+      window:{sessionStorage:{getItem:()=>null,setItem:()=>{}}},
+      fetch:async (url:string) => ({ok:true,json:async () => url.includes('site-registrations')
+        ? {design:{frame:working},registrations} : {assets}}),
+      verifiedOriginal:async (asset:{id:string}) => {
+        inspected.push(asset.id);
+        return new Promise<Blob>(()=>{}); // Stop before any image decoding or painting.
+      },
+    };
+    const History = compileActualComponent('components/design/PhotoHistory.tsx','PhotoHistory',scope);
+    let renderer!:ReturnType<typeof create>;
+    await act(async () => { renderer = create(React.createElement(History,{
+      user:{uid:'fixture-owner',getIdToken:async ()=>'fixture-token'},siteId:site,requested,
+      registrationFrame:target,frame:target ?? working,layer:null,comparison:{busy:false},iconTop:108,
+    })); });
+    assert.deepEqual(inspected,expected ? [expected] : []);
+    if (!expected) assert.ok(JSON.stringify(renderer.toJSON()).includes('That photo is unavailable on this map'));
+    await act(async () => renderer.unmount());
+  }
+});
+
+test('the preview-only transport still checks the exact original bytes', async () => {
+  const {originalChecksum,verifyOriginalBytes}=await import('../lib/studio-photo-history.ts');
+  const original=new Blob(['fixture image bytes'],{type:'image/png'});
+  const asset={size:original.size,sha256:await originalChecksum(original)};
+  assert.equal(await verifyOriginalBytes(asset,original),original);
+  await assert.rejects(verifyOriginalBytes(asset,new Blob(['other image bytes'])),/verification failed/);
+  await assert.rejects(verifyOriginalBytes({...asset,size:asset.size+1},original),/verification failed/);
 });

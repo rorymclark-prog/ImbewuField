@@ -146,6 +146,7 @@ import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
 import { ESRI_PROVIDER, fetchStudioBasemap, satelliteProvider } from '@/lib/basemap-imagery';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
+import SavedVersionAccess from '@/components/design/SavedVersionAccess';
 import DesignPalette, {
   type PlantingSublayerVisibility,
   type WaterInfrastructureVisibility,
@@ -628,6 +629,7 @@ function EmptyState() {
 }
 
 const DesignVersions = React.lazy(() => import('@/components/design/DesignVersions'));
+const SavedVersionCanvas = React.lazy(() => import('@/components/design/SavedVersionCanvas'));
 const GardenOptions = React.lazy(() => import('@/components/design/GardenOptions'));
 
 function DesignStudioInner() {
@@ -662,10 +664,23 @@ function DesignStudioInner() {
     [authLoading, user?.uid, fieldEditSample]);
   const params = useSearchParams();
   const [versions, setVersions] = useState<string | null>(null);
+  const versionsButton = useRef<HTMLButtonElement>(null);
+  const [fullVersion, setFullVersion] = useState<{entry: import('@/lib/design-versions').VersionEntry; plan: DesignCanvasState; owner: string} | null>(null);
   const versionLink = params.get('versionId');
   useEffect(() => {
-    setVersions(versionLink);
-  }, [versionLink, user?.uid, params.get('lat'), params.get('lon')]);
+    // Native history updates can arrive in a different render from the local
+    // viewer state. Never reopen the previous link during that transition.
+    if (versionLink !== new URLSearchParams(window.location.search).get('versionId')) return;
+    if (versionLink) {
+      if (fullVersion?.entry.id !== versionLink) {
+        setFullVersion(null);
+        setVersions(versionLink);
+      }
+    } else {
+      setFullVersion(null);
+      setVersions(previous => previous ? null : previous);
+    }
+  }, [versionLink, fullVersion?.entry.id, user?.uid, params.get('lat'), params.get('lon')]);
   const latRaw = params.get('lat');
   const lonRaw = params.get('lon');
   // Number(null) === 0 — a missing param must NOT masquerade as latitude 0 / longitude 0
@@ -1347,6 +1362,10 @@ function DesignStudioInner() {
     () => designSiteIdFromLocation(hasSite ? ({ lat, lon } as LocationData) : null),
     [hasSite, lat, lon],
   );
+
+  useEffect(() => {
+    setFullVersion(previous => previous && previous.owner === user?.uid && previous.entry.siteId === siteId ? previous : null);
+  }, [user?.uid, siteId]);
 
   // Opening a shared analysis link only adjusts this view. The sync clock,
   // drawing history and active photo stay entirely outside the controls.
@@ -3034,6 +3053,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
   // element · Escape = deselect. Ignored while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A native modal traps focus, not window-level keyboard shortcuts. Never
+      // let Undo/Delete/Paste reach the working drawing behind a saved view.
+      if (document.querySelector('dialog[open]')) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
@@ -3297,12 +3319,32 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       <Pencil size={16} aria-hidden />{tr('Pen', 'Ipeni')}
     </button>
   );
+  // Passing Next's internal history state back bypasses its search-param sync.
+  // Use null so the App Router publishes the new URL to useSearchParams.
+  function openFullVersion(entry: import('@/lib/design-versions').VersionEntry, plan: DesignCanvasState) {
+    const url = new URL(window.location.href);
+    setVersions(null);
+    if (!versionOwner) return;
+    setFullVersion({ entry, plan, owner: versionOwner });
+    url.searchParams.set('versionId', entry.id);
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+  function closeFullVersion() {
+    // The full-screen viewer replaced the Versions dialog, so its original
+    // opener may be gone. Return focus to the visible Versions control.
+    if (fullVersion) requestAnimationFrame(() => versionsButton.current?.focus({preventScroll:true}));
+    setVersions(null);
+    setFullVersion(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('versionId');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
   function closeVersions() {
     setVersions(null);
     if (versionLink) {
       const url = new URL(window.location.href);
       url.searchParams.delete('versionId');
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     }
   }
   const phoneRivierOverview = rivierPractice && isPhone && canvasState?.step === 'review';
@@ -3324,10 +3366,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         color: DARK,
       }}
     >
-      {versionLink && versions && !authLoading && !user && <div role="status"
-        style={{background:'#fff3ce',color:'#473614',padding:'8px 14px',fontSize:14}}>
-        Sign in to open the saved version. This view only shows local data.
-      </div>}
+      {versionLink && !versionOwner && <SavedVersionAccess loading={authLoading} signedIn={!!user}
+        loginHref={'/login?from=' + encodeURIComponent('/design?' + params.toString())} close={closeFullVersion} />}
       {reviewToken !== null && <Suspense fallback={null}>
         <GardenOptions key={reviewToken} token={reviewToken} close={closeReview} siteName={siteName}
           owner={fieldEditActor.owner} locked={geometryLock || fieldEditSample} refs={refLayers}
@@ -3337,10 +3377,16 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       {versionOwner && canvasState && versions !== null && reviewToken === null && <Suspense fallback={null}>
         <DesignVersions key={JSON.stringify([versionOwner,siteId,versions])} uid={versionOwner} state={canvasState}
           analysis={analysisControls} lon={lon} site={glossySite}
-          siteName={siteName} requested={versions} locked={geometryLock || !saved || !!saveError}
+          siteName={siteName} requested={versions} openFull={openFullVersion} locked={geometryLock || !saved || !!saveError}
           close={closeVersions} change={(update, done, reject) => handleChange(update, () => {
             queueMicrotask(() => { setSelectedIds([]); setTool('select'); done(); });
           }, reject)} />
+      </Suspense>}
+      {fullVersion && versionOwner && user && fullVersion.owner === versionOwner && fullVersion.entry.siteId === siteId && <Suspense fallback={null}>
+        <SavedVersionCanvas key={JSON.stringify([versionOwner,siteId])} initial={fullVersion} user={user}
+          flight={params.get('flight') ?? ''} currentFrame={canvasState && designBaseMode(canvasState) === 'satellite' ? frame : null}
+          initialAnalysis={analysisView(analysisQuery)} site={glossySite} lat={lat} lon={lon}
+          selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion} />
       </Suspense>}
       {/* Header */}
       <header
@@ -3435,7 +3481,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             </button>
           </div>
         )}
-        {versionOwner && <button type="button" onClick={() => setVersions('')}
+        {versionOwner && <button ref={versionsButton} type="button" onClick={() => setVersions('')}
           style={{flexShrink:0, minHeight:isPhone ? 44 : 32, padding:'5px 12px', borderRadius:10,
             border:'1px solid var(--border)', background:PAPER, color:'var(--color-forest-800)', fontSize:13,
             cursor:'pointer', fontWeight:800}}>{tr('Versions', 'Izinguqulo')}</button>}
