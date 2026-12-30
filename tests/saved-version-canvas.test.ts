@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { compileActualComponent } from './account-ui-renderer.ts';
@@ -16,10 +17,11 @@ const second = { id:'b'.repeat(64), siteId, name:'Future', rev:2, revision:'d'.r
 
 test('switching a saved drawing keeps the original and uses read-only canvas props', async () => {
   const original = JSON.stringify(plan), calls:any[] = [], address:string[] = [];
+  const location = {href:'https://example.test/design?flight=photo'};
   const Canvas = () => null;
   const scope = { React, ...React, DESIGN_LAYER_KEYS, designBaseMode, frameKey, DesignCanvas:Canvas,
     listStudioVersions:async () => [first,second], openStudioVersion:async (_uid:string, entry:any) => entry.id === second.id ? another : plan,
-    window:{location:{href:'https://example.test/design?flight=photo'},history:{state:null,replaceState:(_s:any,_t:any,url:string) => address.push(url)}}, URL };
+    window:{location,history:{state:{__NA:true},replaceState:(state:any,_t:any,url:string) => { assert.equal(state,null,'Next must receive a native history update, not its own router state'); address.push(url); location.href = new URL(url, location.href).href; }}}, URL };
   const Viewer = compileActualComponent('components/design/SavedVersionCanvas.tsx','SavedVersionCanvas',scope);
   let renderer!:ReactTestRenderer;
   await act(async () => { renderer = create(React.createElement(Viewer,{initial:{entry:first,plan},user:{uid:'owner'},flight:'photo',selected:(v:any)=>calls.push(v),close:()=>{}})); });
@@ -35,6 +37,9 @@ test('switching a saved drawing keeps the original and uses read-only canvas pro
   assert.equal(canvas.props.selectedId,null);
   assert.equal(calls[0].entry.id,second.id);
   assert.match(address.at(-1)!, /flight=photo/);
+  assert.match(address.at(-1)!, new RegExp('versionId='+second.id));
+  canvas.props.historySession.onFlightChange('another-photo');
+  assert.match(address.at(-1)!, /flight=another-photo/);
   assert.match(address.at(-1)!, new RegExp('versionId='+second.id));
   const water = renderer.root.findAllByType('button').find(b => b.children.includes('water'))!;
   await act(async () => water.props.onClick());
@@ -69,4 +74,16 @@ test('a saved-design access prompt uses a modal and keeps the requested return a
   assert.equal(closed,1);
   await act(async () => renderer.unmount());
   assert.equal(dialog.open,false);
+});
+
+test('returning from a saved design synchronises the router and never reopens a stale version link', () => {
+  const page = readFileSync(new URL('../app/design/page.tsx', import.meta.url), 'utf8');
+  const versionActions = page.slice(page.indexOf('  function openFullVersion('), page.indexOf('  const phoneRivierOverview'));
+  assert.equal((versionActions.match(/window\.history\.replaceState\(null,/g) ?? []).length, 3);
+  assert.doesNotMatch(versionActions, /replaceState\(window\.history\.state/);
+  const close = versionActions.slice(versionActions.indexOf('function closeFullVersion'), versionActions.indexOf('function closeVersions'));
+  assert.match(close, /setVersions\(null\)/);
+  assert.match(close, /setFullVersion\(null\)/);
+  assert.match(close, /searchParams\.delete\('versionId'\)/);
+  assert.match(page, /versionLink !== new URLSearchParams\(window\.location\.search\)\.get\('versionId'\)/);
 });

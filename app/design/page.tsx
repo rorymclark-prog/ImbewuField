@@ -664,7 +664,18 @@ function DesignStudioInner() {
   const [fullVersion, setFullVersion] = useState<{entry: import('@/lib/design-versions').VersionEntry; plan: DesignCanvasState; owner: string} | null>(null);
   const versionLink = params.get('versionId');
   useEffect(() => {
-    if (versionLink && fullVersion?.entry.id !== versionLink) setVersions(versionLink);
+    // Native history updates can arrive in a different render from the local
+    // viewer state. Never reopen the previous link during that transition.
+    if (versionLink !== new URLSearchParams(window.location.search).get('versionId')) return;
+    if (versionLink) {
+      if (fullVersion?.entry.id !== versionLink) {
+        setFullVersion(null);
+        setVersions(versionLink);
+      }
+    } else {
+      setFullVersion(null);
+      setVersions(previous => previous ? null : previous);
+    }
   }, [versionLink, fullVersion?.entry.id, user?.uid, params.get('lat'), params.get('lon')]);
   const latRaw = params.get('lat');
   const lonRaw = params.get('lon');
@@ -3259,26 +3270,29 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       <Pencil size={16} aria-hidden />{tr('Pen', 'Ipeni')}
     </button>
   );
+  // Passing Next's internal history state back bypasses its search-param sync.
+  // Use null so the App Router publishes the new URL to useSearchParams.
   function openFullVersion(entry: import('@/lib/design-versions').VersionEntry, plan: DesignCanvasState) {
     const url = new URL(window.location.href);
     setVersions(null);
     if (!versionOwner) return;
     setFullVersion({ entry, plan, owner: versionOwner });
     url.searchParams.set('versionId', entry.id);
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
   }
   function closeFullVersion() {
+    setVersions(null);
     setFullVersion(null);
     const url = new URL(window.location.href);
     url.searchParams.delete('versionId');
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
   }
   function closeVersions() {
     setVersions(null);
     if (versionLink) {
       const url = new URL(window.location.href);
       url.searchParams.delete('versionId');
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     }
   }
   const phoneRivierOverview = rivierPractice && isPhone && canvasState?.step === 'review';

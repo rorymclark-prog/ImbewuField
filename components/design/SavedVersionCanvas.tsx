@@ -50,7 +50,8 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
       tellParent({ entry, plan });
       const url = new URL(window.location.href);
       url.searchParams.set('versionId', entry.id);
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      // Let Next's native-history bridge notify the page of this selection.
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     } catch (e) {
       if (request === generation.current) setError(e instanceof Error ? e.message : 'Could not open this version.');
     } finally { if (request === generation.current) setBusy(false); }
@@ -85,7 +86,7 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
         historySession={{user, siteId, requested:flight, registrationFrame:plan.frame, onFlightChange: id => {
           const url = new URL(window.location.href);
           if (id) url.searchParams.set('flight', id); else url.searchParams.delete('flight');
-          window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+          window.history.replaceState(null, '', url.pathname + url.search + url.hash);
         }}} /> :
         <p role="alert">This saved design uses a different background. Open its original map to review the alignment.</p>}
     </div>
