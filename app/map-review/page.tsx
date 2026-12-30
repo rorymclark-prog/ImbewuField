@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { mapReviewLoginHref } from '@/lib/safe-redirect';
 import { useAuth } from '@/lib/auth';
 import { photoComparisonPlacement } from '@/lib/reference-presentation';
 import styles from './review.module.css';
@@ -92,8 +93,10 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             transform: `translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`,
           }}
         >
+          {/* Switching layers must clear the old image before the new label appears. */}
           {reference ? (
             <img
+              key={primary.referenceUrl}
               alt="Saved design on the registered photo"
               draggable={false}
               src={primary.referenceUrl}
@@ -110,6 +113,7 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             />
           ) : (
             <img
+              key={side + ':' + m.id}
               alt={choices[side]}
               onError={() => setUnavailable(true)}
               draggable={false}
@@ -255,6 +259,10 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
 
 export default function Review() {
   const { user, loading, signInWithGoogle } = useAuth();
+  const [login, setLogin] = useState(() => mapReviewLoginHref(''));
+  useEffect(() => {
+    setLogin(mapReviewLoginHref(location.search));
+  }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [proof, setProof] = useState<{ digest: string; key: string; image: string }>();
@@ -318,9 +326,12 @@ export default function Review() {
       <small>IMBEWUFIELD / PRIVATE MAPS</small>
       <h1>{m ? 'Compare maps' : 'Review AI maps'}</h1>
       {!loading && !user && (
-        <button onClick={() => void signInWithGoogle().then((e) => e && setError(e))}>
-          Sign in with Google
-        </button>
+        <div className={styles.controls}>
+          <button onClick={() => void signInWithGoogle().then((e) => e && setError(e))}>
+            Sign in with Google
+          </button>
+          <a href={login}>Sign in with email</a>
+        </div>
       )}
       {error && <p role="alert">{error}</p>}
       {!error && (loading || (user && !view)) && <p>Checking access…</p>}
@@ -360,6 +371,7 @@ export default function Review() {
           </div>
           {proof?.digest === a.digest && (
             <img
+              key={proof.key}
               alt={'Exact Studio sheet · ' + proof.key}
               src={proof.image}
               style={{ display: 'block', width: '100%', maxWidth: 960, height: 'auto' }}
