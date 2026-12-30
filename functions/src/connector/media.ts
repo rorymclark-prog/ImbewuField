@@ -1,3 +1,6 @@
+import { getAuth } from 'firebase-admin/auth';
+import { savedMap, galleryPath, originalPagePath } from './map-library';
+import { z } from 'zod';
 import { readChatFile } from './chat-file';
 import { ConnectorStorage, type Context } from './storage';
 import { fail, hash, identifier, originalType, provenance, secret } from './policy';
@@ -148,6 +151,30 @@ export class ConnectorMedia {
   async readDownload(cap: string) {
     const d = await this.store.get('downloads', identifier(cap));
     if (!d || d.expiresAt <= Date.now()) fail('Download expired. Request a new attachment link.', 410);
+    if (d.mapId) {
+      const m = await savedMap(this.store,d.uid,d.mapId);
+      if (d.grantId) {
+        const c = await this.store.context(d.grantId);
+        if (c.grant.uid!==d.uid || !c.grant.scopes.includes('field:read')) fail('Map access withdrawn.',403);
+        await this.store.requireSite(c,m.siteId);
+      } else {
+        const user = await getAuth().getUser(d.uid);
+        if (user.disabled || Date.parse(user.tokensValidAfterTime??'')>d.expiresAt-300_000 ||
+          !(await this.store.sites(d.uid)).some(s=>s.id===m.siteId)) fail('Map unavailable.',403);
+      }
+      if (d.original) {
+        if (!m.originalPage || !m.outputSha256) fail('Original page unavailable.', 404);
+        return {metadata:{mime:'image/png',name:'ai-page-' + m.sheetKey + '.png',sha256:m.outputSha256},
+          file:this.store.bucket().file(originalPagePath(d.uid,d.mapId))};
+      }
+      if (d.reference) {
+        if (d.grantId || !m.reference || m.imagery !== 'photo') fail('Photo unavailable.', 403);
+        const path = `renders/${identifier(d.uid)}/prepared-${z.uuid().parse(m.packId)}/reference.png`;
+        return {metadata:{mime:'image/png',name:'design-on-photo.png',sha256:m.reference.sha256},
+          file:this.store.bucket().file(path)};
+      }
+      return {metadata:m,file:this.store.bucket().file(galleryPath(d.uid,d.mapId))};
+    }
     const c = await this.store.context(d.grantId);
     const a = await this.asset(c, d.assetId);
     return { metadata: a, file: this.store.bucket().file(a.path) };

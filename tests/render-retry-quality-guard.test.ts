@@ -1,22 +1,5 @@
-// A retry may never render at a tier the caller did not ask for.
-//
-// `openaiEdit` in functions/src/index.ts takes `quality: 'high' | 'medium' | 'low' = 'high'` and
-// recurses on three failure paths: network/abort, 429, and 5xx. The network path passed `quality`
-// through; the 429 and 5xx paths did not, so those retries re-entered on the PARAMETER DEFAULT.
-// A sheet the caller budgeted at 'low' came back at 'high' — the file's own comment puts that at
-// roughly 35x — and with MAX_429_RETRIES = 5 it could happen five times for one sheet.
-//
-// The sting is the trigger. 429 is what a BUSY fleet provokes, so the escalation fired hardest
-// exactly when the two spend governors above it were doing their job. The governors bound how
-// many sheets render; nothing bound what each one cost once a retry had laundered the tier.
-//
-// The rule this file guards:
-//
-//   Every recursive call to openaiEdit passes `quality` explicitly. The default exists only for
-//   old job docs written before the field did — never as the value a retry falls back to.
-//
-// Run with:
-//   node --import ./tests/register-alias.mjs --test tests/render-retry-quality-guard.test.ts
+// Paid edits must use the requested quality, and ambiguous provider failures
+// must never trigger a second paid request. Previously retries could also raise the tier.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,24 +13,8 @@ const source = readFileSync(new URL('../functions/src/index.ts', import.meta.url
 /** Comments are stripped before scanning, so the explanation above cannot trip its own guard. */
 const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('every recursive openaiEdit call forwards the quality tier', () => {
-  const calls = code.match(/return openaiEdit\([^)]*\)/g) ?? [];
-
-  assert.ok(
-    calls.length >= 3,
-    `expected at least 3 recursive openaiEdit calls (network, 429, 5xx); found ${calls.length}. ` +
-      'If a retry path was removed this guard needs revisiting, not deleting.',
-  );
-
-  for (const call of calls) {
-    assert.match(
-      call,
-      /,\s*quality\s*\)$/,
-      `a retry re-enters openaiEdit without passing quality, so it renders at the 'high' default:\n` +
-        `  ${call}\n` +
-        "Append ', quality' — a retry must cost what the caller budgeted, not what the default is.",
-    );
-  }
+test('a paid edit never recursively dispatches after a provider failure', () => {
+  assert.doesNotMatch(code, /return openaiEdit\(/, 'a failed request might have been billed; do not silently make another');
 });
 
 test('the quality parameter still defaults to high for pre-field job docs', () => {
@@ -100,6 +67,22 @@ test('paid map edits use GPT Image 2.5 while preserving the chosen quality and p
     assert.ok(Math.abs(w / h - 1.6) < 0.02);
   }
   assert.equal(calls.length, 3);
+  for (const failure of ['network', 429, 503] as const) {
+    let attempts = 0;
+    const failingEdit = new Function('OPENAI_MAP_MODEL', 'openAiMapRequestedSize', 'pngDims', 'ATTEMPT_TIMEOUT_MS',
+      'friendlyProviderError', 'fetch', `${compiled}; return openaiEdit;`)(
+        OPENAI_MAP_MODEL, openAiMapRequestedSize, pngDims, 1000, () => 'provider failure',
+        async (_url: string, init: RequestInit) => {
+          attempts++;
+          assert.equal((init.body as FormData).get('quality'), 'low');
+          if (failure === 'network') throw new Error('simulated reset');
+          return new Response('temporary failure', { status: failure });
+        },
+    );
+    await assert.rejects(failingEdit('fake-key', png.toString('base64'), 'Saved geometry only', undefined, null, 0, 'low'));
+    assert.equal(attempts, 1, 'a new paid request needs a new user decision');
+  }
+
   const {correctionInstructions} = await import('../lib/map-correction-pins.ts');
   const notes = ['Remove the fence across the vegetable beds'];
   await edit('fake-key',png.toString('base64'),correctionInstructions(notes),undefined,

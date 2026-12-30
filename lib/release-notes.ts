@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '30 December 2026', sha: '87b646481', changes: [
+    'Check the exact garden plan before asking AI to draw the whole page and legend.',
+    'Compare both maps and download the original AI page separately.',
+  ] },
   { when: '30 December 2026', sha: '4bbef9b41', changes: [
     'In Layers, turn on Water to record roofs, gutters, downpipes, tanks and overflow.',
   ] },

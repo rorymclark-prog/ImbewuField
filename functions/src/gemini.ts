@@ -2,14 +2,8 @@ import { PNG } from 'pngjs';
 import { DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS, GEMINI_PNG_OUTPUT, type GeminiImageModel } from '../../lib/ai-render/model';
 import { pngDims } from './image-dimensions';
 
-const MAX_RETRIES = 3;
-const MAX_429_RETRIES = 8;
 const ATTEMPT_TIMEOUT_MS = 60000;
 const MAX_MAP_PIXELS = 16 * 1024 * 1024;
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 // Keep size, aspect and encoding together in the generateContent responseFormat
 // for Nano Banana 3. Other models use the older imageConfig string values.
@@ -29,20 +23,7 @@ function boundedMapPngSize(bytes: Buffer) {
   return { width: dims.w, height: dims.h };
 }
 
-/**
- * Put the sheet on a supported Gemini canvas and remove the same margins afterwards.
- * The editable map isn't stretched to fit a fixed aspect, and the client still checks
- * registration before it restores protected pixels and measured geometry.
- */
-export async function renderGeminiMap(
-  key: string,
-  source: Buffer,
-  prompt: string,
-  model: GeminiImageModel,
-  imageResolution: '1K' | '2K',
-  review?: Buffer,
-): Promise<string> {
-  const { width, height } = boundedMapPngSize(source);
+function geminiCanvas(width: number, height: number) {
   let aspectRatio = '1:1';
   let canvasWidth = Math.max(width, height);
   let canvasHeight = canvasWidth;
@@ -56,13 +37,38 @@ export async function renderGeminiMap(
     canvasWidth = candidateWidth;
     canvasHeight = candidateHeight;
   }
+  return { aspectRatio, canvasWidth, canvasHeight };
+}
+
+export function matchesGeminiCanvas(source: {w:number; h:number}, output: {w:number; h:number}) {
+  const { canvasWidth, canvasHeight } = geminiCanvas(source.w, source.h);
+  const x = output.w / canvasWidth, y = output.h / canvasHeight;
+  return Math.abs(x - y) / Math.max(x, y) <= 1 / Math.min(output.w, output.h);
+}
+
+/**
+ * Put the sheet on a supported Gemini canvas and remove the same margins afterwards.
+ * The editable map isn't stretched to fit a fixed aspect, and the client still checks
+ * registration before it restores protected pixels and measured geometry.
+ */
+export async function renderGeminiMap(
+  key: string,
+  source: Buffer,
+  prompt: string,
+  model: GeminiImageModel,
+  imageResolution: '1K' | '2K',
+  review?: Buffer,
+  wholePage = false,
+): Promise<string> {
+  const { width, height } = boundedMapPngSize(source);
+  const { aspectRatio, canvasWidth, canvasHeight } = geminiCanvas(width, height);
   if (canvasWidth * canvasHeight > MAX_MAP_PIXELS) {
     throw new Error('The map is too large to frame for Gemini.');
   }
   const left = Math.floor((canvasWidth - width) / 2);
   const top = Math.floor((canvasHeight - height) / 2);
   let input = source;
-  if (canvasWidth !== width || canvasHeight !== height) {
+  if (!wholePage && (canvasWidth !== width || canvasHeight !== height)) {
     const canvas = new PNG({ width: canvasWidth, height: canvasHeight });
     canvas.data.fill(255);
     PNG.bitblt(PNG.sync.read(source), canvas, 0, 0, width, height, left, top);
@@ -76,9 +82,12 @@ export async function renderGeminiMap(
   // Gemini rounds some aspect ratios to whole pixels within its output grid.
   const scaleX = rendered.width / canvasWidth;
   const scaleY = rendered.height / canvasHeight;
-  if (Math.abs(scaleX - scaleY) / Math.max(scaleX, scaleY) > 1 / Math.min(rendered.width, rendered.height)) {
+  if (!matchesGeminiCanvas({w:width,h:height}, {w:rendered.width,h:rendered.height})) {
     throw new Error('Gemini returned a map with a different aspect ratio than requested.');
   }
+  // The key may reach the edge of a complete illustration. Only a registered
+  // layer can safely have the input padding removed from the returned image.
+  if (wholePage) return output;
   const scale = Math.min(scaleX, scaleY);
   const cropWidth = Math.max(1, Math.round(width * scale));
   const cropHeight = Math.max(1, Math.round(height * scale));
@@ -105,10 +114,10 @@ export async function geminiEdit(
   key: string,
   imageB64: string,
   prompt: string,
-  attempt = 0,
+  _attempt = 0,
   model: GeminiImageModel = DEFAULT_GEMINI_IMAGE_MODEL,
   imageConfig?: { aspectRatio?: string; imageSize?: string },
-  // Set once we have proof this key/model rejects imageConfig — see the catch below.
+  // Kept for the existing caller signature; the configured request is never silently retried.
   dropImageConfig = false,
   review?: Buffer,
 ): Promise<string> {
@@ -161,37 +170,16 @@ export async function geminiEdit(
     });
   } catch (e) {
     clearTimeout(timer);
-    if (attempt < MAX_RETRIES) {
-      await sleep(1500 * (attempt + 1));
-      return geminiEdit(key, imageB64, prompt, attempt + 1, model, imageConfig, dropImageConfig, review);
-    }
-    throw new Error(`gemini network/abort: ${String(e)}`);
+    // An ambiguous transport failure may already have incurred a charge.
+    throw new Error(`gemini network/abort: ${String(e)}. No automatic retry; check the provider outcome before a new request.`);
   }
   clearTimeout(timer);
 
-  if (res.status === 429 && attempt < MAX_429_RETRIES) {
-    const ra = Number(res.headers.get('retry-after'));
-    const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 30_000 + Math.floor(Math.random() * 15_000);
-    await sleep(wait);
-    // Transient failures must not silently change the sheet's aspect ratio or paid resolution,
-    // nor reintroduce a config field this model has already rejected.
-    return geminiEdit(key, imageB64, prompt, attempt + 1, model, imageConfig, dropImageConfig, review);
-  }
-  if (res.status >= 500 && attempt < MAX_RETRIES) {
-    await sleep(2000 * (attempt + 1));
-    return geminiEdit(key, imageB64, prompt, attempt + 1, model, imageConfig, dropImageConfig, review);
-  }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    // The legacy Flash imageConfig escape hatch. If this key or model does not know the field, the request
-    // 400s naming it — retry once without, so asking for parity can never cost us the render
-    // that already worked. Any other 400 is a real error and still throws.
-    if (model === 'flash' && res.status === 400 && imageConfig && !dropImageConfig && /imageConfig|aspectRatio|imageSize|image_config/i.test(detail)) {
-      return geminiEdit(key, imageB64, prompt, attempt, model, imageConfig, true, review);
-    }
     throw new Error(`Gemini ${res.status}: ${detail.slice(0, 200)}`);
   }
-  
+
   const data = await res.json() as any;
   const parts = data?.candidates?.[0]?.content?.parts;
   const imagePart = parts?.find((p: any) => !p.thought && p.inlineData?.mimeType?.startsWith('image/'));
