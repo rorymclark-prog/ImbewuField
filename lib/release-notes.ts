@@ -44,6 +44,10 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '30 December 2026', sha: 'c76104b48', changes: [
     'Open saved designs full-screen over your aligned drone photos.',
   ] },
+  { when: '30 December 2026', sha: 'aa14d3a06', changes: [
+    'Compare a flagged AI page privately with its exact plan before paying again.',
+    'Reach the map preview buttons even with larger text.'
+  ] },
   { when: '30 December 2026', sha: '6b0556ea1', changes: [
     'AI draws the whole map and legend. Check them against your exact plan.',
     'Prepare maps in Studio and check the spending limit before ChatGPT starts.',
