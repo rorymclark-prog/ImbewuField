@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { flaggedSheets, openFlaggedSheet } from '@/lib/render-jobs';
+import { useTheme } from '@/lib/theme';
 import { listStudioVersions, openStudioVersion } from '@/lib/studio-version-store';
 import type { VersionEntry } from '@/lib/design-versions';
 import type { DesignCanvasState } from '@/lib/design-canvas';
@@ -23,6 +25,8 @@ const action = { padding: '10px 14px', borderRadius: 12, border: '1px solid #708
 const name = (id: string) => ELEMENTS_BY_ID[id]?.name ?? id;
 
 export default function AiPageReview({uid, state, choices, details, close, prepare}: Props) {
+  // The root zoom scales viewport units too. Keep both ends of a tall dialog reachable.
+  const { textScale } = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
   const [versions, setVersions] = useState<VersionEntry[]>([]);
   const [base, setBase] = useState<{entry: VersionEntry; drawing: DesignCanvasState; options: Landmark[]}>();
@@ -60,8 +64,8 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
   const count = preview?.pages.length ?? 0;
   return <dialog ref={dialog} lang="en" aria-labelledby="ai-page-heading" onCancel={e => {
     e.preventDefault(); if (!busy) close();
-  }} style={{background:'#fffdf8',color:'#19382b',border:0,borderRadius:18,width:'min(94vw, 940px)',maxHeight:'92dvh',padding:18,boxSizing:'border-box'}}>
-    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
+  }} style={{background:'#fffdf8',color:'#19382b',border:0,borderRadius:18,width:`min(${94 / textScale}vw, 940px)`,maxHeight:`${92 / textScale}dvh`,overflow:'auto',padding:18,boxSizing:'border-box'}}>
+    <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',gap:12}}>
       <h2 id="ai-page-heading" style={{margin:0,fontSize:21}}>{preview ? 'Check the exact reference' : 'AI-generated map'}</h2>
       <button type="button" style={{...action,flexShrink:0,whiteSpace:'nowrap'}} disabled={!!busy} onClick={close}>Close</button>
     </div>
@@ -113,4 +117,63 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
     {busy && <p role="status">{busy}</p>}
     {error && <p role="alert">{error}</p>}
   </dialog>;
+}
+
+type PrivatePage = Awaited<ReturnType<typeof flaggedSheets>>[number];
+
+export function FlaggedPages({uid,siteId,latest}: {uid:string;siteId:string;latest:string|null}) {
+  const [pages,setPages] = useState<PrivatePage[]>([]);
+  const [selected,setSelected] = useState<PrivatePage>();
+  const [images,setImages] = useState<{exact:string;flagged:string}>();
+  const [failed,setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const storageKey = 'fp-flagged-pages:' + JSON.stringify([uid,siteId]);
+    const ids = new Set<string>();
+    if (latest?.startsWith(uid + '_')) ids.add(latest);
+    try {
+      const earlier = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      if (Array.isArray(earlier)) for (const id of earlier.slice(0,4)) {
+        if (typeof id === 'string' && id.startsWith(uid + '_')) ids.add(id);
+      }
+      if (latest) localStorage.setItem(storageKey,JSON.stringify([...ids].slice(0,4)));
+    } catch { /* The active job still works in private browsing. */ }
+    void Promise.all([...ids].slice(0,4).map(id => flaggedSheets(uid,siteId,id).catch(() => [])))
+      .then(rows => { if (live) setPages(rows.flat()); });
+    return () => { live = false; };
+  },[uid,siteId,latest]);
+
+  useEffect(() => {
+    setFailed(false);
+    setImages(undefined);
+    if (!selected) return;
+    let live = true;
+    const urls:string[] = [];
+    void openFlaggedSheet(uid,selected).then(data => {
+      if (!live) return;
+      const exact = URL.createObjectURL(data.exact), flagged = URL.createObjectURL(data.flagged);
+      urls.push(exact,flagged);
+      setImages({exact,flagged});
+    }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; urls.forEach(url => URL.revokeObjectURL(url)); };
+  },[selected,uid]);
+  if (!pages.length) return null;
+  return <section lang="en" aria-label="Private review" style={{marginBlock:12}}>
+    <strong>Check for missing details</strong>
+    <p>These AI pages failed the picture check. They are separate from Saved maps. Use only the exact plan for measurements and planting. Opening a review is free.</p>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      {pages.map(page => <button key={page.jobId + '/' + page.key} type="button" style={action}
+        aria-pressed={selected === page} onClick={() => {setImages(undefined);setSelected(page === selected ? undefined : page);}}>
+        {selected === page ? 'Close' : 'Review'} {page.engine === 'gemini' ? 'Gemini' : 'GPT Image'} · {page.label}
+      </button>)}
+    </div>
+    {selected && (failed ? <p role="alert">Could not verify these images. Check your connection before reopening the review. No new render started.</p>
+      : !images ? <p role="status">Checking both images…</p>
+      : <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 340px),1fr))',gap:12}}>
+        <div><h3>Exact reference</h3><img style={{width:'100%'}} alt="Exact plan sent to the model" src={images.exact}/></div>
+        <div><h3>Flagged AI page · unverified</h3><img style={{width:'100%'}} alt="Rejected illustration for review only" src={images.flagged}/>
+          <a download={`unverified-${selected.engine}-${selected.key}.png`} href={images.flagged}>Download unverified PNG</a>
+        </div>
+      </div>)}
+  </section>;
 }

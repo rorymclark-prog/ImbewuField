@@ -127,3 +127,24 @@ test('photo comparison stays inside the measured map, clear of the legend and la
   assert.notEqual(approvalDigest('a','g',quote,80),
     approvalDigest('a','g',{ ...quote, reference:{ ...reference, sha256:'e'.repeat(64) } },80));
 });
+
+test('a relocated key can trigger the erasure check without making the rejected Studio page a finished map', async () => {
+  const { reviewablePage } = await import('../functions/src/artwork-verification.ts');
+  const left = map(120,80,x=>x<40 ? [50,80,40,255] : [255,255,255,255]);
+  const right = map(120,80,x=>x>=80 ? [50,80,40,255] : [255,255,255,255]);
+  for (const engine of ['openai','gemini']) {
+    const evidence = await verifyArtwork(left,right,engine,undefined,true);
+    assert.equal(evidence.status,'rejected');
+    assert.equal(reviewablePage('ai-page',false,evidence),true);
+    assert.equal(reviewablePage('hybrid',false,evidence),false);
+    assert.equal(reviewablePage('ai-page',true,evidence),false);
+    assert.equal(reviewablePage('ai-page',false,await verifyArtwork(left,left,engine,undefined,true)),false);
+    assert.equal(reviewablePage('ai-page',false,await verifyArtwork(left,Buffer.from('bad'),engine,undefined,true)),false);
+    const summary = jobSummary('job',{uid:'a', status:'failed',sheets:[{key:'all',status:'error',resultKind:'ai-page'}]},
+      {all:{...evidence,reviewAvailable:true}});
+    assert.equal(summary.status,'rejected');
+    assert.equal(summary.finalMapVerified,false);
+    assert.equal(summary.sheets[0].mapId,null);
+    assert.match(summary.next,/flagged page/);
+  }
+});

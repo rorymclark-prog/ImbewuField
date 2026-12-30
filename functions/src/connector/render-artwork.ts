@@ -42,7 +42,9 @@ export function jobSummary(id: string, j: Record<string, any>, evidence: Record<
     designRevision: j.designRevision ?? null, outputMode: j.outputMode ?? null, error: j.error ?? null,
     sheets, finalMapVerified: status === 'verified', finalAssembly: status === 'verified' ? 'assembled' : 'not-confirmed',
     galleryPersistence: status === 'verified' ? 'read-back' : 'not-confirmed',
-    next: j.mapBatchId ? 'Use get_finished_map for each verified map ID. Verify factual details against the exact panel. Do not retry paid calls.' : 'Raw artwork and provider completion are not a finished map. Use inspect_render_artwork for a historical raw PNG comparison; Studio still assembles and saves the map. Do not retry a paid render automatically.' };
+    next: sheets.some((s: { artwork?: { reviewAvailable?: boolean } }) => s.artwork?.reviewAvailable)
+      ? 'Open the flagged page in Studio on the submitting device. It is not a finished map. No new generation is needed.'
+      : j.mapBatchId ? 'Use get_finished_map for each verified map ID. Verify factual details against the exact panel. Do not retry paid calls.' : 'Raw artwork and provider completion are not a finished map. Use inspect_render_artwork for a historical raw PNG comparison; Studio still assembles and saves the map. Do not retry a paid render automatically.' };
 }
 
 /** Read-only legacy audit: never dispatch a provider or write anything to the garden. */

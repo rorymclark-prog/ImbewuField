@@ -37,7 +37,7 @@ import { getFirestore, FieldValue, Timestamp, type DocumentReference } from 'fir
 import { getStorage } from 'firebase-admin/storage';
 import { PNG } from 'pngjs';
 import { compareRenders } from '../../lib/render-difference';
-import { verifyArtwork, type ArtworkEvidence } from './artwork-verification';
+import { reviewablePage, verifyArtwork, type ArtworkEvidence } from './artwork-verification';
 import { decideManagedAiRenderAccess } from '../../lib/ai-render/access';
 import { loadAiMapContext } from './ai-map-access';
 import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality, OPENAI_MAP_MODEL, openAiMapRequestedSize } from '../../lib/ai-render/model';
@@ -117,6 +117,7 @@ interface RenderSheet {
   useProtectMaskForEdit?: boolean;
   status: 'queued' | 'running' | 'done' | 'error';
   outputPath?: string;
+  flaggedPage?: { source: string; output: string };
   error?: string;
   showcase?: boolean;
   geometryLock?: boolean;
@@ -489,7 +490,25 @@ export const runRenderJob = onDocumentCreated(
               }
             }
             if (artwork.status !== 'redrawn') {
-              await patchSheet(ref, sheet.key, { status: 'error', error: artwork.reason ?? 'No usable new artwork.' }, artwork);
+              let flaggedPage: RenderSheet['flaggedPage'];
+              if (reviewablePage(sheet.resultKind, Boolean(batch), artwork)) {
+                // A separate owner-only object with no public download token or gallery path.
+                const file = bucket.file(`renders/${job.uid}/${jobId}/flagged-${sheet.key}.png`);
+                try {
+                  await file.save(output, { contentType: 'image/png', resumable: false,
+                    metadata: { cacheControl: 'private, no-store' }, preconditionOpts: { ifGenerationMatch: 0 } });
+                  const [stored] = await file.download();
+                  if (hash(stored) === artwork.outputSha256) {
+                    flaggedPage = { source: artwork.sourceSha256!, output: artwork.outputSha256 };
+                    artwork = { ...artwork, reviewAvailable: true,
+                      reason: 'Possible missing content. Review the flagged page privately in Studio against its exact reference.' };
+                  }
+                } catch {
+                  logger.warn('Private review copy unavailable', { jobId, key: sheet.key });
+                }
+              }
+              await patchSheet(ref, sheet.key, { status: 'error', error: artwork.reason ?? 'No usable new artwork.',
+                ...(flaggedPage ? { flaggedPage } : {}) }, artwork);
               continue; // Never regenerate or publish a rejected provider output as a finished map.
             }
             if (batch) {
