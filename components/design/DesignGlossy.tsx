@@ -17600,8 +17600,8 @@ export default function DesignGlossy({
             : analysisStyle
               ? `Generate the ${GLOSSY_STYLES.find((s) => s.key === analysisStyle)?.label} analysis map — an illustrated Gemini render (sun/wind, opportunities, phasing) over your real site. These are freer than the design maps: great to look at, less exact on geometry. Takes about a minute.`
               : filter === 'all'
-                ? `Draw your whole design map — your real satellite with every zone, element, line and label placed exactly where you put them. Drawn from your saved design, ready to review and print.${aiLayerMode ? ' Want an artist’s impression? Pick a Style above.' : ''}`
-                : `Draw your ${GLOSSY_FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} map — your real satellite with just that layer drawn exactly as you placed it. Ready to review and print.${aiLayerMode ? ' For an illustrated version, pick a Style above.' : ''}`}
+                ? `Preview your saved design on ${UNDERLAY_LABEL[underlay].toLowerCase()}. Check zones, features and labels before printing.${aiLayerMode ? ' Want an artist’s impression? Pick a Style above.' : ''}`
+                : `Draw your ${GLOSSY_FILTERS.find((f) => f.key === filter)?.label.toLowerCase()} map on ${UNDERLAY_LABEL[underlay].toLowerCase()}. Check this layer before printing.${aiLayerMode ? ' For an illustrated version, pick a Style above.' : ''}`}
         </p>
         </div>
       )}

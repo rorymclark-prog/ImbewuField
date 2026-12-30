@@ -460,10 +460,12 @@
   -webkit-line-clamp: 2;
 }
 
+/* A centred, shrinking frame cut the legend and zoom hint off a portrait sheet.
+   Size the nested rows from the sheet and let the workspace scroll as one. */
 .resultWrap {
   display: flex;
   min-height: 0;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 10px;
 }
@@ -471,7 +473,7 @@
 .resultCard {
   display: flex;
   min-height: 0;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid #d8ccb6 !important;
@@ -482,17 +484,17 @@
 .resultImageFrame {
   display: flex;
   min-height: 0;
-  flex: 1;
+  flex: 1 0 auto;
   align-items: center;
   justify-content: center;
-  overflow: auto;
+  overflow: visible;
   /* Any small contain-fit remainder is still part of the paper easel, not a cinema letterbox. */
   background: #fbf6ec;
 }
 
 .resultImageFrame img {
   width: 100% !important;
-  height: 100% !important;
+  height: auto !important;
   max-height: calc(100dvh - 300px);
   object-fit: contain;
 }
@@ -795,6 +797,7 @@
 
   .mapStage {
     order: 2;
+    flex-shrink: 0;
     min-height: 62dvh;
   }
 
