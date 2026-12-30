@@ -811,3 +811,19 @@ test('only the selected pixels can change across edges, strip seams and overlapp
     }
   }
 });
+
+test('private review keeps the two digests separate from finished output and cannot supply a different storage path',()=>{
+  const id='farmer-1_123_abc';
+  const proof={source:'a'.repeat(64), output:'b'.repeat(64)};
+  const sheet={key:'all',label:'Whole',prompt:'render',resultKind:'ai-page',status:'error',
+    inputPath:`renders/farmer-1/${id}/input-all.jpg`,flaggedPage:proof};
+  const job={uid:'farmer-1',siteId:'farm-1',style:'precision_atlas',engine:'openai',status:'failed'};
+  const read=(patch:Record<string,unknown>)=>normaliseRenderJobDoc(id,{...job,sheets:[{...sheet,...patch}]});
+  assert.deepEqual(read({})?.sheets[0].flaggedPage,proof);
+  assert.deepEqual(read({flaggedPage:{...proof,path:'renders/another/secret.png'}})?.sheets[0].flaggedPage,proof);
+  assert.equal(read({flaggedPage:{...proof,source:'invalid'}}),null);
+  assert.equal(read({resultKind:'hybrid'}),null);
+  assert.equal(read({status:'done',outputPath:`renders/farmer-1/${id}/output-all.png`}),null);
+  assert.equal(read({outputPath:`renders/farmer-1/${id}/flagged-all.png`}),null);
+  assert.equal(read({inputPath:'renders/another/other/input-all.jpg'}),null);
+});

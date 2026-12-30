@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import AiPageReview from './AiPageReview';
+import AiPageReview, { FlaggedPages } from './AiPageReview';
 import { PAGE_MARKER, aiPageSpec, assertPageContract, pageExtent, pageShapeChanged } from '@/lib/ai-page';
 import { resolveBaseLayers } from '@/lib/base-layers';
 
@@ -12844,6 +12844,7 @@ export default function DesignGlossy({
   // up until a new render starts — the one action that makes it out of date.
   const [resumeGaveUp, setResumeGaveUp] = useState<string | null>(null);
   // The active BACKGROUND render job (gpt-image-2 via the Cloud Function queue). null = none in flight.
+  const [flaggedJob, setFlaggedJob] = useState<{ id:string; uid:string; siteId:string }>();
   const [queueJobId, setQueueJobId] = useState<string | null>(null);
   // Kept for old persisted sessions and synchronous rollback code. New queue jobs derive authority
   // from the selected style: Reference Blueprint and every painted style are app-owned; Satellite
@@ -13211,7 +13212,7 @@ export default function DesignGlossy({
                 })}
               </div>
               <div style={{ fontSize: 10.5, opacity: 0.6, marginTop: 6, lineHeight: 1.4 }}>
-                {t('designGlossyQualityNote')}
+                <span lang="en">AI draws the whole page, including labels and legend. Check positions, names and counts against your exact plan. Higher quality does not guarantee accuracy.</span>
               </div>
             </div>
   );
@@ -16679,6 +16680,8 @@ export default function DesignGlossy({
           const rejectedDone = rejected.size;
           const serverDone = job.sheets.filter((s) => s.status === 'done').length;
           const failedSheets = job.sheets.filter((s) => s.status === 'error');
+          const flagged = failedSheets.some(s => s.flaggedPage);
+          if (flagged && queueJobId && activeAccountUid() === job.uid) setFlaggedJob({id:queueJobId,uid:job.uid,siteId});
           // Worker diagnostics can contain provider or infrastructure wording. Keep them in
           // diagnostics; the farmer sees the failed count and the app's own retry guidance.
           if (job.error || failedSheets.length) console.error('[glossy] queued render failed', job.error, failedSheets);
@@ -16709,7 +16712,11 @@ export default function DesignGlossy({
             setLockedPolishStage(null);
             refreshPendingRef.current = false;
           } else {
-            setError(t('designGlossyRenderIncomplete'));
+            setNotice(null);
+            setError(flagged ? 'The AI page may have missed details. Open the private review below before spending again.'
+              : failedSheets.some(s => s.resultKind === 'ai-page')
+              ? 'No finished AI page is available. Check the job before generating again. A new request may cost money.'
+              : t('designGlossyRenderIncomplete'));
             setHybridHandoffReady(false);
             setLockedPolishStage(null);
             refreshPendingRef.current = false;
@@ -18118,6 +18125,9 @@ export default function DesignGlossy({
         {/* A paid pass that came back with nothing new. Amber, not red — nothing is broken and no
             work was lost; the farmer simply needs to know the second render did not earn its place,
             rather than being handed a copy of the map they already had and told it was polished. */}
+        {renderUser && !isSampleMode() && <FlaggedPages key={JSON.stringify([renderUser.uid,state.siteId])}
+          uid={renderUser.uid} siteId={state.siteId}
+          latest={flaggedJob?.uid === renderUser.uid && flaggedJob.siteId === state.siteId ? flaggedJob.id : null}/>}
         {polishNoChange && (
           <div
             role="status"

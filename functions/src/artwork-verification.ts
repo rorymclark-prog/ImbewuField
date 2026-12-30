@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 export type ArtworkStatus = 'redrawn' | 'unchanged' | 'filtered-only' | 'rejected';
 export interface ArtworkEvidence {
   verifiedMapId?: string;
+  reviewAvailable?: boolean;
   status: ArtworkStatus;
   reason: string | null;
   difference?: DifferenceReport;
@@ -115,4 +116,13 @@ export async function verifyArtwork(source: Buffer, output: Buffer, engine: stri
   } catch (error) {
     return { status: 'rejected', reason: error instanceof Error ? error.message.slice(0, 250) : 'Artwork comparison failed.', ...provenance };
   }
+}
+
+// A model can move a label or a whole legend, leaving its former position white.
+// Keep the rejected PNG for the owner to inspect, never as a finished sheet.
+export function reviewablePage(kind: unknown, batch: boolean, proof: ArtworkEvidence) {
+  return !batch && kind === 'ai-page' && proof.status === 'rejected'
+    && proof.difference?.verdict === 'content-erased'
+    && /^[a-f0-9]{64}$/.test(proof.outputSha256 ?? '')
+    && /^[a-f0-9]{64}$/.test(proof.sourceSha256 ?? '');
 }
