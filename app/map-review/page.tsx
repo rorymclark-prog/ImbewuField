@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
+import { photoComparisonPlacement } from '@/lib/reference-presentation';
 import styles from './review.module.css';
 
 type MapPage = {
@@ -19,6 +20,8 @@ type MapPage = {
   width: number;
   height: number;
   downloadUrl: string;
+  referenceUrl?: string;
+  reference?: { width: number; height: number; sha256: string };
 };
 type Approval = {
   digest: string;
@@ -57,12 +60,19 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
   const w = maps[0].width / 2;
   const band = Math.max(32, Math.ceil(w * 0.06));
   const h = maps[0].height - band;
+  const [unavailable, setUnavailable] = useState(false);
+  const primary = maps[0];
+  const photo =
+    primary.reference && primary.referenceUrl
+      ? photoComparisonPlacement(primary.sheetKey, primary.reference, w, h)
+      : null;
   const choices = [
     'Exact Studio map',
     ...maps.map((m) => (m.engine === 'openai' ? 'GPT illustration' : 'Gemini illustration')),
   ];
   function panel(side: number) {
     const m = maps[Math.max(0, side - 1)];
+    const reference = side === -1 && photo;
     return (
       <div className={styles.frame} style={{ aspectRatio: w + '/' + h }}>
         <div
@@ -73,20 +83,39 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             transform: `translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`,
           }}
         >
-          <img
-            alt={choices[side]}
-            draggable={false}
-            src={m.downloadUrl}
-            referrerPolicy="no-referrer"
-            style={{
-              position: 'absolute',
-              left: side ? '-100%' : 0,
-              top: (-100 * band) / h + '%',
-              width: '200%',
-              height: (m.height / h) * 100 + '%',
-              maxWidth: 'none',
-            }}
-          />
+          {reference ? (
+            <img
+              alt="Saved design on the registered photo"
+              draggable={false}
+              src={primary.referenceUrl}
+              referrerPolicy="no-referrer"
+              onError={() => setUnavailable(true)}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: (100 * reference.x) / w + '%',
+                width: (100 * reference.width) / w + '%',
+                height: '100%',
+                maxWidth: 'none',
+              }}
+            />
+          ) : (
+            <img
+              alt={choices[side]}
+              onError={() => setUnavailable(true)}
+              draggable={false}
+              src={m.downloadUrl}
+              referrerPolicy="no-referrer"
+              style={{
+                position: 'absolute',
+                left: side ? '-100%' : 0,
+                top: (-100 * band) / h + '%',
+                width: '200%',
+                height: (m.height / h) * 100 + '%',
+                maxWidth: 'none',
+              }}
+            />
+          )}
         </div>
       </div>
     );
@@ -101,6 +130,7 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             value={v}
             onChange={(e) => (i ? setRight : setLeft)(Number(e.target.value))}
           >
+            {photo && <option value={-1}>Design on registered photo</option>}
             {choices.map((name, k) => (
               <option key={k} value={k}>
                 {name}
@@ -108,7 +138,9 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
             ))}
           </select>
         ))}
-        <button onClick={() => setSlide(!slide)}>{slide ? 'Side by side' : 'Compare with slider'}</button>
+        {primary.view === 'overhead' && (
+          <button onClick={() => setSlide(!slide)}>{slide ? 'Side by side' : 'Compare with slider'}</button>
+        )}
         <button
           onClick={() => {
             setZoom(1);
@@ -118,6 +150,8 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
           Reset view
         </button>
       </div>
+      {unavailable && <p role="alert">An image is unavailable. Reload to renew the private links.</p>}
+      {primary.view === 'oblique' && <p>Perspective artwork cannot be aligned with the overhead plan.</p>}
       <label>
         Zoom {zoom.toFixed(1)}×{' '}
         <input
@@ -321,9 +355,15 @@ export default function Review() {
           </p>
           <h2>Maximum {money(q.ceilingMicros)} USD</h2>
           <p>
-            Estimated {money(q.estimateMicros)} USD. Approval expires {new Date(a.expiresAt).toLocaleString('en-ZA', {
-              day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-              hourCycle: 'h23', timeZoneName: 'short',
+            Estimated {money(q.estimateMicros)} USD. Approval expires{' '}
+            {new Date(a.expiresAt).toLocaleString('en-ZA', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              hourCycle: 'h23',
+              timeZoneName: 'short',
             })}
             .
           </p>

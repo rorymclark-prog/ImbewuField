@@ -1,5 +1,6 @@
 import { getAuth } from 'firebase-admin/auth';
 import { savedMap, galleryPath } from './map-library';
+import { z } from 'zod';
 import { readChatFile } from './chat-file';
 import { ConnectorStorage, type Context } from './storage';
 import { fail, hash, identifier, originalType, provenance, secret } from './policy';
@@ -160,6 +161,12 @@ export class ConnectorMedia {
         const user = await getAuth().getUser(d.uid);
         if (user.disabled || Date.parse(user.tokensValidAfterTime??'')>d.expiresAt-300_000 ||
           !(await this.store.sites(d.uid)).some(s=>s.id===m.siteId)) fail('Map unavailable.',403);
+      }
+      if (d.reference) {
+        if (d.grantId || !m.reference || m.imagery !== 'photo') fail('Photo unavailable.', 403);
+        const path = `renders/${identifier(d.uid)}/prepared-${z.uuid().parse(m.packId)}/reference.png`;
+        return {metadata:{mime:'image/png',name:'design-on-photo.png',sha256:m.reference.sha256},
+          file:this.store.bucket().file(path)};
       }
       return {metadata:m,file:this.store.bucket().file(galleryPath(d.uid,d.mapId))};
     }

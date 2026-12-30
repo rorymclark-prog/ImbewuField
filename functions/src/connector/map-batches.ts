@@ -26,6 +26,10 @@ const packSchema = z
   .object({
     packId: z.uuid(),
     designRevision: revision,
+    reference: z
+      .object({ sha256: revision, width: z.int().positive(), height: z.int().positive() })
+      .strict()
+      .optional(),
     sceneJson: z.string().max(500 * 1024),
     sheets: z
       .array(z.object({ key: sheet, sha256: revision }).strict())
@@ -87,6 +91,13 @@ export async function savePack(store: ConnectorStorage, uid: string, raw: unknow
     new Set(p.sheets.map((s) => s.key)).size !== p.sheets.length
   )
     fail('The Studio revision or sheet set changed.', 409);
+  if (p.reference) {
+    if (info.underlay !== 'photo' || !info.sourceImageDigest) fail('No registered source photo.', 422);
+    const png = await readPrepared(store, uid, p.packId, 'reference', p.reference.sha256);
+    const dims = pngDims(png);
+    if (dims?.w !== p.reference.width || dims.h !== p.reference.height)
+      fail('Photo dimensions have changed.', 422);
+  }
   const { sceneJson, ...pack } = p;
   const doc = register(store, uid, siteId).doc(pack.packId);
   await doc.create({
@@ -103,7 +114,17 @@ export async function savePack(store: ConnectorStorage, uid: string, raw: unknow
 // An owner can replace their own temporary uploads. Verify the actual buffer
 // used by the provider against the digest shown before approval.
 export async function preparedPng(store: ConnectorStorage, uid: string, packId: string, item: MapInput) {
-  const path = `renders/${identifier(uid)}/prepared-${z.uuid().parse(packId)}/${sheet.parse(item.key)}.png`;
+  return readPrepared(store, uid, packId, sheet.parse(item.key), item.sha256);
+}
+
+async function readPrepared(
+  store: ConnectorStorage,
+  uid: string,
+  packId: string,
+  key: string,
+  digest: string,
+) {
+  const path = `renders/${identifier(uid)}/prepared-${z.uuid().parse(packId)}/${key}.png`;
   const [buf] = await store
     .bucket()
     .file(path)
@@ -115,11 +136,15 @@ export async function preparedPng(store: ConnectorStorage, uid: string, packId: 
     !dims.h ||
     dims.w * dims.h > 16 * 1024 * 1024 ||
     buf.length >= 12 * 1024 * 1024 ||
-    hash(buf) !== item.sha256
+    hash(buf) !== digest
   )
     fail('Prepared sheet changed or unavailable. No provider request.', 409);
   const image = PNG.sync.read(buf);
-  if (image.width !== dims.w || image.height !== dims.h || dims.w > dims.h * 3 || dims.h > dims.w * 3)
+  if (
+    image.width !== dims.w ||
+    image.height !== dims.h ||
+    (key !== 'reference' && (dims.w > dims.h * 3 || dims.h > dims.w * 3))
+  )
     fail('Invalid prepared sheet proportions.', 422);
   return buf;
 }

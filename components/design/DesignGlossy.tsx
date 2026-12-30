@@ -14265,9 +14265,12 @@ export default function DesignGlossy({
     try {
       // Canonical 8-map order (docs/PLAN-SET-SPEC.md). Analysis (02 Sector) before design.
       // 01 — Existing site & base (satellite + boundary + existing features, no proposed design).
-      await step('01 · Existing site & base', await buildBlueprintBaseMap(state, frame, refLayers, placeName), 'base');
+      // A paid pack is bound to the imagery in its receipt. The ordinary sheet
+      // defaults can select an archive photograph on sites with a historic survey.
+      const baseline = request?.pack ? null : undefined;
+      await step('01 · Existing site & base', await buildBlueprintBaseMap(state, frame, refLayers, placeName, baseline), 'base');
       // 02 — Sector analysis (always: the sun is real content even before slope/climate load).
-      await step('02 · Sector analysis', await buildBlueprintSectorMap(state, frame, refLayers, site, placeName), 'sector-exact');
+      await step('02 · Sector analysis', await buildBlueprintSectorMap(state, frame, refLayers, site, placeName, baseline), 'sector-exact');
       // 03–08 — every design layer that has content, driven off GLOSSY_FILTERS and the canonical
       // SHEET_NO rather than a hand-kept copy. The copy had gone stale twice over: EARTHWORKS was
       // missing outright (so "all exact" quietly produced a set with no sheet 05 in it), and the
@@ -16035,6 +16038,15 @@ export default function DesignGlossy({
     try {
       const scene = await captureCurrentRenderScene();
       const pack = await prepareMapPack(owner, scene, producerStyle ?? DEFAULT_PRODUCER_STYLE, aiView, current);
+      if (underlay === 'photo') {
+        if (!hasFarmerPhoto(frame) || !frame.satDataUrl) throw Error('Registered photo unavailable.');
+        // Apply the same boundary crop as the exact sheets. The uncropped photograph
+        // has a different coordinate system and must never be stretched over them.
+        const p = await boundaryPresentationContext(state, frame, refLayers);
+        if (!p.frame.satDataUrl || (p.frame !== frame && p.frame.satDataUrl === frame.satDataUrl))
+          throw Error('Photo crop unavailable.');
+        await pack.addReference(await buildComposite(p.state, p.frame, p.refLayers, 'all', true));
+      }
       await generateAllSheets({current,writes:[],pack});
     } catch {
       setError('Could not prepare the exact sheets for ChatGPT. No paid job was started.');

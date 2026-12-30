@@ -153,3 +153,62 @@ test('a garden grant alone cannot spend, race a second claim, change a frozen PN
   assert.deepEqual((await dispatch()).bytes, bytes);
   await assert.rejects(dispatch(), /Duplicate/);
 });
+
+test('the design photo is owner-only, bound to its registered pixels and unavailable after expiry or removal', async (t) => {
+  const { ConnectorMedia } = require('./lib/functions/src/connector/media.js');
+  const { ownerMap, mapLink } = require('./lib/functions/src/connector/map-library.js');
+  const app = initializeApp({ projectId: 'demo-imbewu-map-test' });
+  t.after(() => app.delete());
+  t.mock.method(getAuth(), 'getUser', async (uid) => ({ uid, disabled: false }));
+  const db = new LocalStore();
+  const store = new ConnectorStorage(db);
+  const media = new ConnectorMedia(store, 'https://test.invalid');
+  const uid = 'owner',
+    siteId = 'site:-1.00000,2.00000',
+    packId = randomUUID();
+  await store.map(uid, 'places').set({ places: [{ id: 'one', lat: -1, lon: 2 }] });
+  const sceneJson = JSON.stringify({
+    schemaVersion: 1,
+    sourceImageDigest: hash('photo'),
+    state: { siteId, items: [], lines: [], zones: [], frame: {} },
+    underlay: 'photo',
+  });
+  const reference = { width: 480, height: 320, sha256: hash(picture(false)) };
+  let bytes = picture(true);
+  store.bucket = () => ({
+    file: (path) => {
+      assert.equal(path, 'renders/owner/prepared-' + packId + '/reference.png');
+      return { download: async () => [bytes] };
+    },
+  });
+  const pack = {
+    packId,
+    sceneJson,
+    reference,
+    designRevision: hash(sceneJson),
+    style: 'precision_atlas',
+    view: 'overhead',
+    sheets: [{ key: 'water', sha256: hash('sheet') }],
+  };
+  await assert.rejects(savePack(store, uid, pack), /changed/);
+  bytes = picture(false);
+  await assert.rejects(
+    savePack(store, uid, { ...pack, reference: { ...reference, width: 479 } }),
+    /dimensions/,
+  );
+  await savePack(store, uid, pack);
+  const id = hash('map');
+  await store
+    .ref('finished_maps', id)
+    .set({ id, siteId, uid, packId, reference, status: 'verified', imagery: 'photo' });
+  assert.equal((await mapLink(media, uid, id, 'grant')).referenceUrl, undefined);
+  await assert.rejects(ownerMap(media, 'other', { id }));
+  const link = async () => (await ownerMap(media, uid, { id })).referenceUrl.split('/').pop();
+  const cap = await link();
+  assert.equal((await media.readDownload(cap)).metadata.sha256, reference.sha256);
+  await store.ref('downloads', cap).update({ expiresAt: 0 });
+  await assert.rejects(media.readDownload(cap), /expired/);
+  const renewed = await link();
+  await store.map(uid, 'places').set({ places: [{ id: 'two', lat: -2, lon: 3 }] });
+  await assert.rejects(media.readDownload(renewed), /unavailable/);
+});

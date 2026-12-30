@@ -17,6 +17,7 @@ export async function prepareMapPack(
   const user = fb?.auth.currentUser;
   const packId = crypto.randomUUID();
   const sheets: { key: string; sha256: string }[] = [];
+  let reference: { sha256: string; width: number; height: number } | undefined;
   function check() {
     if (
       !fb ||
@@ -30,36 +31,43 @@ export async function prepareMapPack(
     return { storage: fb.storage, user };
   }
   check();
+  async function upload(key: string, image: string) {
+    const source = new Image();
+    source.src = image;
+    await source.decode();
+    const canvas = document.createElement('canvas');
+    try {
+      canvas.width = source.naturalWidth;
+      canvas.height = source.naturalHeight;
+      if (canvas.width * canvas.height > 16 * 1024 * 1024)
+        throw Error('Sheet exceeds the worker pixel limit.');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw Error('Canvas unavailable.');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(source, 0, 0);
+      const png = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(Error('PNG unavailable.'))), 'image/png'),
+      );
+      if (png.size >= 12 * 1024 * 1024) throw Error('Sheet exceeds the private upload limit.');
+      const digest = await crypto.subtle.digest('SHA-256', await png.arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      await uploadBytes(ref(check().storage, `renders/${owner}/prepared-${packId}/${key}.png`), png, {
+        contentType: 'image/png',
+      });
+      return { sha256, width: canvas.width, height: canvas.height };
+    } finally {
+      releaseCanvas(canvas);
+    }
+  }
   return {
+    async addReference(image: string) {
+      reference = await upload('reference', image);
+    },
     async add(cacheKey: string, image: string) {
       const key = cacheKey.split(':')[0].replace(/-exact$/, '');
-      const source = new Image();
-      source.src = image;
-      await source.decode();
-      const canvas = document.createElement('canvas');
-      try {
-        canvas.width = source.naturalWidth;
-        canvas.height = source.naturalHeight;
-        if (canvas.width * canvas.height > 16 * 1024 * 1024)
-          throw Error('Sheet exceeds the worker pixel limit.');
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw Error('Canvas unavailable.');
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(source, 0, 0);
-        const png = await new Promise<Blob>((resolve, reject) =>
-          canvas.toBlob((b) => (b ? resolve(b) : reject(Error('PNG unavailable.'))), 'image/png'),
-        );
-        if (png.size >= 12 * 1024 * 1024) throw Error('Sheet exceeds the private upload limit.');
-        const digest = await crypto.subtle.digest('SHA-256', await png.arrayBuffer());
-        const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-        await uploadBytes(ref(check().storage, `renders/${owner}/prepared-${packId}/${key}.png`), png, {
-          contentType: 'image/png',
-        });
-        sheets.push({ key, sha256 });
-      } finally {
-        releaseCanvas(canvas);
-      }
+      const { sha256 } = await upload(key, image);
+      sheets.push({ key, sha256 });
     },
     async finish() {
       const token = await check().user.getIdToken();
@@ -71,6 +79,7 @@ export async function prepareMapPack(
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           packId,
+          reference,
           sheets,
           style,
           view: view === 'top-down' ? 'overhead' : view,

@@ -42,9 +42,12 @@ returned. Screen and visual verification are separate release checks.
 
 ## Original acceptance criteria and remaining release checks
 
-The server does not yet prepare a new revision without Studio, reproduce the
-full Studio hybrid compositor, or draw an independent registered photo layer
-in comparison. Do not enable billing or release until these limitations and the
+Photo packs include an owner-only comparison layer of the complete design over
+the registered photo. This uses the same boundary crop as the exact sheets.
+The browser omits the layer when the sheet dimensions disagree. Perspective
+artwork is limited to side-by-side review. Never infer alignment from AI artwork.
+The server does not yet prepare a new revision without Studio or reproduce the
+full Studio hybrid compositor. Do not enable billing or release until these limitations and the
 following checks have been reviewed.
 
 1. Extract the browser-only scene preparation and finishing code from `DesignGlossy` into a shared, deterministic and server-runnable renderer. Compare all nine sheets across registered drone, satellite and paper, top-down and supported oblique styles. Preserve each exact version's geometry, original photo registration, measured feature quantities and names. Do not silently substitute the connector's different free JPEG renderer for Studio's provider input or final compositor.

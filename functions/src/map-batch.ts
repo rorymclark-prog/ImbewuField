@@ -10,6 +10,7 @@ export type MapPack = {
   designRevision: string;
   imagery: string;
   imageDigest: string | null;
+  reference?: { sha256: string; width: number; height: number };
   style: string;
   view: 'overhead' | 'oblique';
   packId: string;
@@ -84,6 +85,7 @@ export function approvalDigest(uid: string, grantId: string, quote: Quote, expir
       quote.packId,
       quote.designRevision,
       quote.imageDigest,
+      quote.reference && [quote.reference.sha256, quote.reference.width, quote.reference.height],
       quote.imagery,
       quote.style,
       quote.view,

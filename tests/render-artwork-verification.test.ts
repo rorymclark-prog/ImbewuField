@@ -112,3 +112,18 @@ test('spending approval cannot transfer to another account, grant, sheet, engine
     {sheets:[samplePack.sheets[0]]},{imageDigest:'new'},{designRevision:'other'},{ceilingMicros:21}])
     assert.throws(()=>valid(approvalDigest('a','g',{...q,...changed},80)));
 });
+
+import { calculateStyleSheetSize, photoComparisonPlacement } from '../lib/reference-presentation.ts';
+
+test('photo comparison stays inside the measured map, clear of the legend and label gutters', () => {
+  const photo = { width: 1080, height: 920 };
+  const page = calculateStyleSheetSize(photo.width, photo.height);
+  assert.deepEqual(photoComparisonPlacement('planting', photo, page.W, page.H), { x:page.gutter, width:photo.width });
+  assert.deepEqual(photoComparisonPlacement('all', photo, page.W-page.gutter, page.H), { x:0, width:photo.width });
+  assert.equal(photoComparisonPlacement('all', photo, page.W, page.H), null);
+  assert.equal(photoComparisonPlacement('planting', photo, page.W, page.H-1), null);
+  const reference = { ...photo, sha256:'d'.repeat(64) };
+  const quote = quoteMaps({ ...samplePack, reference }, ['water'], 'gemini', 'high', rate, 1);
+  assert.notEqual(approvalDigest('a','g',quote,80),
+    approvalDigest('a','g',{ ...quote, reference:{ ...reference, sha256:'e'.repeat(64) } },80));
+});

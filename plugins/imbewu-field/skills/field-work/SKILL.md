@@ -982,6 +982,8 @@ Use `list_finished_maps` and `get_finished_map` to retrieve private comparison
 pages. Share the stable review link with the owner. The download expires in five
 minutes. Verified means the redraw, assembled panels and storage readback were
 checked. Only the exact panel is authoritative. Compare the artwork visually.
+When a registered photo was prepared, the signed-in owner can choose Design on
+registered photo. Compare perspective illustrations side by side only.
 
 ## Organisation and operator work
 

@@ -100,5 +100,13 @@ export async function ownerMap(media: ConnectorMedia, uid: string, raw: unknown)
   const { id } = z.object({ id: revision }).strict().parse(raw);
   const m = await savedMap(media.store, uid, id);
   if (!(await media.store.sites(uid)).some((s) => s.id === m.siteId)) fail('Garden unavailable.', 404);
-  return mapLink(media, uid, id);
+  const details = await mapLink(media, uid, id);
+  // Only the signed-in owner can request the extra photo layer. An MCP grant
+  // to a single sheet does not need the full design over the original photo.
+  if (!m.reference) return details;
+  const cap = secret();
+  await media.store.put('downloads', cap, {
+    mapId: id, uid, reference: true, expiresAt: Date.now() + 300_000,
+  });
+  return { ...details, referenceUrl: media.transferOrigin + '/download/' + cap };
 }

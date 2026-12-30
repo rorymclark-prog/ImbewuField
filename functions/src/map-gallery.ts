@@ -59,6 +59,7 @@ export function galleryMetadata(
     designRevision,
     imagery,
     imageDigest,
+    ...(q.reference ? { reference: q.reference } : {}),
     style,
     view,
     engine,
