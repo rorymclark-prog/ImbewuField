@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import AiPageReview from './AiPageReview';
-import { aiPageSpec, assertPageContract, pageExtent, pageShapeChanged } from '@/lib/ai-page';
+import { PAGE_MARKER, aiPageSpec, assertPageContract, pageExtent, pageShapeChanged } from '@/lib/ai-page';
 import { resolveBaseLayers } from '@/lib/base-layers';
 
 // Design Studio final plan-sheet renderer. The model may paint background texture, but
@@ -15293,7 +15293,7 @@ export default function DesignGlossy({
         releaseCanvas(board); releaseImageSource(designImage);
         if (photo) releaseImageSource(photo);
       }
-      const prompt = buildObliquePrompt({ style, terrain, roofBrief: obliqueRoofBrief(roofs), hasPhoto: Boolean(p.frame.satDataUrl),
+      const prompt = PAGE_MARKER + '\n' + buildObliquePrompt({ style, terrain, roofBrief: obliqueRoofBrief(roofs), hasPhoto: Boolean(p.frame.satDataUrl),
         elements: producerElementsText(p.state, p.refLayers, 'all', false),
         designBrief: [
           buildDesignBrief(p.state, p.refLayers, frozen.placeName, frozen.site),
@@ -15302,11 +15302,13 @@ export default function DesignGlossy({
           obliqueAnchorBrief(anchors),
         ].filter(Boolean).join('\n'),
       });
+      // Dropping the end of the inventory can leave the model drawing a partial key.
+      if (prompt.length > 16000) throw new UserFacingError('Too many details for one angled page. No AI render was requested.');
       const jobId = await enqueueRenderJobCapped({
         siteId: frozen.state.siteId, style: obliqueJobStyle(style), engine: queueEngine, quality,
-        sceneSnapshot, attemptId: crypto.randomUUID(), outputMode: 'hybrid',
+        sceneSnapshot, attemptId: crypto.randomUUID(),
         sheets: [{ key: 'all', label: 'Oblique design view', prompt, compositeDataUrl,
-          geometryLock: false, showcase: false, resultKind: 'hybrid' }],
+          geometryLock: false, showcase: true, resultKind: 'ai-page' }],
       });
       persistJobId(frozen.state.siteId, jobId);
       setQueueJobId(jobId);
@@ -16146,8 +16148,8 @@ export default function DesignGlossy({
               if (settingsMessage) break;
               const obliqueStyle = obliqueStyleFromJob(job.style);
               if (isObliqueJobStyle(job.style) && (!obliqueStyle || sheet.key !== 'all'
-                || sheet.geometryLock !== false || sheet.showcase !== false || sheet.resultKind !== 'hybrid'
-                || sheet.protectMaskPath || outputMode !== 'hybrid')) {
+                || (sheet.resultKind !== 'ai-page' && (sheet.geometryLock !== false || sheet.showcase !== false
+                  || sheet.resultKind !== 'hybrid' || sheet.protectMaskPath || outputMode !== 'hybrid')))) {
                 throw new UserFacingError('This oblique job has incompatible view settings. Its original artwork is retained.');
               }
               const auditContext = {
@@ -16294,6 +16296,7 @@ export default function DesignGlossy({
                 assembled.add(sheet.key);
                 continue;
               }
+              // Only older perspective jobs omitted their key and still need a presentation sheet.
               if (obliqueStyle) {
                 // Perspective artwork has no top-down pixel correspondence. Restoring the
                 // overhead photograph, boundary or labels here would cut it into ghost strips.
@@ -16895,14 +16898,16 @@ export default function DesignGlossy({
       throw new Error('Reopen the illustration for the active farm and account.');
     }
   };
+  const wholePageComparison = comparisonItem?.resultKind === 'ai-illustrated' && comparisonItem.showcase === true;
   const compareButton = comparisonItem && ['hybrid', 'ai-polished', 'ai-illustrated'].includes(comparisonItem.resultKind) ? (
     <SavedPlanComparison key={`${comparisonOwner}:${comparisonSample}:${gallerySiteId}:${comparisonItem.id}`}
       loadIllustration={() => {checkReviewOwner(); return resolveGalleryImage(comparisonItem);}}
       review={{
         pins: () => {checkReviewOwner(); return editSheetPins(comparisonItem.id, gallerySiteId);},
         save: change => {checkReviewOwner(); return editSheetPins(comparisonItem.id, gallerySiteId, change);},
-        renderLabel: !aiRenderOn || gallerySiteId !== state.siteId ? 'Open the farm with AI access to render a corrected illustration.' : `${selectedEngineLabel} · ${quality} quality`,
-        render: aiRenderOn && gallerySiteId === state.siteId ? async (selected, illustration) => {
+        renderLabel: wholePageComparison ? 'Save notes here. To redraw a complete page, review the plan in Studio.' :
+          !aiRenderOn || gallerySiteId !== state.siteId ? 'Open the farm with AI access to render a corrected illustration.' : `${selectedEngineLabel} · ${quality} quality`,
+        render: !wholePageComparison && aiRenderOn && gallerySiteId === state.siteId ? async (selected, illustration) => {
           if (startingCorrection.current || loading || queueJobId) throw new Error('Wait for the active render to finish.');
           const item = comparisonItem, owner = renderUser?.uid;
           const stillHere = () => !!owner && activeAccountUid() === owner && !isSampleMode() && gallerySiteIdRef.current === gallerySiteId;
@@ -17969,7 +17974,7 @@ export default function DesignGlossy({
             >
               <span lang={aiView === 'oblique' ? 'en' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{resultImage ? <RefreshCw size={16} /> : <Gem size={16} />} {aiView === 'oblique' ? 'Generate oblique view' : 'AI-generated map'}</span>
               <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.72, textAlign: 'center' }}>
-                {aiView === 'oblique' ? 'Whole design · 1 paid AI render · saved illustration' : 'Whole page with AI legend · preview before paying'}
+                {aiView === 'oblique' ? 'Whole design and AI legend · 1 paid render' : 'Whole page with AI legend · preview before paying'}
               </span>
             </button>)}
             </>
@@ -18031,7 +18036,7 @@ export default function DesignGlossy({
               {t('designGlossyHowFinishesWork')}
             </summary>
             <p style={{ margin: '0 0 10px', fontSize: 12.5, lineHeight: 1.45 }}>
-              {aiRenderOn ? aiView === 'oblique' ? <span lang="en">{OBLIQUE_REVIEW_NOTICE} One paid render creates the whole view; Exact Canvas remains the measured top-down drawing.</span> : <>The exact plan is free. AI draws the complete sheet including text and key. Check counts, positions and units against the reference.
+              {aiRenderOn ? aiView === 'oblique' ? <span lang="en">AI draws the angled view, labels and legend together. It is not to scale. Check hidden features and positions on the exact plan.</span> : <>The exact plan is free. AI draws the complete sheet including text and key. Check counts, positions and units against the reference.
               </> : t('designGlossyExactFootnote')}
             </p>
           </details>

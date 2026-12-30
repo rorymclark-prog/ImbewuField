@@ -264,6 +264,8 @@ test('oblique instructions request one angled image using layout, photo and hone
   for (const style of Object.keys(STYLE_LINES) as StylePreset[]) {
     const prompt = buildObliquePrompt({ style, hasPhoto: true, terrain: obliqueTerrainEvidence(contourLines, site),
       elements: 'Two existing tanks', designBrief: 'Nine planned beds' });
+    assert.match(prompt, /entire finished page.*labels.*legend/);
+    assert.doesNotMatch(prompt, /app adds|Draw only the artwork/);
     assert.match(prompt, /ONE finished oblique/);
     assert.match(prompt, /south.*looking north/);
     assert.match(prompt, /Two existing tanks/);
@@ -297,7 +299,7 @@ test('an oblique job can resume through the existing owner-bound frozen scene an
     compositeDataUrl: 'data:image/png;base64,iVBORw0KGgo=', geometryLock: false, showcase: false, resultKind: 'hybrid' }]), null);
 });
 
-test('the oblique UI uses one guarded paid queue call and the saved raw-input gate before a perspective finisher', () => {
+test('new angled views draw their own key in one paid call while older jobs keep their perspective finisher', () => {
   const source = readFileSync(new URL('../components/design/DesignGlossy.tsx', import.meta.url), 'utf8');
   const start = source.indexOf('const generateObliqueViaQueue = useCallback(');
   const callback = source.slice(start, source.indexOf('\n  }, [', start));
@@ -308,6 +310,13 @@ test('the oblique UI uses one guarded paid queue call and the saved raw-input ga
   assert.match(callback, /decodeRenderSceneSnapshot/);
   assert.match(callback, /fetchSheetContours/);
   assert.match(callback, /paintObliqueReferenceBoard/);
+  assert.match(callback, /PAGE_MARKER \+ '\\n' \+ buildObliquePrompt/);
+  assert.match(callback, /geometryLock: false, showcase: true, resultKind: 'ai-page'/);
+  assert.doesNotMatch(callback, /outputMode: 'hybrid'/);
+  const page = source.indexOf("if (sheet.resultKind === 'ai-page')");
+  const legacy = source.indexOf('if (obliqueStyle) {');
+  assert.ok(page > 0 && legacy > page);
+  assert.match(source.slice(page, legacy).replace(/\n/g, " "), /assertPageContract.*?pushGalleryRef\.current.*?, raw,.*?assembled\.add\(sheet\.key\);\s*continue;/);
   assert.match(source, /aiView === 'oblique' \? generateObliqueViaQueue\(\) : setPageReview\('one'\)/);
   const finisher = source.indexOf('if (obliqueStyle) {');
   assert.ok(source.lastIndexOf('await fetchRenderOutput(sheet.inputPath)', finisher) > 0);
