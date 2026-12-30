@@ -13329,7 +13329,7 @@ export default function DesignGlossy({
   // exactly what the r-token exists to prevent.
   const underlaySuffix = (historicalActive ? `:${availableHistoricalBaseline!.id}` : underlayCacheSuffix(underlay, frameProp))
     + ((sheetHasPlantCodes || (historicalActive && selectedSheet && 'exact' in selectedSheet && selectedSheet.exact==='base')) ? labelModeCacheSuffix(labelMode) : '')
-    + `:${SHEET_RENDER_RECIPE}:fit-content`
+    + `:${SHEET_RENDER_RECIPE}`
     // A sheet drawn at SCALE 3 is a different picture from the same sheet at 2 — re-serving a
     // 1920px cache under a High setting would look like the setting did nothing (the exact
     // "code change looks like it did nothing" trap the r-token note above describes). EMPTY at
@@ -15713,16 +15713,16 @@ export default function DesignGlossy({
 
   // One explicit rerun path for the visible refresh button and the main CTA.
   const runCurrentSheet = useCallback(() => {
-    // A refresh or a restored style selection must also go through review.
-    // Saved jobs have their own recovery path and never enqueue from here.
-    if (!isExactRender && selectedSheet) {
-      setPageReview('one');
-      return;
-    }
     // A selected saved row otherwise keeps winning the preview after a new image is made.
     // Mark the intent too, so late gallery metadata cannot reopen that historical row.
     autoPreviewHandledKeyRef.current = `${gallerySiteId}:${selectedNo}`;
     setGalleryViewId(null);
+    // A refresh or a restored style selection must also go through review.
+    // Saved jobs have their own recovery path and never enqueue from here.
+    if (selectedSheet && !isExactRender) {
+      setPageReview('one');
+      return;
+    }
     // Cross-check against the single routing authority (lib/sheet-render-route.ts): the dispatch
     // below must never independently drift from what sheetRenderRoute computes for the SAME
     // sheet+style — the exact drift pattern that has bitten repeatedly (see that file's header,
