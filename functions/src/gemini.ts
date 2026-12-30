@@ -2,14 +2,8 @@ import { PNG } from 'pngjs';
 import { DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS, GEMINI_PNG_OUTPUT, type GeminiImageModel } from '../../lib/ai-render/model';
 import { pngDims } from './image-dimensions';
 
-const MAX_RETRIES = 3;
-const MAX_429_RETRIES = 8;
 const ATTEMPT_TIMEOUT_MS = 60000;
 const MAX_MAP_PIXELS = 16 * 1024 * 1024;
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 // Keep size, aspect and encoding together in the generateContent responseFormat
 // for Nano Banana 3. Other models use the older imageConfig string values.
@@ -105,10 +99,10 @@ export async function geminiEdit(
   key: string,
   imageB64: string,
   prompt: string,
-  attempt = 0,
+  _attempt = 0,
   model: GeminiImageModel = DEFAULT_GEMINI_IMAGE_MODEL,
   imageConfig?: { aspectRatio?: string; imageSize?: string },
-  // Set once we have proof this key/model rejects imageConfig — see the catch below.
+  // Kept for the existing caller signature; the configured request is never silently retried.
   dropImageConfig = false,
   review?: Buffer,
 ): Promise<string> {
@@ -161,37 +155,16 @@ export async function geminiEdit(
     });
   } catch (e) {
     clearTimeout(timer);
-    if (attempt < MAX_RETRIES) {
-      await sleep(1500 * (attempt + 1));
-      return geminiEdit(key, imageB64, prompt, attempt + 1, model, imageConfig, dropImageConfig, review);
-    }
-    throw new Error(`gemini network/abort: ${String(e)}`);
+    // An ambiguous transport failure may already have incurred a charge.
+    throw new Error(`gemini network/abort: ${String(e)}. No automatic retry; check the provider outcome before a new request.`);
   }
   clearTimeout(timer);
 
-  if (res.status === 429 && attempt < MAX_429_RETRIES) {
-    const ra = Number(res.headers.get('retry-after'));
-    const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 30_000 + Math.floor(Math.random() * 15_000);
-    await sleep(wait);
-    // Transient failures must not silently change the sheet's aspect ratio or paid resolution,
-    // nor reintroduce a config field this model has already rejected.
-    return geminiEdit(key, imageB64, prompt, attempt + 1, model, imageConfig, dropImageConfig, review);
-  }
-  if (res.status >= 500 && attempt < MAX_RETRIES) {
-    await sleep(2000 * (attempt + 1));
-    return geminiEdit(key, imageB64, prompt, attempt + 1, model, imageConfig, dropImageConfig, review);
-  }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    // The legacy Flash imageConfig escape hatch. If this key or model does not know the field, the request
-    // 400s naming it — retry once without, so asking for parity can never cost us the render
-    // that already worked. Any other 400 is a real error and still throws.
-    if (model === 'flash' && res.status === 400 && imageConfig && !dropImageConfig && /imageConfig|aspectRatio|imageSize|image_config/i.test(detail)) {
-      return geminiEdit(key, imageB64, prompt, attempt, model, imageConfig, true, review);
-    }
     throw new Error(`Gemini ${res.status}: ${detail.slice(0, 200)}`);
   }
-  
+
   const data = await res.json() as any;
   const parts = data?.candidates?.[0]?.content?.parts;
   const imagePart = parts?.find((p: any) => !p.thought && p.inlineData?.mimeType?.startsWith('image/'));

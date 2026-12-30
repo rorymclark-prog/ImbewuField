@@ -3,6 +3,10 @@
   "status": "Unreviewed machine drafts; no fluent-speaker review. Existing UI words retain their existing review status.",
   "sources": [
     {
+      "file": "app/map-review/layout.tsx",
+      "english": "Review AI maps"
+    },
+    {
       "file": "app/invoice/layout.tsx",
       "english": "Invoice — ImbewuField"
     },
@@ -570,6 +574,13 @@
     }
   ],
   "entries": [
+    {
+      "english": "Review AI maps",
+      "zu": "Hlola amamephu e-AI",
+      "st": "Hlahloba dimmapa tsa AI",
+      "ts": "Kambela mimepe ya AI",
+      "ve": "Ṱolani mapa a AI"
+    },
     {
       "english": "Country evidence review — ImbewuField",
       "zu": "Ukubuyekeza ubufakazi bamazwe — ImbewuField",

@@ -308,7 +308,7 @@ test('the oblique UI uses one guarded paid queue call and the saved raw-input ga
   assert.match(callback, /decodeRenderSceneSnapshot/);
   assert.match(callback, /fetchSheetContours/);
   assert.match(callback, /paintObliqueReferenceBoard/);
-  assert.match(source, /aiView === 'oblique' \? generateObliqueViaQueue\(\) : runLockedPolishFlow\('hybrid'\)/);
+  assert.match(source, /aiView === 'oblique' \? generateObliqueViaQueue\(\) : setPageReview\('one'\)/);
   const finisher = source.indexOf('if (obliqueStyle) {');
   assert.ok(source.lastIndexOf('await fetchRenderOutput(sheet.inputPath)', finisher) > 0);
   assert.ok(source.lastIndexOf("paidRenderDecision(diff, 'hybrid')", finisher) > 0);
