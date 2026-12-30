@@ -10,9 +10,9 @@ import { frameKey } from '../lib/studio-photo-history.ts';
 const frame = { centerLng:31, centerLat:-29, zoom:18, imgW:960, imgH:640, mPerPx:0.4 };
 const siteId = 'site:-29.00000,31.00000';
 const plan = { siteId, frame, rev:1, step:'water', updatedAt:'2026-01-01', items:[], zones:[], lines:[] };
-const another = { ...plan, rev:2, zones:[{id:'zone-5', zone:5, points:[[0.1,0.1],[0.2,0.1],[0.2,0.2]]}] };
-const first = { id:'a'.repeat(64), siteId, name:'2019', rev:1 };
-const second = { id:'b'.repeat(64), siteId, name:'Future', rev:2 };
+const another = { ...plan, frame:{...frame, zoom:19, mPerPx:0.2}, rev:2, zones:[{id:'zone-5', zone:5, points:[[0.1,0.1],[0.2,0.1],[0.2,0.2]]}] };
+const first = { id:'a'.repeat(64), siteId, name:'2019', rev:1, revision:'c'.repeat(64) };
+const second = { id:'b'.repeat(64), siteId, name:'Future', rev:2, revision:'d'.repeat(64) };
 
 test('switching a saved drawing keeps the original and uses read-only canvas props', async () => {
   const original = JSON.stringify(plan), calls:any[] = [], address:string[] = [];
@@ -27,6 +27,7 @@ test('switching a saved drawing keeps the original and uses read-only canvas pro
   await act(async () => { select.props.onChange({target:{value:second.id}}); });
   const canvas = renderer.root.findByType(Canvas);
   assert.equal(canvas.props.state.rev,2);
+  assert.deepEqual(canvas.props.historySession.registrationFrame, another.frame);
   assert.equal(canvas.props.state.zones[0].id,'zone-5');
   canvas.props.onChange({...another,rev:99});
   assert.equal(JSON.stringify(plan),original);

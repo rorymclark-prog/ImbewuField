@@ -89,3 +89,58 @@ test('folding a drone photo leaves its toggle against the satellite tool and the
     else Reflect.deleteProperty(globalThis, 'window');
   }
 });
+
+
+// Exercise the real history component using authenticated synthetic response
+// shapes. No original files, credentials, garden writes or network calls.
+test('a saved version selects only photos registered to its own frame and garden', async () => {
+  const React = await import('react');
+  const {act, create} = await import('react-test-renderer');
+  const {compileActualComponent} = await import('./account-ui-renderer.ts');
+  const {studioPhotos} = await import('../lib/studio-photo-history.ts');
+  const {makeMercatorProjector} = await import('../lib/studio-projection.ts');
+  const frame = {centerLat:-29,centerLng:31,zoom:18,imgW:960,imgH:640,mPerPx:0.4};
+  const working = {...frame,zoom:19,mPerPx:0.2};
+  const hash = 'f'.repeat(64);
+  const original = (siteId:string, id:string) => ({
+    siteId,id,name:'fixture_2022-06-01.png',sha256:hash,size:10,mime:'image/png',
+  });
+  const draft = (siteId:string, id:string, assetId:string, targetFrame:typeof frame) => ({
+    siteId,id,assetId,targetFrame,sourceWidth:960,sourceHeight:640,sourceSha256:hash,
+    status:'needs-visual-review',purpose:'historical-site-evidence',
+    controls:[{target:[100,100]},{target:[200,100]},{target:[100,200]}],
+    matrix:[1,0,0,1,0,0],note:'Synthetic alignment.',
+  });
+  const firstSite = 'fixture-a', otherSite = 'fixture-b';
+  const firstFlight = 'a'.repeat(64), secondFlight = 'b'.repeat(64), workingFlight = 'c'.repeat(64);
+  const registrations = [draft(firstSite,firstFlight,'a',frame),
+    draft(otherSite,secondFlight,'b',frame),draft(firstSite,workingFlight,'c',working)];
+  const assets = [original(firstSite,'a'),original(otherSite,'b'),original(firstSite,'c')];
+  for (const [site,requested,target,expected] of [
+    [firstSite,firstFlight,frame,'a'], [otherSite,secondFlight,frame,'b'],
+    [firstSite,secondFlight,frame,null], [firstSite,firstFlight,working,null],
+    // The existing working viewer must still validate against the server frame.
+    [firstSite,workingFlight,undefined,'c'],
+  ] as const) {
+    const inspected:string[] = [];
+    const scope = {React,...React,photoViewKey,readPhotoView,flightLabel,studioPhotos,makeMercatorProjector,
+      ShowImage:()=>null,ImageOff:()=>null,Satellite:()=>null,ImageryChoice:()=>null,
+      window:{sessionStorage:{getItem:()=>null,setItem:()=>{}}},
+      fetch:async (url:string) => ({ok:true,json:async () => url.includes('site-registrations')
+        ? {design:{frame:working},registrations} : {assets}}),
+      verifiedOriginal:async (asset:{id:string}) => {
+        inspected.push(asset.id);
+        return new Promise<Blob>(()=>{}); // Stop before any image decoding or painting.
+      },
+    };
+    const History = compileActualComponent('components/design/PhotoHistory.tsx','PhotoHistory',scope);
+    let renderer!:ReturnType<typeof create>;
+    await act(async () => { renderer = create(React.createElement(History,{
+      user:{uid:'fixture-owner',getIdToken:async ()=>'fixture-token'},siteId:site,requested,
+      registrationFrame:target,frame:target ?? working,layer:null,comparison:{busy:false},iconTop:108,
+    })); });
+    assert.deepEqual(inspected,expected ? [expected] : []);
+    if (!expected) assert.ok(JSON.stringify(renderer.toJSON()).includes('That photo is unavailable on this map'));
+    await act(async () => renderer.unmount());
+  }
+});

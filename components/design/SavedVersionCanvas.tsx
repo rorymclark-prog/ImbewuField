@@ -82,7 +82,7 @@ export default function SavedVersionCanvas({ initial, user, flight, currentFrame
         zoneDraw={0} lineKind="swale" activeLayers={layers}
         refLayers={{boundary:[], house:[], driveway:[]}} selectedId={null} selectedIds={[]}
         onSelect={() => {}} onSelectMany={() => {}}
-        historySession={{user, siteId, requested:flight, onFlightChange: id => {
+        historySession={{user, siteId, requested:flight, registrationFrame:plan.frame, onFlightChange: id => {
           const url = new URL(window.location.href);
           if (id) url.searchParams.set('flight', id); else url.searchParams.delete('flight');
           window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);

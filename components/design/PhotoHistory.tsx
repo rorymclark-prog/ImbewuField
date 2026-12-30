@@ -12,6 +12,8 @@ export type PhotoSession = {
   user: { uid: string; getIdToken(): Promise<string> };
   siteId: string;
   requested: string;
+  // Saved versions keep the frame that their own geometry was measured in.
+  registrationFrame?: StudioFrame;
   onFlightChange?(flight: string): void;
 };
 
@@ -102,7 +104,7 @@ function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | 
 }
 
 type View = ReturnType<typeof readPhotoView>;
-function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange}: Props & {
+function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange, registrationFrame}: Props & {
   compact(status?: string): React.ReactNode;
   minimise(): void;
   view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
@@ -147,8 +149,11 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
       }
       const [drafts, originals] = await Promise.all([get('site-registrations'), get('site-assets')]);
       if (signal.aborted) return;
-      const rows = drafts.design?.frame
-        ? studioPhotos(siteId, drafts.design.frame, drafts.registrations, originals.assets)
+      // A saved version may predate a reframed working drawing. Do not silently
+      // use the working registration frame to approve or reject its photo.
+      const target = registrationFrame ?? drafts.design?.frame;
+      const rows = target
+        ? studioPhotos(siteId, target, drafts.registrations, originals.assets)
           .map(row => fitDisplay(row, display))
           .filter((row): row is HistoricalPhoto => !!row)
         : [];
@@ -161,7 +166,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
     }
     void load().catch(() => { if (!signal.aborted) setError('Could not load photo history. Check your connection and account.'); });
     return () => controller.abort();
-  }, [siteId, user, display, requested, started]);
+  }, [siteId, user, display, requested, started, registrationFrame]);
 
   useEffect(() => {
     if (!selected) return;

@@ -4549,7 +4549,8 @@ export default function DesignCanvas({
       {history && <PhotoHistory {...history} frame={frame} layer={historyLayer} comparison={comparison}
         iconTop={(onToggleAdditive && tool === 'select' ? 156 : 108) + 48}
         savedBase={basePhoto}
-        key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame)])} />}
+        key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame),
+          history.registrationFrame ? frameKey(history.registrationFrame) : null])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds
           the iOS home-indicator safe area (see app/layout.tsx's viewport-fit=cover — without
           it env() here is always 0) so this doesn't sit under/behind the gesture bar when the
