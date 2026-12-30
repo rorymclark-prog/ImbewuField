@@ -1,5 +1,7 @@
 'use client';
 
+import { Check } from 'lucide-react';
+
 import { RoofDrainage, type WaterEdit } from './RoofDrainage';
 import { drainageTargets } from '../../functions/src/connector/roof-drainage';
 import { useId, useState } from 'react';
@@ -48,7 +50,7 @@ export function AnalysisSwitches({view,change,lat,roofFrame,terrainNote,waterEdi
       {layerNames.map(key=><button type="button" key={key} aria-pressed={view[key]}
         onClick={()=>update({[key]:!view[key]})} style={{flex:1,minHeight:42,padding:'4px 7px',border:'1px solid #296350',
           borderRadius:9,background:view[key]?'#174b39':'white',color:view[key]?'white':'#153e30',fontWeight:700,fontSize:13}}>
-        {view[key]?'✓ ':''}{{sector:'Sector',water:'Water',shade:'Shade',contours:'Contours'}[key]}
+        {view[key] ? <Check aria-hidden size={14} strokeWidth={3} style={{verticalAlign:'-2px',marginRight:3}}/> : null}{{sector:'Sector',water:'Water',shade:'Shade',contours:'Contours'}[key]}
       </button>)}
     </div>
     {any && <>
