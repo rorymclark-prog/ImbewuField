@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '30 December 2026', sha: '21e9143b9', changes: [
+    'Keep Save and Cancel in view when changing garden access or editing a garden project, even with a long list or a small screen.',
+    'Read connection save confirmations and errors in dark mode.',
+    'Find Photos and Hide or Show on the left edge of your Studio map.',
+  ] },
   { when: '29 December 2026', sha: '9b661919f', changes: [
     'See who gets your copy, even on a small screen or in dark mode.',
     'Wide tables show each value with its heading on your phone.',
