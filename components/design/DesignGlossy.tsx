@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import AiPageReview from './AiPageReview';
-import { aiPageSpec, assertPageContract, pageExtent } from '@/lib/ai-page';
+import { aiPageSpec, assertPageContract, pageExtent, pageShapeChanged } from '@/lib/ai-page';
 import { resolveBaseLayers } from '@/lib/base-layers';
 
 // Design Studio final plan-sheet renderer. The model may paint background texture, but
@@ -15713,6 +15713,12 @@ export default function DesignGlossy({
 
   // One explicit rerun path for the visible refresh button and the main CTA.
   const runCurrentSheet = useCallback(() => {
+    // A refresh or a restored style selection must also go through review.
+    // Saved jobs have their own recovery path and never enqueue from here.
+    if (!isExactRender && selectedSheet) {
+      setPageReview('one');
+      return;
+    }
     // A selected saved row otherwise keeps winning the preview after a new image is made.
     // Mark the intent too, so late gallery metadata cannot reopen that historical row.
     autoPreviewHandledKeyRef.current = `${gallerySiteId}:${selectedNo}`;
@@ -16132,11 +16138,12 @@ export default function DesignGlossy({
                 assertPageContract(sheet);
                 const audit = { ...auditContext, checkPhase: 'raw' as const, at: new Date().toISOString(),
                   sheetKey: sheet.key, stage: 'ai-page' as const, outputMode: 'ai-page' as const, style: styleKey };
+                let differentShape = false;
                 try {
                   const before = await loadImage(sourceImage);
                   try {
                     const after = await loadImage(raw);
-                    try { assertMatchingImageAspects(before, after); } finally { releaseImageSource(after); }
+                    try { differentShape = pageShapeChanged(before, after); } finally { releaseImageSource(after); }
                   } finally { releaseImageSource(before); }
                   const diff = await measureRenderDifference(sourceImage, raw, undefined);
                   if (!active) return;
@@ -16151,7 +16158,8 @@ export default function DesignGlossy({
                   throw error;
                 }
                 lastAssembledGalleryId = pushGalleryRef.current(
-                  sheet.label + ' · AI-generated page · check legend and positions', raw,
+                  sheet.label + (differentShape ? ' · AI page proportions changed · check edges and legend'
+                    : ' · AI-generated page · check legend and positions'), raw,
                   { resultKind: 'ai-illustrated', provider: attribution.gallery, model: job.model,
                     geometryLock: false, showcase: true, underlay: frozenScene.underlay, ...auditContext,
                     validationStatus: 'needs-review', rawOutputPath: sheet.outputPath },

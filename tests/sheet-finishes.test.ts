@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { aiPageSpec, assertPageContract, baseCandidates, withBaseLandmarks, pageExtent } from '../lib/ai-page.ts';
+import { aiPageSpec, assertPageContract, baseCandidates, withBaseLandmarks, pageExtent, pageShapeChanged } from '../lib/ai-page.ts';
+import { calculateBoundaryPresentationLayout } from '../lib/reference-presentation.ts';
 import { balancedLegendColumnRanges } from '../lib/sheet-legend-layout.ts';
 import { workerRenderJobContractError } from '../functions/src/render-job-contract.ts';
 import type { DesignCanvasState } from '../lib/design-canvas.ts';
@@ -50,9 +51,9 @@ test('a resumed page goes straight to the gallery after validation with no app o
   assert.match(branch, /assertPageContract\(sheet\)/);
   assert.match(branch, /measureRenderDifference\(sourceImage, raw/);
   assert.match(branch, /diff.verdict !== 'redrawn'/);
-  assert.match(branch, /pushGalleryRef\.current\([\s\S]*positions', raw,/);
+  assert.match(branch, /pushGalleryRef\.current\([\s\S]*positions'\), raw,/);
   assert.match(branch, /assembled.add\(sheet.key\);\s*continue;/);
-  assert.doesNotMatch(branch, /composeStyleSheet|finishRef|restoreProtectedPixels|burnOverlay/);
+  assert.doesNotMatch(branch, /composeStyleSheet|finishRef|restoreProtectedPixels|burnOverlay|assertMatchingImageAspects|registerOpenAiMapOutput/);
 });
 
 test('shelving never hides a sheet a farmer has already paid for', () => {
@@ -128,6 +129,12 @@ test('include only approved landmarks from the same garden and frame, without re
 test('open fence ends and the rotated shed determine the fit without a boundary', () => {
   const plan = garden('fit');
   const points = pageExtent(plan,plan.frame,{boundary:[],house:[],driveway:[]},()=>undefined);
+  const layout = calculateBoundaryPresentationLayout(points,plan.frame);
+  assert.ok(layout && layout.cropWidth < 0.7);
+  for (const [x,y] of points) {
+    assert.ok(x >= layout.cropX && x <= layout.cropX + layout.cropWidth);
+    assert.ok(y >= layout.cropY && y <= layout.cropY + layout.cropHeight);
+  }
   assert.deepEqual(points, [[0.35,0.38],[0.65,0.38],[0.49,0.45],[0.51,0.55]]);
 });
 
@@ -152,4 +159,11 @@ test('both workers accept whole AI pages and reject masks, corrections and geome
       assert.throws(()=>assertPageContract({...sheet,...invalid}));
     }
   }
+});
+
+test('provider rounding is fine and a changed page shape is marked for review', () => {
+  const before = {width:1920,height:1358};
+  assert.equal(pageShapeChanged(before,{width:1536,height:1088}),false);
+  assert.equal(pageShapeChanged(before,{width:1024,height:1024}),true);
+  assert.throws(()=>pageShapeChanged(before,{width:0,height:512}));
 });

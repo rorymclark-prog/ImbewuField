@@ -111,3 +111,15 @@ export function assertPageContract(sheet: {
     throw Error('This AI page has incompatible settings. The original artwork has been retained.');
   }
 }
+
+// A complete illustration needs no pixel registration. Providers round their
+// native dimensions differently. Flag a different page shape for inspection
+// without cropping the key or discarding a paid original.
+export function pageShapeChanged(source: {width:number; height:number}, result: {width:number; height:number}) {
+  if (![source.width, source.height, result.width, result.height].every(n=>Number.isSafeInteger(n) && n>0)) {
+    throw Error('Could not read the AI page dimensions.');
+  }
+  const a = source.width / source.height;
+  const b = result.width / result.height;
+  return Math.abs(a-b) / Math.max(a,b) > 0.02;
+}
