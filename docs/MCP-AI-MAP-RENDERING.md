@@ -6,7 +6,46 @@ The existing Studio pipeline builds exact composites, protection masks, prompts 
 
 This change records worker-only artwork evidence separately from the browser-created job, with hashes of the checked input, output and optional mask. It checks both engines' PNGs on a common bounded raster (including different provider output resolutions), using the existing pixel difference decision. An unchanged, tinted, erased or unregistrable response cannot enter the ordinary done/assembly path. The current final composition and geometry protections remain necessary. `inspect_render_artwork` provides a no-generation check and optional resized raw image for older retained PNG jobs, only after account/site access checks. It does not claim that a finished gallery artifact exists. The worker now dispatches at most once per sheet: network, timeouts, 429, 5xx and unsupported provider settings are terminal rather than silently buying another image. Existing worker claims and quota/consent checks remain in force.
 
-## Remaining required implementation (do not represent as shipped)
+## Prepared Studio sheets on this branch
+
+The signed-in owner can prepare a set in Studio without calling a provider. The
+existing exact renderer runs once for every populated layer, including the base
+and sector sheets. PNGs are uploaded to the owner's private render directory.
+The pack records the source image digest, frozen Studio scene revision, view,
+style and each sheet digest. It does not update the drawing. A prepared set
+survives later edits. It is not a request to render the newest revision.
+
+Use `list_map_packs`, then `preview_map_batch` for one model and tier at a time.
+The signed-in owner reviews a price ceiling at the private approval link.
+A design grant cannot issue that approval. Only then can `submit_map_batch`
+queue the original selection. A quote expires within 30 minutes. Replay returns
+the original jobs. A second quote for overlapping sheets of the same pack,
+engine and tier cannot create a second charge. An intentional new attempt
+needs a fresh set and approval. The existing worker enforces quotas at claim
+time, so competing work can still exhaust quota between preview and dispatch.
+
+No prices are seeded. A trusted operator must maintain
+`app_config/renders.mapRates[engine][quality]` with the exact `model`,
+`estimateMicros` and `ceilingMicros` (positive integer millionths of a US dollar
+per sheet including input and output), and `validUntil` (Unix milliseconds).
+Until an enforceable all-in ceiling is established leave the rate absent.
+No estimate alone authorises spending. Before enabling, verify both provider
+contracts and ensure the service absorbs any excess above its quoted ceiling.
+
+A successful background job produces a **paired review PNG**. It preserves
+the exact Studio panel byte-for-byte at the pixel level, and presents the
+illustration separately. This does not certify the AI panel as a factual plan.
+`list_finished_maps` and `get_finished_map` expose the private record. The
+latter accepts `preview` and `compareWithMapId` for the same source. Download
+links expire in five minutes. Storage paths and permanent tokens are not
+returned. Screen and visual verification are separate release checks.
+
+## Original acceptance criteria and remaining release checks
+
+The server does not yet prepare a new revision without Studio, reproduce the
+full Studio hybrid compositor, or draw an independent registered photo layer
+in comparison. Do not enable billing or release until these limitations and the
+following checks have been reviewed.
 
 1. Extract the browser-only scene preparation and finishing code from `DesignGlossy` into a shared, deterministic and server-runnable renderer. Compare all nine sheets across registered drone, satellite and paper, top-down and supported oblique styles. Preserve each exact version's geometry, original photo registration, measured feature quantities and names. Do not silently substitute the connector's different free JPEG renderer for Studio's provider input or final compositor.
 2. Add server-owned preview/submit receipts with a frozen revision and asset hashes, immutable exact sheet selection, provider/model, tier, style, view, expected call count, currency and an upper spend limit derived from maintained provider pricing. Quotas currently allow at most five sheets per job and eight per ordinary account per day; a nine-sheet approval must not bypass either. A batch that cannot be executed under current limits must be rejected or explicitly split with its actual charge/count shown. One approval must be bound to one exact receipt, current grant, site and revision. Recheck permissions, personal preference, engine consent, kill switch, quota and expiry at dispatch. Atomically claim a receipt and each attempt, and never retry an ambiguous provider outcome. Keep approval and spending authority separate from ordinary garden-edit access.

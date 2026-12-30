@@ -75,3 +75,40 @@ test('inspection rechecks garden access and derives every private artifact path 
   await assert.rejects(inspectRenderArtwork(store,ctx(owner),jobId,'planting'),/Only retained PNG/);
   assert.equal(reads.length,2);
 });
+
+import { approvalDigest, checkApproval, mapModel, quoteMaps } from '../functions/src/map-batch.ts';
+import { assertBatchCapacity } from '../functions/src/render-quotas.ts';
+import { RENDER_SHEET_KEYS } from '../functions/src/render-job-contract.ts';
+
+const samplePack = {
+  siteId:'garden-a', packId:'prepared', designRevision:'a'.repeat(64), style:'precision_atlas',
+  imagery:'photo', imageDigest:'b'.repeat(64), view:'overhead' as const,
+  sheets:RENDER_SHEET_KEYS.map(key=>({key,sha256:'c'.repeat(64)})),
+};
+const rate = {model:mapModel('gemini','high'), estimateMicros:10, ceilingMicros:20, validUntil:100};
+test('one quote counts every distinct sheet, respects worker limits and fails closed before any spend',()=>{
+  const keys=[...RENDER_SHEET_KEYS];
+  const q=quoteMaps(samplePack,keys,'gemini','high',rate,1);
+  assert.deepEqual(q.jobs.map(j=>j.length),[5,4]);
+  assert.equal(q.ceilingMicros,180);
+  assert.throws(()=>assertBatchCapacity('ordinary',q.count,q.jobs.length,{},0),/quota/);
+  assert.throws(()=>assertBatchCapacity('ordinary',2,1,{sheets:7},0),/quota/);
+  assert.throws(()=>assertBatchCapacity('ordinary',1,1,{},4,4),/quota/);
+  assert.doesNotThrow(()=>assertBatchCapacity('ordinary',3,1,{},0));
+  for (const tariff of [undefined,{...rate,validUntil:1},{...rate,ceilingMicros:0},{...rate,model:'other'}])
+    assert.throws(()=>quoteMaps(samplePack,keys,'gemini','high',tariff,1));
+  assert.throws(()=>quoteMaps(samplePack,['water','water'],'gemini','high',rate,1));
+});
+test('spending approval cannot transfer to another account, grant, sheet, engine, revision or image',()=>{
+  const q=quoteMaps(samplePack,['water'],'gemini','high',rate,1);
+  const id=approvalDigest('a','g',q,80);
+  const valid=(digest:string,limit=20,now=2)=>checkApproval(q,digest,id,limit,80,now);
+  valid(id);
+  assert.throws(()=>valid(id,19));
+  assert.throws(()=>valid(id,20,80));
+  assert.throws(()=>valid(approvalDigest('b','g',q,80)));
+  assert.throws(()=>valid(approvalDigest('a','g2',q,80)));
+  for (const changed of [{siteId:'garden-b'},{engine:'openai' as const},{style:'watercolour'},
+    {sheets:[samplePack.sheets[0]]},{imageDigest:'new'},{designRevision:'other'},{ceilingMicros:21}])
+    assert.throws(()=>valid(approvalDigest('a','g',{...q,...changed},80)));
+});

@@ -1,3 +1,5 @@
+import { getAuth } from 'firebase-admin/auth';
+import { savedMap, galleryPath } from './map-library';
 import { readChatFile } from './chat-file';
 import { ConnectorStorage, type Context } from './storage';
 import { fail, hash, identifier, originalType, provenance, secret } from './policy';
@@ -148,6 +150,19 @@ export class ConnectorMedia {
   async readDownload(cap: string) {
     const d = await this.store.get('downloads', identifier(cap));
     if (!d || d.expiresAt <= Date.now()) fail('Download expired. Request a new attachment link.', 410);
+    if (d.mapId) {
+      const m = await savedMap(this.store,d.uid,d.mapId);
+      if (d.grantId) {
+        const c = await this.store.context(d.grantId);
+        if (c.grant.uid!==d.uid || !c.grant.scopes.includes('field:read')) fail('Map access withdrawn.',403);
+        await this.store.requireSite(c,m.siteId);
+      } else {
+        const user = await getAuth().getUser(d.uid);
+        if (user.disabled || Date.parse(user.tokensValidAfterTime??'')>d.expiresAt-300_000 ||
+          !(await this.store.sites(d.uid)).some(s=>s.id===m.siteId)) fail('Map unavailable.',403);
+      }
+      return {metadata:m,file:this.store.bucket().file(galleryPath(d.uid,d.mapId))};
+    }
     const c = await this.store.context(d.grantId);
     const a = await this.asset(c, d.assetId);
     return { metadata: a, file: this.store.bucket().file(a.path) };

@@ -1,4 +1,6 @@
 import { handleCropProposals } from './crop-proposals';
+import { savePack, reviewBatch } from './map-batches';
+import { ownerMap } from './map-library';
 import { handleStudioMaps } from './studio-maps';
 import { deviceShare } from './device-share';
 import { changeGardens,listProjects,listSurveyRenewals,saveProject,switchGardenAccess,takeGardenChallenge } from './garden-access';
@@ -50,6 +52,15 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   app.post('/crop-proposals', asyncRoute(async (req, res) => {
     const user = await signedIn(req);
     res.json(await handleCropProposals(store, user.uid, req.body));
+  }));
+  app.post('/map-pack', asyncRoute(async (req,res) => {
+    res.json(await savePack(store,(await signedIn(req)).uid,req.body));
+  }));
+  app.post('/map-review', asyncRoute(async (req,res) => {
+    res.json(await reviewBatch(store,(await signedIn(req)).uid,req.body));
+  }));
+  app.post('/map-gallery', asyncRoute(async (req,res) => {
+    res.json(await ownerMap(media,(await signedIn(req)).uid,req.body));
   }));
   app.post('/studio-maps', asyncRoute(async (req, res) => {
     const user = await signedIn(req);

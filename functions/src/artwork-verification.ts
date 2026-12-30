@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 // Studio compositor still has to restore the authoritative overlays and check the result.
 export type ArtworkStatus = 'redrawn' | 'unchanged' | 'filtered-only' | 'rejected';
 export interface ArtworkEvidence {
+  verifiedMapId?: string;
   status: ArtworkStatus;
   reason: string | null;
   difference?: DifferenceReport;

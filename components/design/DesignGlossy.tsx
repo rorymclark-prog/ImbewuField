@@ -62,6 +62,7 @@ import {
   geminiModelForQuality, OPENAI_MAP_MODEL_LABEL, openAiMapModelLabel,
 } from '@/lib/ai-render/model';
 import { enqueueRenderJob, mapSerially, subscribeRenderJob, fetchRenderOutput, fetchRenderJobScene, qualityCacheSuffix, recordResumeAttempt, clearResumeAttempts, resumeAttemptsExhausted, renderJobAttribution, type RenderQuality } from '@/lib/render-jobs';
+import { prepareMapPack } from '@/lib/prepare-map-pack';
 import { createRenderSceneSnapshot, decodeRenderSceneSnapshot, type RenderSceneSnapshot } from '@/lib/render-scene';
 import { buildObliquePrompt, obliqueAnchors, obliqueAnchorBrief, obliqueRoofGuides, obliqueRoofBrief, isObliqueJobStyle, obliqueJobStyle, obliqueStyleFromJob, obliqueStyleDescription, obliqueTerrainEvidence, paintObliqueReferenceBoard, OBLIQUE_BOARD, OBLIQUE_REVIEW_NOTICE, type AiMapView } from '@/lib/oblique-render';
 import type { RenderEngine } from '@/lib/render-job-contract';
@@ -7525,6 +7526,13 @@ async function composeHistoricalBaseSheet(baseImage:string|null,state:DesignCanv
     {sheetNumber:'01',legendRows,aiArtwork,styleKey,imageAttribution:'Historic drone photograph: Imbewu project archive.',footerHeading:'HISTORICAL PHOTO',footerText:[baseline.provenance,baseline.alignment,baseline.coverage].join('\n'),footerBox:true});
 }
 
+function mappedBuildingName(state: DesignCanvasState, ring: Array<[number, number]>) {
+  // Promotion to the reference layer suppresses a duplicate zone label.
+  // Carry its authored name through the same footprint match.
+  return state.zones.find(zone => zone.feature === 'house' && zone.points.length >= 3 &&
+    sameFootprint(zone.points, ring))?.name?.trim() || 'Building';
+}
+
 export async function buildBlueprintBaseMap(
   state: DesignCanvasState,
   frame: CanvasFrame,
@@ -7625,7 +7633,7 @@ export async function buildBlueprintBaseMap(
     const pts = renderRefLayers.house;
     extraRows.push({
       id: 'reflayer-house',
-      text: GROUND_FEATURES.house.label.toUpperCase(),
+      text: mappedBuildingName(renderState, renderRefLayers.house).toUpperCase(),
       cx: (pts.reduce((s, p) => s + p[0], 0) / pts.length) * W,
       cy: (pts.reduce((s, p) => s + p[1], 0) / pts.length) * H,
     });
@@ -7648,7 +7656,7 @@ export async function buildBlueprintBaseMap(
     kind: 'ground',
   }));
   if (renderRefLayers.house.length >= 3) {
-    legendRows.unshift({ swatch: '#3E4648', text: 'House / building', kind: 'surface' });
+    legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house), kind: 'surface' });
   }
   if (renderRefLayers.driveway.length >= 2) {
     legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
@@ -9830,7 +9838,7 @@ function drawSectorContextLabels(
   const labels: Array<{ text: string; x: number; y: number; area: number }> = [];
   if (refLayers.house.length >= 3) {
     const [x, y] = centroidOf(refLayers.house);
-    labels.push({ text: 'HOUSE', x: x * W, y: y * H, area: 10 });
+    labels.push({ text: mappedBuildingName(state, refLayers.house).toUpperCase(), x: x * W, y: y * H, area: 10 });
   }
   if (refLayers.driveway.length >= 2) {
     const [x, y] = centroidOf(refLayers.driveway);
@@ -14233,13 +14241,14 @@ export default function DesignGlossy({
   // Implementation & phasing sheet, dropping them all into the gallery ready to view or Print.
   // The illustrated AI Styles stay per-sheet (slow / experimental); the exact set IS the reliable
   // "all at once".
-  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]}) => {
+  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]; pack?: Awaited<ReturnType<typeof prepareMapPack>>}) => {
     setLoading('exact');
     setError(null);
     setNotice(null);
     let made = 0;
-    const step = (label: string, image: string, cacheKey: string) => {
+    const step = async (label: string, image: string, cacheKey: string) => {
       if (request && !request.current()) throw new Error('The active drawing changed. Request fresh maps.');
+      if (request?.pack) { await request.pack.add(cacheKey, image); made++; return; }
       try { saveGlossy(state.siteId, cacheKey, { image, provider: 'exact', at: new Date().toISOString() }); } catch { /* cache full — gallery still holds it */ }
       pushGallery(`${label} · Design Map`, image, {
         resultKind: 'exact',
@@ -14256,9 +14265,9 @@ export default function DesignGlossy({
     try {
       // Canonical 8-map order (docs/PLAN-SET-SPEC.md). Analysis (02 Sector) before design.
       // 01 — Existing site & base (satellite + boundary + existing features, no proposed design).
-      step('01 · Existing site & base', await buildBlueprintBaseMap(state, frame, refLayers, placeName), 'base');
+      await step('01 · Existing site & base', await buildBlueprintBaseMap(state, frame, refLayers, placeName), 'base');
       // 02 — Sector analysis (always: the sun is real content even before slope/climate load).
-      step('02 · Sector analysis', await buildBlueprintSectorMap(state, frame, refLayers, site, placeName), 'sector-exact');
+      await step('02 · Sector analysis', await buildBlueprintSectorMap(state, frame, refLayers, site, placeName), 'sector-exact');
       // 03–08 — every design layer that has content, driven off GLOSSY_FILTERS and the canonical
       // SHEET_NO rather than a hand-kept copy. The copy had gone stale twice over: EARTHWORKS was
       // missing outright (so "all exact" quietly produced a set with no sheet 05 in it), and the
@@ -14273,7 +14282,7 @@ export default function DesignGlossy({
         if (layerContentCount(state, refLayers, f) === 0) continue;
         const finish = exactFinishes[`${state.siteId}:${f}`] ?? 'detailed';
         const finishLabel = finish === 'detailed' ? '' : ' · ' + EXACT_PLANTING_FINISHES[finish];
-        step(
+        await step(
           `${SHEET_NO[f]} · ${GLOSSY_FILTERS.find((x) => x.key === f)?.label ?? f} map${finishLabel}`,
           await buildReferenceBlueprintMap(state, frame, refLayers, f, placeName, site, labelMode, finish),
           finish === 'detailed' ? f : `${f}:${finish}`,
@@ -14282,7 +14291,12 @@ export default function DesignGlossy({
       // 09 — Implementation & phasing (exact rules-engine sheet), when there's anything to phase.
       const plan = buildPhasePlan(state, refLayers, site);
       if (plan.phases.length > 0) {
-        step('09 · Implementation & phasing', await buildImplementationMap(state, frame, refLayers, site, placeName), 'implementation-exact');
+        await step('09 · Implementation & phasing', await buildImplementationMap(state, frame, refLayers, site, placeName), 'implementation-exact');
+      }
+      if (request?.pack) {
+        const count = await request.pack.finish();
+        setNotice(`${count} exact sheets ready in ChatGPT. No AI charge. Review the price before approving a batch.`);
+        return true;
       }
       setNotice(formatDesignTranslation(t('designGlossyDoneExact'), { count: made }));
       setGalleryViewId(null);
@@ -15391,7 +15405,7 @@ export default function DesignGlossy({
         const pts = renderRefLayers.house;
         hybridExtraRows.push({
           id: 'reflayer-house',
-          text: GROUND_FEATURES.house.label.toUpperCase(),
+          text: mappedBuildingName(renderState, renderRefLayers.house).toUpperCase(),
           cx: (pts.reduce((s, p) => s + p[0], 0) / pts.length) * W,
           cy: (pts.reduce((s, p) => s + p[1], 0) / pts.length) * H,
         });
@@ -15420,7 +15434,7 @@ export default function DesignGlossy({
         kind: 'ground',
       }));
       if (renderRefLayers.house.length >= 3) {
-        legendRows.unshift({ swatch: '#3E4648', text: 'House / building', kind: 'surface' });
+        legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house), kind: 'surface' });
       }
       if (renderRefLayers.driveway.length >= 2) {
         legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
@@ -16012,6 +16026,20 @@ export default function DesignGlossy({
   }), [state, frame, refLayers, site, placeName, labelMode, underlay, underlaySuffix, historicalActive, availableHistoricalBaseline]);
   const currentRenderSceneRef = useRef(captureCurrentRenderScene);
   currentRenderSceneRef.current = captureCurrentRenderScene;
+  async function prepareForAssistant() {
+    if (!renderUser || !aiRenderOn || loading || queueJobId || isSampleMode() || historicalActive) return;
+    const owner = renderUser.uid;
+    const current = () => studioMounted.current && activeStudio.current.uid === owner &&
+      activeStudio.current.state === state && currentRenderSceneRef.current === captureCurrentRenderScene;
+    setLoading('exact');
+    try {
+      const scene = await captureCurrentRenderScene();
+      const pack = await prepareMapPack(owner, scene, producerStyle ?? DEFAULT_PRODUCER_STYLE, aiView, current);
+      await generateAllSheets({current,writes:[],pack});
+    } catch {
+      setError('Could not prepare the exact sheets for ChatGPT. No paid job was started.');
+    } finally { setLoading(null); }
+  }
   const pushGalleryRef = useRef(pushGallery);
   pushGalleryRef.current = pushGallery;
 
@@ -17747,6 +17775,12 @@ export default function DesignGlossy({
             </div>
           )}
           </>
+          )}
+          {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
+            <button type="button" className={styles.quietButton} disabled={loading !== null || Boolean(queueJobId)}
+              onClick={() => void prepareForAssistant()} lang="en" style={{minHeight:44}}>
+              Prepare exact sheets for ChatGPT · no AI charge
+            </button>
           )}
           {selectedSheet && !simple && <WorkflowHeading number={aiRenderOn ? 6 : 4} title={t('designGlossyFinishHeading')} />}
           {selectedSheet && simple && <WorkflowHeading number={2} title={t('designGlossyFinishHeading')} />}

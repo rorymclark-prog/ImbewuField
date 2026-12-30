@@ -19,6 +19,11 @@ import { correctionInstructions, validCorrectionNotes } from '../../lib/map-corr
 // SETUP (functions/README.md): OpenAI org verified · Blaze plan · REGION matches Firestore ·
 //   `firebase functions:secrets:set OPENAI_API_KEY` · create app_config/renders = { enabled: true }.
 
+import { ConnectorStorage } from './connector/storage';
+import { authorisedInput } from './connector/map-batches';
+import { galleryPath } from './connector/map-library';
+import { hash } from './connector/policy';
+import { assembleReviewMap, galleryMetadata } from './map-gallery';
 import { randomUUID } from 'crypto';
 import { readFile } from 'fs/promises';
 import { resolve } from 'path';
@@ -69,25 +74,7 @@ const ALLOWED_KEYS = new Set<string>(RENDER_SHEET_KEYS);
 // "renders stop" and never "the bill grows".
 //
 // Per-user: one full plan set (5 sheets) plus a retry, rather than six sets.
-const MAX_SHEETS_PER_DAY = 8;
-const MAX_JOBS_PER_DAY = 3;
-// Whole-app, all users combined. Deliberately LOW by default: if nobody ever tunes it, the worst
-// case is a small bill and some farmers seeing the (free, instant, deterministic) exact maps
-// instead of the AI ones — not an unbounded charge. Override live, without a deploy, by setting
-// `dailySheetBudget` on app_config/renders.
-const GLOBAL_SHEETS_PER_DAY_DEFAULT = 40; // ~$20/day worst case at current gpt-image pricing
-// Owner renders are counted in the global total (they cost real money too) but are exempt from
-// the global CAP — otherwise a busy day of user traffic would lock Rory out of his own testing.
-// Owner/tester accounts: much higher personal caps so heavy testing on the owner's OWN OpenAI
-// account isn't blocked, while every real user keeps the 30-sheet / 6-job daily cost guard. Still
-// bounded (not unlimited) so a runaway loop can't spend without end; the kill switch + OpenAI
-// funding remain the ultimate backstops.
-const OWNER_UIDS = new Set([
-  '76wIa3J81KZmXhVyqFJ0l0PaztG2',
-  'fyw5OeCBAsTFmCVQon2CcXPWQhA3',
-]);
-const OWNER_SHEETS_PER_DAY = 600;
-const OWNER_JOBS_PER_DAY = 300;
+import { MAX_SHEETS_PER_DAY, MAX_JOBS_PER_DAY, GLOBAL_SHEETS_PER_DAY_DEFAULT, OWNER_UIDS, OWNER_SHEETS_PER_DAY, OWNER_JOBS_PER_DAY } from './render-quotas';
 // The real producer/showcase prompts are ~3.2–4.6k chars (STYLE line lives near the end); a 2 000
 // clamp silently dropped the STYLE + brief, so the model just cleaned the photo. The 2026-07-18
 // showcase rewrite runs ~1.4k, but the strict path's elementsText is unbounded and the design brief
@@ -136,6 +123,7 @@ interface RenderSheet {
   resultKind?: 'hybrid' | 'ai-polished' | 'legacy-ai';
 }
 interface RenderJob {
+  mapBatchId?: string;
   uid: string;
   siteId: string;
   style: string;
@@ -414,6 +402,9 @@ export const runRenderJob = onDocumentCreated(
       }
       const work = job.sheets.filter((s) => ALLOWED_KEYS.has(s.key) && s.status !== 'done');
 
+      // Each page decodes two full-resolution panels. Serialise just this
+      // memory-heavy phase while the network requests still run in parallel.
+      let assembly = Promise.resolve();
       async function worker(): Promise<void> {
         for (;;) {
           const sheet = work.shift();
@@ -426,7 +417,10 @@ export const runRenderJob = onDocumentCreated(
             await safePatch(ref, sheet.key, { status: 'running' });
             // inputPath is DERIVED, never trusted from the client — closes the confused-deputy hole.
             const inputPath = `renders/${job.uid}/${jobId}/input-${sheet.key}.jpg`;
-            const [buf] = await bucket.file(inputPath).download();
+            const batch = job.mapBatchId
+              ? await authorisedInput(new ConnectorStorage(db),job.uid,jobId,job.mapBatchId,sheet.key)
+              : null;
+            const [buf] = batch ? [batch.bytes] : await bucket.file(inputPath).download();
             let prompt = String(sheet.prompt ?? '').slice(0, PROMPT_MAX);
             if (!prompt) throw new Error('empty prompt');
             // All source material must exist before a paid dispatch. A missing mask cannot
@@ -494,6 +488,29 @@ export const runRenderJob = onDocumentCreated(
             if (artwork.status !== 'redrawn') {
               await patchSheet(ref, sheet.key, { status: 'error', error: artwork.reason ?? 'No usable new artwork.' }, artwork);
               continue; // Never regenerate or publish a rejected provider output as a finished map.
+            }
+            if (batch) {
+              // No Firebase bearer token on private review pages. Only publish
+              // a gallery record after a byte-for-byte storage readback.
+              const id = hash(JSON.stringify([job.uid,jobId,sheet.key]));
+              const store = new ConnectorStorage(db);
+              const previous = assembly;
+              let release!: () => void;
+              assembly = new Promise<void>(resolve => { release = resolve; });
+              await previous;
+              try {
+                const result = await assembleReviewMap(buf,output,job.engine);
+                const metadata = galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result);
+                const file = bucket.file(galleryPath(job.uid,id));
+                await file.save(result.page,{contentType:'image/png',preconditionOpts:{ifGenerationMatch:0}});
+                const [stored] = await file.download();
+                if (hash(stored)!==metadata.sha256) throw Error('Gallery readback failed.');
+                await store.ref('finished_maps',id).create({...metadata,uid:job.uid,id});
+                await patchSheet(ref,sheet.key,{status:'done'},{...artwork,verifiedMapId:id});
+              } catch {
+                await patchSheet(ref,sheet.key,{status:'error',error:'Finishing or gallery confirmation failed. Do not retry generation.'},artwork);
+              } finally { release(); }
+              continue;
             }
             const outputPath = `renders/${job.uid}/${jobId}/output-${sheet.key}.png`; // output_format is png now
             // firebaseStorageDownloadTokens: without it, a client getDownloadURL() on an Admin-SDK

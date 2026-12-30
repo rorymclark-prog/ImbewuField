@@ -20,25 +20,29 @@ type ArtworkStore<C extends ArtworkContext> = {
 export function jobSummary(id: string, j: Record<string, any>, evidence: Record<string, any> = {}) {
   const sheets = (Array.isArray(j.sheets) ? j.sheets : []).map((s: any) => {
     const proof = Object.hasOwn(evidence, s.key) ? evidence[s.key] : undefined;
-    const outcome = proof?.status === 'redrawn' && s.status === 'done' ? 'awaiting-finishing'
+    const verified = Boolean(proof?.status==='redrawn' && s.status==='done' && /^[a-f0-9]{64}$/.test(proof.verifiedMapId));
+    const outcome = verified ? 'verified' : proof?.status === 'redrawn' && s.status === 'done' ? 'awaiting-finishing'
       : ['unchanged', 'filtered-only', 'rejected'].includes(proof?.status) ? proof.status
       : s.status === 'done' ? 'unverified' : s.status === 'error' ? 'failed' : s.status;
     return { key: s.key, label: s.label, status: outcome, workerStatus: s.status,
       providerCompleted: Boolean(proof) || s.status === 'done', artwork: proof ?? null,
       error: s.error ?? null, rawOutputAvailable: s.status === 'done' &&
         [`renders/${j.uid}/${id}/output-${s.key}.png`, `renders/${j.uid}/${id}/output-${s.key}.jpg`].includes(s.outputPath),
-      resultKind: s.resultKind ?? null, finalAssembly: 'not-confirmed', galleryPersistence: 'not-confirmed', finalMapVerified: false };
+      resultKind: s.resultKind ?? null, finalAssembly: verified ? 'assembled' : 'not-confirmed',
+      galleryPersistence: verified ? 'read-back' : 'not-confirmed', finalMapVerified: verified,
+      mapId: verified ? proof.verifiedMapId : null };
   });
   const states = new Set(sheets.map(s => s.status));
   const terminal = ['complete', 'failed', 'error'].includes(j.status);
-  const finalStates = new Set(['awaiting-finishing', 'unverified', 'unchanged', 'filtered-only', 'rejected', 'failed']);
+  const finalStates = new Set(['verified', 'awaiting-finishing', 'unverified', 'unchanged', 'filtered-only', 'rejected', 'failed']);
   const status = !terminal ? j.status : states.size === 1 && finalStates.has([...states][0])
     ? [...states][0] : j.status === 'complete' ? 'partial-or-unverified' : 'failed';
   return { id, siteId: j.siteId, status, workerStatus: j.status, engine: j.engine ?? null,
     model: j.model ?? null, quality: j.quality ?? null, style: j.style ?? null,
     designRevision: j.designRevision ?? null, outputMode: j.outputMode ?? null, error: j.error ?? null,
-    sheets, finalMapVerified: false, finalAssembly: 'not-confirmed', galleryPersistence: 'not-confirmed',
-    next: 'Raw artwork and provider completion are not a finished map. Use inspect_render_artwork for a historical raw PNG comparison; Studio still assembles and saves the map. Do not retry a paid render automatically.' };
+    sheets, finalMapVerified: status === 'verified', finalAssembly: status === 'verified' ? 'assembled' : 'not-confirmed',
+    galleryPersistence: status === 'verified' ? 'read-back' : 'not-confirmed',
+    next: j.mapBatchId ? 'Use get_finished_map for each verified map ID. Verify factual details against the exact panel. Do not retry paid calls.' : 'Raw artwork and provider completion are not a finished map. Use inspect_render_artwork for a historical raw PNG comparison; Studio still assembles and saves the map. Do not retry a paid render automatically.' };
 }
 
 /** Read-only legacy audit: never dispatch a provider or write anything to the garden. */

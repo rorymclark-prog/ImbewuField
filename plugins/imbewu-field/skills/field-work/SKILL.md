@@ -969,7 +969,19 @@ submitted source without a provider call (including older jobs with no recorded
 verdict). The raw check does not verify planting counts, positions or final gallery
 persistence. Continue to compare the illustration against the exact saved design.
 Do not silently start or retry paid image generation. `get_ai_map_access` explains
-its current gate; use the existing app flow for paid generation.
+its current gate. Check actual tool coverage first. Use `list_map_packs` for the
+selected site. If missing, ask the owner to prepare the exact sheet set in Studio.
+Confirm the frozen revision, imagery, style, view, sheet selection and engine.
+Use `preview_map_batch` with a stable retry key. Show count, estimated USD cost,
+maximum USD spend and expiry. The signed-in owner must approve via the returned
+link. Only on the owner's request use `submit_map_batch` with that batch ID and
+digest. Check original jobs on uncertain outcomes. Never create a replacement
+approval or resubmit a failed image automatically. If pricing or quota blocks
+the batch, explain why. Do not silently split, degrade or substitute engines.
+Use `list_finished_maps` and `get_finished_map` to retrieve private comparison
+pages. Share the stable review link with the owner. The download expires in five
+minutes. Verified means the redraw, assembled panels and storage readback were
+checked. Only the exact panel is authoritative. Compare the artwork visually.
 
 ## Organisation and operator work
 

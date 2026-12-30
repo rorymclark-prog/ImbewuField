@@ -1,3 +1,5 @@
+import { registerMapBatches } from './map-batches';
+import { registerMapLibrary } from './map-library';
 import { jobSummary, inspectRenderArtwork } from './render-artwork';
 import { registerWorkflowTests } from './test-log';
 import { registerNetworkSummary } from './network-summary';
@@ -78,7 +80,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   const catalogue = [{ name:'get_profile', scope:'field:read', write:false }];
   function tool(name: string, description: string, scope: keyof typeof SCOPES, schema: z.ZodRawShape, write: boolean, run: (args: any, c: Context) => Promise<object>, meta: Record<string, unknown> = {}) {
     catalogue.push({name,scope,write});
-    server.registerTool(name, { title: name.replace(/_/g, ' '), description, inputSchema: z.object(schema).strict(), annotations: { readOnlyHint: !write, destructiveHint: write, idempotentHint: !write || 'retryKey' in schema, openWorldHint: name === 'get_site_imagery' || name === 'import_chat_file' || name === 'prepare_upload' || name === 'get_attachment' }, _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }], ...meta } }, async args => {
+    server.registerTool(name, { title: name.replace(/_/g, ' '), description, inputSchema: z.object(schema).strict(), annotations: { readOnlyHint: !write, destructiveHint: write, idempotentHint: !write || 'retryKey' in schema, openWorldHint: name === 'submit_map_batch' || name === 'get_finished_map' || name === 'get_site_imagery' || name === 'import_chat_file' || name === 'prepare_upload' || name === 'get_attachment' }, _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }], ...meta } }, async args => {
       try {
         const c = await store.context(context.grantId);
         c.grant = { ...c.grant, scopes: c.grant.scopes.filter(s => context.grant.scopes.includes(s)) };
@@ -251,6 +253,8 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   const registrations = new ConnectorRegistrations(store, media, new URL(issuer).origin);
   tool('prepare_photo_registration', 'Save a historical-photo registration draft using 3–20 observed matching landmarks. Source and target are image pixels, never invented metres. Original bytes are retained; the saved design and current map base are unchanged. The draft includes fit error and an app preview; it does not certify a survey or generate an AI map.', 'field:write', { siteId: sid, assetId: z.string().max(128), controls: z.array(z.object({ source: z.array(z.number()).length(2), target: z.array(z.number()).length(2) }).strict()).min(3).max(20), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), note: z.string().min(10).max(1500), retryKey: retry }, true, async (a, c) => registrations.prepare(c, a));
   tool('list_photo_registrations', 'Read the selected site’s persisted historical photo registration drafts, matching controls, fit errors and limits. These are evidence drafts, not generated map sheets.', 'field:read', { siteId: sid }, false, async ({ siteId }, c) => registrations.list(c, siteId));
+  registerMapBatches(tool,store,appOrigin);
+  registerMapLibrary(tool,store,media,appOrigin);
   tool('list_render_jobs', 'Read artwork status for the selected site separately from provider completion. Unchanged, filtered-only and rejected artwork is not a finished map. No generation or billing.', 'field:read', { siteId: sid, cursor: z.string().default('') }, false, async ({ siteId, cursor }, c) => {
     await store.requireSite(c, siteId);
     let q = store.db.collection('render_jobs').where('uid', '==', c.grant.uid).where('siteId', '==', siteId).orderBy('__name__').limit(51);
@@ -270,7 +274,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   tool('inspect_render_artwork', 'Check the retained provider PNG against its exact submitted PNG, including the protection mask, for one authorised sheet. Useful for older jobs with no worker verdict. Never charges or changes a map; does not certify gallery persistence or feature accuracy.', 'field:read', { jobId: z.string().max(128), sheetKey: z.string().max(32), preview: z.enum(['source','output']).optional() }, false, async ({jobId, sheetKey, preview}, c) => inspectRenderArtwork(store, c, jobId, sheetKey, preview));
   tool('get_ai_map_access', 'Read the app’s current AI map permission, personal preference and platform/organisation controls. Does not enable AI or spend credits.', 'field:read', {}, false, async (_, c) => {
     const user = await getAuth().getUser(c.grant.uid);
-    return { access: decideManagedAiRenderAccess((await loadAiMapContext(store.db, user)).policy), generation: 'Use the existing Site design → Glossy flow; this connector does not bypass its paid-generation gates.' };
+    return { access: decideManagedAiRenderAccess((await loadAiMapContext(store.db, user)).policy), generation: 'Prepare exact sheets in Studio. Use preview_map_batch, signed-in spending approval and submit_map_batch once. No automatic retries.' };
   });
   tool('get_organization_production', 'Read recorded production areas for an authorised organisation or prepare a private HTML or CSV report. Funders receive published aggregates only. Staff can request publishedOnly. In a summary use periods for coverage of latest observations, never a growth trend.', 'field:org', {
     organizationId: z.string().max(128), format: z.enum(['summary','html','csv']).default('summary'), publishedOnly: z.boolean().default(false), periods: productionCoveragePeriods.optional(),
