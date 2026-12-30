@@ -11,15 +11,27 @@ people act on. That single fact drives most of the rules below.
 
 ## 1. Verification matched to the change
 
-**Rory approved this policy on 29 October 2026.** It replaces the blanket requirement
-that every small change wait for the entire application suite. This section is the
-verification and merge authority; older queue wording must not override it.
+**Rory approved parallel, tiered verification on 30 December 2026.** This section
+is the verification and merge authority; older queue wording must not override it.
+The full suite is retained, but a development push no longer repeats the PR's
+complete suite. Every production release still requires full verification.
 
 Always verify in this order:
 
 1. `npx tsc --noEmit` — must be clean.
 2. Run the tests that cover the changed behaviour and its affected contracts.
 3. `git diff --check` — no whitespace damage.
+
+During development, run the exact affected test files instead of running the
+entire suite after each edit, for example:
+
+```bash
+node --import ./tests/register-alias.mjs --test tests/design-export-coherence.test.ts
+```
+
+Do not treat this example as coverage of every design change. Select tests by the
+affected contracts, including shared consumers. When the scope is uncertain, run
+the full suite. `npm test` still runs the entire canonical non-emulator manifest.
 
 For **focused map/rendering changes**, the shared test command is:
 
@@ -32,22 +44,32 @@ labels, legends, presentation geometry, saved maps, exports and AI access contro
 Inspect the actual rendered result too (§5). A UI change outside this group needs
 its own affected-feature tests; passing map tests cannot validate unrelated work.
 
-### When a focused change may merge
+### CI lanes and the production release gate
 
-A narrowly scoped map/presentation/UI change may merge once its affected tests,
-typecheck, whitespace and release-note checks pass, the **current-head `rules` job**
-is green, and the preview build succeeds. Map/rendering changes also require the
-**current-head `focused-render` CI job** to pass. Record the scope, exact checks and
-visual evidence in the PR/issue #35 before merging.
+| Event | Required CI lanes |
+| --- | --- |
+| Non-main development push | `checks` (typecheck and release-note advisory), `focused-render` (map/export and whitespace), independent `rules` |
+| Pull request (including draft) | All of the above plus all eight `full-suite` shards and the final `test` aggregate; use the PR's tested combined tree |
+| Main push, nightly run, manual Tests dispatch | The same full verification as a pull request |
 
-The full `test` job still runs separately and reports its real result. It may be
-pending for a qualifying focused change; do not describe it as passed. Never merge
-a known new related failure. If a failure is claimed to be unrelated/pre-existing,
-record the baseline evidence and reason rather than quietly ignoring it.
+`scripts/test-shard.mjs` partitions the same `npm test` file list without changing
+its flags, omitting a file or running a file twice. CI runs eight isolated shards,
+each with the canonical per-runner concurrency. `test` succeeds only if all shards,
+`checks`, `focused-render` and `rules` succeed. A skipped `test` on a development
+push is expected, **not** a passed full suite. Emulator-backed security tests are
+separate and always run; no path filter or test selection can suppress them.
 
-### When the full suite must pass before merge
+Since merging to `main` triggers production deployment, **do not merge a PR into
+main until the exact current PR head and combined base have a successful full
+`test` aggregate**, all applicable reviews and preview/visual checks pass, and
+the release-note check has been verified. Re-run when the head or tested base
+changes. No direct pushes to main. Main's full run is a post-merge regression
+check as well as nightly verification. This policy does not change production
+deployment workflows or repository branch-protection settings. Previously
+started release tasks on the old workflow retain their own required checks.
 
-Run `npm test` and wait for the full current-head `test` job as well as `rules` for:
+The full suite is especially important during development (not just at the PR
+gate) for:
 
 - authentication, roles, organisation/tenant permissions or security rules;
 - billing, provider dispatch, spending controls or worker/job execution changes;
@@ -56,14 +78,14 @@ Run `npm test` and wait for the full current-head `test` job as well as `rules` 
 - shared infrastructure, verification workflows or changes spanning unrelated areas;
 - unclear impact, missing relevant tests, or a regression whose scope is unknown.
 
-Every test in the required suites must pass. Add relevant tests when needed; do not
-choose a smaller group just because a known related test fails. No test deletion,
-weakened assertions, paid-generation bypass or security-rule deployment is authorised.
+Every test in the required suites must pass. Never describe a pending or skipped
+test as passed, or quietly ignore a related failure. Add relevant tests when needed;
+do not choose a smaller group just because a known related test fails. No test
+deletion, weakened assertions, paid-generation bypass or security-rule deployment
+is authorised. Record scope, exact checks and visual evidence in the PR/issue #35.
 
-For this policy transition, Rory explicitly authorised the verification-rule update
-and its separate `focused-render` job alongside the map-composition correction. That
-additive workflow change leaves the full-suite and security jobs intact; it does not
-turn off their results or grant general workflow-editing ownership.
+The parallel-verification change is explicitly authorised by Rory; it does not
+grant general workflow-editing ownership or permission to bypass deployment gates.
 
 **Never edit a test to make it pass.** If a test fails, either the code is wrong or
 the test encodes a claim that is no longer true — and the second case needs the
@@ -317,8 +339,8 @@ Every push to a non-main branch gets its own stable preview hostname —
 `imbewufield-<slug>.vercel.app` — via `deploy-preview.yml`, so a cloud-only
 contributor can ship something Rory can open on his phone without a laptop.
 
-Every push also runs `test.yml`: the focused-render checks, the full suite and the
-independent security checks on Node 24. Apply §1 to decide which results must be
-green before merge; the full suite continues to run separately. **If you
-cannot run the tests in your sandbox, push and read the CI result** — that is the
-supported workflow, not a workaround.
+Every non-main push runs the fast `test.yml` lanes on Node 24. Open a PR (draft is
+fine) to run the parallel full suite on its combined tree; main, nightly and manual
+runs are full too. **If you cannot run the tests in your sandbox, open a PR and read
+the CI result** — that is the supported workflow, not a workaround. See §1 for
+the release gate.

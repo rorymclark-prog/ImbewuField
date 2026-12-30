@@ -8,14 +8,15 @@ it: it carries a retired `PLAN_VERSION` instruction that now causes harm. See th
 
 ---
 
-## Verification policy update — 29 October 2026
+## Verification policy update — 30 December 2026
 
-Rory approved checks matched to the change. **AGENTS.md §1 is authoritative** over
-older blanket full-suite merge wording in this queue. Focused map/UI work may merge
-after its relevant checks, current-head security checks and successful preview;
-map work also needs the current-head `focused-render` job. The full suite continues
-separately. Higher-risk or unclear work still needs the full `test` job green.
-Do not skip visual verification, hide failures or change any other guardrail.
+Rory approved targeted development checks and parallel full-suite CI.
+**AGENTS.md §1 is authoritative** over older verification wording in this queue.
+Non-main pushes run the fast lanes; a pull request runs the full suite in eight
+shards on its combined tree. The final `test` job must pass before any merge to
+production (`main`), alongside the required preview/visual and release-note
+checks. Do not treat a skipped branch-push `test` as passing, skip visual
+verification, hide failures or change any other guardrail.
 
 ## ⚠ OPERATING MODE — UPDATED 2026-08-06 17:00. START AT QD1.
 
