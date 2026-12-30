@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '30 December 2026', sha: 'ff8285a43', changes: [
+  { when: '30 December 2026', sha: 'c76104b48', changes: [
     'Open saved designs full-screen over your aligned drone photos.',
   ] },
   { when: '30 December 2026', sha: '6b0556ea1', changes: [
