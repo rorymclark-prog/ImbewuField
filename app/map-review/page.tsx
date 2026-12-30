@@ -248,6 +248,17 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
 
 export default function Review() {
   const { user, loading, signInWithGoogle } = useAuth();
+  const [login, setLogin] = useState('/login?from=%2Fmap-review');
+  useEffect(() => {
+    // Preserve the private review after email sign-in, even on a host without Google OAuth.
+    const params = new URLSearchParams(location.search);
+    const target = new URLSearchParams();
+    for (const key of ['batch', 'map', 'compare']) {
+      const value = params.get(key);
+      if (value && /^[a-f0-9]{64}$/.test(value)) target.set(key, value);
+    }
+    setLogin('/login?from=' + encodeURIComponent('/map-review' + (target.size ? '?' + target : '')));
+  }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [proof, setProof] = useState<{ digest: string; key: string; image: string }>();
@@ -309,9 +320,12 @@ export default function Review() {
       <small>IMBEWUFIELD / PRIVATE MAPS</small>
       <h1>{m ? 'Compare maps' : 'Review AI maps'}</h1>
       {!loading && !user && (
-        <button onClick={() => void signInWithGoogle().then((e) => e && setError(e))}>
-          Sign in with Google
-        </button>
+        <div className={styles.controls}>
+          <button onClick={() => void signInWithGoogle().then((e) => e && setError(e))}>
+            Sign in with Google
+          </button>
+          <a href={login}>Sign in with email</a>
+        </div>
       )}
       {error && <p role="alert">{error}</p>}
       {!error && (loading || (user && !view)) && <p>Checking access…</p>}

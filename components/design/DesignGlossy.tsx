@@ -17676,14 +17676,13 @@ export default function DesignGlossy({
                   </span>
                 )}
               </button>
-              {/* Beta pill ON the AI preview (mockup) — honesty without a screen-wide banner. */}
+            </div>
+            <div style={{ padding: '10px 14px', background: DARK, color: PAPER, fontSize: 12 }}>
               {!stageIsExact && (
-                <span style={{ position: 'absolute', left: 10, bottom: 10, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderRadius: 999, background: 'rgba(20,16,10,0.72)', color: '#F5E9CE', fontSize: 11.5, fontWeight: 700 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginRight: 8, fontWeight: 700 }}>
                   <FlaskConical size={12} /> {t('designGlossyBeta')}
                 </span>
               )}
-            </div>
-            <div style={{ padding: '10px 14px', background: DARK, color: PAPER, fontSize: 12, opacity: 0.75 }}>
               {stageIsExact
                 ? 'Design Map — drawn from your saved design and site data.'
                 : 'AI artist’s impression of YOUR design — the canvas is the exact version.'}
