@@ -962,7 +962,12 @@ If there is no eligible receipt or reliable match, keep the photo draft
 separate. A fit never establishes a measured boundary or surveyed position.
 
 `list_render_jobs`/`get_render_job` report actual asynchronous worker progress.
-A worker's complete state can still need app finishing and visual review.
+Read `status` separately from `workerStatus`. `unchanged`, `filtered-only` and
+`rejected` are not new maps; `unverified` and `awaiting-finishing` are not finished
+map claims. `inspect_render_artwork` checks one retained raw PNG against the
+submitted source without a provider call (including older jobs with no recorded
+verdict). The raw check does not verify planting counts, positions or final gallery
+persistence. Continue to compare the illustration against the exact saved design.
 Do not silently start or retry paid image generation. `get_ai_map_access` explains
 its current gate; use the existing app flow for paid generation.
 

@@ -286,7 +286,7 @@ async function tool(client, name, args = {}, expectError = false) {
     await cleanup.commit();
     const running = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(running.status === 'running' && !running.finalMapVerified, 'async job accurately reports running');
     await db.doc('render_jobs/connector-progress-fixture').update({ status: 'complete', sheets: [{key:'base',label:'Existing Site',status:'done',outputPath:'renders/connector-a/connector-progress-fixture/output-base.png'}] });
-    const completed = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(completed.status === 'complete' && !completed.finalMapVerified, 'worker completion never claims final visual approval');
+    const completed = await tool(client, 'get_render_job', { jobId: 'connector-progress-fixture' }); ok(completed.status === 'unverified' && completed.workerStatus === 'complete' && !completed.finalMapVerified, 'worker completion never claims final visual approval');
     const assets = await tool(client, 'list_attachments', { siteId: fixture.siteA }); ok(assets.assets.length === 1 && assets.assets[0].source.authorisation.includes('Rory authorised'), 'provenance persists');
     const same = await tool(client, 'prepare_upload', { siteId: fixture.siteA, retryKey: 'same-original-again', name: 'same.jpg', mime: 'image/jpeg', size: bytes.length, sha256: sha, source: { kind: 'local_file', reference: 'Same test original', authorisation: 'Bounded test fixture' } }); ok(same.deduplicated && same.assetId === finished.assetId, 'content dedup prevents duplicate attachment');
     const b = await oauth(users['connector-b']); const clientB = await connect(b);

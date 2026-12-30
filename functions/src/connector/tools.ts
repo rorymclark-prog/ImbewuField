@@ -1,3 +1,4 @@
+import { jobSummary, inspectRenderArtwork } from './render-artwork';
 import { registerWorkflowTests } from './test-log';
 import { registerNetworkSummary } from './network-summary';
 import { registerFieldVisitWrite } from './record-field-visit';
@@ -250,18 +251,23 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   const registrations = new ConnectorRegistrations(store, media, new URL(issuer).origin);
   tool('prepare_photo_registration', 'Save a historical-photo registration draft using 3–20 observed matching landmarks. Source and target are image pixels, never invented metres. Original bytes are retained; the saved design and current map base are unchanged. The draft includes fit error and an app preview; it does not certify a survey or generate an AI map.', 'field:write', { siteId: sid, assetId: z.string().max(128), controls: z.array(z.object({ source: z.array(z.number()).length(2), target: z.array(z.number()).length(2) }).strict()).min(3).max(20), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), note: z.string().min(10).max(1500), retryKey: retry }, true, async (a, c) => registrations.prepare(c, a));
   tool('list_photo_registrations', 'Read the selected site’s persisted historical photo registration drafts, matching controls, fit errors and limits. These are evidence drafts, not generated map sheets.', 'field:read', { siteId: sid }, false, async ({ siteId }, c) => registrations.list(c, siteId));
-  tool('list_render_jobs', 'Read background map generation status for the selected site. complete means the worker finished; raw outputs still need the app’s finishing and visual review. This action never queues or bills a render.', 'field:read', { siteId: sid, cursor: z.string().default('') }, false, async ({ siteId, cursor }, c) => {
+  tool('list_render_jobs', 'Read artwork status for the selected site separately from provider completion. Unchanged, filtered-only and rejected artwork is not a finished map. No generation or billing.', 'field:read', { siteId: sid, cursor: z.string().default('') }, false, async ({ siteId, cursor }, c) => {
     await store.requireSite(c, siteId);
     let q = store.db.collection('render_jobs').where('uid', '==', c.grant.uid).where('siteId', '==', siteId).orderBy('__name__').limit(51);
     if (cursor) q = q.startAfter(identifier(cursor));
     const rows = (await q.get()).docs;
-    return { jobs: rows.slice(0, 50).filter(d => d.data().siteId === siteId).map(d => jobSummary(d.id, d.data())), nextCursor: rows.length > 50 ? rows[49].id : null };
+    const page = rows.slice(0, 50).filter(d => d.data().siteId === siteId);
+    const checks = page.length ? await store.db.getAll(...page.map(d => d.ref.collection('internal').doc('artwork'))) : [];
+    return { jobs: page.map((d, i) => jobSummary(d.id, d.data(), checks[i]?.data()?.jobCreatedAt === d.createTime?.toMillis() ? checks[i]?.data()?.sheets : undefined)), nextCursor: rows.length > 50 ? rows[49].id : null };
   });
   tool('get_render_job', 'Read one authorised job’s actual progress, per-sheet errors and raw-output availability. Finished provider output is not a verified final map.', 'field:read', { jobId: z.string().max(128) }, false, async ({ jobId }, c) => {
     const d = await store.db.collection('render_jobs').doc(identifier(jobId)).get();
     const j = d.data(); if (!j || j.uid !== c.grant.uid) fail('Job not found.', 404);
-    await store.requireSite(c, j.siteId); return jobSummary(d.id, j);
+    await store.requireSite(c, j.siteId);
+    const check = (await d.ref.collection('internal').doc('artwork').get()).data();
+    return jobSummary(d.id, j, check?.jobCreatedAt === d.createTime?.toMillis() ? check?.sheets : undefined);
   });
+  tool('inspect_render_artwork', 'Check the retained provider PNG against its exact submitted PNG, including the protection mask, for one authorised sheet. Useful for older jobs with no worker verdict. Never charges or changes a map; does not certify gallery persistence or feature accuracy.', 'field:read', { jobId: z.string().max(128), sheetKey: z.string().max(32), preview: z.enum(['source','output']).optional() }, false, async ({jobId, sheetKey, preview}, c) => inspectRenderArtwork(store, c, jobId, sheetKey, preview));
   tool('get_ai_map_access', 'Read the app’s current AI map permission, personal preference and platform/organisation controls. Does not enable AI or spend credits.', 'field:read', {}, false, async (_, c) => {
     const user = await getAuth().getUser(c.grant.uid);
     return { access: decideManagedAiRenderAccess((await loadAiMapContext(store.db, user)).policy), generation: 'Use the existing Site design → Glossy flow; this connector does not bypass its paid-generation gates.' };
@@ -329,7 +335,4 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     });
   }
   return server;
-}
-function jobSummary(id: string, j: Record<string, any>) {
-  return { id, siteId: j.siteId, status: j.status, engine: j.engine ?? null, error: j.error ?? null, sheets: (j.sheets ?? []).map((s: any) => ({ key: s.key, label: s.label, status: s.status, error: s.error ?? null, rawOutputAvailable: Boolean(s.outputPath), resultKind: s.resultKind ?? null })), finalMapVerified: false, next: 'Open this site in the app to finish and visually review its maps.' };
 }

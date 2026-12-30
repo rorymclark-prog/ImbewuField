@@ -32,6 +32,7 @@ import { getFirestore, FieldValue, Timestamp, type DocumentReference } from 'fir
 import { getStorage } from 'firebase-admin/storage';
 import { PNG } from 'pngjs';
 import { compareRenders } from '../../lib/render-difference';
+import { verifyArtwork, type ArtworkEvidence } from './artwork-verification';
 import { decideManagedAiRenderAccess } from '../../lib/ai-render/access';
 import { loadAiMapContext } from './ai-map-access';
 import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality, OPENAI_MAP_MODEL, openAiMapRequestedSize } from '../../lib/ai-render/model';
@@ -54,8 +55,6 @@ const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 // fieldproof-sa's Firestore database is in europe-west1 (confirmed via firebase CLI 2026-07-18).
 const REGION = 'europe-west1';
 const CONCURRENCY = 3; // parallel sheets within ONE job (instance concurrency is pinned to 1 below)
-const MAX_RETRIES = 2; // network / 5xx
-const MAX_429_RETRIES = 5; // rate-limit gets more patience — the budget has room once sheets ≤ 5
 // 'implementation' added for sheet 08 (Phasing) AI Hybrid + Full Treatment path. The worker
 // allows it exactly like other exact-key sheets (sector, base) — the sheet composite and protect
 // mask are built client-side; the model paints only the decorative map area; the schedule panel is
@@ -98,7 +97,7 @@ const OWNER_JOBS_PER_DAY = 300;
 const PROMPT_MAX = 16000; // our own guard, not an API limit — raised as the overlay prompt grew
 // Per OpenAI attempt. Edge-to-edge illustrated sheets are the slow case and were aborting at 150s
 // (observed on a full-frame showcase render), so a correct render was being thrown away as a
-// timeout. 230s still lets two full attempts finish inside JOB_DEADLINE_MS below.
+// timeout. 230s caps a single attempt; there is no automatic paid retry.
 const ATTEMPT_TIMEOUT_MS = 230_000;
 const JOB_DEADLINE_MS = 500_000; // < the 540s function budget, so the finally always runs
 const STALE_JOB_MS = 20 * 60 * 1000;
@@ -152,7 +151,6 @@ interface RenderJob {
   status: string;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const dayKey = () => new Date().toISOString().slice(0, 10); // yyyy-mm-dd
 
 // Read a JPEG's pixel dimensions from its SOFn marker (no deps), so we can request an
@@ -177,16 +175,16 @@ function pickSize(dims: { w: number; h: number } | null): string {
   return dims ? openAiMapRequestedSize(dims.w, dims.h) : 'auto';
 }
 
-// One OpenAI image edit — the only slow, network-bound step. AbortController caps a hung socket;
-// 429s honour Retry-After; 5xx/network get a couple of quick retries.
+// One paid OpenAI edit. A timeout or server error may have occurred after billing;
+// never silently buy a second image. The farmer can review the outcome before a new request.
 async function openaiEdit(
   key: string,
   imageB64: string,
   prompt: string,
   maskB64?: string,
   references?: {style?: Buffer | null; review?: Buffer} | null,
-  attempt = 0,
-  // Keep the requested money dial across retries; model upgrades do not raise the quality tier.
+  _attempt = 0,
+  // Keep the requested money dial; model upgrades do not raise the quality tier.
   // Defaulted here as well as at the call site so an old job doc written before the field existed
   // still renders exactly as it always did.
   quality: 'high' | 'medium' | 'low' = 'high',
@@ -232,28 +230,10 @@ async function openaiEdit(
     });
   } catch (e) {
     clearTimeout(timer);
-    if (attempt < MAX_RETRIES) {
-      await sleep(1500 * (attempt + 1));
-      return openaiEdit(key, imageB64, prompt, maskB64, references, attempt + 1, quality);
-    }
-    throw new Error(`network/abort: ${String(e)}`);
+    throw new Error(`network/abort: ${String(e)}. No automatic retry; check the provider outcome before a new request.`);
   }
   clearTimeout(timer);
 
-  // EVERY retry must carry `quality` forward. Dropping it re-enters this function on the
-  // parameter default ('high'), so a sheet the caller asked to render at 'low' comes back at
-  // roughly 35x the price it was budgeted at — and 429 is exactly the response a busy fleet
-  // provokes, so the escalation fires hardest at the moment the spend governors matter most.
-  if (res.status === 429 && attempt < MAX_429_RETRIES) {
-    const ra = Number(res.headers.get('retry-after'));
-    const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 30_000 + Math.floor(Math.random() * 15_000);
-    await sleep(wait);
-    return openaiEdit(key, imageB64, prompt, maskB64, references, attempt + 1, quality);
-  }
-  if (res.status >= 500 && attempt < MAX_RETRIES) {
-    await sleep(2000 * (attempt + 1));
-    return openaiEdit(key, imageB64, prompt, maskB64, references, attempt + 1, quality);
-  }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     // The payload goes to the function log where a developer can read it. The farmer gets a
@@ -285,13 +265,16 @@ async function openaiEdit(
 
 // Patch one sheet in the job's `sheets` array. Transaction avoids lost updates across concurrent
 // sheets. safePatch swallows its own failure so a patch error never aborts the batch.
-async function patchSheet(ref: DocumentReference, key: string, patch: Partial<RenderSheet>): Promise<void> {
+async function patchSheet(ref: DocumentReference, key: string, patch: Partial<RenderSheet>, artwork?: ArtworkEvidence): Promise<void> {
   await db.runTransaction(async (tx) => {
     const doc = await tx.get(ref);
     const data = doc.data() as RenderJob | undefined;
     if (!data) return;
     const sheets = data.sheets.map((s) => (s.key === key ? { ...s, ...patch } : s));
     tx.update(ref, { sheets, updatedAt: FieldValue.serverTimestamp() });
+    // A client can create an arbitrary queued job; only the worker may write this
+    // subdocument. Keep the verdict and the sheet transition atomic.
+    if (artwork) tx.set(ref.collection('internal').doc('artwork'), { jobCreatedAt: doc.createTime?.toMillis() ?? null, sheets: { [key]: artwork } }, { merge: true });
   });
 }
 async function safePatch(ref: DocumentReference, key: string, patch: Partial<RenderSheet>): Promise<void> {
@@ -446,15 +429,17 @@ export const runRenderJob = onDocumentCreated(
             const [buf] = await bucket.file(inputPath).download();
             let prompt = String(sheet.prompt ?? '').slice(0, PROMPT_MAX);
             if (!prompt) throw new Error('empty prompt');
-            let maskB64: string | undefined;
-            if (sheet.protectMaskPath && sheet.useProtectMaskForEdit !== false) {
-              // The client flag says whether a mask exists; the path itself is
-              // derived here just like inputPath. Never let an untrusted job doc
-              // turn the Admin SDK into a cross-user Storage reader.
-              const protectMaskPath = `renders/${job.uid}/${jobId}/mask-${sheet.key}.png`;
-              const maskBuf = (await bucket.file(protectMaskPath).download().catch(() => [Buffer.alloc(0)]))[0];
-              if (maskBuf.length) maskB64 = maskBuf.toString('base64');
+            // All source material must exist before a paid dispatch. A missing mask cannot
+            // turn a protected job into an unprotected one (nor waste a provider call).
+            const scoreMask = sheet.protectMaskPath
+              ? (await bucket.file(`renders/${job.uid}/${jobId}/mask-${sheet.key}.png`).download())[0]
+              : undefined;
+            if (scoreMask) {
+              const sourceDims = pngDims(buf), maskDims = pngDims(scoreMask);
+              if (!sourceDims || !maskDims || sourceDims.w !== maskDims.w || sourceDims.h !== maskDims.h)
+                throw new Error('Invalid protection mask; no image was requested.');
             }
+            const maskB64 = scoreMask && sheet.useProtectMaskForEdit !== false ? scoreMask.toString('base64') : undefined;
             let review: Buffer | undefined;
             if (sheet.correctionNotes !== undefined) {
               if (!validCorrectionNotes(sheet.correctionNotes) || maskB64) throw new Error('Invalid correction guide.');
@@ -482,23 +467,6 @@ export const runRenderJob = onDocumentCreated(
             if (job.engine === 'gemini') {
               outB64 = await renderGeminiMap(geminiKey, buf, prompt, geminiModel, geminiImageSize(quality), review);
 
-              if (maskB64) {
-                 const maskBuf = Buffer.from(maskB64, 'base64');
-                 const maskPng = PNG.sync.read(maskBuf);
-                 const maskPixels = new Uint8ClampedArray(maskPng.data.buffer);
-                 
-                 const inPng = PNG.sync.read(buf);
-                 const inPixels = new Uint8ClampedArray(inPng.data.buffer);
-                 
-                 const outBuf = Buffer.from(outB64, 'base64');
-                 const outPng = PNG.sync.read(outBuf);
-                 const outPixels = new Uint8ClampedArray(outPng.data.buffer);
-                 
-                 const diff = compareRenders(inPixels, outPixels, { protectMask: maskPixels });
-                 if (diff.protectedMismatches > 0) {
-                    throw new Error(`gemini_protected_region_drift: found ${diff.protectedMismatches} changed pixels in protected area`);
-                 }
-              }
             } else {
               const styleReference = job.style === 'precision_atlas' && sheet.geometryLock === true && !maskB64
                 ? await loadPrecisionAtlasReference()
@@ -506,15 +474,35 @@ export const runRenderJob = onDocumentCreated(
               outB64 = await openaiEdit(key, buf.toString('base64'), prompt, maskB64, {style:styleReference,review}, 0, quality);
             }
             
+            const output = Buffer.from(outB64, 'base64');
+            let artwork = await verifyArtwork(buf, output, job.engine, scoreMask);
+            // Legacy Gemini masked edits additionally require the original full-resolution
+            // protected pixels. Keep that existing rule; a raw difference score doesn't certify it.
+            if (job.engine === 'gemini' && maskB64 && artwork.status === 'redrawn') {
+              try {
+                const inputPng = PNG.sync.read(buf), outputPng = PNG.sync.read(output), maskPng = PNG.sync.read(scoreMask!);
+                if (inputPng.width !== outputPng.width || inputPng.height !== outputPng.height)
+                  throw new Error('Gemini masked edit did not preserve the exact source dimensions.');
+                const diff = compareRenders(new Uint8ClampedArray(inputPng.data), new Uint8ClampedArray(outputPng.data),
+                  { protectMask: new Uint8ClampedArray(maskPng.data) });
+                if (diff.protectedMismatches > 0) throw new Error(`gemini_protected_region_drift: ${diff.protectedMismatches} changed protected pixels`);
+              } catch (error) {
+                artwork = { ...artwork, status: 'rejected', reason: String(error).slice(0, 250) };
+              }
+            }
+            if (artwork.status !== 'redrawn') {
+              await patchSheet(ref, sheet.key, { status: 'error', error: artwork.reason ?? 'No usable new artwork.' }, artwork);
+              continue; // Never regenerate or publish a rejected provider output as a finished map.
+            }
             const outputPath = `renders/${job.uid}/${jobId}/output-${sheet.key}.png`; // output_format is png now
             // firebaseStorageDownloadTokens: without it, a client getDownloadURL() on an Admin-SDK
             // upload fails and the browser can never pull the finished sheet back (job says "done"
             // but the gallery stays empty). The token makes getDownloadURL return a usable URL.
-            await bucket.file(outputPath).save(Buffer.from(outB64, 'base64'), {
+            await bucket.file(outputPath).save(output, {
               contentType: 'image/png',
               metadata: { metadata: { firebaseStorageDownloadTokens: randomUUID() } },
             });
-            await safePatch(ref, sheet.key, { status: 'done', outputPath });
+            await patchSheet(ref, sheet.key, { status: 'done', outputPath }, artwork);
           } catch (err) {
             logger.error(`render sheet failed: ${sheet.key}`, err);
             await safePatch(ref, sheet.key, { status: 'error', error: String(err).slice(0, 300) });
