@@ -132,6 +132,11 @@ test('a garden grant alone cannot spend, race a second claim, change a frozen PN
   const { batchId, digest } = await actions.preview_map_batch(input, c);
   const submit = () => actions.submit_map_batch({ batchId, digest }, c);
   await assert.rejects(submit(), /approve/);
+  const { sheetProof } = require('./lib/functions/src/connector/map-batches.js');
+  const proof = await sheetProof(store, uid, { id: batchId, key: 'water' });
+  assert.match(proof.image, /^data:image\/png;base64,/);
+  await assert.rejects(sheetProof(store, 'other', { id: batchId, key: 'water' }));
+  await assert.rejects(sheetProof(store, uid, { id: batchId, key: 'base' }));
   const approval = { id: batchId, digest, limitMicros: 20 };
   await assert.rejects(reviewBatch(store, 'someone-else', approval));
   await reviewBatch(store, uid, approval);

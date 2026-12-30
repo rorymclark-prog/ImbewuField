@@ -1,5 +1,5 @@
 import { handleCropProposals } from './crop-proposals';
-import { savePack, reviewBatch } from './map-batches';
+import { savePack, reviewBatch, sheetProof } from './map-batches';
 import { ownerMap } from './map-library';
 import { handleStudioMaps } from './studio-maps';
 import { deviceShare } from './device-share';
@@ -55,6 +55,9 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   }));
   app.post('/map-pack', asyncRoute(async (req,res) => {
     res.json(await savePack(store,(await signedIn(req)).uid,req.body));
+  }));
+  app.post('/map-proof', asyncRoute(async (req,res) => {
+    res.json(await sheetProof(store,(await signedIn(req)).uid,req.body));
   }));
   app.post('/map-review', asyncRoute(async (req,res) => {
     res.json(await reviewBatch(store,(await signedIn(req)).uid,req.body));

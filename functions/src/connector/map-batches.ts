@@ -1,3 +1,4 @@
+import { rawArtworkPreview } from '../artwork-verification';
 import { PNG } from 'pngjs';
 import { assertBatchCapacity } from '../render-quotas';
 import { getAuth } from 'firebase-admin/auth';
@@ -214,6 +215,17 @@ export async function reviewBatch(store: ConnectorStorage, uid: string, raw: unk
       submitted: Boolean(r.jobIds),
     };
   });
+}
+
+// Show the owner the exact bytes that are covered by this approval. A site
+// label or revision number alone cannot reveal an accidentally selected photo.
+export async function sheetProof(store: ConnectorStorage, uid: string, raw: unknown) {
+  const { id, key } = z.object({ id: revision, key: sheet }).strict().parse(raw);
+  const { quote } = await reviewBatch(store, uid, { id });
+  const item = quote.sheets.find((s) => s.key === key);
+  if (!item) fail('That sheet is outside this quote.', 404);
+  const bytes = await preparedPng(store, uid, quote.packId, item);
+  return { image: 'data:image/png;base64,' + rawArtworkPreview(bytes).toString('base64') };
 }
 
 function prompt(q: Quote, key: string) {

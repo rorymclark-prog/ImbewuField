@@ -69,6 +69,7 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
           style={{
             position: 'absolute',
             inset: 0,
+            overflow: 'hidden',
             transform: `translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`,
           }}
         >
@@ -125,7 +126,11 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
           max="6"
           step=".1"
           value={zoom}
-          onChange={(e) => setZoom(Number(e.target.value))}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            if (next < zoom) setOffset([0, 0]);
+            setZoom(next);
+          }}
         />
       </label>
       <div
@@ -136,7 +141,17 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
           start.current = [e.clientX - offset[0], e.clientY - offset[1]];
         }}
         onPointerMove={(e) => {
-          if (start.current) setOffset([e.clientX - start.current[0], e.clientY - start.current[1]]);
+          if (!start.current || zoom <= 1) return;
+          const frame = e.currentTarget.firstElementChild?.getBoundingClientRect();
+          if (!frame) return;
+          const bounded = (n: number, extent: number) => {
+            const edge = (extent * (zoom - 1)) / 2;
+            return Math.max(-edge, Math.min(edge, n));
+          };
+          setOffset([
+            bounded(e.clientX - start.current[0], frame.width),
+            bounded(e.clientY - start.current[1], frame.height),
+          ]);
         }}
         onLostPointerCapture={() => {
           start.current = null;
@@ -195,6 +210,7 @@ export default function Review() {
   const { user, loading, signInWithGoogle } = useAuth();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [proof, setProof] = useState<{ digest: string; key: string; image: string }>();
   const [data, setData] = useState<{ uid: string; batch?: string; approval?: Approval; maps?: MapPage[] }>();
   async function request(path: string, body: object) {
     if (!user) throw Error();
@@ -269,7 +285,37 @@ export default function Review() {
             {q.siteId} · {q.revisionNumber != null ? 'R' + q.revisionNumber + ' · ' : ''}
             {q.designRevision.slice(0, 12)}
           </p>
-          <p>{q.sheets.map((s) => s.key).join(' · ')}</p>
+          <p>Inspect the exact sheets before approving</p>
+          <div className={styles.controls}>
+            {q.sheets.map(({ key }) => (
+              <button
+                type="button"
+                key={key}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setProof(undefined);
+                  try {
+                    const result = await request('map-proof', { id: view?.batch, key });
+                    setProof({ digest: a.digest, key, image: result.image });
+                  } catch {
+                    setError('This sheet could not be verified. Reload the page before approving.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {key}
+              </button>
+            ))}
+          </div>
+          {proof?.digest === a.digest && (
+            <img
+              alt={'Exact Studio sheet · ' + proof.key}
+              src={proof.image}
+              style={{ display: 'block', width: '100%', maxWidth: 960, height: 'auto' }}
+            />
+          )}
           <p>
             {q.model} · {q.quality} · {q.style.replace(/_/g, ' ')} · {q.view} · {q.imagery}
           </p>
@@ -288,7 +334,7 @@ export default function Review() {
             </strong>
           ) : (
             <button
-              disabled={busy}
+              disabled={busy || Boolean(error)}
               onClick={async () => {
                 setBusy(true);
                 try {
