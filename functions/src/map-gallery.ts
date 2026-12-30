@@ -18,7 +18,8 @@ export async function assembleReviewMap(input: Buffer, output: Buffer, engine: s
   };
 }
 export function galleryMetadata(
-  q: Quote,
+  q: Pick<Quote, 'siteId' | 'designRevision' | 'imagery' | 'imageDigest' | 'reference' |
+    'style' | 'view' | 'engine' | 'model' | 'quality'> & { packId?: string },
   jobId: string,
   sheetKey: string,
   source: Buffer,
@@ -37,7 +38,7 @@ export function galleryMetadata(
     engine,
     model,
     quality,
-    packId,
+    ...(packId ? { packId } : { origin: 'studio' }),
     jobId,
     sheetKey,
     sourceSha256: hash(source),

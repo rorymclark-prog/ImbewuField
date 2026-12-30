@@ -16065,6 +16065,33 @@ export default function DesignGlossy({
   const finishSiteRef = useRef(finishSiteSheet);
   finishSiteRef.current = finishSiteSheet;
 
+  // A Studio page may predate the hosted gallery. Reuse its original job, never
+  // an image uploaded by the browser or a new paid request.
+  const [pageSync, setPageSync] = useState<Record<string, string>>({});
+  async function syncSavedPage(id: string, jobId: string, sheetKey: string, designRevision: string, siteId: string) {
+    const owner = renderUser?.uid;
+    const current = () => studioMounted.current && activeAccountUid() === owner &&
+      activeStudio.current.uid === owner && gallerySiteIdRef.current === siteId && !isSampleMode();
+    if (!renderUser || !owner || !current()) return;
+    setPageSync(prev => ({ ...prev, [id]: 'pending' }));
+    try {
+      const token = await renderUser.getIdToken();
+      if (!current()) return;
+      const response = await fetch('/api/assistant/studio-gallery', {
+        method: 'POST', cache: 'no-store', redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId, sheetKey, designRevision, siteId }),
+      });
+      const receipt = response.ok ? await response.json() : null;
+      if (receipt?.status !== 'verified' || !/^[a-f0-9]{64}$/.test(receipt.mapId)) throw Error();
+      if (current()) setPageSync(prev => ({ ...prev, [id]: receipt.mapId }));
+    } catch {
+      if (current()) setPageSync(prev => ({ ...prev, [id]: 'failed' }));
+    } finally {
+      if (!current() && studioMounted.current) setPageSync(prev => ({ ...prev, [id]: '' }));
+    }
+  }
+
   // Stream the active job; finish each sheet as it completes; clear on a terminal status.
   useEffect(() => {
     if (!queueJobId) return;
@@ -16211,13 +16238,22 @@ export default function DesignGlossy({
                   recordRenderAudit({ ...audit, outcome: 'unscored' });
                   throw error;
                 }
+                const writes: Promise<boolean>[] = [];
                 lastAssembledGalleryId = pushGalleryRef.current(
                   sheet.label + (differentShape ? ' · AI page proportions changed · check edges and legend'
                     : ' · AI-generated page · check legend and positions'), raw,
                   { resultKind: 'ai-illustrated', provider: attribution.gallery, model: job.model,
                     geometryLock: false, showcase: true, underlay: frozenScene.underlay, ...auditContext,
                     validationStatus: 'needs-review', rawOutputPath: sheet.outputPath },
-                  comparisonSource(job, sheet, frozenScene.frame.satDataUrl));
+                  comparisonSource(job, sheet, frozenScene.frame.satDataUrl), writes);
+                const savedId = lastAssembledGalleryId;
+                const revision = job.designRevision;
+                if (revision && job.uid === renderUser?.uid) {
+                  void Promise.all(writes).then(results => {
+                    if (results.length && results.every(Boolean))
+                      return syncSavedPage(savedId, auditContext.jobId, sheet.key, revision, job.siteId);
+                  });
+                }
                 assembled.add(sheet.key);
                 continue;
               }
@@ -16793,9 +16829,12 @@ export default function DesignGlossy({
   const preparingPage = useRef(false);
   async function prepareAiPages(drawing: DesignCanvasState, selected: string[]) {
     const owner = renderUser?.uid;
+    // Keep the paid review tied to the live drawing before adding any optional
+    // historical landmarks. Equivalent cross-tab sync events may replace state.
+    const sameDrawing = mapPackSceneCheck(await createRenderSceneSnapshot(liveScene));
     const check = () => {
       if (!aiRenderOn || !owner || activeAccountUid() !== owner || isSampleMode() ||
-        activeStudio.current.uid !== owner || activeStudio.current.state !== state ||
+        !studioMounted.current || activeStudio.current.uid !== owner || !sameDrawing(liveSceneRef.current) ||
         gallerySiteIdRef.current !== state.siteId || activeStudio.current.loading || activeStudio.current.queueJobId) {
         throw Error('The active drawing or account changed. Reopen the preview before generating.');
       }
@@ -16895,6 +16934,11 @@ export default function DesignGlossy({
   const stageResultImage = railPreviewImage ?? visibleResultImage;
   const stageIsExact = galleryViewItem ? galleryViewItem.resultKind === 'exact' : isExactRender;
   const galleryViewChip = galleryViewItem ? galleryTileChip(galleryViewItem.resultKind) : null;
+  // The header and the compact preview open the same free review. No purchase here.
+  const openPagePreview = () => {
+    if (!simple && aiRenderOn && selectedSheet && aiView === 'top-down' && !loading && !queueJobId)
+      setPageReview('one');
+  };
   const fullScreenTitle = galleryViewItem?.label ?? ([placeName, selectedSheet && `${selectedSheet.no} — ${selectedSheet.label}`]
     .filter(Boolean).join(' · ') || t(stageIsExact ? 'designGlossyExactAlt' : 'designGlossyAiAlt'));
   const stageResultBadge = galleryViewItem
@@ -16915,6 +16959,9 @@ export default function DesignGlossy({
       throw new Error('Reopen the illustration for the active farm and account.');
     }
   };
+  const syncKey = galleryViewItem?.resultKind === 'ai-illustrated' && galleryViewItem.showcase
+    ? galleryViewItem.rawOutputPath?.match(/\/output-([a-z]+)\.png$/)?.[1] : undefined;
+  const syncState = galleryViewItem && pageSync[galleryViewItem.id];
   const wholePageComparison = comparisonItem?.resultKind === 'ai-illustrated' && comparisonItem.showcase === true;
   const compareButton = comparisonItem && ['hybrid', 'ai-polished', 'ai-illustrated'].includes(comparisonItem.resultKind) ? (
     <SavedPlanComparison key={`${comparisonOwner}:${comparisonSample}:${gallerySiteId}:${comparisonItem.id}`}
@@ -17094,7 +17141,19 @@ export default function DesignGlossy({
         <header className={styles.workspaceHeader}>
           <div className={styles.workspaceTitle}>
             <h1>{t('designGlossyPreviewTitle')}</h1>
-            <p>{t('designGlossyPreviewHelp')}</p>
+            {!isSampleMode() && simple ? (
+              <div lang="en">For AI maps, choose All tools in Settings. <SettingsButton showLabel /></div>
+            ) : !simple && aiRenderOn && selectedSheet && aiView === 'top-down' ? (
+              <button type="button" lang="en" className={styles.primaryButton}
+                style={{ marginTop: 6, whiteSpace: 'normal', textAlign: 'left', padding: '7px 12px' }}
+                disabled={loading !== null || Boolean(queueJobId)}
+                onClick={openPagePreview}>
+                <Sparkles size={16} aria-hidden /> AI map generator · free preview
+              </button>
+            ) : !isSampleMode() && !aiRenderOn ? (
+              <div lang="en">{!renderUser ? 'Sign in for AI maps.' : !aiRenderEnabled()
+                ? 'AI maps are off for this deployment.' : <>Check AI glossy maps in Settings. <SettingsButton showLabel /></>}</div>
+            ) : <p>{t('designGlossyPreviewHelp')}</p>}
           </div>
           {!simple && (
           <div className={styles.contextStrip} aria-label={t('designGlossyCurrentSettings')}>
@@ -17722,12 +17781,12 @@ export default function DesignGlossy({
           )}
           {!galleryOpen && compareButton}
           {/* Review is free. Only the explicit purchase in the dialog may enqueue a page. */}
-          {aiRenderOn && aiView === 'top-down' && selectedSheet && !galleryViewItem && (
+          {!simple && aiRenderOn && aiView === 'top-down' && selectedSheet && !galleryViewItem && (compact || mode === 'ai') && (
             <button
               type="button"
               onClick={() => {
                 if (mode === 'exact') {
-                  setPageReview('one');
+                  openPagePreview();
                   return;
                 }
                 setMode('exact');
@@ -17753,7 +17812,7 @@ export default function DesignGlossy({
             >
               {mode === 'ai' ? 'Open current exact map →' : (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Sparkles size={13} style={{ flexShrink: 0 }} /> Preview full AI page · 1 paid render after review →
+                  <Sparkles size={13} style={{ flexShrink: 0 }} /> Review exact reference · free before generating →
                 </span>
               )}
             </button>
@@ -18345,6 +18404,24 @@ export default function DesignGlossy({
                     {galleryResultBadge(galleryViewItem)}
                   </div>
                   {compareButton}
+                  {syncKey && renderUser && !isSampleMode() && galleryViewItem.jobId && galleryViewItem.designRevision && (
+                    <div lang="en" role="status" style={{ display: 'grid', gap: 6 }}>
+                      {syncState && /^[a-f0-9]{64}$/.test(syncState) ? (
+                        <a href={'/map-review?map=' + syncState} style={{ color: GREEN, fontWeight: 800 }}>
+                          Synced to ChatGPT · Review private map
+                        </a>
+                      ) : <>
+                        <button type="button" className={styles.primaryButton} disabled={syncState === 'pending'}
+                          onClick={() => void syncSavedPage(galleryViewItem.id, galleryViewItem.jobId!, syncKey,
+                            galleryViewItem.designRevision!, gallerySiteId)}>
+                          {syncState === 'pending' ? 'Verifying saved page…' : 'Sync to ChatGPT · no AI charge'}
+                        </button>
+                        <small>{syncState === 'failed'
+                          ? 'Could not verify this saved pair. Keep the local copy and retry sync without generating again.'
+                          : 'Save this AI page and its exact plan to your private map gallery.'}</small>
+                      </>}
+                    </div>
+                  )}
                   {galleryViewItem.jobId && galleryViewItem.rawOutputPath && galleryViewItem.resultKind !== 'exact' && (
                     <div lang="en" style={{ display: 'grid', gap: 6 }}>
                       <button type="button"
