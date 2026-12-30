@@ -45,6 +45,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     'Check the exact garden plan before asking AI to draw the whole page and legend.',
     'Compare both maps and download the original AI page separately.',
   ] },
+  { when: '30 December 2026', sha: '4bbef9b41', changes: [
+    'In Layers, turn on Water to record roofs, gutters, downpipes, tanks and overflow.',
+  ] },
   { when: '30 December 2026', sha: 'c936789ba', changes: [
     'Switch Sector, Water, Shade and Contours on separately. Mark questions with the Pen.',
     'See estimated contour guides in Water and Earthworks. Check levels on site.',

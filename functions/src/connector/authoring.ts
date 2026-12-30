@@ -80,6 +80,7 @@ export function edit(
       const direct = routine && input.directDesignRevision !== undefined;
       if (direct) {
         if (!apply || previewId !== undefined) fail('Use a direct save or a preview, never both.');
+        if (input.waterRecord !== undefined) fail('Preview water records before saving.', 409);
         if (input.analysisChecks !== undefined) fail('Preview analysis checks before saving.', 409);
         if (input.alternative !== undefined) fail('Preview the named alternative before saving.', 409);
         if (operation === 'add_design_features' &&

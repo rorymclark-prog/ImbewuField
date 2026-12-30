@@ -156,6 +156,7 @@ export function estimateSiteWater({ current, place, survey, design }: SiteEviden
     !monthlyRain && 'twelve monthly rainfall totals', !dailyUse && 'positive daily water use'].filter(Boolean);
   return { siteId: current.id, roofAreaM2: roof, dailyUseL: dailyUse, annualRainfallMm: annualRain, monthlyRainfallMm: monthlyRain,
     annualHarvest: annualHarvestL === null ? null : { litres: annualHarvestL, runoffCoefficient: runoff },
+    collectionLimit: 'Potential roof harvest only. Check roofDrainage in get_design positions for each connection. Water delivered to tanks is unknown.',
     storage, missing,
     storageLimits: storage ? 'Studio models a repeating year with constant daily demand and assumes a generic roof. Treat results as planning estimates. Check site losses, drought risk and demand before buying tanks.'
       : monthlyRain && monthlyRain.value.every(mm => mm === 0) ? 'This rainfall series yields no harvest. Storage alone cannot supply water.'
