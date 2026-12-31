@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '31 December 2026', sha: '0262c4862', changes: [
+    'Choose a drone flight for a ChatGPT garden plan without changing your saved map.',
+    'Check the aerial guide and feature list before paying for the illustration.',
+  ] },
   { when: '31 December 2026', sha: '92676c929', changes: [
     'Map names stay apart as you zoom, with clearer text over fences and paths.',
     'See the map beneath blank grey corners of aligned drone photos.',

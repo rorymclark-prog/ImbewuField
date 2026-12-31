@@ -47,6 +47,7 @@ type Approval = {
     revisionNumber?: number;
     estimateMicros: number;
     ceilingMicros: number;
+    guide?: {features:string[]};
     sheets: { key: string }[];
   };
 };
@@ -265,7 +266,7 @@ export default function Review() {
   }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [proof, setProof] = useState<{ digest: string; key: string; image: string }>();
+  const [proof, setProof] = useState<{ digest: string; key: string; image: string; guide?:string }>();
   const [data, setData] = useState<{ uid: string; batch?: string; approval?: Approval; maps?: MapPage[] }>();
   async function request(path: string, body: object) {
     if (!user) throw Error();
@@ -357,7 +358,8 @@ export default function Review() {
                   setProof(undefined);
                   try {
                     const result = await request('map-proof', { id: view?.batch, key });
-                    setProof({ digest: a.digest, key, image: result.image });
+                    if (key === 'all' && q.guide && !result.guide) throw Error('Missing guide.');
+                    setProof({ digest: a.digest, key, image: result.image, guide:result.guide });
                   } catch {
                     setError('This sheet could not be verified. Reload the page before approving.');
                   } finally {
@@ -369,6 +371,22 @@ export default function Review() {
               </button>
             ))}
           </div>
+          {q.guide && (
+            <>
+              <p>Whole design uses a marked aerial and the feature list below. The exact plan stays separate for comparison. Choose all to inspect both images.</p>
+              <details><summary>Features shared with the illustrator</summary>
+                <ul style={{overflowWrap:'anywhere'}}>{q.guide.features.map((feature,i)=><li key={i}>{feature}</li>)}</ul>
+              </details>
+            </>
+          )}
+          {proof?.digest === a.digest && proof.guide && (
+            <>
+              <h3>Guide sent to the illustrator</h3>
+              <img alt="Aerial with temporary outlines" src={proof.guide}
+                style={{display:'block',width:'100%',maxWidth:960,height:'auto'}} />
+              <h3>Exact Studio plan for comparison</h3>
+            </>
+          )}
           {proof?.digest === a.digest && (
             <img
               key={proof.key}
@@ -396,7 +414,7 @@ export default function Review() {
           </p>
           <p>
             AI will draw each full page including the legend. Check it against the separate exact plan.
-            Approval lets this connection send these exact sheets, including imagery and labels, to the named
+            Approval lets this connection send the selected {q.guide ? 'guide, feature list and any other selected sheets' : 'exact sheets'}, including imagery and labels, to the named
             provider once. A failed result can still cost money. No automatic retries.
           </p>
           {a.approved ? (

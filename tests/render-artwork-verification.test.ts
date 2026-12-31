@@ -148,3 +148,52 @@ test('a relocated key can trigger the erasure check without making the rejected 
     assert.match(summary.next,/flagged page/);
   }
 });
+
+import { planGuide } from '../lib/ai-render/illustration-guide.ts';
+import { wholePageSettings } from '../lib/ai-render/whole-page.ts';
+import { calculateBoundaryPresentationLayout } from '../lib/reference-presentation.ts';
+
+test('a whole-plan aerial keeps the bend in an existing swale and leaves the entire key unpainted',()=>{
+  const frame={imgW:960,imgH:640,centerLat:0,centerLng:0,zoom:17,mPerPx:1,satDataUrl:null};
+  const boundary:[number,number][]=[[0.2,0.2],[0.8,0.2],[0.8,0.8],[0.2,0.8]];
+  const scene:Parameters<typeof planGuide>[0]={
+    frame,outputScale:2,placeName:'Test Crèche',refLayers:{boundary,house:[],driveway:[]},
+    state:{zones:[],lines:[{id:'one',kind:'swale',status:'existing',points:[[0.3,0.3],[0.5,0.5],[0.7,0.3]]}],
+      items:[{id:'bed',defId:'raised_bed',x:0.5,y:0.5,rot:90,wM:1,hM:8,note:'private'}]},
+  };
+  const saved=JSON.stringify(scene);
+  const crop=calculateBoundaryPresentationLayout(boundary,frame,2)!;
+  const size=calculateStyleSheetSize(crop.imgW*2,crop.imgH*2);
+  const width=size.W-size.gutter;
+  const {marks,features,mapW,mapH}=planGuide(scene,width,size.H);
+  assert.equal(JSON.stringify(scene),saved);
+  assert.equal(marks[1].close,false);
+  assert.equal(marks[1].points.length,3);
+  assert.ok(Math.abs(marks[1].points[1][0]-mapW/2)<0.001);
+  assert.ok(Math.abs(marks[1].points[1][1]-mapH/2)<0.001);
+  assert.ok(marks.every(m=>m.points.every(([x,y])=>x>=0&&x<mapW&&y>=0&&y<mapH)));
+  assert.ok(mapW<width);
+  assert.equal(marks[2].proposed,true);
+  assert.ok(Math.abs(marks[2].points[0][0]-marks[2].points[1][0])<0.001);
+  assert.match(features.join(' '),/Existing swale \(1\)/);
+  assert.doesNotMatch(features.join(' '),/private|staple garden/i);
+  assert.throws(()=>planGuide(scene,width+1,size.H),/frames disagree/);
+});
+
+test('the approved drawing guide cannot be exchanged or leaked to a different sheet',()=>{
+  const guide={sha256:'7'.repeat(64),features:['Existing swale (1) 25,50 to 55,55']};
+  const pack={...samplePack,style:'photo_plan',guide};
+  const price=quoteMaps(pack,['all'],'gemini','high',rate,1);
+  assert.deepEqual(price.guide,guide);
+  assert.equal(quoteMaps(pack,['water'],'gemini','high',rate,1).guide,undefined);
+  const id=approvalDigest('a','g',price,80);
+  for(const other of [undefined,{...guide,sha256:'8'.repeat(64)},{...guide,features:['another drawing']}]){
+    assert.notEqual(approvalDigest('a','g',{...price,guide:other},80),id);
+  }
+  const plan=wholePageSettings('Whole design','photo plan','photo',guide.features,'overhead',true);
+  assert.match(plan.prompt,/Existing swale/);
+  assert.match(plan.prompt,/empty paper at right/);
+  assert.doesNotMatch(plan.prompt,/supplied exact plan/);
+  assert.equal(plan.geometryLock,false);
+  assert.throws(()=>wholePageSettings('Whole design','photo plan','photo',['x'.repeat(16000)],'overhead',true));
+});

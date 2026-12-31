@@ -1,4 +1,4 @@
-import { wholePageSettings } from '../../../lib/ai-render/whole-page';
+import { wholePageSettings, usesIllustrationGuide } from '../../../lib/ai-render/whole-page';
 import { rawArtworkPreview } from '../artwork-verification';
 import { PNG } from 'pngjs';
 import { assertBatchCapacity } from '../render-quotas';
@@ -27,6 +27,7 @@ const packSchema = z
   .object({
     packId: z.uuid(),
     designRevision: revision,
+    guide: z.object({sha256:revision, features:z.array(z.string().min(1).max(13000)).max(500)}).strict().optional(),
     reference: z
       .object({ sha256: revision, width: z.int().positive(), height: z.int().positive() })
       .strict()
@@ -99,6 +100,13 @@ export async function savePack(store: ConnectorStorage, uid: string, raw: unknow
     if (dims?.w !== p.reference.width || dims.h !== p.reference.height)
       fail('Photo dimensions have changed.', 422);
   }
+  if (p.guide) {
+    const all = p.sheets.find(s => s.key === 'all');
+    if (!all || !info.sourceImageDigest || !usesIllustrationGuide(p.style,p.view,info.underlay) ||
+        (info.underlay==='photo' && !p.reference)) fail('Invalid illustration guide.',422);
+    wholePageSettings('Whole design','photo plan',info.underlay,p.guide.features,p.view,true);
+    await loadGuide(store, uid, p.packId, p.guide.sha256, await preparedPng(store,uid,p.packId,all));
+  }
   const { sceneJson, ...pack } = p;
   const doc = register(store, uid, siteId).doc(pack.packId);
   await doc.create({
@@ -148,6 +156,14 @@ async function readPrepared(
   )
     fail('Invalid prepared sheet proportions.', 422);
   return buf;
+}
+
+async function loadGuide(store: ConnectorStorage, uid:string, packId:string, digest:string, exact:Buffer) {
+  const guide = await readPrepared(store,uid,packId,'guide',digest);
+  const a = pngDims(exact), b = pngDims(guide);
+  if (!a || !b || a.w !== b.w || a.h !== b.h || hash(exact) === digest)
+    fail('The illustration guide must be separate and match the exact page frame.',409);
+  return guide;
 }
 
 async function permit(
@@ -252,14 +268,18 @@ export async function sheetProof(store: ConnectorStorage, uid: string, raw: unkn
   const item = quote.sheets.find((s) => s.key === key);
   if (!item) fail('That sheet is outside this quote.', 404);
   const bytes = await preparedPng(store, uid, quote.packId, item);
-  return { image: 'data:image/png;base64,' + rawArtworkPreview(bytes).toString('base64') };
+  const guide = key==='all' && quote.guide
+    ? await loadGuide(store,uid,quote.packId,quote.guide.sha256,bytes) : undefined;
+  const preview = (png:Buffer) => 'data:image/png;base64,' + rawArtworkPreview(png).toString('base64');
+  return { image:preview(bytes), ...(guide ? {guide:preview(guide)} : {}) };
 }
 
 function mapSheet(q: Quote, key: string) {
+  const guide = key === 'all' ? q.guide : undefined;
   const title = key === 'all' ? 'Whole design' : key[0].toUpperCase() + key.slice(1);
   return {
     key, status: 'queued',
-    ...wholePageSettings(title, q.style.replace(/_/g, ' '), q.imagery, [], q.view),
+    ...wholePageSettings(title, q.style.replace(/_/g, ' '), q.imagery, guide?.features ?? [], q.view, !!guide),
   };
 }
 
@@ -318,6 +338,8 @@ export async function authorisedInput(
   const item = r?.quote.jobs[index]?.find((s) => s.key === key);
   if (!r || r.uid !== uid || !item || !r.approvedAt || !r.limitMicros) fail('Unapproved sheet.', 403);
   const bytes = await preparedPng(store, uid, r.quote.packId, item);
+  const guide = key==='all' && r.quote.guide
+    ? await loadGuide(store,uid,r.quote.packId,r.quote.guide.sha256,bytes) : undefined;
   await store.db.runTransaction(async (tx) => {
     const current = (await tx.get(ref)).data() as Receipt;
     if (
@@ -330,7 +352,7 @@ export async function authorisedInput(
     await validate(store, tx, current, uid, r.grantId);
     tx.create(ref.collection('dispatches').doc(sheet.parse(key)), { jobId, at: Date.now() });
   });
-  return { bytes, quote: r.quote };
+  return { bytes, guide, quote: r.quote, prompt:mapSheet(r.quote,key).prompt };
 }
 
 export function registerMapBatches(tool: Tool, store: ConnectorStorage, origin: string) {
@@ -343,7 +365,10 @@ export function registerMapBatches(tool: Tool, store: ConnectorStorage, origin: 
     async ({ siteId }, c) => {
       await store.requireSite(c, siteId);
       const rows = await register(store, c.grant.uid, siteId).orderBy('createdAt', 'desc').limit(20).get();
-      return { packs: rows.docs.map((d) => d.data()) };
+      return { packs: rows.docs.map((d) => {
+        const {guide,...pack} = d.data();
+        return {...pack,...(guide ? {illustrationGuide:true} : {})};
+      }) };
     },
   );
   tool(
