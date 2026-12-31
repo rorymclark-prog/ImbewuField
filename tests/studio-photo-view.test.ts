@@ -153,3 +153,25 @@ test('the preview-only transport still checks the exact original bytes', async (
   await assert.rejects(verifyOriginalBytes(asset,new Blob(['other image bytes'])),/verification failed/);
   await assert.rejects(verifyOriginalBytes({...asset,size:asset.size+1},original),/verification failed/);
 });
+
+test('only a flat triangular border reveals the map beneath a registered photo', async () => {
+  const {photoFootprint} = await import('../lib/studio-photo-history.ts');
+  const width = 128, height = 128;
+  function sample(blank: (x: number, y: number) => boolean) {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const grey = blank(x,y) ? 56 : 177;
+      data.set([grey, grey, grey, 255], 4 * (y * width + x));
+    }
+    return photoFootprint({data, width, height} as ImageData);
+  }
+  const corner = sample((x, y) => x >= 96 + y / 2);
+  assert.ok(corner);
+  const pts = corner.split(' ').map(p => p.split(',').map(Number));
+  assert.equal(pts.length, 5);
+  assert.ok(pts[1][0] <= 0.75 && pts[1][0] > 0.70 && pts[1][1] === 0);
+  assert.ok(pts[2][0] === 1 && pts[2][1] >= 0.5 && pts[2][1] < 0.55);
+  assert.equal(sample((x,y) => x > 90 && y < 50), undefined);
+  assert.equal(sample((x,y) => x >= 96 + y / 2 && (x+y)%11 !== 0), undefined);
+  assert.equal(sample(() => true), undefined);
+});

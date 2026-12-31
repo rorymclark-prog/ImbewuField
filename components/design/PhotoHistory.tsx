@@ -1,12 +1,30 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useId, useEffect, useMemo, useRef, useState } from 'react';
 import { Image as ShowImage, ImageOff, Satellite } from 'lucide-react';
 import type { DesignBaseMode } from '@/lib/design-canvas';
 import { createPortal } from 'react-dom';
 import { ImageryChoice, type useStudioComparison } from './StudioComparison';
-import { uniqueAnnualFlight, flightLabel, photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, verifyOriginalBytes, type OriginalPhoto, type PhotoDraft, type HistoricalPhoto } from '@/lib/studio-photo-history';
+import { photoFootprint, uniqueAnnualFlight, flightLabel, photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, verifyOriginalBytes, type OriginalPhoto, type PhotoDraft, type HistoricalPhoto } from '@/lib/studio-photo-history';
 import { makeMercatorProjector, type StudioFrame } from '@/lib/studio-projection';
+
+import { releaseCanvas } from '@/lib/release-canvas';
+
+function inspectCorners(image: HTMLImageElement) {
+  const sample = document.createElement('canvas');
+  try {
+    sample.width = sample.height = 384;
+    const ctx = sample.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(image, 0, 0, sample.width, sample.height);
+    return photoFootprint(ctx.getImageData(0, 0, sample.width, sample.height));
+  } catch {
+    // A device without canvas readback can still display the verified original.
+    return undefined;
+  } finally {
+    releaseCanvas(sample);
+  }
+}
 
 // Read transport for isolated synthetic review. Real Studio never supplies it.
 export type PhotoReader = {
@@ -129,14 +147,16 @@ function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, com
   // Once verified, keep the same image alive for instant hide/show.
   const [started, setStarted] = useState(visible || open);
   useEffect(() => { if (visible || open) setStarted(true); }, [visible, open]);
-  const [photo, setPhoto] = useState<{id: string; url: string}>();
+  const clipId = useId();
+  type FlightImage = { id: string; url: string; footprint?: string };
+  const [photo, setPhoto] = useState<FlightImage>();
   // This viewer is keyed by account, garden and frame. Keep at most three
   // verified flights here so comparing them doesn't fetch the originals again.
-  const cache = useRef(new Map<string, string>());
+  const cache = useRef(new Map<string, FlightImage>());
   useEffect(() => {
     const urls = cache.current;
     return () => {
-      for (const url of urls.values()) URL.revokeObjectURL(url);
+      for (const {url} of urls.values()) URL.revokeObjectURL(url);
       urls.clear();
     };
   }, []);
@@ -192,7 +212,7 @@ function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, com
     if (!selected) return;
     const cached = cache.current.get(selected.draft.id);
     if (cached) {
-      setPhoto({id:selected.draft.id, url:cached});
+      setPhoto(cached);
       return;
     }
     const controller = new AbortController();
@@ -214,12 +234,13 @@ function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, com
       if (urls.size >= 3) {
         const oldest = urls.keys().next().value;
         if (oldest) {
-          URL.revokeObjectURL(urls.get(oldest)!);
+          URL.revokeObjectURL(urls.get(oldest)!.url);
           urls.delete(oldest);
         }
       }
-      urls.set(draft.id, url);
-      setPhoto({id: draft.id, url});
+      const flight = {id: draft.id, url, footprint: inspectCorners(image)};
+      urls.set(draft.id, flight);
+      setPhoto(flight);
       url = '';
     }
     void show(selected).catch(() => { if (!signal.aborted) setError('Could not verify this photo. Try opening the original.'); });
@@ -246,9 +267,14 @@ function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, com
     <>
       {!open && compact(error ? 'Photo unavailable' : visible && !ready ? 'Checking photo…' : visible && selected ? flightLabel(selected.original.name) : undefined)}
       {photo && displayed && visible && layer && createPortal(
-        <image href={photo.url} width={displayed.draft.sourceWidth} height={displayed.draft.sourceHeight}
+        <>
+          {photo.footprint && <defs><clipPath id={clipId} clipPathUnits="objectBoundingBox">
+            <polygon points={photo.footprint} />
+          </clipPath></defs>}
+          <image clipPath={photo.footprint ? 'url(#' + clipId + ')' : undefined} href={photo.url} width={displayed.draft.sourceWidth} height={displayed.draft.sourceHeight}
           transform={'matrix(' + displayed.draft.matrix.join(' ') + ')'} opacity={opacity / 100}
-          preserveAspectRatio="none" pointerEvents="none" />, layer)}
+          preserveAspectRatio="none" pointerEvents="none" />
+        </>, layer)}
       {open && <section lang="en" aria-label="Photo history" style={{...dock,
         ...(atTop ? {top:'var(--photo-controls-top, 10px)', bottom:'auto'} : {}),
         width:'min(410px, calc(100% - 114px))', maxHeight:'max(100px, min(65%, calc(100% - var(--map-bottom-inset, 0px) - 78px)))',

@@ -2333,6 +2333,18 @@ export default function DesignCanvas({
   const itemPills = new Map<string, { text: string; cx: number; cy: number; gap: number; iconR: number; opacity: number }>();
   const linePills = new Map<string, { text: string; editing: boolean }>();
   const labelInputs: CanvasLabelInput[] = [];
+  // A later fence or leader used to strike through a classroom name even
+  // when the boxes cleared one another. Editable labels stay in their own
+  // group so selecting one cannot break pointer capture during a drag.
+  const foreground: React.ReactNode[] = [];
+  function paintLast(id: string, opacity: number, content: React.ReactNode) {
+    foreground.push(<g key={id} opacity={opacity}>{content}</g>);
+    return null;
+  }
+
+  function placeName(id: string, opacity: number, inline: boolean, content: React.ReactNode) {
+    return inline ? content : paintLast(id, opacity, content);
+  }
 
   // A tank's name, the line feeding it, and nearby ground labels compete for the same space.
   // Use one pass in SVG world units, with the same zoom compensation as the painted text.
@@ -2351,7 +2363,7 @@ export default function DesignCanvas({
       if (!group && !activeLayers.symbols) continue;
       const id = `item:${item.id}`;
       const iconR = activeLayers.symbols ? iconDiscR : 0;
-      const gap = iconR + chrome(9);
+      const gap = iconR + chrome(PILL_H / 2 + 2);
       const text = group?.text ?? '';
       const iconStroke = Math.max(chrome(1), iconDiscR * 0.16);
       labelInputs.push({
@@ -2418,7 +2430,10 @@ export default function DesignCanvas({
       labelInputs.push({ id, cx, cy, gap: 0, iconR: 0, w: diameter, h: diameter, pinned: offset.pinned });
     }
   }
-  const labelPositions = new Map(layoutCanvasLabels(labelInputs).map((label) => [label.id, label]));
+  const activeLabel = dragLabel.current
+    ? `${dragLabel.current.kind}:${dragLabel.current.id}`
+    : editingLabelId ? `${editingLabelKind}:${editingLabelId}` : undefined;
+  const labelPositions = new Map(layoutCanvasLabels(labelInputs, worldPx(3), activeLabel).map((label) => [label.id, label]));
   const worldTransform = `translate(${view.tx.toFixed(2)} ${view.ty.toFixed(2)}) scale(${view.k})`;
 
   // touchAction 'none' whenever a two-finger pinch could occur (always, so the browser
@@ -2661,7 +2676,7 @@ export default function DesignCanvas({
                     return <line data-canvas-leader={pillId} x1={anchor[0] * imgW} y1={anchor[1] * imgH} x2={pill.x} y2={pill.y}
                       stroke={layer.color} strokeWidth={chrome(1.4)} strokeDasharray={chromeDash('2 2')} opacity={0.75} />;
                   })()}
-                  <g transform={`translate(${pill.x.toFixed(1)},${pill.y.toFixed(1)}) scale(${scale.toFixed(3)})`}>
+                  {paintLast(pillId, refOpacityFactor, <g pointerEvents="none" transform={`translate(${pill.x.toFixed(1)},${pill.y.toFixed(1)}) scale(${scale.toFixed(3)})`}>
                   <foreignObject data-canvas-label={pillId} x={-56} y={-10} width={112} height={20} style={{ overflow: 'visible' }}>
                     <div
                       style={{
@@ -2686,7 +2701,7 @@ export default function DesignCanvas({
                       {text}
                     </div>
                   </foreignObject>
-                  </g>
+                  </g>)}
                 </g>
               )}
               {isActive && (
@@ -2842,7 +2857,7 @@ export default function DesignCanvas({
                     pointerEvents="none"
                   />
                 )}
-                <g
+                {placeName(pillId, readOnly || owned || (practiceBank && state.step === 'review') ? 1 : LOCKED_OPACITY, !feat || interactive, <g
                   transform={`translate(${(labelCx * imgW).toFixed(1)},${(labelCy * imgH).toFixed(1)})`}
                   onPointerDown={(e) => startDragLabel(e, z.id, 'zone', [labelCx - centroid[0], labelCy - centroid[1]])}
                   style={{ cursor: interactive ? 'move' : 'default', pointerEvents: interactive ? 'auto' : 'none' }}
@@ -2945,7 +2960,7 @@ export default function DesignCanvas({
                           lineHeight: '18px',
                           textAlign: 'center',
                           color: '#FBF6EC',
-                          background: 'rgba(32,25,15,0.78)',
+                          background: 'rgba(32,25,15,0.94)',
                           border: `1px solid ${color}`,
                           borderRadius: 9,
                           padding: '1px 7px',
@@ -2985,7 +3000,7 @@ export default function DesignCanvas({
                     })()
                   ) : null}
                   </g>
-                </g>
+                </g>)}
                 {/* Editing handles show only in Select mode — while a draw tool is armed
                     they'd sit on top of the drawing surface and a stray tap on the ✕ (or a
                     vertex) would delete/grab the old zone instead of dropping the next corner
@@ -3167,7 +3182,7 @@ export default function DesignCanvas({
                           pointerEvents="none"
                         />
                       )}
-                      <g
+                      {placeName(pillId, (readOnly || owned ? 1 : LOCKED_OPACITY) * water.opacity, interactive, <g
                         transform={`translate(${(labelCx * imgW).toFixed(1)},${(labelCy * imgH).toFixed(1)})`}
                         onPointerDown={(e) => startDragLabel(e, line.id, 'line', [labelCx - mid[0], labelCy - mid[1]])}
                         style={{ cursor: interactive ? 'move' : 'default', pointerEvents: interactive ? 'auto' : 'none' }}
@@ -3278,7 +3293,7 @@ export default function DesignCanvas({
                                 lineHeight: '18px',
                                 textAlign: 'center',
                                 color: '#FBF6EC',
-                                background: 'rgba(32,25,15,0.78)',
+                                background: 'rgba(32,25,15,0.94)',
                                 border: `1px solid ${style.stroke}`,
                                 borderRadius: 9,
                                 padding: '1px 7px',
@@ -3296,7 +3311,7 @@ export default function DesignCanvas({
                           </foreignObject>
                         )}
                       </g>
-                      </g>
+                      </g>)}
                     </>
                   );
                 })()}
@@ -3817,14 +3832,14 @@ export default function DesignCanvas({
                     <line
                       data-canvas-leader={id}
                       x1={s.cx}
-                      y1={s.cy + s.iconR}
+                      y1={s.cy + (pos.y < s.cy ? -s.iconR : s.iconR)}
                       x2={pos.x}
                       y2={pos.y}
                       stroke="rgba(244,237,216,0.55)"
                       strokeWidth={1 / view.k}
                     />
                   )}
-                  <g transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}) scale(${(1 / view.k).toFixed(3)})`}>
+                  {paintLast(id, s.opacity, <g pointerEvents="none" transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}) scale(${(1 / view.k).toFixed(3)})`}>
                     <foreignObject data-canvas-label={id} x={-PILL_MAX / 2} y={-PILL_H / 2} width={PILL_MAX} height={PILL_H} style={{ overflow: 'visible' }}>
                       {/* Flex-centred: the pill is an inline-block that shrinks to its text, so in
                           a fixed-width box it used to sit hard LEFT, pulling a short name toward
@@ -3836,7 +3851,7 @@ export default function DesignCanvas({
                             lineHeight: `${14 * mapTextScale}px`,
                             textAlign: 'center',
                             color: '#F4EDD8',
-                            background: 'rgba(32,25,15,0.74)',
+                            background: 'rgba(32,25,15,0.94)',
                             borderRadius: 8,
                             padding: `${mapTextScale}px ${PILL_PADX}px`,
                             display: 'inline-block',
@@ -3851,12 +3866,14 @@ export default function DesignCanvas({
                         </div>
                       </div>
                     </foreignObject>
-                  </g>
+                  </g>)}
                 </g>
               );
             })}
           </g>
         )}
+
+        {foreground}
 
         {/* AI auto-detect ghosts — 'pending' suggestions rendered as dashed outlines.
             pointerEvents none throughout so they never block placing/drawing/selecting. */}
