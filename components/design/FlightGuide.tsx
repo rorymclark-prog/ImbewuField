@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { fetchPhotoHistory, fitDisplay, inspectCorners, type PhotoSession } from './PhotoHistory';
 import {
   flightLabel,
@@ -84,6 +84,13 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
   const [omit, setOmit] = useState<string[]>([]);
   const [error, setError] = useState(false);
   const { siteId } = state;
+  // Studio recreates its frame during background sync. Keep the open list and
+  // checkboxes in place unless the projection itself changes.
+  const { centerLat, centerLng, zoom, imgW, imgH, mPerPx } = frame;
+  const display = useMemo(
+    () => ({ centerLat, centerLng, zoom, imgW, imgH, mPerPx }),
+    [centerLat, centerLng, zoom, imgW, imgH, mPerPx],
+  );
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -96,7 +103,7 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
         setRows(
           data.frame
             ? studioPhotos(siteId, data.frame, data.registrations, data.assets)
-                .map((row) => fitDisplay(row, frame))
+                .map((row) => fitDisplay(row, display))
                 .filter((row): row is HistoricalPhoto => !!row)
             : [],
         );
@@ -105,7 +112,7 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
         if (!signal.aborted) setError(true);
       });
     return () => controller.abort();
-  }, [user, siteId, frame, open]);
+  }, [user, siteId, display, open]);
   const selected = rows?.find((row) => row.draft.id === id);
   const optional = state.zones.filter(
     (z) =>

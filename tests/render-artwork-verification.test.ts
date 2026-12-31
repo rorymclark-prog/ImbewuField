@@ -197,3 +197,34 @@ test('the approved drawing guide cannot be exchanged or leaked to a different sh
   assert.equal(plan.geometryLock,false);
   assert.throws(()=>wholePageSettings('Whole design','photo plan','photo',['x'.repeat(16000)],'overhead',true));
 });
+
+import { paperSheetCanvas, calculateSheetLegendPlacement } from '../lib/reference-presentation.ts';
+
+test('a printed Photo Plan aligns the aerial and all its marks after Studio adds paper margins',()=>{
+  // The unpadded map used to pass the unit test while every real padded masterplan was refused.
+  // Include a full-width plot where the paper also adds space above and below the map.
+  for(const outputScale of [2,3]) for(const inset of [0,0.3]){
+    const frame={imgW:960,imgH:640,centerLat:0,centerLng:0,zoom:17,mPerPx:1,satDataUrl:null};
+    const b=1-inset;
+    const boundary:[number,number][]=[[inset,inset],[b,inset],[b,b],[inset,b]];
+    const scene:Parameters<typeof planGuide>[0]={frame,outputScale,refLayers:{boundary,house:[],driveway:[]},
+      state:{items:[],zones:[],lines:[{id:'one',kind:'swale',points:[[0.4,0.45],[0.5,0.5],[0.6,0.45]]}]}};
+    const crop=calculateBoundaryPresentationLayout(boundary,frame,outputScale)??frame;
+    const photo={width:crop.imgW*outputScale,height:crop.imgH*outputScale};
+    const size=calculateStyleSheetSize(photo.width,photo.height);
+    const sheet=calculateSheetLegendPlacement(size,{includeLabelGutters:false});
+    const paper=paperSheetCanvas(Math.max(sheet.W,size.W),sheet.H);
+    const guide=planGuide(scene,paper.width,paper.height);
+    assert.ok(guide.mapX>0);
+    if(!inset) assert.ok(guide.mapY>0);
+    assert.equal(guide.mapX+guide.mapW+sheet.legendWidth,paper.width);
+    assert.equal(guide.mapY,Math.round((paper.height-photo.height)/2));
+    assert.deepEqual(photoComparisonPlacement('all',photo,paper.width,paper.height),
+      {x:guide.mapX,y:guide.mapY,...photo});
+    const raw=planGuide(scene,sheet.W,sheet.H);
+    assert.deepEqual(guide.marks,raw.marks);
+    assert.deepEqual(guide.features,raw.features);
+    assert.throws(()=>planGuide(scene,paper.width+1,paper.height),/frames disagree/);
+    assert.throws(()=>planGuide(scene,paper.width,paper.height+1),/frames disagree/);
+  }
+});

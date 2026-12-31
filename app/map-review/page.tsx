@@ -105,10 +105,10 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
               onError={() => setUnavailable(true)}
               style={{
                 position: 'absolute',
-                top: 0,
+                top: (100 * (reference.y ?? 0)) / h + '%',
                 left: (100 * reference.x) / w + '%',
                 width: (100 * reference.width) / w + '%',
-                height: '100%',
+                height: (100 * (reference.height ?? h)) / h + '%',
                 maxWidth: 'none',
               }}
             />
