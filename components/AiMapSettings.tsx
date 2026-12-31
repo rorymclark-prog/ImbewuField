@@ -29,7 +29,7 @@ function TestPrice({ current, busy, update }: {
     <p>For your master account only. Each batch needs your separate approval. Saving a price never starts a render.</p>
     {current.platformPriced && <p>The platform already has a price for OpenAI Low. It takes priority.</p>}
     {rate && <>
-      <p>Personal price · USD {(rate.ceilingMicros / 1e6).toFixed(2)} per map until {new Date(rate.validUntil).toLocaleString()}.</p>
+      <p>Personal price · USD {(rate.ceilingMicros / 1e6).toFixed(2)} per map until {new Date(rate.validUntil).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
       <button type="button" style={inputStyle} disabled={busy} onClick={() => void update({ action: 'openAiLowTestPrice', usd: null })}>Remove personal price</button>
     </>}
     {!current.platformPriced && !rate && <>
