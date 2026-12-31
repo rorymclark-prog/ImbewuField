@@ -150,13 +150,13 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
         ? undefined
         : lookup<(typeof GROUND_FEATURES)[keyof typeof GROUND_FEATURES]>(GROUND_FEATURES, row.feature);
     const zone =
-      !ground && (sheet === 'zones' || row.feature === undefined)
+      !ground && row.feature === undefined
         ? lookup<(typeof ZONE_DEFS)[keyof typeof ZONE_DEFS]>(ZONE_DEFS, row.zone)
         : undefined;
     const boundary = row.feature === 'boundary';
     const siteRecord = status !== 'proposed';
     const included =
-      sheet === 'whole' ||
+      (sheet === 'whole' && !!ground) ||
       (boundary && (siteRecord || !['site', 'sector', 'opportunities'].includes(sheet))) ||
       (sheet === 'site' && ground && siteRecord) ||
       (sheet === 'sector' && (builtAreas.has(row.feature) || row.feature === 'veg_garden') && siteRecord) ||
@@ -167,7 +167,7 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
       (sheet === 'planting' && plantingAreas.has(row.feature)) ||
       (sheet === 'structures' && builtAreas.has(row.feature)) ||
       (sheet === 'earthworks' && row.feature === 'terrace_bank') ||
-      (sheet === 'phasing' && status === 'proposed');
+      (sheet === 'phasing' && !!ground && status === 'proposed');
     if (!included) continue;
     const points = path(row.points, 3);
     if (!points) continue;
@@ -176,7 +176,8 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
       : ground?.label ?? (zone ? `Zone ${row.zone} · ${zone.label}` : 'Uncategorised area');
     const color = boundary ? colors.boundary : (ground?.color ?? zone?.color ?? colors.ground);
     const target = boundary ? boundaries : shapes;
-    target.push(`<polygon points="${points}" ${paint(color, status, boundary ? 2 : 1.4, boundary ? 0 : 0.18)}/>`);
+    const outlineOnly = boundary || (sheet === 'planting' && row.feature !== 'staple_garden');
+    target.push(`<polygon points="${points}" ${paint(color, status, boundary ? 2 : 1.4, outlineOnly ? 0 : 0.18)}/>`);
     record(JSON.stringify(['area', ground ? row.feature : zone ? row.zone : null]), label, color, status);
   }
 
@@ -186,6 +187,7 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
     if (
       sheet !== 'whole' &&
       route?.sheet !== sheet &&
+      !(row.kind === 'fence' && status === 'existing' && ['sector','zones','water','earthworks','planting'].includes(sheet)) &&
       !(sheet === 'phasing' && status === 'proposed') &&
       !(sheet === 'site' && status === 'existing')
     )

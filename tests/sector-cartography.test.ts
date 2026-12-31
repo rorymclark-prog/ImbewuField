@@ -604,6 +604,7 @@ test('the shared exact-layer stack puts each boundary treatment below the sheetâ
     document: { createElement: () => ({ getContext: () => ctx }) },
     drawBlueprintBoundary: () => events.push('boundary'),
     drawZoneBoundary: () => events.push('zone-boundary'),
+    drawRecordedFences: () => events.push('recorded-fences'),
     drawExactFeaturesWithPresentation: (_ctx: unknown, _w: number, _h: number, _style: unknown, paint: (ctx: unknown) => void) => paint(ctx),
     drawFilteredLines: () => {},
     drawFilteredItems: feature,
@@ -622,6 +623,9 @@ test('the shared exact-layer stack puts each boundary treatment below the sheetâ
     await paint({}, { imgW: 100, mPerPx: 1, satDataUrl: 'photo' }, {}, sheet, 100, 100);
     assert.equal(events[0], sheet === 'zones' ? 'zone-boundary' : 'boundary', sheet);
     assert.ok(events.includes('feature'), sheet + ' must exercise actual feature painting');
+    const needsContext = sheet !== 'structures' && sheet !== 'all';
+    assert.equal(events.includes('recorded-fences'), needsContext, sheet + ' must not double-paint fences');
+    if (needsContext) assert.ok(events.indexOf('recorded-fences') < events.indexOf('feature'));
     assert.equal(events.filter(event => event.endsWith('boundary')).length, 1, sheet + ' paints one boundary');
   }
 });

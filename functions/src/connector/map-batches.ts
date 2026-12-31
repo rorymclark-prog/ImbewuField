@@ -279,7 +279,7 @@ function mapSheet(q: Quote, key: string) {
   const title = key === 'all' ? 'Whole design' : key[0].toUpperCase() + key.slice(1);
   return {
     key, status: 'queued',
-    ...wholePageSettings(title, q.style.replace(/_/g, ' '), q.imagery, guide?.features ?? [], q.view, !!guide),
+    ...wholePageSettings(title, q.style.replace(/_/g, ' '), q.imagery, guide?.features ?? [], q.view, !!guide, key),
   };
 }
 

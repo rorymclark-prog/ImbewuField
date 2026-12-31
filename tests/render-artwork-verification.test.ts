@@ -151,6 +151,24 @@ test('a relocated key can trigger the erasure check without making the rejected 
 
 import { planGuide } from '../lib/ai-render/illustration-guide.ts';
 import { wholePageSettings } from '../lib/ai-render/whole-page.ts';
+import { aiPageSpec } from '../lib/ai-page.ts';
+
+test('specialist pages do not request the whole garden when selecting one layer', () => {
+  for (const [key, detail] of Object.entries({
+    base: 'Existing site only', sector: 'sun paths', zones: 'effort zones', water: 'drip row',
+    earthworks: 'basin pits', planting: 'outlines unfilled', structures: 'access routes',
+    implementation: 'hold point',
+  })) {
+    const studio = aiPageSpec(key, 'Translated title', 'reference', 'ink', 'paper', []);
+    const batch = wholePageSettings('Translated title', 'ink', 'paper', [], 'overhead', false, key);
+    assert.equal(studio.prompt, batch.prompt);
+    assert.ok(batch.prompt.includes(detail), key);
+    assert.match(batch.prompt, /open ends and gaps/);
+    assert.doesNotMatch(batch.prompt, /Reillustrate the ground, roofs, planting, paths and water system/);
+    if (key !== 'zones') assert.doesNotMatch(batch.prompt, /effort zones/);
+    if (key !== 'planting') assert.doesNotMatch(batch.prompt, /species codes/);
+  }
+});
 import { calculateBoundaryPresentationLayout } from '../lib/reference-presentation.ts';
 
 test('a whole-plan aerial keeps the bend in an existing swale and leaves the entire key unpainted',()=>{

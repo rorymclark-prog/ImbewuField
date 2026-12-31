@@ -91,7 +91,9 @@ test('each Studio view replaces the previous overlays without inheriting optiona
     assert.equal(layers.sector,step==='sector');
     assert.equal(layers.contours,step==='water'||step==='earthworks');
     assert.equal(layers.zones,['zones','review','glossy'].includes(step));
-    assert.equal(layers.ground,true);
+    // A new thematic view starts without the blanket recorded-area fill.
+    assert.equal(layers.ground,['base','review','glossy'].includes(step));
+    assert.equal(layers.boundary,true);
     assert.equal(layers.labels,true);
     if (step==='base'||step==='sector') {
       assert.equal(layers.planting||layers.water||layers.structures||layers.earthworks,false);

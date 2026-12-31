@@ -252,11 +252,10 @@ test('prompt-only context is structurally context, never an unlegended content e
       );
     }
 
-    if (sheet === 'water' || sheet === 'zones') {
-      assert.equal(groundRegister('lawn', sheet), 'context');
-    } else if (sheet === 'planting' || sheet === 'structures' || sheet === 'all') {
-      assert.equal(groundRegister('lawn', sheet), 'content');
-    }
+    // A reference route is useful, but a lawn wash has no place under a specialist diagram.
+    if (sheet !== 'sector' && sheet !== 'base' && sheet !== 'implementation')
+      assert.equal(groundRegister('lawn', sheet), sheet === 'all' ? 'content' : 'absent');
+    if (sheet !== 'all') assert.doesNotMatch(prompt.fabric, /\bLawn\b/i);
   }
 });
 

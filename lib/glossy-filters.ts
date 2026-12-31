@@ -137,7 +137,7 @@ export function exactSheetLineRegister(kind: string, sheet: ExactPlanSheetKey): 
   // A swale is the destination of the Water sheet's own overland-flow arrows. Shown as the
   // earthwork it is (see drawSwaleCrossSection) and never as another blue plumbing line, which is
   // the confusion that got it removed from this sheet in the first place.
-  if (sheet === 'water' && kind === 'swale') return 'context';
+  if (kind === 'fence' || (sheet === 'water' && kind === 'swale')) return 'context';
   return 'absent';
 }
 
@@ -616,54 +616,31 @@ export function zonesInFilter(filter: GlossyLayerFilter): boolean {
 
 export type GroundRegister = 'content' | 'context' | 'absent';
 
-/** THE single authority for where a traced GROUND feature — house, patio, driveway, lawn,
- *  veg_garden, orchard, cleared, or boundary — sits on a given sheet. Before this there were
- *  THREE hand-rolled copies of the same idea, none of them in charge and none agreeing with the
- *  others: producer-prompt.ts's `fabricIsContent` ternary (caption+legend wording for the AI
- *  path), drawBlueprintGround's fill (which took no `filter` at all, so an orchard wash painted
- *  at the IDENTICAL alpha on the Water sheet as on Planting — a "context register" with no
- *  visual difference), and groundRows' legend-row gate (decided ad hoc by which sheets bothered
- *  to call it). All three, plus layerContentCount below, now defer to this.
- *
- *  - 'content': this sheet's own subject — captioned (AI path), legended and counted
- *    (layerContentCount), drawn at full strength. Whole-design, Planting and Structures read as
- *    "what's really there", so a farmer's traced orchard or veg garden belongs beside his placed
- *    trees and beds — and a design that is ONLY that traced ground, no trees placed yet, still has
- *    real content and must not be refused.
- *  - 'context': drawn quieter so the sheet still orients (a Water plan needs the paving a pipe
- *    runs under; a Zones plan needs the yard the effort-zones are measured from) but never
- *    captioned, never legended, and never counted — an orchard traced for context must not
- *    entitle a farmer to a Water or Zones sheet he has not actually drawn.
- *  - 'absent': the boundary only. It is drawn as a dedicated LINE (drawBlueprintBoundary on the
- *    exact path, rule 9's fence description on the AI path), never as a ground-fill wash, on
- *    every sheet — so it has no content/context register of its own to pick. */
+// A drawing tool is not a layer. In particular a roof should not earn a
+// Planting key, or an orchard become a wash underneath the water routes.
+// The dedicated roof, access and boundary passes handle orientation.
 export function groundRegister(kind: GroundFeatureKind, filter: GlossyLayerFilter): GroundRegister {
-  if (kind === 'boundary') return 'absent';
-  // THE STAPLE GARDEN IS DESIGNED PLANTING, NOT SITE FABRIC — and that is the whole reason it may
-  // not ride the same rule as a lawn or a patio. Every other ground ring is something the farmer
-  // RECORDS about the site, so drawing it quietly on a Water or Zones sheet genuinely orients the
-  // reader: the pipe runs under that paving whether or not this sheet is about paving. A quarter
-  // hectare of mielies the farmer has not planted yet orients nobody — it is a proposal, and on an
-  // analysis sheet it reads as a fact about the ground. Rory has now reported it twice on two
-  // different sheets: "why is staple gardens polygons in here?" (Site) and "again the staple garden
-  // polygons are here, get rid of these things" (Water).
-  //
-  // So it is content exactly where the design it belongs to is the subject, and absent elsewhere.
-  // groundFeatureLayer in lib/design-canvas.ts already answers "whose ring is this" with 'planting'
-  // for this one feature; this is the same answer expressed in sheet terms, and the two must agree.
-  if (kind === 'staple_garden') return filter === 'all' || filter === 'planting' ? 'content' : 'absent';
-  // HARD STANDING IS A SITE RECORD, NOT PLAN CONTENT. A concrete slab, a paved yard or a cleared
-  // apron is something the farmer traces to record what is already there — it appears on sheet 01,
-  // where the subject is the site as it exists, and it is named there. On a design sheet it is a
-  // large pale hatched polygon sitting across the middle of the drawing carrying no decision, and
-  // Rory has now asked for it off four separate sheets in one evening: "get rid of this stubborn
-  // slab polygon", "stray polygons again here, please remove the slab".
-  //
-  // The Site sheet does NOT come through this predicate — buildBlueprintBaseMap vets its rings with
-  // existingSiteGroundRings and passes siteRecord to drawBlueprintGround — so making these absent
-  // here removes them from the design sheets without touching the one sheet they belong on.
-  if (kind === 'patio' || kind === 'cleared') return 'absent';
-  return filter === 'all' || filter === 'planting' || filter === 'structures' ? 'content' : 'context';
+  if (kind === 'boundary' || kind === 'patio' || kind === 'cleared') return 'absent';
+  if (filter === 'all') return 'content';
+  switch (kind) {
+    case 'veg_garden':
+    case 'orchard':
+    case 'staple_garden':
+      return filter === 'planting' ? 'content' : 'absent';
+    case 'terrace_bank':
+      return filter === 'earthworks' ? 'content' : 'absent';
+    case 'house':
+    case 'driveway':
+      return filter === 'structures' ? 'content' : 'absent';
+    default:
+      return 'absent';
+  }
+}
+
+// A recorded fence is useful even without a surveyed boundary. Keep open runs
+// open and never present a proposed enclosure as an existing site landmark.
+export function recordedFences(state: Pick<DesignCanvasState, 'lines'>) {
+  return state.lines.filter(l => l.kind === 'fence' && statusOf(l) === 'existing' && l.points.length >= 2);
 }
 
 /**
@@ -774,7 +751,7 @@ export function existingSiteGroundRings(
     if (zone.feature === 'boundary') return false;
     if (zone.feature === 'house' && houseCovered && sameFootprint(mapHouse, zone.points)) return false;
     if (zone.feature === 'driveway' && drivewayCovered) return false;
-    return ownedByCurrentStep('base', { kind: 'zone', feature: zone.feature });
+    return statusOf(zone) === 'existing' && ownedByCurrentStep('base', { kind: 'zone', feature: zone.feature });
   });
 }
 

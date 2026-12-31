@@ -82,8 +82,9 @@ function clean(label: string): string {
 function groundNames(
   state: DesignCanvasState,
   refLayers: MapRefLayers,
+  filter: GlossyLayerFilter,
 ): string[] {
-  return exactSheetGroundLegendGroups(state, refLayers, 'all')
+  return exactSheetGroundLegendGroups(state, refLayers, filter)
     .map((group) => clean(group.text))
     .filter(Boolean);
 }
@@ -234,7 +235,7 @@ export function overlayElementsText(
         .map(([section, rows]) => `${section} » ${rows.join(', ')}`)
         .join(' | ');
 
-  const fabricParts = groundNames(state, refLayers);
+  const fabricParts = groundNames(state, refLayers, filter);
   if (refLayers.driveway.length >= 2 && filter !== 'all') {
     fabricParts.push(EXACT_DRIVEWAY_LEGEND_TEXT);
   }

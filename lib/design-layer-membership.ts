@@ -98,6 +98,7 @@ export function lineLayerKeys(kind: LineShape['kind']): DesignLayerKey[] {
 export function zoneLayerKey(zone: Pick<ZoneShape, 'feature' | 'status'>): DesignLayerKey {
   // A proposal can use the same polygon tool as a surveyed building or garden.
   // Never let its fill or label ride on the Existing switch.
+  if (zone.feature === 'boundary') return 'boundary';
   if (zone.status === 'proposed' && zone.feature) {
     if (zone.feature === 'veg_garden' || zone.feature === 'orchard' || zone.feature === 'staple_garden') return 'planting';
     return zone.feature === 'driveway' ? 'access' : 'structures';

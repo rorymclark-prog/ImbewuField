@@ -58,6 +58,36 @@ function helper(name: string, scope: Record<string, unknown>): any {
   return new Function(...Object.keys(scope), js + `; return ${name};`)(...Object.values(scope));
 }
 
+test('outlines leave the next planting key column and fence symbol visible', () => {
+  const draw = helper('drawStyleLegendSymbol', {});
+  let depth = 0, strokes = 0;
+  const ctx = {
+    save() { depth++; },
+    restore() { assert.ok(depth > 0); depth--; },
+    strokeRect() { strokes++; },
+  };
+  for (const swatch of ['#135824', '#427c14']) {
+    draw(ctx, { kind: 'outline', swatch }, 0, 40, 24, 24);
+    assert.equal(depth, 0, 'a saved clip would hide the next column');
+  }
+  assert.equal(strokes, 2);
+});
+
+test('open fences give the implementation schedule the same map extent as planting', () => {
+  const state = { lines: [{ kind: 'fence' }] }, refs = { boundary: [] }, frame = { imgW: 960, imgH: 640 };
+  const extent = [[0.1, 0.1], [0.6, 0.1], [0.6, 0.8], [0.1, 0.8]];
+  const size = helper('phasingSheetSize', {
+    SCALE: 2,
+    presentationExtentRing: (...args: unknown[]) => {
+      assert.deepEqual(args, [state, frame, refs]);
+      return extent;
+    },
+    calculatePhasingSheetSize: (ring: unknown) => ring,
+  });
+  assert.equal(size(state, frame, refs), extent);
+  assert.deepEqual(refs.boundary, []);
+});
+
 type Point = [number, number];
 const drivewayGuideLines = helper('drivewayGuideLines', { polygonClipping, ringArea: helper('ringArea', {}) });
 const glossyArtworkState = helper('glossyArtworkState', { drivewayGuideLines });
@@ -662,12 +692,13 @@ test('illustrated Sector retains artwork colour, registration and the separate e
   const pixels=new Uint8ClampedArray([35,90,45,255,255,255,255,255]);
   probe.ctx.getImageData=()=>({data:pixels});
   const before=JSON.stringify(p);
-  let quiet=0,options:any,released=0;
+  let quiet=0,options:any,released=0, fenceLayers=0, fenceKeys=0;
   const compose=helper('composeSectorSheet',{
     drawSectorArtworkContext:helper('drawSectorArtworkContext',{}),releaseImageSource:()=>{released++;},
     SCALE:1,document:{createElement:()=>probe.canvas},boundaryPresentationContext:async()=>p,
     fetchSectorPresentationContours:async()=>({lines:[]}),loadImage:async(src:string)=>({src}),
     drawAnalysisBase:async()=>{quiet++;},authoritativeHouseFootprints:()=>[],drawBlueprintBoundary:()=>{},
+    drawRecordedFences:()=>{fenceLayers++;},addRecordedFenceKey:()=>{fenceKeys++;},
     BOUNDARY_LINE_GREEN:'#95B34F', TERRAIN_CONTOUR_INK, TERRAIN_SUPPLEMENTAL_INK,
     drawSectorAnalysis:()=>({rows:[{color:'#95B34F',label:'Site boundary',style:'line'}],contextLabel:'Evidence',noteText:'Real analysis'}),
     drainCanvasToDataUrl:()=> 'map-art',composeStyleSheet:async(...args:any[])=>{options=args.at(-1);return 'sheet';},
@@ -683,6 +714,7 @@ test('illustrated Sector retains artwork colour, registration and the separate e
   assert.equal(options.legendRows[0].lineKind,'fence','the key must match the green survey boundary rather than a beige pipe');
   await compose(null,p.state,p.frame,p.refLayers,null,'Fictional');
   assert.equal(quiet,1,'the exact renderer still owns its factual base');
+  assert.deepEqual([fenceLayers,fenceKeys],[2,2],'both versions must pair recorded fence marks and keys');
   assert.equal(options.aiArtwork,false);
   assert.equal(JSON.stringify(p),before,'presentation must not alter the frozen site');
 });
