@@ -1,3 +1,4 @@
+import { syncStudioPage } from './studio-gallery';
 import { handleCropProposals } from './crop-proposals';
 import { savePack, reviewBatch, sheetProof } from './map-batches';
 import { ownerMap } from './map-library';
@@ -61,6 +62,9 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
   }));
   app.post('/map-review', asyncRoute(async (req,res) => {
     res.json(await reviewBatch(store,(await signedIn(req)).uid,req.body));
+  }));
+  app.post('/studio-gallery', asyncRoute(async (req,res) => {
+    res.json(await syncStudioPage(store,(await signedIn(req)).uid,req.body));
   }));
   app.post('/map-gallery', asyncRoute(async (req,res) => {
     res.json(await ownerMap(media,(await signedIn(req)).uid,req.body));

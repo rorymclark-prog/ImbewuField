@@ -95,7 +95,7 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
           {o.point && <small> · {Math.round(o.point[0]*100)}% across, {Math.round(o.point[1]*100)}% down</small>}
         </label>)}
       </fieldset>}
-      <p>The AI draws the entire page, including its labels and legend. Use the exact map for measurements and planting counts.</p>
+      <p>The free preview shows the exact reference. Only the paid Generate button asks AI to redraw the whole page, labels and legend. Check measurements and planting counts on the exact map.</p>
       <button type="button" style={action} disabled={!!busy || !sheets.length} onClick={()=>void run('Drawing the reference…',async()=>{
         setPreview(await prepare(base ? withBaseLandmarks(state,base.drawing,ids) : state,sheets));
       })}>Preview exact reference · free</button>

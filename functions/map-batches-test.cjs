@@ -234,3 +234,70 @@ test('ChatGPT only offers tiers with a live ceiling for the deployed model', () 
   assert.deepEqual(pricedMapOptions(rates, 100), [{engine: 'openai', quality: 'low'}]);
   assert.deepEqual(pricedMapOptions(rates, 101), []);
 });
+
+test('Studio recovery publishes both private files once, only for the owner and protected worker verdict', async () => {
+  const {syncStudioPage} = require('./lib/functions/src/connector/studio-gallery.js');
+  const {jobSummary} = require('./lib/functions/src/connector/render-artwork.js');
+  const {wholePageSettings} = require('./lib/lib/ai-render/whole-page.js');
+  const {Timestamp} = require('firebase-admin/firestore');
+  const db = new LocalStore(), store = new ConnectorStorage(db);
+  const snapshot = db.snapshot.bind(db);
+  db.snapshot = path => ({...snapshot(path), createTime: Timestamp.fromMillis(123)});
+  const uid = 'owner', jobId = 'owner_saved', siteId = 'garden', sheetKey = 'all';
+  const root = 'renders/' + uid + '/' + jobId;
+  const inputPath = root + '/input-all.jpg', outputPath = root + '/output-all.png';
+  const input = picture(false), output = picture(true);
+  const files = new Map([[inputPath, input], [outputPath, output]]);
+  let corrupt = true;
+  store.sites = async () => [{id:siteId}];
+  store.bucket = () => ({file: path => ({
+    getMetadata: async () => [{size: files.get(path).length}],
+    download: async () => [corrupt && path.endsWith('-exact.png') ? output : files.get(path)],
+    save: async (bytes, options) => {
+      assert.equal(options.preconditionOpts.ifGenerationMatch, 0);
+      if (files.has(path)) throw Object.assign(Error('already saved'), {code:412});
+      files.set(path, bytes);
+    },
+  })});
+  const sceneJson = JSON.stringify({state:{siteId}, underlay:'plain', sourceImageDigest:null});
+  const designRevision = hash(sceneJson);
+  const params = {jobId, sheetKey, siteId, designRevision};
+  const sheet = {...wholePageSettings('Whole design','Atlas','Paper',[]), key:sheetKey,
+    status:'done', inputPath, outputPath};
+  const job = {uid, siteId, sceneJson, designRevision, engine:'openai', model:'fixture',
+    style:'photo_plan', status:'complete', sheets:[sheet]};
+  const ref = db.collection('render_jobs').doc(jobId);
+  const check = ref.collection('internal').doc('artwork');
+  const evidence = {jobCreatedAt:123, sheets:{all:{
+    status:'redrawn', sourceSha256:hash(input), outputSha256:hash(output),
+  }, water:{status:'unchanged'}}};
+  await ref.set(job);
+  await assert.rejects(syncStudioPage(store, uid, params), /verification unavailable/);
+  await check.set({...evidence, jobCreatedAt:124});
+  await assert.rejects(syncStudioPage(store, uid, params), /verification unavailable/);
+  await check.set(evidence);
+  await assert.rejects(syncStudioPage(store, 'other', params), /unavailable/);
+  await assert.rejects(syncStudioPage(store, uid, {...params,designRevision:hash('wrong')}), /completed Studio/);
+  assert.equal(files.size, 2);
+  await assert.rejects(syncStudioPage(store, uid, params), /changed/);
+  const summary = async () => jobSummary(jobId,job,(await check.get()).data().sheets);
+  assert.equal((await summary()).status, 'awaiting-finishing');
+  const id = hash(JSON.stringify([uid,jobId,sheetKey]));
+  assert.equal(await store.get('finished_maps',id), undefined);
+  corrupt = false;
+  const sync = () => syncStudioPage(store,uid,params);
+  const pair = await Promise.all([sync(), sync()]);
+  assert.deepEqual(pair[0],pair[1]);
+  assert.equal(pair[0].mapId,id);
+  const saved = await store.get('finished_maps',id);
+  assert.equal(saved.sha256,hash(output));
+  assert.equal(saved.sourceSha256,hash(input));
+  assert.equal(saved.visualReview,'required');
+  assert.equal((await check.get()).data().sheets.water.status,'unchanged');
+  assert.equal((await summary()).status,'verified');
+  assert.match((await summary()).next,/get_finished_map/);
+  files.delete(inputPath);
+  files.delete(outputPath);
+  assert.deepEqual(await sync(),pair[0]);
+  assert.equal(files.size,2);
+});
