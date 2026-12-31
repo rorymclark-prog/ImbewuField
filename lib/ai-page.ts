@@ -89,5 +89,5 @@ export { PAGE_MARKER, assertPageContract, pageShapeChanged } from './ai-render/w
 
 export function aiPageSpec(key: string, label: string, image: string, style: string,
   background: string, features: string[]): RenderSheetSpec {
-  return {key, compositeDataUrl: image, ...wholePageSettings(label, style, background, features)};
+  return {key, compositeDataUrl: image, ...wholePageSettings(label, style, background, features, 'overhead', false, key)};
 }

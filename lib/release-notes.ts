@@ -41,7 +41,8 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '31 December 2026', sha: '84dbc4982', changes: [
+  { when: '31 December 2026', sha: 'e4536f267', changes: [
+    'AI plans now ask for the features on your selected sheet and keep open fence ends apart.',
     'See the full planting key and all numbered phases on sites with open fences.',
   ] },
   { when: '31 December 2026', sha: '76c7c9fff', changes: [
