@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { VersionEntry } from '../../../lib/design-versions';
-import { fitPhotoRegistration } from '../../../lib/assistant-registration';
+import { fitPhotoRegistration, photoFootprint } from '../../../lib/assistant-registration';
 import { revision } from './authoring';
 import { AttachmentPreview, attachmentPreview } from './attachment-preview';
 import { checkDrawingSize } from './design-drawing';
@@ -133,7 +133,7 @@ export async function registeredPreview(
 }
 
 type Photo = Awaited<ReturnType<typeof registeredImage>>;
-function viewport(state: Drawing, photo?: Photo) {
+async function viewport(state: Drawing, photo?: Photo) {
   const { imgW: w, imgH: h } = state.frame;
   const coords = state.items.map((r) => [r.x * w, r.y * h]);
   for (const r of [...state.lines, ...state.zones]) for (const [x, y] of r.points) coords.push([x * w, y * h]);
@@ -152,9 +152,20 @@ function viewport(state: Drawing, photo?: Photo) {
   const dx = 492 - (k * (x0 + x1)) / 2,
     dy = 524 - (k * (y0 + y1)) / 2;
   const project = (x: number, y: number): [number, number] => [dx + k * x * w, dy + k * y * h];
-  const base = photo
-    ? `<g transform="translate(${dx} ${dy}) scale(${k})"><image width="${photo.w}" height="${photo.h}" preserveAspectRatio="none" transform="matrix(${photo.matrix.join(' ')})" opacity=".78" xlink:href="data:image/jpeg;base64,${photo.data}"/></g>`
-    : `<rect x="${dx}" y="${dy}" width="${w * k}" height="${h * k}" fill="#f3f5ef" stroke="#bccbc2"/>`;
+  let base = `<rect x="${dx}" y="${dy}" width="${w * k}" height="${h * k}" fill="#f3f5ef" stroke="#bccbc2"/>`;
+  if (photo) {
+    // Clip only the photographed pixels. The separate drawing may legitimately
+    // extend beyond a rotated flight. Keep the original registration and viewport.
+    const { default: sharp } = await import('sharp');
+    const { data, info } = await sharp(Buffer.from(photo.data, 'base64'), { limitInputPixels: 1280 * 1280 })
+      .resize({ width: 384, height: 384, fit: 'inside', withoutEnlargement: true })
+      .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const ring = photoFootprint({ data, width: info.width, height: info.height });
+    const mask = ring
+      ? `<defs><clipPath id="flight"><polygon transform="scale(${photo.w} ${photo.h})" points="${ring}"/></clipPath></defs>`
+      : '';
+    base = `${mask}<g transform="translate(${dx} ${dy}) scale(${k}) matrix(${photo.matrix.join(' ')})"><image ${ring ? 'clip-path="url(#flight)"' : ''} width="${photo.w}" height="${photo.h}" preserveAspectRatio="none" opacity=".78" xlink:href="data:image/jpeg;base64,${photo.data}"/></g>`;
+  }
   return { project, base };
 }
 
@@ -178,11 +189,13 @@ function keyPanel(marks: ReturnType<typeof mapMarks>, sheet: keyof typeof titles
     opportunities: 'Review access to water and shelter.',
     sector: '',
   };
-  const max = 15;
+  // The sixteenth planting entry used to disappear below a fixed row cap.
+  const max = 25;
+  const rowGap = Math.min(35, Math.floor(520 / Math.max(1, Math.min(legend.length, max) - 1)));
   let panel = label(995, 165, 'MAP KEY', 18, '#9b4b22', true) + label(995, 207, hints[sheet], 19);
   if (!count) panel += label(995, 265, 'No matching features in this drawing.', 19);
   legend.slice(0, max).forEach(({ color, label: name, count: n }, i) => {
-    const y = 260 + i * 35;
+    const y = 246 + i * rowGap;
     panel +=
       `<rect x="995" y="${y - 15}" width="16" height="16" rx="3" fill="${color}"/>` +
       label(1025, y, short(name, 27), 18) +
@@ -221,7 +234,7 @@ export async function exportMap(
   if (![state.frame.imgW, state.frame.imgH].every((n) => Number.isSafeInteger(n) && n > 0 && n <= 30000))
     fail('Check this frame in Studio before exporting.', 409);
   const photo = registrationId ? await registeredImage(store, media, c, state, registrationId) : undefined;
-  const { project, base } = viewport(state, photo);
+  const { project, base } = await viewport(state, photo);
   const marks = mapMarks(
     { ...state, frame: { ...state.frame, mPerPx: northUp ? state.frame.mPerPx : undefined } },
     sheet,

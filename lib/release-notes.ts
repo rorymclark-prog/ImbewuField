@@ -43,6 +43,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '31 December 2026', sha: '410e1bbdc', changes: [
     'See recorded fencing on planting and water plans. Garden areas stay off unrelated sheets.',
+    'ChatGPT map previews hide blank drone corners and show more of the map key.',
     'See the full planting key and all numbered phases on sites with open fences.',
     'AI plans now ask for the features on your selected sheet and keep open fence ends apart.',
     'Use one flight for all ChatGPT sheets and leave proposed areas out of the copy.',
