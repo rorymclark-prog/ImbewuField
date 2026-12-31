@@ -375,6 +375,17 @@ export function photoComparisonPlacement(
 ) {
   const size = calculateStyleSheetSize(photo.width, photo.height);
   const placement = calculateSheetLegendPlacement(size, { includeLabelGutters: sheetKey !== 'all' });
-  if (placement.W !== pageWidth || placement.H !== pageHeight) return null;
-  return { x: placement.mapX, width: photo.width };
+  // Older exports and the low-memory fallback have no paper surround.
+  if (placement.W === pageWidth && placement.H === pageHeight)
+    return { x: placement.mapX, width: photo.width };
+  // padToPaperSheet keeps the right trim fixed and centres the drawing vertically.
+  // Never infer registration from a similar aspect ratio or resize a mismatched map.
+  const paper = paperSheetCanvas(Math.max(size.W, placement.W), placement.H);
+  if (paper.width !== pageWidth || paper.height !== pageHeight) return null;
+  return {
+    x: paper.width - placement.W + placement.mapX,
+    y: Math.round((paper.height - placement.H) / 2),
+    width: photo.width,
+    height: photo.height,
+  };
 }

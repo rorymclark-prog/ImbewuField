@@ -31,7 +31,8 @@ export function planGuide(
   };
   const mapW = crop.imgW * scale,
     mapH = crop.imgH * scale;
-  if (!photoComparisonPlacement('all', { width: mapW, height: mapH }, width, height))
+  const panel = photoComparisonPlacement('all', { width: mapW, height: mapH }, width, height);
+  if (!panel)
     throw Error('Map and guide frames disagree. Check the exact sheet before preparing a guide.');
   type Point = [number, number];
   const project = ([x, y]: Point): Point => [
@@ -113,7 +114,7 @@ export function planGuide(
     ([label, locations]) => label + ' (' + locations.length + ') ' + locations.join(' / '),
   );
   if (placeName) features.unshift('Site ' + placeName.slice(0, 100));
-  return { crop, mapW, mapH, marks, features };
+  return { crop, mapW, mapH, mapX: panel.x, mapY: panel.y ?? 0, marks, features };
 }
 
 export async function makeIllustrationGuide(
@@ -126,7 +127,7 @@ export async function makeIllustrationGuide(
     frozen.designRevision,
     frozen.sourceDataUrl,
   );
-  const { crop, mapW, mapH, marks, features } = planGuide(scene, width, height);
+  const { crop, mapW, mapH, mapX, mapY, marks, features } = planGuide(scene, width, height);
   if (!scene.frame.satDataUrl) throw Error('The selected photo is unavailable.');
   const source = new Image();
   const canvas = document.createElement('canvas');
@@ -139,6 +140,8 @@ export async function makeIllustrationGuide(
     if (!ctx) throw Error('Guide canvas unavailable.');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, width, height);
+    // Move the entire panel together. Inventory coordinates stay relative to the aerial.
+    ctx.translate(mapX, mapY);
     const w = source.naturalWidth,
       h = source.naturalHeight;
     ctx.drawImage(
