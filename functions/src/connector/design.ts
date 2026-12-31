@@ -536,16 +536,16 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
           designVersion(store, tx, uid, a.siteId, place, a.versionId));
         if (a.expectedRevision !== entry.revision) fail('Read this version before exporting.', 409);
         const state = parseVersionCanvas(canvasJson, a.siteId);
+        const site = await store.requireSite(c, a.siteId);
+        if (site.placeId !== entry.placeId) fail('Check this saved garden again.', 409);
         if (a.format === 'map') {
-          const site = await store.requireSite(c, a.siteId);
-          if (site.placeId !== entry.placeId) fail('Check this saved garden again.', 409);
           const result = await exportMap(store, media, c, site.name, state, satellite(state), a, entry);
           // Only offer the combined link after the saved revision and photo have
           // passed the same garden, frame and original-byte checks as this export.
           result.details.studioUrl = versionUrl(origin, site, entry.id, a.registrationId);
           return result;
         }
-        const drawing = exportDrawing(state);
+        const drawing = exportDrawing(state, site.name);
         return { versionId: entry.id, revision: entry.revision, coordinateSpace: 'drawing', counts: drawing.counts,
           mime: 'image/svg+xml', svg: drawing.svg };
       }
@@ -554,7 +554,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         fail('Read the current Studio design before exporting.', 409);
       if (a.format === 'map') return exportMap(store, media, c, site.name, state, satellite(state), a);
       if (a.sheet || a.registrationId || a.rainfall) fail('Choose format map for map options.', 422);
-      const drawing = exportDrawing(state);
+      const drawing = exportDrawing(state, site.name);
       const common = { revision: a.expectedRevision, coordinateSpace: 'drawing', counts: drawing.counts };
       if (a.format === 'picker') {
         const choices = state.items.map(positionFor).filter(item => item.eligibleForMove);

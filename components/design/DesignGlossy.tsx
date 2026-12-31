@@ -34,7 +34,7 @@ import { clampBaseNudge, clampBaseRotation, clampBaseScale, designBaseMode, grou
 import { resolveBaseAlign } from '@/lib/base-photo-align';
 import type { DesignElementDef } from '@/lib/design-elements';
 import { ELEMENT_CATALOG, ELEMENTS_BY_ID } from '@/lib/design-elements';
-import { GROUND_FEATURES, ZONE_DEFS } from '@/lib/design-elements';
+import { buildingMapLabel, GROUND_FEATURES, ZONE_DEFS } from '@/lib/design-elements';
 import { requestRender, stripDataUrl, pollFalRender } from '@/lib/ai-render-client';
 import { aiRenderEnabled } from '@/lib/ai-render/flag';
 import { useAuth } from '@/lib/auth';
@@ -141,6 +141,7 @@ import {
   SHEET_LEGEND_TYPE,
   sheetLegendPanelMetrics,
   balancedLegendColumnRanges,
+  legendColumnHeading,
   countedLegendText,
   fitLegendFooterFontSize,
   layoutLegendColumn,
@@ -5347,6 +5348,7 @@ function groundLabelsForSheet(
   // authoritativeHouseFootprints). Laid out through the SAME left/right column algorithm as every
   // ring pill below, so a farmer reads one consistent kind of label for "what's already here".
   extraRows?: Array<{ id: string; text: string; cx: number; cy: number }>,
+  placeName?: string,
 ): ProducerLabel[] {
   const fs = 26, padX = 14, pillH = fs + 14;
   const rings = ringsOverride ?? groundContentRingsForSheet(state, refLayers, filter);
@@ -5358,6 +5360,7 @@ function groundLabelsForSheet(
       // picks from — and a terrible MAP label: a plan sheet that says "CLEARED / OTHER" is showing
       // the reader a database field. Map-facing names only.
       const MAP_NAME: Partial<Record<GroundFeatureKind, string>> = {
+        house: buildingMapLabel(placeName),
         cleared: 'Cleared ground',
         patio: 'Paving',
         veg_garden: 'Veg garden',
@@ -7529,11 +7532,11 @@ async function composeHistoricalBaseSheet(baseImage:string|null,state:DesignCanv
     {sheetNumber:'01',legendRows,aiArtwork,styleKey,imageAttribution:'Historic drone photograph: Imbewu project archive.',footerHeading:'HISTORICAL PHOTO',footerText:[baseline.provenance,baseline.alignment,baseline.coverage].join('\n'),footerBox:true});
 }
 
-function mappedBuildingName(state: DesignCanvasState, ring: Array<[number, number]>) {
+function mappedBuildingName(state: DesignCanvasState, ring: Array<[number, number]>, placeName?: string) {
   // Promotion to the reference layer suppresses a duplicate zone label.
   // Carry its authored name through the same footprint match.
   return state.zones.find(zone => zone.feature === 'house' && zone.points.length >= 3 &&
-    sameFootprint(zone.points, ring))?.name?.trim() || 'Building';
+    sameFootprint(zone.points, ring))?.name?.trim() || buildingMapLabel(placeName, 'Building');
 }
 
 export async function buildBlueprintBaseMap(
@@ -7636,7 +7639,7 @@ export async function buildBlueprintBaseMap(
     const pts = renderRefLayers.house;
     extraRows.push({
       id: 'reflayer-house',
-      text: mappedBuildingName(renderState, renderRefLayers.house).toUpperCase(),
+      text: mappedBuildingName(renderState, renderRefLayers.house, placeName).toUpperCase(),
       cx: (pts.reduce((s, p) => s + p[0], 0) / pts.length) * W,
       cy: (pts.reduce((s, p) => s + p[1], 0) / pts.length) * H,
     });
@@ -7651,15 +7654,15 @@ export async function buildBlueprintBaseMap(
     });
   }
   extraRows.push(...existingSiteItemRows(renderState, W, H));
-  drawBlueprintLabelPills(ctx, groundLabelsForSheet(renderState, renderRefLayers, W, H, 'all', undefined, baseRings, extraRows));
+  drawBlueprintLabelPills(ctx, groundLabelsForSheet(renderState, renderRefLayers, W, H, 'all', undefined, baseRings, extraRows, placeName));
 
-  const legendRows: StyleLegendRow[] = existingSiteGroundLegendGroups(renderState, renderRefLayers).map((group) => ({
+  const legendRows: StyleLegendRow[] = existingSiteGroundLegendGroups(renderState, renderRefLayers, placeName).map((group) => ({
     swatch: group.color,
     text: group.text,
     kind: 'ground',
   }));
   if (renderRefLayers.house.length >= 3) {
-    legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house), kind: 'surface' });
+    legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house, placeName), kind: 'surface' });
   }
   if (renderRefLayers.driveway.length >= 2) {
     legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
@@ -10886,6 +10889,7 @@ export function sheetLegendRows(
    *  mode that draws them — a "MG ·" prefix on a sheet with no MG anywhere keys nothing. */
   labelMode: SheetLabelMode = DEFAULT_SHEET_LABEL_MODE,
   quietZoneBoundary = false,
+  placeName?: string,
 ): StyleLegendRow[] {
   const rows: StyleLegendRow[] = [];
   // Sheet 05 derives a pit for every tree that has no basin of its own (drawEarthworksFeatures).
@@ -10915,7 +10919,7 @@ export function sheetLegendRows(
   // list those by name, same as the Blueprint builders do. On a CONTEXT sheet (water/zones) that
   // call returns [] by construction: the quieter wash is deliberately orientation context, never
   // a caption or legend claim.
-  const contentGround = exactSheetGroundLegendGroups(state, refLayers, filter);
+  const contentGround = exactSheetGroundLegendGroups(state, refLayers, filter, placeName);
   for (const g of contentGround) {
     rows.push({
       swatch: g.color,
@@ -11675,7 +11679,7 @@ async function composeStyleSheet(
   y += Math.round(legendW * 0.045);
 
   const rows = [
-    ...(options.legendRows ?? sheetLegendRows(state, refLayers, filter, includeToolGlyphs, frame, options.labelMode ?? DEFAULT_SHEET_LABEL_MODE, exactGeometry)),
+    ...(options.legendRows ?? sheetLegendRows(state, refLayers, filter, includeToolGlyphs, frame, options.labelMode ?? DEFAULT_SHEET_LABEL_MODE, exactGeometry, placeName)),
     ...(options.extraLegendRows ?? []),
   ];
   // A resumed paid sheet may never have drawn the exact feature layer in this tab. Load the
@@ -11829,21 +11833,23 @@ async function composeStyleSheet(
     symbolSize: number,
     rowTextGap: number,
     splitLongWords: boolean,
+    precedingSection?: string,
   ) => {
     const lineH = Math.max(11, Math.round(fontSize * 1.22));
     const sectionFs = Math.max(12, Math.round(fontSize * (compactSector ? 0.65 : 0.88)));
     const sectionLineH = Math.max(10, Math.round(sectionFs * 1.15));
     const textWidth = Math.max(1, columnWidth - symbolSize - rowTextGap);
     let previousSection: string | undefined;
-    return sourceRows.map((row) => {
+    return sourceRows.map((row, index) => {
       ctx.font = `600 ${fontSize}px ${SHEET_BODY_FONT}`;
       const lines = wrapLegendText(row.text, textWidth, splitLongWords);
       const contentHeight = Math.max(symbolSize, lines.length * lineH)
         + Math.max(2, Math.round(fontSize * (compactSector ? 0.12 : 0.22)));
       const startsSection = Boolean(row.section && row.section !== previousSection);
       ctx.font = `800 ${sectionFs}px ${REFERENCE_LABEL_FONT}`;
-      const headingLines = startsSection && row.section
-        ? wrapLegendText(row.section, columnWidth, splitLongWords)
+      const heading = startsSection ? legendColumnHeading(row.section, index === 0 ? precedingSection : undefined) : undefined;
+      const headingLines = heading
+        ? wrapLegendText(heading, columnWidth, splitLongWords)
         : [];
       // One-line headings keep the previous 1.7× block exactly; wrapped headings add one normal
       // heading line at a time and are remeasured by the same column-fit pass as factual rows.
@@ -11885,7 +11891,7 @@ async function composeStyleSheet(
     // Only the first row of a column can gain a heading. Measure it once for each possible
     // split instead of re-wrapping the same inventory for every candidate partition.
     const columnStarts = measured.map((row, i) => row.headingHeight || !row.row.section
-      ? row : layoutRows([row.row], fontSize, columnWidth, symbolSize, rowTextGap, splitLongWords)[0]);
+      ? row : layoutRows([row.row], fontSize, columnWidth, symbolSize, rowTextGap, splitLongWords, measured[i - 1]?.row.section)[0]);
     const prefix = [0];
     measured.forEach(row => prefix.push(prefix[prefix.length - 1] + row.height));
     const ranges = balancedLegendColumnRanges(
@@ -15391,7 +15397,7 @@ export default function DesignGlossy({
         const pts = renderRefLayers.house;
         hybridExtraRows.push({
           id: 'reflayer-house',
-          text: mappedBuildingName(renderState, renderRefLayers.house).toUpperCase(),
+          text: mappedBuildingName(renderState, renderRefLayers.house, placeName).toUpperCase(),
           cx: (pts.reduce((s, p) => s + p[0], 0) / pts.length) * W,
           cy: (pts.reduce((s, p) => s + p[1], 0) / pts.length) * H,
         });
@@ -15406,7 +15412,7 @@ export default function DesignGlossy({
         });
       }
       hybridExtraRows.push(...existingSiteItemRows(renderState, W, H));
-      drawBlueprintLabelPills(ctx, groundLabelsForSheet(renderState, renderRefLayers, W, H, 'all', undefined, hybridBaseRings, hybridExtraRows));
+      drawBlueprintLabelPills(ctx, groundLabelsForSheet(renderState, renderRefLayers, W, H, 'all', undefined, hybridBaseRings, hybridExtraRows, placeName));
 
       // Title, legend, north arrow and scale — the other half of "our exact elements locked back on
       // top" that every other sheet's Hybrid mode already delivers. Same legend-row recipe as
@@ -15414,13 +15420,13 @@ export default function DesignGlossy({
       // ground features. styleLabel reflects the CHOSEN style (unlike the exact sheet, which is
       // always labelled "Reference Blueprint" since it has no style choice) — matching how every
       // other sheet's finishStyledSheet passes styleDef.label through to composeStyleSheet.
-      const legendRows: StyleLegendRow[] = existingSiteGroundLegendGroups(renderState, renderRefLayers).map((group) => ({
+      const legendRows: StyleLegendRow[] = existingSiteGroundLegendGroups(renderState, renderRefLayers, placeName).map((group) => ({
         swatch: group.color,
         text: group.text,
         kind: 'ground',
       }));
       if (renderRefLayers.house.length >= 3) {
-        legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house), kind: 'surface' });
+        legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house, placeName), kind: 'surface' });
       }
       if (renderRefLayers.driveway.length >= 2) {
         legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });

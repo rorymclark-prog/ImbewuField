@@ -400,3 +400,17 @@ test('no sheet legends a line kind that its shared draw register excludes', () =
     }
   }
 });
+
+test('the crèche key groups unnamed roof spans and preserves a separately named room', () => {
+  const zones: DesignCanvasState['zones'] = [0, 0.2, 0.4].map((x, i) => ({
+    id: 'roof-' + i, zone: 0, feature: 'house', status: 'existing',
+    points: [[x, 0], [x + 0.2, 0], [x + 0.2, 0.2], [x, 0.2]],
+    ...(i === 2 ? { name: 'Kitchen' } : {}),
+  }));
+  const original = structuredClone(zones);
+  for (const sheet of ['all', 'structures'] as const) {
+    const labels = exactSheetGroundLegendGroups({ zones }, undefined, sheet, 'Mzomoyethu Crèche');
+    assert.deepEqual(labels.map(row => row.text).sort(), ['Crèche building', 'Kitchen']);
+  }
+  assert.deepEqual(zones, original);
+});
