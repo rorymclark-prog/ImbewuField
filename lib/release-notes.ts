@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '31 December 2026', sha: '24d989d7b', changes: [
+    'Open your dated Base Map separately from the future design in Design Studio.',
+    'Switch views to start with the usual layers. Turn on extra layers as needed.',
+  ] },
   { when: '31 December 2026', sha: '0f2cf8c53', changes: [
     'Crèche maps now label unnamed buildings as crèche buildings.',
     'When a map key continues in the next column, look for “Continued”.',

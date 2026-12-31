@@ -144,6 +144,9 @@ import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
 import { ESRI_PROVIDER, fetchStudioBasemap, satelliteProvider } from '@/lib/basemap-imagery';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
+import { datedBaseMap } from '@/lib/design-versions';
+import { historicalBaseView } from '@/lib/design-canvas';
+import type { SavedVersionSelection } from '@/components/design/SavedVersionCanvas';
 import SavedVersionAccess from '@/components/design/SavedVersionAccess';
 import DesignPalette, {
   type PlantingSublayerVisibility,
@@ -348,16 +351,8 @@ function persistCanvasState(state: DesignCanvasState): DesignCanvasState | null 
   }
 }
 
-// Auto-focus: on a step change, which ELEMENT layers to show. Context layers (references, ground,
-// labels, contours) are NOT touched here — they stay as the farmer set them. Line kinds follow
-// their functional layer (LINE_LAYER in DesignCanvas), so focusing 'water' also shows drip/pipe/
-// swale automatically. Base = trace-only (all element layers off); Review/Glossy = everything on.
+// A view has a complete starting set. Extra layers belong to this visit only.
 const ELEMENT_LAYER_KEYS = ['water', 'earthworks', 'zones', 'planting', 'structures', 'access', 'animals'] as const;
-// Element layers are always set; the context layers `sector`/`references` are only present in the
-// return when a step actively FORCES them (today just the Sector step). Steps that omit them
-// leave `a.sector`/`a.references` untouched through the spread in setStep — the same "preserve what
-// the farmer toggled" rule used in the guided-mode reset.
-type StepFocus = Record<(typeof ELEMENT_LAYER_KEYS)[number], boolean> & Partial<Record<'sector' | 'references', boolean>>;
 // PLACE-THEN-VANISH GUARD. An element with `alsoSteps` is OFFERED on a step outside its own
 // category — Banana Circle is category 'earthworks' but alsoSteps: ['planting'], so it appears in
 // the Planting palette. If that step then focuses layers OFF for its category, tapping the chip
@@ -379,21 +374,17 @@ function layersOfferedVia(step: WizardStep): string[] {
     (d) => CATEGORY_TO_LAYER[d.category],
   );
 }
-function applyStepFocus(step: WizardStep): StepFocus {
+function applyStepFocus(step: WizardStep): DesignLayerState {
   const on = (keys: readonly string[]) => {
     const all = [...keys, ...layersOfferedVia(step)];
-    return Object.fromEntries(ELEMENT_LAYER_KEYS.map((k) => [k, all.includes(k)])) as Record<
-      (typeof ELEMENT_LAYER_KEYS)[number],
-      boolean
-    >;
+    const elements = Object.fromEntries(ELEMENT_LAYER_KEYS.map(k => [k, all.includes(k)])) as
+      Record<(typeof ELEMENT_LAYER_KEYS)[number], boolean>;
+    return { ...elements, ground:true, references:true, boundary:true, labels:true, symbols:true,
+      sector:step === 'sector', contours:step === 'water' || step === 'earthworks' };
   };
   switch (step) {
     case 'sector':
-      // Analysis-before-design reveal: nothing to draw, so all element layers OFF (like Base),
-      // but force the Sector energies overlay + site references ON so the farmer immediately SEES the
-      // sun/wind/fire/water. Only the Sector step returns `sector`, so once past it the value is
-      // preserved across steps (design WITH the energies) until the farmer toggles it off.
-      return { ...on([]), sector: true, references: true };
+      return on([]);
     case 'water':
       return on(['water', 'earthworks']);
     // Earthworks focuses its own layer. Water keeps 'earthworks' on as well, because the Water
@@ -1113,17 +1104,6 @@ function DesignStudioInner() {
     () => normaliseBedBlockSpec({ bedLengthM: 3, bedWidthM: 1.2, pathWidthM: 0.5, count: 4 }),
   );
   const [bedBlockArmed, setBedBlockArmed] = useState(false);
-  // On mount, restore every layer — a first-timer should never land in the Studio with a layer
-  // invisibly hidden.
-  //
-  // `boundary` is preserved rather than reset, alongside contours and sector. What the reset
-  // protects against is an ELEMENT layer being off: those also filter the palette, so a hidden
-  // one takes the farmer's tools away and leaves them hunting. The fence is a pure reference
-  // overlay with no palette effect, so turning it off is a deliberate presentation choice.
-  useEffect(() => {
-    setActiveLayers((a) => ({ water: true, earthworks: true, zones: true, planting: true, structures: true, access: true, animals: true, ground: true, references: true, boundary: a.boundary, labels: true, symbols: true, contours: a.contours, sector: a.sector }));
-  }, []);
-
   // Item edit sheet — the item currently being edited via DesignCanvas's onEditItem.
   const [editItemId, setEditItemId] = useState<string | null>(null);
 
@@ -1369,18 +1349,22 @@ function DesignStudioInner() {
   // drawing history and active photo stay entirely outside the controls.
   const analysisQuery = params.get('analysis');
   const [analysis, setAnalysis] = useState(() => analysisView(analysisQuery));
-  useEffect(() => {
-    const next = analysisView(analysisQuery);
-    setAnalysis(next);
-    if (analysisQuery !== null) setActiveLayers(prev => ({ ...prev, sector:next.sector, contours:next.contours }));
-  }, [analysisQuery, siteId, user?.uid]);
-  // A step change sets a starting view. A grower's manual switch then wins
-  // until they navigate again. A link can explicitly request any combination.
   const terrainStep = canvasState?.step;
+  const lastLink = useRef('');
   useEffect(() => {
-    if (rivierPractice || analysisQuery !== null || !terrainStep) return;
-    setActiveLayers(prev => ({...prev, contours:terrainStep==='water' || terrainStep==='earthworks'}));
-  },[terrainStep,siteId,rivierPractice,analysisQuery]);
+    if (!terrainStep || rivierPractice) return;
+    // Apply explicit link overlays once. Changing views must not replay the link.
+    const link = JSON.stringify([user?.uid, siteId, analysisQuery]);
+    const linked = lastLink.current !== link && analysisQuery !== null;
+    lastLink.current = link;
+    const next = analysisView(linked ? analysisQuery : null);
+    const defaults = applyStepFocus(terrainStep);
+    setAnalysis(next);
+    setActiveLayers(linked ? {...defaults, sector:next.sector, contours:next.contours} : defaults);
+    setWaterInfrastructureVisibility(DEFAULT_WATER_INFRASTRUCTURE_VISIBILITY);
+    setPlantingSublayerVisibility(DEFAULT_PLANTING_SUBLAYER_VISIBILITY);
+    setLayerElementVisibility({});
+  }, [terrainStep, siteId, user?.uid, rivierPractice, analysisQuery]);
   const analysisControls = !rivierPractice && hasSite ? {
     lat, view:{...analysis, sector:activeLayers.sector, contours:activeLayers.contours},
     change:(view:AnalysisView) => {
@@ -3133,12 +3117,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
     // context, the one gap step-locking's own pointer-level guards don't cover (adversarial
     // review of the step-locking feature, 2026-07-21).
     setSelectedIds([]);
-    // AUTO-FOCUS the step's own layer (Rory: "when we move to a layer, switch that layer on and
-    // the others off"). Only the ELEMENT layers are focused; context layers (references, ground/
-    // Existing, labels) are left exactly as the farmer set them — you always need the
-    // satellite + existing site to place against. Fires once per explicit step tap (not on
-    // re-render or remote sync), so a manual toggle mid-step is never stomped until the next tap.
-    setActiveLayers((a) => ({ ...a, ...applyStepFocus(step), contours:step==='water' || step==='earthworks' }));
+    setActiveLayers(applyStepFocus(step));
     // Water's detailed switches are for explaining an already-dense drawing, never a way to
     // strand the next thing a farmer places. Returning to the Water step restores every
     // sublayer before its placement tools are offered.
@@ -3274,14 +3253,45 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
 
   const editItem = editItemId ? canvasState?.items.find((i) => i.id === editItemId) ?? null : null;
 
-  if (!hasSite) return <EmptyState />;
-
-  // Saved-place name (effect-resolved) with coordinates as the fallback.
-  const siteName = placeName ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-  const stepName = (step: WizardStep) => isZulu ? translatedDesignStepLabel(t, step) : step === 'glossy' ? 'Preview & Export' : STEP_LABELS[step];
   const versionOwner = !rivierPractice && !fieldEditSample && !authLoading && user &&
     reviewReady?.uid === user.uid && reviewReady.siteId === siteId && canvasState?.siteId === siteId
     ? user.uid : null;
+  const baseScope = versionOwner && terrainStep === 'base' && !versionLink && versions === null &&
+    !fullVersion && !reviewToken && !areaFeature && params.get('reportStep') !== 'base'
+    ? JSON.stringify([versionOwner,siteId]) : null;
+  const [historyBase, setHistoryBase] = useState<{
+    scope:string; selection?:SavedVersionSelection; year?:string; problem?:string;
+  } | null>(null);
+  const [editBase, setEditBase] = useState(false);
+  useEffect(() => {
+    if (terrainStep !== 'base') setEditBase(false);
+  }, [terrainStep]);
+  useEffect(() => {
+    setEditBase(false);
+    setHistoryBase(null);
+  }, [siteId,versionOwner]);
+  useEffect(() => {
+    if (!baseScope || !versionOwner) return;
+    let live = true;
+    void (async () => {
+      const {listStudioVersions,openStudioVersion} = await import('@/lib/studio-version-store');
+      const saved = datedBaseMap(await listStudioVersions(versionOwner,siteId), siteId);
+      if (!live) return;
+      if (!saved) { setHistoryBase({scope:baseScope}); return; }
+      const {entry, year} = saved;
+      const source = await openStudioVersion(versionOwner,entry);
+      if (!live) return;
+      const plan = historicalBaseView(source);
+      setHistoryBase({scope:baseScope, year, selection:{entry,plan}});
+    })().catch(() => {
+      if (live) setHistoryBase({scope:baseScope,problem:'Saved base unavailable. Showing the working drawing.'});
+    });
+    return () => { live = false; };
+  },[baseScope,versionOwner,siteId]);
+  if (!hasSite) return <EmptyState />;
+
+  const siteName = placeName ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  const stepName = (step: WizardStep) => isZulu ? translatedDesignStepLabel(t, step) : step === 'glossy' ? 'Preview & Export' : STEP_LABELS[step];
   // Floating Elements can cover the entire map tool rail. Keep Pen ahead of the
   // scrolling layout controls in that mode, without layering it over a draggable panel.
   const penInHeader = !isPhone && bottomShow.tools && effectiveWorkspaceMode === 'floating';
@@ -3327,6 +3337,26 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     }
   }
+  const historical = historyBase?.scope === baseScope ? historyBase : null;
+  if (baseScope && user && !editBase && !historical) {
+    return <div role="status" style={{padding:16}}>Checking saved base maps…
+      <button type="button" onClick={() => setEditBase(true)}>Open working drawing</button></div>;
+  }
+  if (baseScope && user && !editBase && historical?.selection) {
+    return <Suspense fallback={<div role="status">Opening saved base map…</div>}>
+      <SavedVersionCanvas key={baseScope} initial={historical.selection} user={user}
+        currentFrame={canvasState && designBaseMode(canvasState) === 'satellite' ? frame : null} flight="" baseYear={historical.year}
+        site={glossySite} lat={lat} lon={lon} selected={() => {}} close={() => setStep('review')}
+        navigation={<>
+          <strong>{siteName} · {historical.year} · Read only</strong>
+          <select aria-label="Choose a design view" value="base" style={{minHeight:44,maxWidth:'100%',color:DARK}}
+            onChange={event => event.target.value === 'working' ? setEditBase(true) : setStep(event.target.value as WizardStep)}>
+            {STEP_ORDER.map((step,index) => <option key={step} value={step}>{String(index+1).padStart(2,'0')} · {stepName(step)}{step === 'base' ? ' · ' + historical.year : ''}</option>)}
+            <option value="working">Edit working base</option>
+          </select>
+        </>} />
+    </Suspense>;
+  }
   const phoneRivierOverview = rivierPractice && isPhone && canvasState?.step === 'review';
 
   return (
@@ -3368,6 +3398,10 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           initialAnalysis={analysisView(analysisQuery)} site={glossySite} lat={lat} lon={lon}
           selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion} />
       </Suspense>}
+      {historical?.problem && <div role="alert">{historical.problem}</div>}
+      {editBase && historical?.selection && <button type="button" style={{minHeight:44}} onClick={() => setEditBase(false)}>
+        Editing working base · View {historical.year} base map
+      </button>}
       {/* Header */}
       <header
         style={{

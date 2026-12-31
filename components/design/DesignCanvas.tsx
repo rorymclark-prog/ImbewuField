@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Check, Eye, EyeOff, CopyCheck, Move, Pencil, Ruler, Satellite, Square, Sun, Undo2, X } from 'lucide-react';
 import type { CanvasFrame, DesignBaseMode, DesignCanvasState, DetectSuggestion, GroundFeatureKind, LineShape, PlacedItem, ZoneShape } from '@/lib/design-canvas';
-import { newId, groundFillPolys, groundFeatureLayer, nearestPointOnRing, normaliseRotation, MIN_MAP_TEXT_SCALE, MAX_MAP_TEXT_SCALE, clampBaseOpacity, normaliseAreaFill, parseSwaleWidthM, type AreaFillStyle } from '@/lib/design-canvas';
+import { newId, groundFillPolys, nearestPointOnRing, normaliseRotation, MIN_MAP_TEXT_SCALE, MAX_MAP_TEXT_SCALE, clampBaseOpacity, normaliseAreaFill, parseSwaleWidthM, type AreaFillStyle } from '@/lib/design-canvas';
 import { layoutBedBlock, bedBlockPaths, bedBlockFootprintM, type BedBlockPlacement, type BedBlockSpec } from '@/lib/bed-block';
 import { layoutCanvasLabels, estimatePillWidth, groupSameLabelPills, type CanvasLabelInput, type PillGroupInput } from '@/lib/canvas-labels';
 import { ownedByCurrentStep } from '@/lib/glossy-filters';
@@ -2154,7 +2154,7 @@ export default function DesignCanvas({
     const id = selectedIds[0];
     const z = state.zones.find((s2) => s2.id === id);
     if (z) {
-      const layerOn = z.feature ? activeLayers[groundFeatureLayer(z.feature)] : activeLayers.zones;
+      const layerOn = activeLayers[zoneLayerKey(z)];
       return layerOn
         && plantingPresentation(plantingSublayerForZone(z)).visible
         && layerElementPresentation(layerElementKeyForZone(z)).visible
@@ -2286,7 +2286,7 @@ export default function DesignCanvas({
     };
   }) : [];
   const visibleZones = state.zones.filter((zone) => (
-    (zone.feature ? activeLayers[groundFeatureLayer(zone.feature)] : activeLayers.zones) &&
+    activeLayers[zoneLayerKey(zone)] &&
     plantingPresentation(plantingSublayerForZone(zone)).visible &&
     layerElementPresentation(layerElementKeyForZone(zone)).visible
   )).map((zone) => {

@@ -69,3 +69,12 @@ export function addVersion(entries: VersionEntry[], entry: VersionEntry, canvasJ
     throw Error('This design or its history is too large to save. No versions were removed.');
   return { index, version };
 }
+
+// A later survey can call a garden "existing" even if it wasn't there on the
+// original flight. Only an explicitly dated Base Map can supply that history.
+export function datedBaseMap(entries: readonly VersionEntry[], siteId: string) {
+  const bases = entries.filter(entry => entry.siteId === siteId && /^(?:19|20)\d{2} base map(?:$|\s+[-–—])/i.test(entry.name))
+    .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const entry = bases[0];
+  return entry ? { entry, year: entry.name.slice(0,4) } : null;
+}
