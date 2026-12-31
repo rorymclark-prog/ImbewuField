@@ -5,7 +5,7 @@ import { Image as ShowImage, ImageOff, Satellite } from 'lucide-react';
 import type { DesignBaseMode } from '@/lib/design-canvas';
 import { createPortal } from 'react-dom';
 import { ImageryChoice, type useStudioComparison } from './StudioComparison';
-import { flightLabel, photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, verifyOriginalBytes, type OriginalPhoto, type PhotoDraft, type HistoricalPhoto } from '@/lib/studio-photo-history';
+import { uniqueAnnualFlight, flightLabel, photoViewKey, readPhotoView, studioPhotos, verifiedOriginal, verifyOriginalBytes, type OriginalPhoto, type PhotoDraft, type HistoricalPhoto } from '@/lib/studio-photo-history';
 import { makeMercatorProjector, type StudioFrame } from '@/lib/studio-projection';
 
 // Read transport for isolated synthetic review. Real Studio never supplies it.
@@ -18,6 +18,7 @@ export type PhotoSession = {
   user: { uid: string; getIdToken(): Promise<string> };
   siteId: string;
   requested: string;
+  baseYear?: string;
   // Saved versions keep the frame that their own geometry was measured in.
   registrationFrame?: StudioFrame;
   onFlightChange?(flight: string): void;
@@ -34,15 +35,17 @@ type Props = PhotoSession & {
 export default function PhotoHistory(props: Props) {
   const key = photoViewKey(props.user.uid, props.siteId, props.requested);
   const [view, setView] = useState(() => {
+    if (props.baseYear) return readPhotoView(null, props.requested);
     try { return readPhotoView(window.sessionStorage.getItem(key), props.requested); }
     catch { return readPhotoView(null, props.requested); }
   });
   const { open, visible, id } = view;
   const launcher = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (props.baseYear) return;
     try { window.sessionStorage.setItem(key, JSON.stringify(view)); }
     catch { /* The layer still works when storage is disabled. */ }
-  }, [key, view]);
+  }, [key, view, props.baseYear]);
   const change = (patch: Partial<typeof view>) => setView(prev => ({ ...prev, ...patch }));
   const toggleVisible = () => change({ visible: !visible, ...(!visible && !view.opacity ? {opacity:100} : {}) });
   const visibilityLabel = visible ? 'Hide photo' : 'Show photo';
@@ -72,7 +75,7 @@ export default function PhotoHistory(props: Props) {
       style={{...edgeButton, left:12, top:props.iconTop, ...(open ? {border:'2px solid #ffcf73'} : {})}}>
       <Satellite size={16} aria-hidden />Photos
     </button>
-    {(open || id) && <Viewer {...props} view={view} change={change} toggle={toggle} compact={compact}
+    {(open || id || props.baseYear) && <Viewer {...props} view={view} change={change} toggle={toggle} compact={compact}
       minimise={() => { change({open:false}); launcher.current?.focus({preventScroll:true}); }} />}
   </>;
 }
@@ -110,7 +113,7 @@ function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | 
 }
 
 type View = ReturnType<typeof readPhotoView>;
-function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange, registrationFrame, reader}: Props & {
+function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange, registrationFrame, reader}: Props & {
   compact(status?: string): React.ReactNode;
   minimise(): void;
   view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
@@ -121,6 +124,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
     [centerLat, centerLng, zoom, imgW, imgH, mPerPx]);
   const [list, setList] = useState<HistoricalPhoto[]>();
   const [requested] = useState(id);
+  const triedYear = useRef(false);
   // A hidden layer restored on a phone should not spend data until needed.
   // Once verified, keep the same image alive for instant hide/show.
   const [started, setStarted] = useState(visible || open);
@@ -168,6 +172,12 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
           .filter((row): row is HistoricalPhoto => !!row)
         : [];
       setList(rows);
+      if (baseYear && !requested && !triedYear.current) {
+        triedYear.current = true;
+        const matching = uniqueAnnualFlight(rows, baseYear);
+        if (matching) change({id:matching, visible:true});
+        else setError('Choose an aligned photo for ' + baseYear + ' in Photos.');
+      }
       if (requested && !rows.some(row => row.draft.id === requested)) {
         setError('That photo is unavailable on this map. Check the garden and map scale.');
       } else if (!rows.length) {
@@ -176,7 +186,7 @@ function Viewer({user, siteId, layer, frame, view, change, toggle, comparison, c
     }
     void load().catch(() => { if (!signal.aborted) setError('Could not load photo history. Check your connection and account.'); });
     return () => controller.abort();
-  }, [siteId, user, display, requested, started, registrationFrame, reader]);
+  }, [siteId, user, display, requested, started, registrationFrame, reader, baseYear]);
 
   useEffect(() => {
     if (!selected) return;

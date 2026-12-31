@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import SavedVersionCanvas, { type SavedVersionReader, type SavedVersionSelection } from '@/components/design/SavedVersionCanvas';
 import { readVersion, readVersionIndex, type VersionEntry } from '@/lib/design-versions';
-import type { DesignCanvasState } from '@/lib/design-canvas';
+import { historicalBaseView, type DesignCanvasState } from '@/lib/design-canvas';
 import { fitPhotoRegistration } from '@/lib/assistant-registration';
 import { originalChecksum, type OriginalPhoto, type PhotoDraft } from '@/lib/studio-photo-history';
 import fixture from '../../../tests/fixtures/saved-version-review.json';
@@ -103,6 +103,7 @@ export default function SavedVersionReview(){
 function FixtureViewer(){
   const params=useSearchParams(), garden=params.get('garden')==='b'?'b':'a';
   const flight=params.get('flight');
+  const [base,setBase]=useState(false);
   const [data,setData]=useState<Fixture>();
   const [selection,setSelection]=useState<SavedVersionSelection|null>(null);
   const [error,setError]=useState('');
@@ -142,9 +143,14 @@ function FixtureViewer(){
     {error&&<p role="alert">{error}</p>}
     {data?<><p>Garden {garden.toUpperCase()} · working revision 4 (fixture only)</p>
       <p>Original fixture revision: <code>{data.originalRevision.slice(0,12)}</code><br/>Photo checksum: <code>{data.asset.sha256.slice(0,12)}</code></p>
+      <button type="button" onClick={()=>{setBase(true);void open();}}>Check dated base</button>
       <button type="button" ref={opener} onClick={()=>void open()}>Open registered photo and saved design</button>
     </>:<p>Preparing synthetic original…</p>}
-    {data&&selection&&<SavedVersionCanvas key={garden} reader={data.reader}
+    {data&&selection&&base&&<SavedVersionCanvas key={garden+'-base'} reader={data.reader}
+      initial={{entry:selection.entry,plan:historicalBaseView(selection.plan)}} user={syntheticUser}
+      baseYear="2022" flight="" currentFrame={null} navigation={<strong>Synthetic garden · 2022 · Read only</strong>}
+      selected={()=>{}} close={()=>setBase(false)}/>}
+    {data&&selection&&!base&&<SavedVersionCanvas key={garden} reader={data.reader}
       initial={selection} user={syntheticUser} flight={flight??data.flight} currentFrame={null}
       selected={setSelection} close={close}/>}
   </main>;

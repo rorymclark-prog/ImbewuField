@@ -120,3 +120,9 @@ export async function verifyOriginalBytes(asset: Pick<OriginalPhoto,'size'|'sha2
   if (checksum !== asset.sha256 || blob.size !== asset.size) throw Error('Original file verification failed.');
   return blob;
 }
+
+// A year in a saved map title cannot resolve competing alignments or flights.
+export function uniqueAnnualFlight(rows: HistoricalPhoto[], year: string) {
+  const matches = rows.filter(row => flightDay(row.original.name)?.getUTCFullYear().toString() === year);
+  return matches.length === 1 ? matches[0].draft.id : '';
+}

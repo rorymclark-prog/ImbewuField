@@ -91,6 +91,14 @@ export function statusOf(shape: { status?: ElementStatus; feature?: GroundFeatur
   return shape.feature ? 'existing' : 'proposed';
 }
 
+// A dated map may also contain proposals. The read-only viewer must not
+// borrow a later survey, or send this subset back through the editor.
+export function historicalBaseView(source: DesignCanvasState): DesignCanvasState {
+  const recorded = (shape: Parameters<typeof statusOf>[0]) => statusOf(shape) === 'existing';
+  return {...source, step:'base', items:source.items.filter(recorded),
+    lines:source.lines.filter(recorded), zones:source.zones.filter(zone => !!zone.feature && recorded(zone))};
+}
+
 /** What a newly created shape should be, given where the farmer is standing in the flow. */
 export function defaultStatusForStep(step: WizardStep): ElementStatus {
   // The Base step's whole instruction is "Draw what's already here".

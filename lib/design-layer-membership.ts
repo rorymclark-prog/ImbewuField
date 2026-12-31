@@ -95,7 +95,13 @@ export function lineLayerKeys(kind: LineShape['kind']): DesignLayerKey[] {
   return [LINE_LAYER[kind], ...(LINE_ALSO_LAYERS[kind] ?? [])];
 }
 
-export function zoneLayerKey(zone: Pick<ZoneShape, 'feature'>): DesignLayerKey {
+export function zoneLayerKey(zone: Pick<ZoneShape, 'feature' | 'status'>): DesignLayerKey {
+  // A proposal can use the same polygon tool as a surveyed building or garden.
+  // Never let its fill or label ride on the Existing switch.
+  if (zone.status === 'proposed' && zone.feature) {
+    if (zone.feature === 'veg_garden' || zone.feature === 'orchard' || zone.feature === 'staple_garden') return 'planting';
+    return zone.feature === 'driveway' ? 'access' : 'structures';
+  }
   return zone.feature ? groundFeatureLayer(zone.feature) : 'zones';
 }
 
@@ -147,7 +153,7 @@ export function layerElementKeyForLine(kind: LineShape['kind']): LayerElementVis
 }
 
 /** The element-type eye that owns an effort zone or an existing ground feature. */
-export function layerElementKeyForZone(zone: Pick<ZoneShape, 'zone' | 'feature'>): LayerElementVisibilityKey | null {
+export function layerElementKeyForZone(zone: Pick<ZoneShape, 'zone' | 'feature' | 'status'>): LayerElementVisibilityKey | null {
   const layer = zoneLayerKey(zone);
   if (isSpecialChildLayer(layer)) return null;
   return `zone:${zone.feature ?? String(zone.zone)}`;

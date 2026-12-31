@@ -50,3 +50,66 @@ test('arming a ground-feature area tool force-shows its own layer, like the wate
   // actually reaches the ActiveLayers state the canvas renders from.
   assert.match(page, /\[areaFeature\]\);/);
 });
+
+import { datedBaseMap, type VersionEntry } from '../lib/design-versions.ts';
+import { uniqueAnnualFlight, type HistoricalPhoto } from '../lib/studio-photo-history.ts';
+import { zoneLayerKey } from '../lib/design-layer-membership.ts';
+import { ELEMENT_CATALOG, DESIGN_LAYER_KEYS, type DesignLayerState } from '../lib/design-elements.ts';
+import ts from 'typescript';
+
+test('a later garden, a recovery copy and another site cannot displace the corrected historical base', () => {
+  const versions = ['2019 Base Map','2019 Base Map — Single platform','Future layout','Before restoring','2019 Base Map'].map(
+    (name,i) => ({siteId:i===4?'other':'garden', name, createdAt:'2026-12-0'+(i+1)}) as VersionEntry);
+  const base = datedBaseMap(versions,'garden');
+  assert.equal(base?.entry,versions[1]);
+  assert.equal(base?.year,'2019');
+  assert.equal(datedBaseMap(versions.slice(2),'garden'),null);
+  const rows = ['after_2022-06-28.png','before_2019-07-07.png'].map((name,i) =>
+    ({original:{name},draft:{id:String(i)}}) as HistoricalPhoto);
+  assert.equal(uniqueAnnualFlight(rows,'2019'),'1');
+  assert.equal(uniqueAnnualFlight([...rows,rows[1]],'2019'),'');
+  assert.equal(uniqueAnnualFlight(rows,'2020'),'');
+});
+
+test('proposed garden polygons leave Existing and follow Planting even when a later survey has existing beds', () => {
+  for (const feature of ['veg_garden','orchard'] as const) {
+    assert.equal(zoneLayerKey({feature,status:'proposed'}),'planting');
+    assert.equal(zoneLayerKey({feature,status:'existing'}),'ground');
+    assert.equal(zoneLayerKey({feature}),'ground');
+  }
+  assert.equal(zoneLayerKey({feature:'house',status:'proposed'}),'structures');
+  assert.equal(zoneLayerKey({feature:'driveway',status:'proposed'}),'access');
+});
+
+test('each Studio view replaces the previous overlays without inheriting optional layers', () => {
+  const definitions = page.slice(page.indexOf('const ELEMENT_LAYER_KEYS'),page.indexOf('// Pre-seed mapping'));
+  const js = ts.transpileModule(definitions,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const focus = new Function('ELEMENT_CATALOG', js+';return applyStepFocus;')(ELEMENT_CATALOG) as (step:string)=>DesignLayerState;
+  for (const step of ['base','sector','water','earthworks','zones','planting','structures','review','glossy']) {
+    const layers = focus(step);
+    assert.deepEqual(Object.keys(layers).sort(),[...DESIGN_LAYER_KEYS].sort());
+    assert.equal(layers.sector,step==='sector');
+    assert.equal(layers.contours,step==='water'||step==='earthworks');
+    assert.equal(layers.zones,['zones','review','glossy'].includes(step));
+    assert.equal(layers.ground,true);
+    assert.equal(layers.labels,true);
+    if (step==='base'||step==='sector') {
+      assert.equal(layers.planting||layers.water||layers.structures||layers.earthworks,false);
+    }
+    layers.sector = !layers.sector;
+    assert.equal(focus(step).sector,step==='sector');
+  }
+});
+
+import { historicalBaseView, type DesignCanvasState } from '../lib/design-canvas.ts';
+
+test('a dated base keeps its original gate and fence, never future rows, zones or water lines', () => {
+  const source = {step:'review', items:[{id:'gate',status:'existing'},{id:'bed',status:'proposed'}],
+    lines:[{id:'fence',status:'existing'},{id:'drip',status:'proposed'}],
+    zones:[{id:'roof',feature:'house'},{id:'rows',feature:'veg_garden',status:'proposed'},
+      {id:'effort',zone:1,status:'existing'}]} as unknown as DesignCanvasState;
+  const before = JSON.stringify(source);
+  const view = historicalBaseView(source);
+  assert.deepEqual([...view.items,...view.lines,...view.zones].map(x => x.id),['gate','fence','roof']);
+  assert.equal(JSON.stringify(source),before);
+});
