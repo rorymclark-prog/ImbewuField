@@ -29,7 +29,7 @@ export function mapModel(engine: Engine, quality: Tier) {
 
 // A token-price estimate is not a spending limit. Only a current operator-backed
 // all-in ceiling can authorise dispatch. No fallback rate, including zero.
-function currentRate(tariff: Tariff | undefined, model: string, now: number): tariff is Tariff {
+export function currentRate(tariff: Tariff | undefined, model: string, now: number): tariff is Tariff {
   return !!tariff && tariff.model === model &&
     Number.isSafeInteger(tariff.validUntil) && tariff.validUntil > now &&
     Number.isSafeInteger(tariff.estimateMicros) && tariff.estimateMicros > 0 &&

@@ -1,3 +1,4 @@
+import { currentRate, mapModel } from './map-batch';
 import { onRequest } from 'firebase-functions/v2/https';
 import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { getFirestore, FieldValue, type DocumentReference, type Firestore, type Transaction } from 'firebase-admin/firestore';
@@ -30,7 +31,18 @@ export async function loadAiMapContext(db: Firestore, user: UserRecord, tx?: Tra
     orgRoles: Array.isArray(org?.roles) ? org.roles.filter((r: unknown) => typeof r === 'string' && (AI_MAP_ROLES as readonly string[]).includes(r)) : [],
     memberGrant: orgId && member.data()?.orgId === orgId && typeof member.data()?.granted === 'boolean' ? member.data()!.granted as boolean : null,
   };
-  return { policy, mapRates: config.data()?.mapRates, people: permissions.data()?.people ?? p?.role === 'ngo' };
+  // The operator may guarantee a price for their own tests. Never copy it to
+  // a platform document or apply it after the master claim has been removed.
+  const rates = config.data()?.mapRates;
+  const model = mapModel('openai', 'low');
+  const now = Date.now();
+  const platformPriced = currentRate(rates?.openai?.low, model, now);
+  const own = personal.data()?.openAiLowTestRate;
+  const testRate = policy.master && currentRate(own, model, now) ? own : null;
+  const mapRates = !platformPriced && testRate
+    ? { ...rates, openai: { ...rates?.openai, low: testRate } }
+    : rates;
+  return { policy, mapRates, testRate, platformPriced, people: permissions.data()?.people ?? p?.role === 'ngo' };
 }
 
 export const aiMapAccess = onRequest({ region: 'europe-west1', invoker: 'public', maxInstances: 3, timeoutSeconds: 60 }, async (req, res) => {
@@ -47,12 +59,29 @@ export const aiMapAccess = onRequest({ region: 'europe-west1', invoker: 'public'
       const b = req.body;
       if (!b || typeof b !== 'object' || Array.isArray(b)) fail('Choose a settings action.', 400);
       await db.runTransaction(async tx => {
-        const { policy: c, people } = await loadAiMapContext(db, user, tx);
+        const { policy: c, people, platformPriced } = await loadAiMapContext(db, user, tx);
         const actor = { role: c.role, orgId: c.orgId, people: people === true };
         let target: DocumentReference;
         let change: Record<string, unknown>;
         if (b.action === 'personal' && typeof b.enabled === 'boolean') {
           target = db.doc(`ai_map_accounts/${user.uid}`); change = { enabled: b.enabled };
+        } else if (b.action === 'openAiLowTestPrice' && c.master) {
+          target = db.doc(`ai_map_accounts/${user.uid}`);
+          if (b.usd === null) {
+            change = { openAiLowTestRate: null };
+          } else {
+            if (platformPriced) fail('A platform price is already available for OpenAI Low.', 409);
+            // Parse cents as digits so the approved maximum has no floating point rounding.
+            if (typeof b.usd !== 'string' || !/^\d{1,6}([.,]\d{1,2})?$/.test(b.usd))
+              fail('Enter a USD amount with up to two decimal places.', 400);
+            const [whole, cents = ''] = b.usd.split(/[.,]/);
+            const micros = Number(whole + cents.padEnd(2, '0')) * 10_000;
+            if (micros <= 0) fail('Enter a price greater than zero.', 400);
+            change = { openAiLowTestRate: {
+              model: mapModel('openai', 'low'), estimateMicros: micros, ceilingMicros: micros,
+              validUntil: Date.now() + 24 * 60 * 60_000,
+            } };
+          }
         } else if (b.action === 'global' && c.master && typeof b.enabled === 'boolean') {
           target = db.doc('app_config/renders'); change = { enabled: b.enabled };
         } else if (b.action === 'organization' && c.master && safeId(b.orgId) && typeof b.enabled === 'boolean') {
@@ -76,7 +105,7 @@ export const aiMapAccess = onRequest({ region: 'europe-west1', invoker: 'public'
       });
       res.json({ saved: true }); return;
     }
-    const { policy: c, people } = await loadAiMapContext(db, user);
+    const { policy: c, people, platformPriced, testRate } = await loadAiMapContext(db, user);
     const access = decideManagedAiRenderAccess(c);
     if (req.query.mode !== 'settings') { res.json(access); return; }
     const orgs = c.master ? await db.collection('organizations').limit(251).get() : null;
@@ -100,7 +129,7 @@ export const aiMapAccess = onRequest({ region: 'europe-west1', invoker: 'public'
         return { id: d.id, name: d.data().full_name ?? 'Unnamed member', role: d.data().role ?? 'farmer', granted: permission?.orgId === selectedOrg && typeof permission.granted === 'boolean' ? permission.granted : null };
       }));
     }
-    res.json({ access, master: c.master, canManage, globalEnabled: c.enabled, personalEnabled: c.personalEnabled, organizations, selectedOrg: selectedOrg ?? null, members });
+    res.json({ access, master: c.master, ...(c.master ? { platformPriced, testRate } : {}), canManage, globalEnabled: c.enabled, personalEnabled: c.personalEnabled, organizations, selectedOrg: selectedOrg ?? null, members });
   } catch (e) {
     const status = typeof (e as { status?: unknown }).status === 'number' ? (e as { status: number }).status : 503;
     res.status(status).json({ error: status === 503 ? 'AI map settings are temporarily unavailable. Nothing has been enabled.' : (e as Error).message });

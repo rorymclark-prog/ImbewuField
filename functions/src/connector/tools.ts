@@ -289,7 +289,9 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
       pricedOptions,
       generation: pricedOptions.length
         ? 'Prepare exact sheets in Studio. Use preview_map_batch, signed-in spending approval and submit_map_batch once. No automatic retries.'
-        : 'No current price ceiling for ChatGPT batches. Exact maps remain available in Studio.',
+        : policy.master
+          ? 'No current price for ChatGPT maps. In Settings → AI glossy maps → Your master controls, you can set a personal OpenAI Low price for 24 hours. Each batch still needs signed-in approval.'
+          : 'No current price ceiling for ChatGPT batches. Exact maps remain available in Studio.',
     };
   });
   tool('get_organization_production', 'Read recorded production areas for an authorised organisation or prepare a private HTML or CSV report. Funders receive published aggregates only. Staff can request publishedOnly. In a summary use periods for coverage of latest observations, never a growth trend.', 'field:org', {

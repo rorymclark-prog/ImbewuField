@@ -64,22 +64,14 @@ const GAP_Y = 2;
 /** Displacement past which a pill gets a leader line drawn back to its icon. */
 const LEADER_AFTER = 3;
 
-/**
- * Push automatic label pills downward to clear other pills and visible icon discs.
- *
- * Sweep order is by natural y (then x, so the result cannot depend on the order the farmer
- * happened to place things in — two identical designs must draw identically). Each pill is placed
- * at its natural spot and then pushed down past anything already placed that it would touch.
- * y only ever increases within the sweep, so this always terminates.
- */
-export function layoutCanvasLabels(inputs: CanvasLabelInput[]): CanvasLabelOut[] {
+/** With a screen clearance, use the nearer free side of the anchor instead of
+ * building a single column that runs off the bottom of a small map. */
+export function layoutCanvasLabels(inputs: CanvasLabelInput[], clearance = 0, activeId?: string): CanvasLabelOut[] {
   const usable = inputs.filter(isUsableCanvasLabelInput);
   const natural = usable.map((i) => ({ ...i, y: i.cy + i.gap }));
-  // Suppressed entries never place a pill (and never appear in the output), but they stay in
-  // `natural` above so their icon discs still seed the obstacle set below.
-  const order = [...natural]
-    .filter((i) => !i.suppressPill && !i.pinned)
-    .sort((a, b) => a.y - b.y || a.cx - b.cx || (a.id < b.id ? -1 : 1));
+  const priority = (p: CanvasLabelInput) => p.id === activeId ? 2 : p.pinned ? 1 : 0;
+  const order = natural.filter(i => !i.suppressPill)
+    .sort((a, b) => priority(b) - priority(a) || a.y - b.y || a.cx - b.cx || a.id.localeCompare(b.id));
 
   // Seed the occupied set with every icon disc, so pills route AROUND plants rather than over
   // them. A pill's own disc is skipped — a pill must be free to sit at its natural gap, which by
@@ -93,27 +85,30 @@ export function layoutCanvasLabels(inputs: CanvasLabelInput[]): CanvasLabelOut[]
   }));
   const placed: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
   const out = new Map<string, CanvasLabelOut>();
-  for (const p of natural) {
-    if (!p.pinned || p.suppressPill) continue;
-    placed.push({ x0: p.cx - p.w / 2, x1: p.cx + p.w / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2 });
-    out.set(p.id, { id: p.id, x: p.cx, y: p.y, moved: false });
-  }
-
   for (const p of order) {
     const half = p.w / 2;
     const x0 = p.cx - half;
     const x1 = p.cx + half;
-    let y = p.y;
-    // Re-check from scratch after every push: moving down can bring the pill into contact with a
-    // box it had already cleared.
-    const obstacles = [...placed, ...discs.filter((d) => d.id !== p.id)];
-    let guard = 0;
-    for (;;) {
-      const hit = obstacles.find(
-        (b) => x0 < b.x1 && b.x0 < x1 && y - p.h / 2 < b.y1 && b.y0 < y + p.h / 2,
-      );
-      if (!hit || guard++ > obstacles.length + 2) break;
-      y = hit.y1 + GAP_Y + p.h / 2;
+    // Reserve a small visible gap even at fractional zoom. A saved pin wins over
+    // automatic names, but two saved pins can coincide as the map zooms out.
+    // The label under the pointer always wins and no offset is written back.
+    const obstacles = [...placed, ...discs.filter(d => d.id !== p.id)]
+      .filter(b => x0 < b.x1 + clearance && b.x0 < x1 + clearance);
+    const reach = p.h / 2 + clearance;
+    function free(start: number, direction: 1 | -1) {
+      let y = start;
+      for (let i = 0; i <= obstacles.length; i++) {
+        const hit = obstacles.find(b => y - reach < b.y1 && b.y0 < y + reach);
+        if (!hit) break;
+        y = direction > 0 ? hit.y1 + reach + GAP_Y : hit.y0 - reach - GAP_Y;
+      }
+      return y;
+    }
+    let y = p.id === activeId ? p.y : free(p.y, 1);
+    if (clearance > 0 && y !== p.y) {
+      // If an item flips above its icon it must clear its *own* disc too.
+      const above = free(p.iconR ? Math.min(p.y, p.cy - p.iconR - reach) : p.y, -1);
+      if (p.y - above < y - p.y) y = above;
     }
     placed.push({ x0, x1, y0: y - p.h / 2, y1: y + p.h / 2 });
     out.set(p.id, { id: p.id, x: p.cx, y, moved: Math.abs(y - p.y) > LEADER_AFTER });

@@ -380,3 +380,36 @@ test('badges stay inside the sheet and a lone zone is left exactly where it is',
   const solo = zoneBadgePositions([{ id: 's', points: ringAt(0.42, 0.61) }], 0.02);
   assert.deepEqual(solo.get('s')!.map((n) => Number(n.toFixed(6))), [0.42, 0.61]);
 });
+
+test('zooming out keeps pinned names and automatic labels separated without rewriting offsets', () => {
+  for (const zoom of [0.5, 1, 4]) {
+    const labels = ['zone:platform', 'line:fence', 'zone:classroom', 'item:tank'].map((id, i) => ({
+      id, cx: 300, cy: 200 + i, gap: 0, iconR: 0, w: 105 / zoom, h: 22 / zoom, pinned: i < 2,
+    }));
+    const saved = structuredClone(labels);
+    const out = layoutCanvasLabels(labels, 3 / zoom, 'line:fence');
+    assert.equal(out[1].y, labels[1].cy);
+    assert.ok(out.some(p => p.y < 200) && out.some(p => p.y > 203));
+    for (const [i, a] of out.entries()) for (const b of out.slice(i + 1)) {
+      assert.ok(Math.abs(a.y - b.y) * zoom >= 25);
+    }
+    assert.deepEqual(labels, saved);
+  }
+});
+
+test('Water keeps both roof codes readable beside the classroom and tank at every zoom', () => {
+  for (const zoom of [0.6, 1, 2, 4]) {
+    const labels = [
+      {id:'water:R1', cx:420, cy:385, w:26, h:20, pinned:true},
+      {id:'water:R2', cx:442, cy:391, w:26, h:20, pinned:true},
+      {id:'zone:classroom', cx:420, cy:385, w:112, h:22},
+      {id:'item:tank', cx:405, cy:367, w:80, h:16},
+    ].map(p => ({...p, cx:p.cx*zoom, cy:p.cy*zoom, iconR:0, gap:0}));
+    const placed = layoutCanvasLabels(labels, 3);
+    assert.equal(placed.length, labels.length);
+    assert.equal(placed[0].y, labels[0].cy);
+    for (const [i, a] of placed.entries()) for (const [j, b] of placed.entries()) {
+      if (i !== j) assert.ok(!overlap(boxOf(labels[i], a.x, a.y), boxOf(labels[j], b.x, b.y)));
+    }
+  }
+});

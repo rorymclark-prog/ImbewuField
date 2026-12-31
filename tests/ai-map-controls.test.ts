@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import typescript from 'typescript';
 import { decideManagedAiRenderAccess, canManageAiMapOrganization, type AiMapPolicyContext } from '../lib/ai-render/access.ts';
+import * as batches from '../functions/src/map-batch.ts';
 import * as policy from '../lib/ai-render/access.ts';
 import React from 'react';
 import { createRequire } from 'node:module';
@@ -72,6 +73,7 @@ function service() {
     'firebase-admin/auth': { getAuth: () => ({ verifyIdToken: async (uid: string) => { if (!users.has(uid)) throw new Error('bad token'); return { uid }; }, getUser: async (uid: string) => users.get(uid) }) },
     'firebase-admin/firestore': { getFirestore: () => db, FieldValue: { serverTimestamp: () => 1 } },
     '../../lib/ai-render/access': policy,
+    './map-batch': batches,
   };
   const source = readFileSync(new URL('../functions/src/ai-map-access.ts', import.meta.url), 'utf8');
   const js = typescript.transpileModule(source, { compilerOptions: { module: typescript.ModuleKind.CommonJS, target: typescript.ScriptTarget.ES2022 } }).outputText;
@@ -148,6 +150,60 @@ test('disabled accounts cannot keep master access through an old signed token', 
   assert.equal((await s.call('master', { action: 'global', enabled: false })).status, 401);
 });
 
+test('a master can quote their own test without enabling ChatGPT prices for anyone else', async () => {
+  const s = service();
+  const action = 'openAiLowTestPrice';
+  const save = { action, usd: '0,37', uid: 'farmer', model: 'fake', validUntil: 1 };
+  for (const uid of ['farmer', 'manager']) {
+    assert.equal((await s.call(uid, save)).status, 403);
+    assert.equal((await s.call(uid, { action, usd: null })).status, 403);
+    assert.equal((await s.call(uid)).result.testRate, undefined);
+  }
+  for (const usd of [undefined, '', '0', '-1', '1e3', '0.001', '5x', '1000000', 5, true, {}])
+    assert.equal((await s.call('master', { action, usd })).status, 400);
+  const now = Date.now();
+  assert.equal((await s.call('master', save)).status, 200);
+  const { mapRates, testRate } = await s.load('master');
+  assert.equal(testRate.model, batches.mapModel('openai', 'low'));
+  assert.ok(testRate.validUntil >= now + 86_400_000 && testRate.validUntil <= Date.now() + 86_400_000);
+  assert.deepEqual(batches.pricedMapOptions(mapRates, now), [{ engine: 'openai', quality: 'low' }]);
+  assert.deepEqual(batches.pricedMapOptions(mapRates, testRate.validUntil), []);
+  assert.equal((await s.load('farmer')).mapRates, undefined);
+  assert.equal(s.records.get('app_config/renders')?.mapRates, undefined);
+  assert.equal(s.records.get('ai_map_audit/audit-1')?.target, 'ai_map_accounts/master');
+  const pack: batches.MapPack = {
+    siteId: 'site', packId: 'pack', designRevision: 'rev', style: 'photo_plan', imagery: 'satellite',
+    imageDigest: null, view: 'overhead', sheets: [{ key: 'all', sha256: 'abc' }],
+  };
+  const quote = (rate: batches.Tariff) => batches.quoteMaps(pack, ['all'], 'openai', 'low', rate, now);
+  const q = quote(mapRates.openai.low);
+  assert.equal(q.estimateMicros, 370000);
+  assert.equal(q.ceilingMicros, 370000);
+  const expires = now + 60_000;
+  const digest = batches.approvalDigest('master', 'grant', q, expires);
+  batches.checkApproval(q, digest, digest, q.ceilingMicros, expires, now);
+  const platform = { ...testRate, ceilingMicros: 990000 };
+  s.records.set('app_config/renders', { enabled: true, mapRates: { openai: { low: platform } } });
+  assert.equal((await s.call('master', save)).status, 409);
+  const changed = quote((await s.load('master')).mapRates.openai.low);
+  assert.equal(changed.ceilingMicros, platform.ceilingMicros);
+  assert.throws(() => batches.checkApproval(changed, digest,
+    batches.approvalDigest('master', 'grant', changed, expires), q.ceilingMicros, expires, now));
+  s.records.set('app_config/renders', { enabled: true });
+  const master = s.users.get('master')!;
+  master.customClaims = {};
+  assert.equal((await s.load('master')).mapRates, undefined);
+  master.customClaims = { aiMapMaster: true };
+  for (const stale of [{ model: 'obsolete' }, { validUntil: now }, { estimateMicros: 0 }]) {
+    s.records.set('ai_map_accounts/master', { enabled: true, openAiLowTestRate: { ...testRate, ...stale } });
+    assert.equal((await s.load('master')).mapRates, undefined);
+  }
+  await s.call('master', save);
+  assert.equal((await s.call('master', { action, usd: null })).status, 200);
+  assert.equal((await s.load('master')).mapRates, undefined);
+  assert.equal((await s.load('master')).policy.personalEnabled, true);
+});
+
 test('the real Settings component saves personal, master and organisation switches through the service', async () => {
   const s = service();
   const require = createRequire(import.meta.url);
@@ -175,6 +231,16 @@ test('the real Settings component saves personal, master and organisation switch
   try {
     await act(async () => { renderer = TestRenderer.create(React.createElement(module.exports.default)); });
     const switchFor = (name: string) => renderer!.root.findByProps({ 'aria-label': name });
+    const price = () => switchFor('Fixed price per map (USD)');
+    const button = (label: string) => renderer!.root.findAllByType('button').find(b => b.children.includes(label))!;
+    assert.equal(price().props.value, '');
+    assert.equal(button('Set price for 24 hours').props.disabled, true);
+    await act(async () => { price().props.onChange({ target: { value: '1.29' } }); });
+    await act(async () => { button('Set price for 24 hours').props.onClick(); });
+    assert.equal((await s.load('master')).testRate.ceilingMicros, 1290000);
+    await act(async () => { button('Remove personal price').props.onClick(); });
+    assert.equal(price().props.value, '');
+    assert.equal((await s.load('master')).testRate, null);
     assert.equal(switchFor('Enable AI glossy maps for my account').props.checked, true);
     await act(async () => { switchFor('Enable AI glossy maps for my account').props.onChange({ target: { checked: false } }); });
     assert.equal(s.records.get('ai_map_accounts/master')?.enabled, false);
