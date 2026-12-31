@@ -65,6 +65,7 @@ import {
   geminiModelForQuality, OPENAI_MAP_MODEL_LABEL, openAiMapModelLabel,
 } from '@/lib/ai-render/model';
 import { enqueueRenderJob, mapSerially, subscribeRenderJob, fetchRenderOutput, fetchRenderJobScene, qualityCacheSuffix, recordResumeAttempt, clearResumeAttempts, resumeAttemptsExhausted, renderJobAttribution, type RenderQuality } from '@/lib/render-jobs';
+import { FlightGuide, flightFrame, type FlightChoice } from './FlightGuide';
 import { prepareMapPack } from '@/lib/prepare-map-pack';
 import { createRenderSceneSnapshot, decodeRenderSceneSnapshot, mapPackSceneCheck, type RenderSceneInput, type RenderSceneSnapshot } from '@/lib/render-scene';
 import { buildObliquePrompt, obliqueAnchors, obliqueAnchorBrief, obliqueRoofGuides, obliqueRoofBrief, isObliqueJobStyle, obliqueJobStyle, obliqueStyleFromJob, obliqueStyleDescription, obliqueTerrainEvidence, paintObliqueReferenceBoard, OBLIQUE_BOARD, OBLIQUE_REVIEW_NOTICE, type AiMapView } from '@/lib/oblique-render';
@@ -16031,17 +16032,32 @@ export default function DesignGlossy({
   ), [liveScene, historicalActive, availableHistoricalBaseline]);
   const currentRenderSceneRef = useRef(captureCurrentRenderScene);
   currentRenderSceneRef.current = captureCurrentRenderScene;
-  async function prepareForAssistant() {
+  async function prepareForAssistant(flight?: FlightChoice) {
     if (!renderUser || !aiRenderOn || loading || queueJobId || isSampleMode() || historicalActive) return;
     const owner = renderUser.uid;
     setLoading('exact');
     try {
-      if (underlay !== 'plain' && !frame.satDataUrl) throw Error('Wait for the selected background.');
+      if (!flight && underlay !== 'plain' && !frame.satDataUrl) throw Error('Wait for the selected background.');
       const scene = await captureCurrentRenderScene();
       const sameScene = mapPackSceneCheck(scene);
       const current = () => studioMounted.current && activeStudio.current.uid === owner &&
         activeAccountUid() === owner && !isSampleMode() && sameScene(liveSceneRef.current);
-      const pack = await prepareMapPack(owner, scene, producerStyle ?? DEFAULT_PRODUCER_STYLE, aiView, current);
+      if (flight) {
+        if (flight.photo.draft.siteId !== state.siteId || !current()) throw Error('Reopen the flight for this garden.');
+        const ground = await flightFrame(renderUser, flight.photo, frameProp);
+        const plan = { ...state, zones: state.zones.filter(z => !flight.omit.includes(z.id)) };
+        const layers = resolveBaseLayers(plan, refLayers);
+        const frozen = await createRenderSceneSnapshot({...liveScene, state: plan, frame: ground, refLayers: layers,
+          underlay:'photo', cacheSuffix: ':flight:' + flight.photo.draft.id});
+        const pack = await prepareMapPack(owner, frozen, 'photo_plan', 'top-down', current, ground.satAttribution);
+        const p = await boundaryPresentationContext(plan, ground, layers);
+        await pack.addReference(await buildComposite(p.state, p.frame, p.refLayers, 'all', true));
+        await pack.add('all', await buildReferenceBlueprintMap(plan, ground, layers, 'all', placeName, site, labelMode));
+        await pack.finish();
+        setNotice('Drone Photo Plan ready in ChatGPT. Review the guide and exact plan before paying.');
+        return;
+      }
+      const pack = await prepareMapPack(owner, scene, producerStyle ?? DEFAULT_PRODUCER_STYLE, aiView, current, frame.satAttribution);
       if (underlay === 'photo') {
         if (!hasFarmerPhoto(frame) || !frame.satDataUrl) throw Error('Registered photo unavailable.');
         // Apply the same boundary crop as the exact sheets. The uncropped photograph
@@ -17987,6 +18003,11 @@ export default function DesignGlossy({
             </div>
           )}
           </>
+          )}
+          {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
+            <FlightGuide key={JSON.stringify([renderUser.uid,state.siteId,state.rev])}
+              user={renderUser} state={state} frame={frameProp} busy={loading !== null || Boolean(queueJobId)}
+              prepare={choice => void prepareForAssistant(choice)} />
           )}
           {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
             <button type="button" className={styles.quietButton} disabled={loading !== null || Boolean(queueJobId)}

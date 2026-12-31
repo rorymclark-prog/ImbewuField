@@ -10,7 +10,20 @@ import { makeMercatorProjector, type StudioFrame } from '@/lib/studio-projection
 
 import { releaseCanvas } from '@/lib/release-canvas';
 
-function inspectCorners(image: HTMLImageElement) {
+export async function fetchPhotoHistory(user:PhotoSession['user'], siteId:string, signal:AbortSignal) {
+  const token = await user.getIdToken();
+  async function get(path: string) {
+    const response = await fetch('/api/assistant/' + path + '?site=' + encodeURIComponent(siteId), {
+      headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal,
+    });
+    if (!response.ok) throw Error('Could not load photo history. Check your connection and account.');
+    return response.json();
+  }
+  const [drafts, originals] = await Promise.all([get('site-registrations'), get('site-assets')]);
+  return { registrations: drafts.registrations as PhotoDraft[], assets: originals.assets as OriginalPhoto[], frame: drafts.design?.frame as StudioFrame | undefined };
+}
+
+export function inspectCorners(image: HTMLImageElement) {
   const sample = document.createElement('canvas');
   try {
     sample.width = sample.height = 384;
@@ -115,7 +128,7 @@ const dock = {
 // Studio fits the authenticated saved frame to this device. Both satellite views
 // use north-up Mercator, so the change in logical pixels is a translation and scale.
 // Check the draft against the server frame first, never a custom or paper base.
-function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | null {
+export function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalPhoto | null {
   const {draft, original} = row;
   const from = draft.targetFrame;
   const project = makeMercatorProjector(view.centerLng, view.centerLat, view.zoom, view.imgW, view.imgH, 0, 0);
@@ -169,19 +182,7 @@ function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, com
     const controller = new AbortController();
     const {signal} = controller;
     async function load() {
-      async function authenticated() {
-        const token = await user.getIdToken();
-        async function get(path: string) {
-          const response = await fetch('/api/assistant/' + path + '?site=' + encodeURIComponent(siteId), {
-            headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal,
-          });
-          if (!response.ok) throw Error('Could not load photo history. Check your connection and account.');
-          return response.json();
-        }
-        const [drafts, originals] = await Promise.all([get('site-registrations'), get('site-assets')]);
-        return { registrations: drafts.registrations as PhotoDraft[], assets: originals.assets as OriginalPhoto[], frame: drafts.design?.frame as StudioFrame | undefined };
-      }
-      const source = await (reader ? reader.list(siteId, signal) : authenticated());
+      const source = await (reader ? reader.list(siteId, signal) : fetchPhotoHistory(user,siteId,signal));
       if (signal.aborted) return;
       // A saved version may predate a reframed working drawing. Do not silently
       // use the working registration frame to approve or reject its photo.

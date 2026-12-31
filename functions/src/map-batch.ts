@@ -1,4 +1,4 @@
-import { PAGE_MARKER } from '../../lib/ai-render/whole-page';
+import { PAGE_MARKER, type IllustrationGuide } from '../../lib/ai-render/whole-page';
 import { GEMINI_IMAGE_MODELS, geminiModelForQuality, OPENAI_MAP_MODEL } from '../../lib/ai-render/model';
 import { MAX_RENDER_SHEETS_PER_JOB, RENDER_SHEET_KEYS } from './render-job-contract';
 import { fail, hash } from './connector/policy';
@@ -11,6 +11,7 @@ export type MapPack = {
   designRevision: string;
   imagery: string;
   imageDigest: string | null;
+  guide?: IllustrationGuide;
   reference?: { sha256: string; width: number; height: number };
   style: string;
   view: 'overhead' | 'oblique';
@@ -68,8 +69,11 @@ export function quoteMaps(
   const jobs: MapInput[][] = [];
   for (let i = 0; i < sheets.length; i += MAX_RENDER_SHEETS_PER_JOB)
     jobs.push(sheets.slice(i, i + MAX_RENDER_SHEETS_PER_JOB));
+  // A Water-only request must never send the whole design inventory.
+  const {guide, ...base} = pack;
   return {
-    ...pack,
+    ...base,
+    ...(guide && keys.includes('all') ? {guide} : {}),
     pageContract: PAGE_MARKER,
     sheets,
     jobs,
@@ -96,6 +100,7 @@ export function approvalDigest(uid: string, grantId: string, quote: Quote, expir
       quote.designRevision,
       quote.imageDigest,
       quote.reference && [quote.reference.sha256, quote.reference.width, quote.reference.height],
+      ...(quote.guide ? [['illustrated-plan-v1',quote.guide.sha256,quote.guide.features]] : []),
       quote.imagery,
       quote.style,
       quote.view,

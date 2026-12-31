@@ -1,3 +1,5 @@
+import { makeIllustrationGuide } from './ai-render/illustration-guide';
+import { usesIllustrationGuide, wholePageSettings, type IllustrationGuide } from './ai-render/whole-page';
 import { getFirebase } from '@/lib/firebase/init';
 import { ref, uploadBytes } from 'firebase/storage';
 import { isSampleMode } from '@/lib/sample-mode';
@@ -13,11 +15,14 @@ export async function prepareMapPack(
   style: string,
   view: 'top-down' | 'oblique',
   current: () => boolean,
+  attribution?: string,
 ) {
   const fb = getFirebase();
   const user = fb?.auth.currentUser;
   const packId = crypto.randomUUID();
+  const imagery = JSON.parse(scene.sceneJson).underlay;
   const sheets: { key: string; sha256: string }[] = [];
+  let guide: IllustrationGuide | undefined;
   let reference: { sha256: string; width: number; height: number } | undefined;
   function check() {
     if (
@@ -68,7 +73,16 @@ export async function prepareMapPack(
     async add(cacheKey: string, image: string) {
       check();
       const key = cacheKey.split(':')[0].replace(/-exact$/, '');
-      const { sha256 } = await upload(key, image);
+      const { sha256, width, height } = await upload(key, image);
+      if (key === 'all' && view === 'top-down' &&
+          usesIllustrationGuide(style, 'overhead', imagery)) {
+        const draft = await makeIllustrationGuide(scene, width, height);
+        if (attribution) draft.features.push('Source ' + attribution.slice(0,250));
+        // Reject oversize inventories here, while preparation is still free.
+        wholePageSettings('Whole design', 'photo plan', imagery, draft.features, 'overhead', true);
+        const uploaded = await upload('guide', draft.image);
+        guide = {sha256:uploaded.sha256, features:draft.features};
+      }
       sheets.push({ key, sha256 });
     },
     async finish() {
@@ -82,6 +96,7 @@ export async function prepareMapPack(
         body: JSON.stringify({
           packId,
           reference,
+          guide,
           sheets,
           style,
           view: view === 'top-down' ? 'overhead' : view,

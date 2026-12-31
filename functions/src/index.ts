@@ -425,6 +425,10 @@ export const runRenderJob = onDocumentCreated(
               job.engine !== batch.quote.engine || quality !== batch.quote.quality || job.style !== batch.quote.style))
               throw Error('Job settings disagree with the approved page. No provider request.');
             const [buf] = batch ? [batch.bytes] : await bucket.file(inputPath).download();
+            // Keep the approved exact plan for comparison only. Sending its finished
+            // typography and bars caused the provider to trace them into the artwork.
+            const providerInput = batch?.guide ?? buf;
+            if (batch?.guide && batch.prompt !== sheet.prompt) throw Error('Illustration guide changed.');
             let prompt = String(sheet.prompt ?? '').slice(0, PROMPT_MAX);
             if (!prompt) throw new Error('empty prompt');
             // All source material must exist before a paid dispatch. A missing mask cannot
@@ -464,17 +468,17 @@ export const runRenderJob = onDocumentCreated(
             if (!currentAccess.allowed) throw new Error(currentAccess.message);
 
             if (job.engine === 'gemini') {
-              outB64 = await renderGeminiMap(geminiKey, buf, prompt, geminiModel, geminiImageSize(quality), review, sheet.resultKind === 'ai-page');
+              outB64 = await renderGeminiMap(geminiKey, providerInput, prompt, geminiModel, geminiImageSize(quality), review, sheet.resultKind === 'ai-page');
 
             } else {
               const styleReference = job.style === 'precision_atlas' && sheet.geometryLock === true && !maskB64
                 ? await loadPrecisionAtlasReference()
                 : null;
-              outB64 = await openaiEdit(key, buf.toString('base64'), prompt, maskB64, {style:styleReference,review}, 0, quality);
+              outB64 = await openaiEdit(key, providerInput.toString('base64'), prompt, maskB64, {style:styleReference,review}, 0, quality);
             }
             
             const output = Buffer.from(outB64, 'base64');
-            let artwork = await verifyArtwork(buf, output, job.engine, scoreMask, sheet.resultKind === 'ai-page');
+            let artwork = await verifyArtwork(providerInput, output, job.engine, scoreMask, sheet.resultKind === 'ai-page');
             // Legacy Gemini masked edits additionally require the original full-resolution
             // protected pixels. Keep that existing rule; a raw difference score doesn't certify it.
             if (job.engine === 'gemini' && maskB64 && artwork.status === 'redrawn') {
@@ -522,7 +526,10 @@ export const runRenderJob = onDocumentCreated(
               await previous;
               try {
                 const result = await assembleReviewMap(buf,output,job.engine);
-                const metadata = galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result);
+                const metadata = {
+                  ...galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result),
+                  ...(batch.guide ? {guideSha256:hash(batch.guide)} : {}),
+                };
                 for (const [path, bytes, digest] of [
                   [galleryPath(job.uid,id), result.page, metadata.sha256],
                   [exactPath(job.uid,id), result.exact, metadata.sourceSha256],
