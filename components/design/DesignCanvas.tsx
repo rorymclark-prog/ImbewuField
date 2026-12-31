@@ -53,7 +53,7 @@ import { useLanguage } from '@/lib/i18n';
 import PhotoHistory, { type PhotoSession } from './PhotoHistory';
 import { frameKey } from '@/lib/studio-photo-history';
 import { useStudioComparison } from './StudioComparison';
-import { AnalysisInk } from './AnalysisLayers';
+import { AnalysisInk, waterReferences } from './AnalysisLayers';
 import type { AnalysisView } from '@/lib/analysis-layers';
 import SectorOverlay from './SectorOverlay';
 import SketchOverlay, { type SketchCanvasControls } from './SketchOverlay';
@@ -2430,6 +2430,10 @@ export default function DesignCanvas({
       labelInputs.push({ id, cx, cy, gap: 0, iconR: 0, w: diameter, h: diameter, pinned: offset.pinned });
     }
   }
+  const references = analysis?.water && !sketch
+    ? waterReferences({state, house: refLayers.house, w: imgW, h: imgH, mPerPx}, worldPx(0.85))
+    : [];
+  labelInputs.push(...references);
   const activeLabel = dragLabel.current
     ? `${dragLabel.current.kind}:${dragLabel.current.id}`
     : editingLabelId ? `${editingLabelKind}:${editingLabelId}` : undefined;
@@ -4134,7 +4138,7 @@ export default function DesignCanvas({
           </g>
         )}
 
-        {analysis && !sketch && <AnalysisInk state={state} house={refLayers.house} view={analysis} model={sectorModel}
+        {analysis && !sketch && <AnalysisInk references={references} positions={labelPositions} state={state} house={refLayers.house} view={analysis} model={sectorModel}
           w={imgW} h={imgH} mPerPx={mPerPx} />}
         </g>
         {/* End world-space transform group — everything below is a fixed screen-space overlay. */}
@@ -4242,30 +4246,18 @@ export default function DesignCanvas({
           effectiveWindNote (a farmer's on-site wind confirmation) takes priority when present —
           positive confirmation feedback outranks an unrelated caveat in the one-line slot. */}
       {activeLayers.sector && sectorModel && (effectiveWindNote || sectorModel.dataNotes.length > 0) && (
-        <div
-          style={{
-            position: 'absolute',
-            top: activeLayers.contours ? 46 : 12,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            maxWidth: '80%',
-            padding: '4px 11px',
-            borderRadius: 14,
-            background: 'rgba(11,18,11,0.7)',
-            color: '#D8CFB8',
-            fontSize: 11,
-            fontWeight: 600,
-            textAlign: 'center',
-            pointerEvents: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 4,
-          }}
-        >
-          {effectiveWindNote && <Check size={12} aria-hidden />}
-          {effectiveWindNote ?? sectorModel.dataNotes[0]}
-        </div>
+        <details style={{
+          position: 'absolute', top: activeLayers.contours ? 46 : 8, left: '50%',
+          transform: 'translateX(-50%)', width: 'max-content', maxWidth: '75%',
+          padding: '4px 11px', borderRadius: 12, background: 'rgba(11,18,11,0.88)',
+          color: '#FBF6EC', fontSize: 12, fontWeight: 600, textAlign: 'center',
+        }}>
+          <summary style={{cursor:'pointer'}}>
+            {effectiveWindNote && <Check size={12} aria-hidden />}
+            {effectiveWindNote ? 'Wind confirmed on site' : 'Sector estimates · check on site'}
+          </summary>
+          <div style={{maxWidth:360, marginTop:5}}>{effectiveWindNote ?? sectorModel.dataNotes[0]}</div>
+        </details>
       )}
 
       {/* Quick site-reference declutter — top-left. This hides boundary and traced context, never

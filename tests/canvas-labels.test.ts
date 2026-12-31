@@ -396,3 +396,20 @@ test('zooming out keeps pinned names and automatic labels separated without rewr
     assert.deepEqual(labels, saved);
   }
 });
+
+test('Water keeps both roof codes readable beside the classroom and tank at every zoom', () => {
+  for (const zoom of [0.6, 1, 2, 4]) {
+    const labels = [
+      {id:'water:R1', cx:420, cy:385, w:26, h:20, pinned:true},
+      {id:'water:R2', cx:442, cy:391, w:26, h:20, pinned:true},
+      {id:'zone:classroom', cx:420, cy:385, w:112, h:22},
+      {id:'item:tank', cx:405, cy:367, w:80, h:16},
+    ].map(p => ({...p, cx:p.cx*zoom, cy:p.cy*zoom, iconR:0, gap:0}));
+    const placed = layoutCanvasLabels(labels, 3);
+    assert.equal(placed.length, labels.length);
+    assert.equal(placed[0].y, labels[0].cy);
+    for (const [i, a] of placed.entries()) for (const [j, b] of placed.entries()) {
+      if (i !== j) assert.ok(!overlap(boxOf(labels[i], a.x, a.y), boxOf(labels[j], b.x, b.y)));
+    }
+  }
+});

@@ -1,5 +1,6 @@
 'use client';
 
+import { layoutCanvasLabels, type CanvasLabelOut } from '@/lib/canvas-labels';
 import { Check } from 'lucide-react';
 
 import { RoofDrainage, type WaterEdit } from './RoofDrainage';
@@ -87,8 +88,38 @@ export function AnalysisSwitches({view,change,lat,roofFrame,terrainNote,waterEdi
   </section>;
 }
 
-export function AnalysisInk({state,view,model,w,h,mPerPx,house}:RoofFrame & {
+// The roof and tank references share the same space as the building names.
+// Give the canvas their actual anchors before placing any names, including
+// when the farmer has hidden the ordinary labels but kept Water on.
+export function waterReferences(frame: RoofFrame, scale: number) {
+  const { state, w, h } = frame;
+  const targets = drainageTargets(state);
+  const keys = new Map([...targets.roofs, ...targets.tanks].map(t => [t.id, t.code]));
+  const anchor = (text: string, cx: number, cy: number) => ({
+    id: 'water:' + text, text, cx, cy, iconR: 0, gap: 0, pinned: true,
+    w: (text.length * 11 + 4) * scale, h: 20 * scale, scale,
+  });
+  const result = [];
+  for (const { roofId, points } of tracedRoofs(frame)) {
+    const code = roofId && keys.get(roofId);
+    if (!code || !points.length) continue;
+    result.push(anchor(code, points.reduce((n,p) => n+p[0],0)*w/points.length,
+      points.reduce((n,p) => n+p[1],0)*h/points.length));
+  }
+  for (const item of state.items) {
+    const code = keys.get(item.id);
+    if (!code || ELEMENTS_BY_ID[item.defId]?.category !== 'water') continue;
+    const y = item.y * h;
+    result.push(anchor(code, Math.max(15*scale, Math.min(w-15*scale, item.x*w)),
+      y < 36*scale ? y+22*scale : y-22*scale));
+  }
+  return result;
+}
+
+export function AnalysisInk({state,view,model,w,h,mPerPx,house,references,positions}:RoofFrame & {
   view:AnalysisView; model:SectorModel|null;
+  references?: ReturnType<typeof waterReferences>;
+  positions?: ReadonlyMap<string, CanvasLabelOut>;
 }) {
   if (!layerNames.some(k=>view[k])) return null;
   const sun = model?.solar[view.season];
@@ -98,17 +129,15 @@ export function AnalysisInk({state,view,model,w,h,mPerPx,house}:RoofFrame & {
   const water='#005c95', shade='#523980';
   const scale=Math.min(w,h)/640;
   const roofs=tracedRoofs({state,w,h,mPerPx,house});
-  const targets=drainageTargets(state);
-  const keys=new Map([...targets.roofs,...targets.tanks].map(t=>[t.id,t.code]));
+  // The compact version preview has no surrounding Studio label pass.
+  const codes = references ?? (view.water ? waterReferences({state,w,h,mPerPx,house},scale) : []);
+  const placed = positions ?? new Map(layoutCanvasLabels(codes, 3*scale).map(p => [p.id, p]));
   const label = (x:number,y:number,text:string) => <text x={x} y={y} textAnchor="middle" fill="#102f2c" stroke="white"
     strokeWidth={3*scale} paintOrder="stroke" fontWeight="bold" fontSize={13*scale}>{text}</text>;
   return <g pointerEvents="none" opacity={view.opacity/100} data-analysis="true">
     {(view.shade || view.water) && roofs.map((z,index)=>{
       return <g key={index}>
         <title>{'Roof footprint ≈ '+z.area}</title>
-        {view.water && z.roofId && z.points.length>0 && keys.has(z.roofId) &&
-          label(z.points.reduce((n,p)=>n+p[0],0)*w/z.points.length,z.points.reduce((n,p)=>n+p[1],0)*h/z.points.length,
-            keys.get(z.roofId)!)}
         {shift!==null && shift!==0 && <g fill={shade} opacity=".42">
           {/* Project the walls as well as the roof so low winter sun cannot leave a gap. */}
           <polygon transform={'translate(0 '+shift+')'} points={points(z.points)}/>
@@ -132,8 +161,18 @@ export function AnalysisInk({state,view,model,w,h,mPerPx,house}:RoofFrame & {
       return <g key={i.id}>
         <circle cx={x} cy={y} r={10*scale} stroke={wet?water:shade} strokeWidth={2.5*scale} fill="none"
           strokeDasharray={i.status==='proposed'?'6 3':undefined}/>
-        {wet && keys.has(i.id) && label(Math.max(15*scale,Math.min(w-15*scale,x)),y<36*scale?y+26*scale:y-16*scale,keys.get(i.id)!)}
         {!wet && shift!==null && <path d={'M'+x+' '+y+'v'+shift} stroke={shade} strokeWidth={4*scale}/>}
+      </g>;
+    })}
+    {view.water && codes.map(({id, text, cx, cy, scale: size}) => {
+      const pos = placed.get(id);
+      if (!pos) return null;
+      return <g key={id}>
+        {Math.abs(pos.y-cy) > 0.01 && <line x1={cx} y1={cy} x2={pos.x} y2={pos.y}
+          stroke={water} strokeWidth={size} />}
+        <text data-water-reference={text} x={pos.x} y={pos.y} textAnchor="middle" dominantBaseline="central"
+          fill="#102f2c" stroke="white" strokeWidth={3*size} paintOrder="stroke"
+          fontWeight="bold" fontSize={13*size}>{text}</text>
       </g>;
     })}
     {view.shade && label(w/2,h-18*scale,!northUp?'Check north and scale on this base':!sun || sun.shadowRatio===null?'No noon estimate':
