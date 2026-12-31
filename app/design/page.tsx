@@ -379,7 +379,9 @@ function applyStepFocus(step: WizardStep): DesignLayerState {
     const all = [...keys, ...layersOfferedVia(step)];
     const elements = Object.fromEntries(ELEMENT_LAYER_KEYS.map(k => [k, all.includes(k)])) as
       Record<(typeof ELEMENT_LAYER_KEYS)[number], boolean>;
-    return { ...elements, ground:true, references:true, boundary:true, labels:true, symbols:true,
+    // Ground includes every traced lawn and garden. The boundary has its own switch.
+    const ground = step === 'base' || step === 'review' || step === 'glossy';
+    return { ...elements, ground, references:true, boundary:true, labels:true, symbols:true,
       sector:step === 'sector', contours:step === 'water' || step === 'earthworks' };
   };
   switch (step) {
@@ -1350,6 +1352,12 @@ function DesignStudioInner() {
   const analysisQuery = params.get('analysis');
   const [analysis, setAnalysis] = useState(() => analysisView(analysisQuery));
   const terrainStep = canvasState?.step;
+  // A hidden plot must stay hidden when the grower opens the Planting preview.
+  // Never send this view back to storage or remove its separately placed items.
+  const previewCanvasState = useMemo(() => {
+    if (!canvasState || canvasState.step !== 'planting' || plantingSublayerVisibility.staple_garden) return canvasState;
+    return { ...canvasState, zones: canvasState.zones.filter(z => z.feature !== 'staple_garden') };
+  }, [canvasState, plantingSublayerVisibility.staple_garden]);
   const lastLink = useRef('');
   useEffect(() => {
     if (!terrainStep || rivierPractice) return;
@@ -1362,7 +1370,10 @@ function DesignStudioInner() {
     setAnalysis(next);
     setActiveLayers(linked ? {...defaults, sector:next.sector, contours:next.contours} : defaults);
     setWaterInfrastructureVisibility(DEFAULT_WATER_INFRASTRUCTURE_VISIBILITY);
-    setPlantingSublayerVisibility(DEFAULT_PLANTING_SUBLAYER_VISIBILITY);
+    // Earthworks borrows individual beds and trees, never a planted field wash.
+    setPlantingSublayerVisibility(terrainStep === 'earthworks'
+      ? { ...DEFAULT_PLANTING_SUBLAYER_VISIBILITY, staple_garden: false }
+      : DEFAULT_PLANTING_SUBLAYER_VISIBILITY);
     setLayerElementVisibility({});
   }, [terrainStep, siteId, user?.uid, rivierPractice, analysisQuery]);
   const analysisControls = !rivierPractice && hasSite ? {
@@ -4778,7 +4789,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           </div>
           <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
             <DesignGlossyLazy
-              state={canvasState}
+              state={previewCanvasState ?? canvasState}
               frame={frame}
               refLayers={refLayers}
               site={glossySite}

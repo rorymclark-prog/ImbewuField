@@ -419,8 +419,8 @@ test('every line kind still lands on exactly one layer sheet', () => {
 // table-driven over the full GroundFeatureKind × GlossyLayerFilter matrix so a kind or a sheet
 // added later cannot silently fall through un-tested, the exact gap that let
 // itemInFilter(_, 'zones') ship broken (see this file's header comment).
-const GROUND_KINDS: GroundFeatureKind[] = ['house', 'patio', 'driveway', 'lawn', 'veg_garden', 'orchard', 'cleared', 'boundary'];
-const ALL_SHEETS: GlossyLayerFilter[] = ['all', 'water', 'zones', 'planting', 'structures'];
+const GROUND_KINDS: GroundFeatureKind[] = ['house', 'patio', 'driveway', 'lawn', 'veg_garden', 'orchard', 'cleared', 'boundary', 'terrace_bank', 'staple_garden'];
+const ALL_SHEETS: GlossyLayerFilter[] = ['all', 'water', 'zones', 'planting', 'structures', 'earthworks'];
 
 test('groundRegister: the boundary is ABSENT everywhere — it is a drawn line, never a ground wash', () => {
   for (const filter of ALL_SHEETS) {
@@ -428,34 +428,21 @@ test('groundRegister: the boundary is ABSENT everywhere — it is a drawn line, 
   }
 });
 
-// Three ground kinds are now deliberate exceptions to the plain content/context rule, each after
-// a repeated report on real sheets. They are listed once, here, so the two table tests below stay
-// readable and so the reason travels with the exception:
-//
-//   staple_garden — DESIGNED planting, not site fabric. Content only where planting is the
-//     subject; absent elsewhere, because a crop that has not been planted yet reads as a fact
-//     about the ground on an analysis sheet. ("why is staple gardens polygons in here?")
-//   patio, cleared — hard standing. A site RECORD: it belongs on sheet 01, which does not consult
-//     this predicate at all (see existingSiteGroundRings + drawBlueprintGround's siteRecord flag).
-//     On a design sheet it is a big pale polygon carrying no decision. ("get rid of this stubborn
-//     slab polygon", "stray polygons again here, please remove the slab")
-const SHEET_ABSENT_GROUND_KINDS = new Set(['staple_garden', 'patio', 'cleared']);
-
-test('groundRegister: every other ground kind is CONTENT on the whole-design, Planting and Structures sheets', () => {
-  for (const kind of GROUND_KINDS) {
-    if (kind === 'boundary' || SHEET_ABSENT_GROUND_KINDS.has(kind)) continue;
-    for (const filter of ['all', 'planting', 'structures'] as const) {
-      assert.equal(groundRegister(kind, filter), 'content', `${kind} should be content on ${filter}`);
-    }
-  }
-});
-
-test('groundRegister: every other ground kind is CONTEXT (orientation only) on Water and Zones', () => {
-  for (const kind of GROUND_KINDS) {
-    if (kind === 'boundary' || SHEET_ABSENT_GROUND_KINDS.has(kind)) continue;
-    for (const filter of ['water', 'zones'] as const) {
-      assert.equal(groundRegister(kind, filter), 'context', `${kind} should be context on ${filter}`);
-    }
+// The old blanket rule made every building a planting proposal and every
+// vegetable patch a structure. Test the positive AND negative cases for every sheet.
+test('a ground tool never puts its fill or key on unrelated sheets', () => {
+  const expected: Record<GlossyLayerFilter, GroundFeatureKind[]> = {
+    all: ['house','driveway','lawn','veg_garden','orchard','terrace_bank','staple_garden'],
+    structures: ['house','driveway'],
+    planting: ['veg_garden','orchard','staple_garden'],
+    earthworks: ['terrace_bank'],
+    zones: [],
+    water: [],
+  };
+  for (const sheet of ALL_SHEETS) for (const kind of GROUND_KINDS) {
+    const content = expected[sheet].includes(kind);
+    assert.equal(groundRegister(kind, sheet), content ? 'content' : 'absent', kind + ' on ' + sheet);
+    assert.equal(groundContentRingsForSheet(fixtureState(kind), EMPTY_REF, sheet).length, Number(content));
   }
 });
 

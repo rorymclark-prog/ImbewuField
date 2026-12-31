@@ -662,12 +662,13 @@ test('illustrated Sector retains artwork colour, registration and the separate e
   const pixels=new Uint8ClampedArray([35,90,45,255,255,255,255,255]);
   probe.ctx.getImageData=()=>({data:pixels});
   const before=JSON.stringify(p);
-  let quiet=0,options:any,released=0;
+  let quiet=0,options:any,released=0, fenceLayers=0, fenceKeys=0;
   const compose=helper('composeSectorSheet',{
     drawSectorArtworkContext:helper('drawSectorArtworkContext',{}),releaseImageSource:()=>{released++;},
     SCALE:1,document:{createElement:()=>probe.canvas},boundaryPresentationContext:async()=>p,
     fetchSectorPresentationContours:async()=>({lines:[]}),loadImage:async(src:string)=>({src}),
     drawAnalysisBase:async()=>{quiet++;},authoritativeHouseFootprints:()=>[],drawBlueprintBoundary:()=>{},
+    drawRecordedFences:()=>{fenceLayers++;},addRecordedFenceKey:()=>{fenceKeys++;},
     BOUNDARY_LINE_GREEN:'#95B34F', TERRAIN_CONTOUR_INK, TERRAIN_SUPPLEMENTAL_INK,
     drawSectorAnalysis:()=>({rows:[{color:'#95B34F',label:'Site boundary',style:'line'}],contextLabel:'Evidence',noteText:'Real analysis'}),
     drainCanvasToDataUrl:()=> 'map-art',composeStyleSheet:async(...args:any[])=>{options=args.at(-1);return 'sheet';},
@@ -683,6 +684,7 @@ test('illustrated Sector retains artwork colour, registration and the separate e
   assert.equal(options.legendRows[0].lineKind,'fence','the key must match the green survey boundary rather than a beige pipe');
   await compose(null,p.state,p.frame,p.refLayers,null,'Fictional');
   assert.equal(quiet,1,'the exact renderer still owns its factual base');
+  assert.deepEqual([fenceLayers,fenceKeys],[2,2],'both versions must pair recorded fence marks and keys');
   assert.equal(options.aiArtwork,false);
   assert.equal(JSON.stringify(p),before,'presentation must not alter the frozen site');
 });

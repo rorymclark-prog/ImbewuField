@@ -10,7 +10,7 @@ import {
 import { releaseCanvas, releaseImageSource } from '@/lib/release-canvas';
 import type { CanvasFrame, DesignCanvasState } from '@/lib/design-canvas';
 
-export type FlightChoice = { photo: HistoricalPhoto; omit: string[] };
+export type FlightChoice = { photo: HistoricalPhoto; omit: string[]; allSheets?: boolean };
 type Props = {
   user: PhotoSession['user'];
   state: DesignCanvasState;
@@ -81,6 +81,7 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<HistoricalPhoto[]>();
   const [id, setId] = useState('');
+  const [allSheets, setAllSheets] = useState(false);
   const [omit, setOmit] = useState<string[]>([]);
   const [error, setError] = useState(false);
   const { siteId } = state;
@@ -131,7 +132,7 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
         Use a drone flight for ChatGPT
       </summary>
       <p>
-        Prepare one overhead Photo Plan with your current design. Alignment is approximate. Your saved
+        Prepare the overhead Photo Plan or the complete set from this flight. Alignment is approximate. Your saved
         background and drawing stay unchanged.
       </p>
       {error ? (
@@ -172,6 +173,10 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
           {selected && (
             <>
               <p>{selected.draft.note}</p>
+              <label style={{display:'block', paddingBlock:10}}>
+                <input type="checkbox" checked={allSheets} onChange={e => setAllSheets(e.currentTarget.checked)} />
+                Prepare all available sheets from this flight
+              </label>
               {optional.length > 0 && (
                 <details>
                   <summary style={{ cursor: 'pointer', paddingBlock: 10 }}>
@@ -210,6 +215,7 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
                 onClick={() =>
                   prepare({
                     photo: selected,
+                    allSheets,
                     omit: optional.filter((z) => omit.includes(z.id)).map((z) => z.id),
                   })
                 }

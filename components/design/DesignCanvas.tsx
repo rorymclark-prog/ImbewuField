@@ -2285,11 +2285,13 @@ export default function DesignCanvas({
       text: rivierView && layer.featureId.startsWith('rivier-uitsig-outline-') ? layer.name.split(' · ')[0] : layer.name,
     };
   }) : [];
-  const visibleZones = state.zones.filter((zone) => (
+  const visibleRings = state.zones.filter((zone) => (
     activeLayers[zoneLayerKey(zone)] &&
+    !(state.step === 'earthworks' && zoneLayerKey(zone) === 'planting' && zone.feature !== 'staple_garden') &&
     plantingPresentation(plantingSublayerForZone(zone)).visible &&
     layerElementPresentation(layerElementKeyForZone(zone)).visible
-  )).map((zone) => {
+  ));
+  const visibleZones = visibleRings.map((zone) => {
     const points = effectiveShapePoints(zone, 'zone');
     const centroid = ringCentroid(points);
     const practiceBank = rivierView && zone.id.startsWith('rivier-uitsig-bank-');
@@ -2305,7 +2307,8 @@ export default function DesignCanvas({
     const water = waterPresentation(waterInfrastructureForLine(line.kind));
     if (!water.visible || !plantingPresentation(plantingSublayerForLine(line.kind)).visible ||
       !layerElementPresentation(layerElementKeyForLine(line.kind)).visible ||
-      !anyLayerOn(activeLayers, lineLayerKeys(line.kind))) return [];
+      !(anyLayerOn(activeLayers, lineLayerKeys(line.kind)) ||
+        (activeLayers.boundary && line.kind === 'fence' && line.status === 'existing'))) return [];
     const points = effectiveShapePoints(line, 'line');
     const mid = points[Math.floor(points.length / 2)] ?? points[0];
     return [{ line, points, mid, water, offset: labelOffset(line, 'line') }];
@@ -2822,7 +2825,7 @@ export default function DesignCanvas({
                 {z.feature !== 'boundary' && (
                 <path
                   d={feat && !isDraggingVertexOfThisShape && !isDraggingWholeShape
-                    ? groundFillPolys(state.zones, z)
+                    ? groundFillPolys(visibleRings, z)
                         .flat()
                         .map((ring: Array<[number, number]>) =>
                           `M ${ring.map(([x, y]) => `${(x * imgW).toFixed(1)},${(y * imgH).toFixed(1)}`).join(' L ')} Z`)

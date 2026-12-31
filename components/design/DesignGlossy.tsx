@@ -84,6 +84,7 @@ import {
   isContextElement,
   layerContentCount,
   groundRegister,
+  recordedFences,
   groundContentRingsForSheet,
   EXACT_CONTEXT_ALPHA,
   EXACT_FULL_STRENGTH_ALPHA,
@@ -1017,6 +1018,8 @@ export function drawMarks(
     }
     const groundRings = state.zones.filter((z) => {
       if (!z.feature || z.points.length < 3) return false;
+      if (drawDesign && groundRegister(z.feature, filter) === 'absent') return false;
+      if (!drawDesign && z.status === 'proposed') return false;
       if (z.feature === 'house') return !houseCovered;
       if (z.feature === 'driveway') return !drivewayCovered;
       // A Studio-traced boundary is the whole-plot ring, drawn above as the chartreuse #B4E000
@@ -1042,8 +1045,14 @@ export function drawMarks(
       // A faint ground wash hid the four separate crop plots on the oblique guide. Keep their
       // saved corners and intervening paths visible beneath the later canopy marks.
       const fieldGuide = paperDesign && z.feature === 'staple_garden' && (filter === 'all' || filter === 'planting');
-      ctx.fillStyle = z.feature === 'patio' && !frame.satDataUrl ? '#D8BE92' : meta.color + (fieldGuide ? '99' : '33');
-      ctx.fill();
+      if (filter === 'planting' && z.feature !== 'staple_garden') {
+        ctx.strokeStyle = meta.color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = z.feature === 'patio' && !frame.satDataUrl ? '#D8BE92' : meta.color + (fieldGuide ? '99' : '33');
+        ctx.fill();
+      }
     }
     // Sheet 01 ("Existing site & base") had zero ground name labels — groundLabelsForSheet was
     // called from exactly one place (buildBlueprintSectorMap, sheet 02 only). Wired in here, gated
@@ -3798,7 +3807,10 @@ function drawBlueprintGround(
     // polygon with crop artwork would also paint plants over paths and unused
     // edges, contradicting the capacity sent to the crop planner.
     const isBedField = z.fieldBlock?.mode === 'beds';
-    if (!isRoof && !isBedField) {
+    // On the planting detail sheet the actual beds and crowns carry the
+    // colour. Keep their traced limits legible without a second green carpet.
+    const outlineOnly = filter === 'planting' && (z.feature === 'veg_garden' || z.feature === 'orchard');
+    if (!isRoof && !isBedField && !outlineOnly) {
       ctx.fillStyle = `${meta.color}${fillAlpha}`;
       ctx.fill();
     }
@@ -7246,6 +7258,20 @@ function drawPaperRoofs(
   }
 }
 
+function drawRecordedFences(
+  ctx: CanvasRenderingContext2D, state: DesignCanvasState,
+  px: (n: number) => number, py: (n: number) => number,
+) {
+  const lines = recordedFences(state);
+  if (lines.length) drawFilteredLines(ctx, { ...state, lines }, 'structures', px, py);
+}
+
+function addRecordedFenceKey(rows: StyleLegendRow[], state: DesignCanvasState) {
+  if (recordedFences(state).length) {
+    rows.push({ swatch: LINE_COLORS.fence, text: 'Existing fence', lineKind: 'fence' });
+  }
+}
+
 async function buildExactLayerOverlay(
   state: DesignCanvasState,
   frame: CanvasFrame,
@@ -7298,6 +7324,10 @@ async function buildExactLayerOverlay(
   // (the phasing sheet, where walking and pegging the boundary IS phase 1) are unaffected.
   if (filter === 'zones') drawZoneBoundary(ctx, refLayers.boundary, W, H);
   else drawBlueprintBoundary(ctx, refLayers.boundary, px, py, W, state, frame);
+
+  if (filter !== 'all' && filter !== 'structures') {
+    drawRecordedFences(ctx, state, px, py);
+  }
 
   if (filter === 'zones') {
     // Quiet element ghosts make the effort zones falsifiable without claiming those elements as
@@ -7613,6 +7643,7 @@ export async function buildBlueprintBaseMap(
     drawPaperRoofs(ctx, renderState, renderRefLayers, px, py, pxPerM);
   }
   drawBlueprintBoundary(ctx, renderRefLayers.boundary, px, py, W, renderState, renderFrame);
+  drawRecordedFences(ctx, renderState, px, py);
   // Existing placed items are discrete site facts, so they sit above the traced ground and locked
   // source structures as symbols/footprints rather than becoming another zone wash.
   drawExistingSiteItems(ctx, renderState, px, py, pxPerM);
@@ -7671,6 +7702,7 @@ export async function buildBlueprintBaseMap(
   if (renderRefLayers.boundary.length >= 3) {
     legendRows.push({ swatch: BOUNDARY_LINE_GREEN, text: 'Property boundary', lineKind: 'fence' });
   }
+  addRecordedFenceKey(legendRows, renderState);
 
   // The compositor decodes this image into its own full-size surface. Release the map canvas
   // before that allocation: on the failing High-quality phone this canvas alone is ~21 MiB.
@@ -10182,6 +10214,7 @@ async function composeSectorSheet(
   if(baseline){drawHistoricalDesignExtent(ctx,renderRefLayers,W,H);drawHistoricalPhotoFacts(ctx,state,frame,refLayers,W,H,baseline,false);}
   else drawBlueprintBoundary(ctx, renderRefLayers.boundary, px, py, W, renderState, renderFrame);
 
+  if (!baseline) drawRecordedFences(ctx, renderState, px, py);
   const analysis = drawSectorAnalysis(
     ctx,
     W,
@@ -10212,6 +10245,7 @@ async function composeSectorSheet(
     ...(row.color===TERRAIN_CONTOUR_INK||row.color===TERRAIN_SUPPLEMENTAL_INK?{visual:'terrain-contour' as const}:{}),
   }));
 
+  if (!baseline) addRecordedFenceKey(legendRows, renderState);
   if(baseline) legendRows.push({swatch:'#79583B',text:'Existing fence — visible portion',lineKind:'pipe',...(artFinish?{section:'SITE REFERENCE' as const}:{})});
   if(artFinish){
     const order=['SUN PATH','REGIONAL WIND & FIRE','TERRAIN','SITE REFERENCE'];
@@ -10862,7 +10896,7 @@ interface StyleLegendRow {
    *  areas with a soil treatment that no generic footprint painter reproduces. */
   visual?: 'historical-extent' | 'earthworks-swale' | 'earthworks-basin' | 'earthworks-soil' | 'flow-arrow' | 'canopy-above' | 'terrain-contour' | 'zone-boundary';
   historicalFeature?: HistoricalFeatureId;
-  kind?: 'zone' | 'ground' | 'surface';
+  kind?: 'zone' | 'ground' | 'surface' | 'outline';
   section?: WaterLegendSection | PlantingLegendSection | StructuresLegendSection
     | 'SITE EDGE' | 'WATER' | 'PLANTING' | 'INFRASTRUCTURE' | 'SUN PATH' | 'REGIONAL WIND & FIRE' | 'TERRAIN' | 'SITE REFERENCE';
   sectorIcon?: SectorLegendIcon;
@@ -10913,19 +10947,13 @@ export function sheetLegendRows(
       rows.push({ swatch: ZONE_DEFS[group.zone].color, text, kind: 'zone' });
     }
   }
-  // Ground fabric, register-aware. drawBlueprintGround paints traced house/patio/driveway/lawn/
-  // veg_garden/orchard/cleared on every sheet now (RC2/RC6), but a legend must not claim OWNERSHIP
-  // of ground a sheet only shows for orientation. groundRows(state, refLayers, filter) already
-  // returns only the rings groundRegister calls this filter's CONTENT (all/planting/structures) —
-  // list those by name, same as the Blueprint builders do. On a CONTEXT sheet (water/zones) that
-  // call returns [] by construction: the quieter wash is deliberately orientation context, never
-  // a caption or legend claim.
+  // Never label a polygon that the ground painter omitted from this sheet.
   const contentGround = exactSheetGroundLegendGroups(state, refLayers, filter, placeName);
   for (const g of contentGround) {
     rows.push({
       swatch: g.color,
       text: g.text,
-      kind: 'ground',
+      kind: filter === 'planting' && g.feature !== 'staple_garden' ? 'outline' : 'ground',
       // The staple garden is DESIGNED planting, not site fabric. groundFeatureLayer is the same
       // authority that hands its ring to the Planting layer switch — a third system asking "whose
       // is this ring" must give the same answer as the other two. Tagged only on 'all' because the
@@ -11090,6 +11118,7 @@ export function sheetLegendRows(
   // marks the renderer invented, and an aerial photograph of a roof needs no key.
   // Sheet 08 has already returned by here with its own SITE EDGE section, so this is exactly the
   // six sheets that were missing these rows.
+  if (filter !== 'structures') addRecordedFenceKey(rows, state);
   if (refLayers.boundary.length >= 3) {
     rows.push(quietZoneBoundary && filter === 'zones'
       ? { swatch: ZONE_BOUNDARY_INK, text: 'Property boundary', visual: 'zone-boundary' }
@@ -11379,8 +11408,9 @@ function drawStyleLegendSymbol(
     if (row.lineKind === 'fence') {
       for (let px = x; px <= x + w; px += Math.max(8, w / 4)) {
         ctx.beginPath(); ctx.arc(px, cy, Math.max(1.5, h * 0.09), 0, Math.PI * 2);
-        ctx.fillStyle = '#D7E9A8'; ctx.fill();
-        ctx.strokeStyle = '#355819'; ctx.lineWidth = Math.max(0.7, h * 0.025); ctx.stroke();
+        const wire = row.swatch === LINE_COLORS.fence;
+        ctx.fillStyle = wire ? row.swatch : '#D7E9A8'; ctx.fill();
+        ctx.strokeStyle = wire ? '#FFFEFA' : '#355819'; ctx.lineWidth = Math.max(0.7, h * 0.025); ctx.stroke();
       }
     }
     ctx.restore();
@@ -11398,6 +11428,14 @@ function drawStyleLegendSymbol(
   // their chips are that. They were ruled here, and stayed ruled after the map stopped being —
   // which is exactly the "two systems answering one question" drift this codebase keeps finding:
   // the swatch and the map are two descriptions of one symbol, and only one of them got updated.
+  if (row.kind === 'outline') {
+    ctx.save();
+    ctx.strokeStyle = row.swatch;
+    ctx.lineWidth = Math.max(1.4, h * 0.06);
+    ctx.strokeRect(x, y - h * 0.34, w, h * 0.68);
+    ctx.restore();
+    return;
+  }
   const ruledArea = row.kind === 'ground';
   const zoneArea = row.kind === 'zone';
   const swatchTop = y - h * 0.34;
@@ -14227,7 +14265,8 @@ export default function DesignGlossy({
   // Implementation & phasing sheet, dropping them all into the gallery ready to view or Print.
   // The illustrated AI Styles stay per-sheet (slow / experimental); the exact set IS the reliable
   // "all at once".
-  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]; pack?: Awaited<ReturnType<typeof prepareMapPack>>}) => {
+  const generateAllSheets = useCallback(async (request?: {current: () => boolean; writes: Promise<boolean>[]; pack?: Awaited<ReturnType<typeof prepareMapPack>>;
+    flight?: { state: DesignCanvasState; frame: CanvasFrame; refLayers: DesignGlossyProps['refLayers'] }}) => {
     setLoading('exact');
     setError(null);
     setNotice(null);
@@ -14254,9 +14293,13 @@ export default function DesignGlossy({
       // A paid pack is bound to the imagery in its receipt. The ordinary sheet
       // defaults can select an archive photograph on sites with a historic survey.
       const baseline = request?.pack ? null : undefined;
-      await step('01 · Existing site & base', await buildBlueprintBaseMap(state, frame, refLayers, placeName, baseline, labelMode), 'base');
+      // The reference, guide and every exported sheet must share one immutable
+      // flight and selection, even if the working map has a different background.
+      const { state: planState, frame: planFrame, refLayers: planRefs } =
+        request?.flight ?? { state, frame, refLayers };
+      await step('01 · Existing site & base', await buildBlueprintBaseMap(planState, planFrame, planRefs, placeName, baseline, labelMode), 'base');
       // 02 — Sector analysis (always: the sun is real content even before slope/climate load).
-      await step('02 · Sector analysis', await buildBlueprintSectorMap(state, frame, refLayers, site, placeName, baseline), 'sector-exact');
+      await step('02 · Sector analysis', await buildBlueprintSectorMap(planState, planFrame, planRefs, site, placeName, baseline), 'sector-exact');
       // 03–08 — every design layer that has content, driven off GLOSSY_FILTERS and the canonical
       // SHEET_NO rather than a hand-kept copy. The copy had gone stale twice over: EARTHWORKS was
       // missing outright (so "all exact" quietly produced a set with no sheet 05 in it), and the
@@ -14268,19 +14311,19 @@ export default function DesignGlossy({
       // ends with it.
       const sheetOrder = [...GLOSSY_FILTERS].sort((a, b) => SHEET_NO[a.key].localeCompare(SHEET_NO[b.key]));
       for (const { key: f } of sheetOrder) {
-        if (layerContentCount(state, refLayers, f) === 0) continue;
-        const finish = exactFinishes[`${state.siteId}:${f}`] ?? 'detailed';
+        if (layerContentCount(planState, planRefs, f) === 0) continue;
+        const finish = exactFinishes[`${planState.siteId}:${f}`] ?? 'detailed';
         const finishLabel = finish === 'detailed' ? '' : ' · ' + EXACT_PLANTING_FINISHES[finish];
         await step(
           `${SHEET_NO[f]} · ${GLOSSY_FILTERS.find((x) => x.key === f)?.label ?? f} map${finishLabel}`,
-          await buildReferenceBlueprintMap(state, frame, refLayers, f, placeName, site, labelMode, finish),
+          await buildReferenceBlueprintMap(planState, planFrame, planRefs, f, placeName, site, labelMode, finish),
           finish === 'detailed' ? f : `${f}:${finish}`,
         );
       }
       // 09 — Implementation & phasing (exact rules-engine sheet), when there's anything to phase.
-      const plan = buildPhasePlan(state, refLayers, site);
+      const plan = buildPhasePlan(planState, planRefs, site);
       if (plan.phases.length > 0) {
-        await step('09 · Implementation & phasing', await buildImplementationMap(state, frame, refLayers, site, placeName), 'implementation-exact');
+        await step('09 · Implementation & phasing', await buildImplementationMap(planState, planFrame, planRefs, site, placeName), 'implementation-exact');
       }
       if (request?.pack) {
         const count = await request.pack.finish();
@@ -16052,6 +16095,10 @@ export default function DesignGlossy({
         const pack = await prepareMapPack(owner, frozen, 'photo_plan', 'top-down', current, ground.satAttribution);
         const p = await boundaryPresentationContext(plan, ground, layers);
         await pack.addReference(await buildComposite(p.state, p.frame, p.refLayers, 'all', true));
+        if (flight.allSheets) {
+          await generateAllSheets({current, writes: [], pack, flight: {state: plan, frame: ground, refLayers: layers}});
+          return;
+        }
         await pack.add('all', await buildReferenceBlueprintMap(plan, ground, layers, 'all', placeName, site, labelMode));
         await pack.finish();
         setNotice('Drone Photo Plan ready in ChatGPT. Review the guide and exact plan before paying.');

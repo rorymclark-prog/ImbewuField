@@ -149,3 +149,22 @@ test('split-screen preview uses a genuine narrow viewport and the layer controls
   const viewer=readFileSync(new URL('../components/design/SavedVersionCanvas.tsx',import.meta.url),'utf8');
   assert.match(viewer,/maxHeight:'min\(30vh, 156px\)',overflowY:'auto'/);
 });
+
+test('MCP never turns a building into a numbered zone or a proposal into recorded fencing', async () => {
+  const {mapMarks}=await import('../functions/src/connector/map-marks.ts');
+  const points=[[0,0],[1,0],[1,1]];
+  const plan={frame:{imgW:100,imgH:100},items:[],
+    zones:[{points,zone:4,feature:'house',status:'existing'},{points,zone:2,status:'proposed'}],
+    lines:['existing','proposed'].map(status=>({kind:'fence',status,points}))};
+  const paint=(sheet:string)=>mapMarks(plan,sheet,(x,y)=>[x,y]);
+  const zones=paint('zones');
+  assert.equal(zones.legend.filter(x=>x.label.startsWith('Zone ')).length,1);
+  assert.doesNotMatch(JSON.stringify(paint('whole').legend),/Zone 2/);
+  for (const sheet of ['zones','water','planting','earthworks','sector']) {
+    const view=paint(sheet);
+    assert.equal(view.legend.find(x=>x.label==='Fence')?.count,1,sheet);
+    assert.equal(view.legend.find(x=>x.label==='Fence')?.recorded,1);
+    assert.equal((view.svg.match(/<polygon/g)??[]).length,Number(sheet==='sector'||sheet==='zones'));
+  }
+  assert.equal(paint('structures').legend.find(x=>x.label==='Fence')?.count,2);
+});
