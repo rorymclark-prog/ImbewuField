@@ -205,6 +205,13 @@ export type GroundFeatureKind =
   // footprints) models correctly.
   | 'staple_garden';
 
+// The footprint tool covers homes and institutions alike. Keep the saved feature
+// and any authored name. Only infer the fallback from a whole word in the site title.
+export function buildingMapLabel(siteName?: string, fallback = GROUND_FEATURES.house.label): string {
+  return /(?:^|[^\p{L}\p{N}])cr[eè]che(?:$|[^\p{L}\p{N}])/iu.test(siteName?.normalize('NFC') ?? '')
+    ? 'Crèche building' : fallback;
+}
+
 // Ground/built features the farmer draws to record WHAT IS THERE (house, paving, lawn,
 // existing veg garden, orchard, cleared ground). Rendered as filled, labelled polygons —
 // deliberately reading as solid ground, distinct from the dashed permaculture effort-zone

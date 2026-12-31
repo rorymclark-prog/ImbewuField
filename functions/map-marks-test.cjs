@@ -101,3 +101,22 @@ test('a broken route is omitted rather than joined across the invalid vertex', (
   assert.doesNotMatch(result.svg, /<polyline/);
   assert.ok(!result.legend.some((row) => row.label === 'Water pipe'));
 });
+
+test('two roof outlines keep their geometry and a crèche key, while named rooms retain their SVG labels', () => {
+  const { exportDrawing } = require('./lib/functions/src/connector/design-drawing.js');
+  const roof = { feature: 'house', points: ring, status: 'existing' };
+  const drawing = { frame, items: [], lines: [], zones: [roof, { ...roof, points: ring.map(([x,y]) => [x/2,y/2]), name: 'Kitchen' }] };
+  const before = JSON.stringify(drawing);
+  for (const name of ['Mzomoyethu Crèche', 'Community CRECHE', 'Cre\u0300che garden']) {
+    const key = mapMarks(drawing, 'whole', project, name).legend;
+    assert.deepEqual(key.map(row => [row.label, row.count]), [['Crèche building', 2]]);
+    const { svg } = exportDrawing(drawing, name);
+    assert.match(svg, /Crèche building/);
+    assert.match(svg, /Kitchen/);
+    assert.doesNotMatch(svg, /House \/ Building/);
+  }
+  for (const name of [undefined, 'Field', 'Crechester']) {
+    assert.equal(mapMarks(drawing, 'whole', project, name).legend[0].label, 'House / Building');
+  }
+  assert.equal(JSON.stringify(drawing), before);
+});

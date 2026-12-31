@@ -1,4 +1,4 @@
-import { ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS } from '../../../lib/design-elements';
+import { buildingMapLabel, ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS } from '../../../lib/design-elements';
 import type { StudioFrame } from '../../../lib/studio-projection';
 import { fail } from './policy';
 
@@ -61,7 +61,7 @@ export function checkDrawingSize(state: Drawing) {
     fail('This design is too large for one drawing export. Export from Studio.', 413);
 }
 
-export function exportDrawing(state: Drawing) {
+export function exportDrawing(state: Drawing, siteName?: string) {
   checkDrawingSize(state);
   const { width, mapX, mapY, mapW, mapH } = layout;
   const aspect = state.frame.imgW / state.frame.imgH;
@@ -97,7 +97,8 @@ export function exportDrawing(state: Drawing) {
   for (const zone of state.zones) {
     const ground = lookup<{ label: string; color: string }>(GROUND_FEATURES, zone.feature);
     const area = lookup<{ label: string; color: string }>(ZONE_DEFS, zone.zone);
-    const fallback = ground?.label ?? (zone.feature ? 'Ground feature' : area ? `Zone ${zone.zone} · ${area.label}` : 'Zone');
+    const fallback = zone.feature === 'house' ? buildingMapLabel(siteName)
+      : ground?.label ?? (zone.feature ? 'Ground feature' : area ? `Zone ${zone.zone} · ${area.label}` : 'Zone');
     const boundary = zone.feature === 'boundary';
     drawPath(zone.points, label(zone.name, fallback), statusOf(zone.status), boundary ? '#45614c' : ground?.color ?? area?.color ?? '#635848', true, boundary);
   }

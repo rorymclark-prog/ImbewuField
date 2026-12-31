@@ -2,6 +2,7 @@ import {
   CATEGORY_STEP,
   ELEMENTS_BY_ID,
   GROUND_FEATURES,
+  buildingMapLabel,
   ZONE_DEFS,
   type DesignElementDef,
 } from '../../../lib/design-elements';
@@ -85,7 +86,7 @@ function itemOnSheet(sheet: string, def: DesignElementDef): boolean {
 
 /** A paint-only view of the saved map. The caller supplies the frame's active metres per pixel
  * when known and clips the projected SVG to the sheet's map panel. */
-export function mapMarks(state: MapState, sheet: string, project: (x: number, y: number) => Point) {
+export function mapMarks(state: MapState, sheet: string, project: (x: number, y: number) => Point, siteName?: string) {
   const shapes: string[] = [];
   const boundaries: string[] = [];
   const legend = new Map<string, LegendRow>();
@@ -170,7 +171,9 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
     if (!included) continue;
     const points = path(row.points, 3);
     if (!points) continue;
-    const label = ground?.label ?? (zone ? `Zone ${row.zone} · ${zone.label}` : 'Uncategorised area');
+    // This key groups footprints by category. Never copy private aliases into it.
+    const label = ground && row.feature === 'house' ? buildingMapLabel(siteName)
+      : ground?.label ?? (zone ? `Zone ${row.zone} · ${zone.label}` : 'Uncategorised area');
     const color = boundary ? colors.boundary : (ground?.color ?? zone?.color ?? colors.ground);
     const target = boundary ? boundaries : shapes;
     target.push(`<polygon points="${points}" ${paint(color, status, boundary ? 2 : 1.4, boundary ? 0 : 0.18)}/>`);

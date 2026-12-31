@@ -36,6 +36,12 @@ export interface LegendColumnLayout {
   overflow: boolean;
 }
 
+// The Photo Plan split WATER across two columns. Repeating the title made one
+// system look like two and the AI copied both headings into the finished key.
+export function legendColumnHeading(section: string | undefined, previous?: string) {
+  return section && section === previous ? 'Continued' : section;
+}
+
 export interface LegendColumnRange {
   /** Inclusive row index. */
   start: number;
@@ -222,7 +228,7 @@ export function balancedLegendColumnRanges(
   requestedColumns: number,
   /**
    * Optional exact cost of rendering one contiguous slice. The canvas renderer uses this to
-   * include a repeated section heading when a section continues at the top of a new column.
+   * include a continuation cue when a section continues at the top of a new column.
    */
   rangeCost?: (start: number, end: number) => number,
   sections?: { names: (string | undefined)[]; available: number },

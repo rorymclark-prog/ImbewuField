@@ -6,6 +6,7 @@ import {
   SHEET_LEGEND_TYPE,
   sheetLegendPanelMetrics,
   balancedLegendColumnRanges,
+  legendColumnHeading,
   COMPACT_LEGEND_MAX_ROWS,
   countedLegendText,
   fitLegendFontSize,
@@ -414,4 +415,15 @@ test('a full Water budget leaves room for the phone’s six key rows without shr
   assert.ok(size >= 12 && sharedHeight - measuredHeight(size) >= 399);
   assert.equal(fitLegendFooterFontSize(27, sharedHeight, () => 160), 27);
   assert.equal(fitLegendFooterFontSize(27, 0, measuredHeight), 12);
+});
+
+test('a water key crossing a column break has one heading and keeps all its entries', () => {
+  const sections = ['WATER', 'WATER', 'WATER', 'WATER', 'PLANTING', 'PLANTING'];
+  const columns = balancedLegendColumnRanges(sections.map(() => 10), 2, undefined,
+    { names: sections, available: 30 });
+  const starts = columns.map(({start}) => legendColumnHeading(sections[start], sections[start - 1]));
+  assert.deepEqual(starts, ['WATER', 'Continued']);
+  assert.deepEqual(columns.flatMap(({start, end}) => sections.slice(start, end)), sections);
+  assert.equal(legendColumnHeading('PLANTING', 'WATER'), 'PLANTING');
+  assert.equal(legendColumnHeading(undefined, 'WATER'), undefined);
 });

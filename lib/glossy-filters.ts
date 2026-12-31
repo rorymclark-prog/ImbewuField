@@ -7,6 +7,7 @@ import {
   CATEGORY_STEP,
   ELEMENTS_BY_ID,
   GROUND_FEATURES,
+  buildingMapLabel,
   ZONE_DEFS,
   type DesignElementDef,
   type ElementCategory,
@@ -715,11 +716,12 @@ function exactLegendRingArea(points: Array<[number, number]>): number {
   return Math.abs(area / 2);
 }
 
-function legendGroupsFromRings(rings: DesignCanvasState['zones']): ExactGroundLegendGroup[] {
+function legendGroupsFromRings(rings: DesignCanvasState['zones'], siteName?: string): ExactGroundLegendGroup[] {
   return rings
     .sort((left, right) => exactLegendRingArea(right.points) - exactLegendRingArea(left.points))
     .map((zone) => ({
-      text: zone.name ?? GROUND_FEATURES[zone.feature!].label,
+      text: zone.feature === 'house' ? zone.name?.trim() || buildingMapLabel(siteName)
+        : zone.name ?? GROUND_FEATURES[zone.feature!].label,
       color: GROUND_FEATURES[zone.feature!].color,
       feature: zone.feature!,
     }))
@@ -733,8 +735,9 @@ export function exactSheetGroundLegendGroups(
   state: Pick<DesignCanvasState, 'zones'>,
   refLayers: Pick<MapRefLayers, 'house' | 'driveway'> | undefined,
   sheet: GlossyLayerFilter,
+  siteName?: string,
 ): ExactGroundLegendGroup[] {
-  return legendGroupsFromRings(groundContentRingsForSheet(state, refLayers, sheet));
+  return legendGroupsFromRings(groundContentRingsForSheet(state, refLayers, sheet), siteName);
 }
 
 /**
@@ -789,8 +792,9 @@ export function existingSiteItems(
 export function existingSiteGroundLegendGroups(
   state: Pick<DesignCanvasState, 'zones'>,
   refLayers: Pick<MapRefLayers, 'house' | 'driveway'> | undefined,
+  siteName?: string,
 ): ExactGroundLegendGroup[] {
-  return legendGroupsFromRings(existingSiteGroundRings(state, refLayers));
+  return legendGroupsFromRings(existingSiteGroundRings(state, refLayers), siteName);
 }
 
 // How many REAL things the farmer has drawn on this layer. A layer map with zero content is always

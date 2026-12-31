@@ -226,6 +226,7 @@ export async function exportMap(
     { ...state, frame: { ...state.frame, mPerPx: northUp ? state.frame.mPerPx : undefined } },
     sheet,
     project,
+    siteName,
   );
   if (/NaN|Infinity/.test(marks.svg)) fail('Check the saved sizes in Studio before exporting.', 409);
   let panel = keyPanel(marks, sheet),

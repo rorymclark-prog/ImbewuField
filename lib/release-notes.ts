@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '31 December 2026', sha: '0f2cf8c53', changes: [
+    'Crèche maps now label unnamed buildings as crèche buildings.',
+    'When a map key continues in the next column, look for “Continued”.',
+  ] },
   { when: '30 December 2026', sha: 'd135225c7', changes: [
     'Find the free AI map preview at the top of Glossy before paying.',
     'Sync a saved AI page and its exact plan to ChatGPT without paying again.',
