@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '31 December 2026', sha: '84dbc4982', changes: [
+    'See the full planting key and all numbered phases on sites with open fences.',
+  ] },
   { when: '31 December 2026', sha: '76c7c9fff', changes: [
     'See recorded fencing on planting and water plans. Garden areas stay off unrelated sheets.',
     'Use a single drone flight for the whole plan set in ChatGPT.',

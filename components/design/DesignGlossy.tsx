@@ -10313,10 +10313,13 @@ export async function buildBlueprintSectorMap(
 // means buildPhasingProtectMask does not have to become async and grow a new failure mode.
 // Falls back to the raw frame on a site with no usable boundary, exactly as the context does.
 function phasingSheetSize(
+  state: DesignCanvasState,
   frame: CanvasFrame,
   refLayers: DesignGlossyProps['refLayers'],
 ): ReturnType<typeof calculatePhasingSheetSize> {
-  return calculatePhasingSheetSize(refLayers.boundary, frame, SCALE);
+  // Open fences are not a polygon. Use the same feature extent as the map
+  // transformation or a landscape frame flattens the photo and cuts off later phases.
+  return calculatePhasingSheetSize(presentationExtentRing(state, frame, refLayers), frame, SCALE);
 }
 
 /** Where the Phasing sheet's schedule panel sits.
@@ -10474,7 +10477,7 @@ async function composePhasingSheet(
   const renderState = presentation.state;
   const renderFrame = presentation.frame;
   const renderRefLayers = presentation.refLayers;
-  const size = phasingSheetSize(frame, refLayers);
+  const size = phasingSheetSize(state, frame, refLayers);
   const { mapW, mapH, W, H } = size;
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -10531,7 +10534,7 @@ async function buildPhasingHybridInput(
   placeName?: string,
 ): Promise<string> {
   const presentation = await boundaryPresentationContext(state, frame, refLayers);
-  const size = phasingSheetSize(frame, refLayers);
+  const size = phasingSheetSize(state, frame, refLayers);
   // The old input already contained finished SVG trees and numbered pins. The model
   // copied that visual language. Give it the same unlettered guides as Whole instead.
   const guide = await buildComposite(presentation.state, presentation.frame, presentation.refLayers,
@@ -10618,7 +10621,7 @@ export async function buildImplementationMap(
   const renderState = presentation.state;
   const renderFrame = presentation.frame;
   const renderRefLayers = presentation.refLayers;
-  const size = phasingSheetSize(frame, refLayers);
+  const size = phasingSheetSize(state, frame, refLayers);
   const { mapW, mapH, W, H } = size;
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -10652,7 +10655,7 @@ export async function buildImplementationMap(
 
   // 7. Right-hand panel — the phasing schedule. Type follows the panel width, not the changing map
   //    or widened sheet width. When content would overflow we shed task bullets and surplus site
-  //    rules — never shrink the type — exactly as the spec requires ("fewer task bullets over
+  //    rules before reducing type, as the spec requires ("fewer task bullets over
   //    unreadable text"). A hard clip at the panel foot guarantees nothing ever spills.
   const panel = drawSheetLegendPanel(ctx, lgX, lgW, lgBottom - lgY);
   const ip = panel.contentLeft;
@@ -10666,91 +10669,126 @@ export async function buildImplementationMap(
   ctx.rect(innerX, panel.inset, innerW, panelBottom - panel.inset);
   ctx.clip();
 
-  const fsHeader = Math.round(typeW * SHEET_LEGEND_TYPE.title);
-  const fsSection = Math.round(typeW * SHEET_LEGEND_TYPE.section);
-  const fsBody = Math.round(typeW * SHEET_LEGEND_TYPE.detail);
-  // The Ubhejane sample schedule is longer than the synthetic example: loose paragraph spacing
-  // hid its site rules even after optional bullets were removed. Keep the larger shared type,
-  // but use a compact reading rhythm so the final instructions still fit the widened legend box.
-  const lineH = Math.round(fsBody * 1.2);
-  const blockGap = Math.round(lineH * 0.3);
-  const headerFont = `800 ${fsHeader}px ${REFERENCE_LABEL_FONT}`;
-  const sectionFont = `800 ${fsSection}px ${SHEET_BODY_FONT}`;
-  const titleFont = `800 ${Math.round(typeW * SHEET_LEGEND_TYPE.section)}px ${SHEET_BODY_FONT}`;
-  const bodyFont = `500 ${fsBody}px ${SHEET_BODY_FONT}`;
-  const weekFont = `600 ${fsBody}px ${SHEET_BODY_FONT}`;
-  const holdFont = `italic 600 ${fsBody}px ${SHEET_BODY_FONT}`;
+  // The final hold point and site rules must survive even on open-fence plans.
+  // Exhaust the optional bullets first, then refit the complete schedule at the
+  // largest readable size, measuring the same week baseline we actually draw.
+  const layoutSchedule = (typeW: number) => {
+    const fsHeader = Math.round(typeW * SHEET_LEGEND_TYPE.title);
+    const fsSection = Math.round(typeW * SHEET_LEGEND_TYPE.section);
+    const fsBody = Math.round(typeW * SHEET_LEGEND_TYPE.detail);
+    // The Ubhejane sample schedule is longer than the synthetic example: loose paragraph spacing
+    // hid its site rules even after optional bullets were removed. Keep the larger shared type,
+    // but use a compact reading rhythm so the final instructions still fit the widened legend box.
+    const lineH = Math.round(fsBody * 1.2);
+    const blockGap = Math.round(lineH * 0.3);
+    const headerFont = `800 ${fsHeader}px ${REFERENCE_LABEL_FONT}`;
+    const sectionFont = `800 ${fsSection}px ${SHEET_BODY_FONT}`;
+    const titleFont = `800 ${Math.round(typeW * SHEET_LEGEND_TYPE.section)}px ${SHEET_BODY_FONT}`;
+    const bodyFont = `500 ${fsBody}px ${SHEET_BODY_FONT}`;
+    const weekFont = `600 ${fsBody}px ${SHEET_BODY_FONT}`;
+    const holdFont = `italic 600 ${fsBody}px ${SHEET_BODY_FONT}`;
 
-  // Word-wrap to a pixel width in the given font. Returns at least one line.
-  const wrap = (text: string, maxW: number, font: string): string[] => {
-    ctx.font = font;
-    const out: string[] = [];
-    let cur = '';
-    for (const word of text.split(/\s+/)) {
-      const test = cur ? `${cur} ${word}` : word;
-      if (cur && ctx.measureText(test).width > maxW) { out.push(cur); cur = word; }
-      else cur = test;
-    }
-    if (cur) out.push(cur);
-    return out.length ? out : [text];
+    // Word-wrap to a pixel width in the given font. Returns at least one line.
+    const wrap = (text: string, maxW: number, font: string): string[] => {
+      ctx.font = font;
+      const out: string[] = [];
+      let cur = '';
+      for (const word of text.split(/\s+/)) {
+        const test = cur ? `${cur} ${word}` : word;
+        if (cur && ctx.measureText(test).width > maxW) { out.push(cur); cur = word; }
+        else cur = test;
+      }
+      if (cur) out.push(cur);
+      return out.length ? out : [text];
+    };
+
+    // Chip geometry (colour swatch carrying the phase number, mirroring the map pin).
+    const chipS = Math.round(fsBody * 1.7);
+    const titleX = innerX + chipS + Math.round(fsBody * 0.7);
+    const titleW = lgX + lgW - ip - titleX;
+    const bulletDotX = innerX + Math.round(fsBody * 0.2);
+    const bulletTextX = innerX + Math.round(fsBody * 1.0);
+    const bulletTextW = lgX + lgW - ip - bulletTextX;
+    // 09, not 08. This sheet printed the same number as the Whole-design sheet, so a plan set handed
+    // to a funder or a builder had two sheet 08s and no sheet 09 — see docs/PLAN-SET-SPEC.md, where
+    // Phasing has been 09 since Earthworks took 05. A hardcoded string is why it drifted; the number
+    // is now taken from the same table the sheet buttons read.
+    const phasingSheetNo = DESIGN_SHEETS.find(
+      (sheet) => 'exact' in sheet && sheet.exact === 'implementation',
+    )?.no ?? '09';
+    const panelTitleLines = wrap(`${phasingSheetNo} — IMPLEMENTATION MAP & PHASING`, innerW, headerFont);
+
+    // ── Measurement (so we can size the phase area and pick the bullet cap) ──────────────────────
+    const weekOffset = (phase: (typeof plan.phases)[number], titleLines: number) => {
+      // Advance below BOTH the chip and the (possibly multi-line) title. A baseline is not a text
+      // edge: the old 0.35 × line-height nudge left the week range's cap-height inside the chip by
+      // about 4px on the demo sheet. Clear the chip by the next font's measured ascent so this remains
+      // true when the schedule column changes width or the browser resolves a different fallback face.
+      const lastTitleBaseline = (titleLines - 1) * lineH;
+      ctx.font = weekFont;
+      const weekAscent = Math.ceil(ctx.measureText(phase.weekRange).actualBoundingBoxAscent || fsBody * 0.75);
+      const weekTopGap = Math.max(1, Math.round(fsBody * 0.15));
+      const chipTop = -Math.round(fsBody * 0.95);
+      return Math.max(
+        lastTitleBaseline + lineH,
+        chipTop + chipS + weekAscent + weekTopGap,
+      );
+    };
+    const phaseBlockH = (phase: (typeof plan.phases)[number], bulletCap: number): number => {
+      const titleLines = wrap(`${phase.title}`, titleW, titleFont).length;
+      let h = weekOffset(phase, titleLines);
+      h += lineH; // week range
+      for (const t of phase.tasks.slice(0, bulletCap)) h += wrap(t, bulletTextW, bodyFont).length * lineH;
+      h += wrap(phase.holdPoint, bulletTextW, holdFont).length * lineH; // hold point
+      return h + blockGap;
+    };
+    const headerH = panel.titleBaseline - ip
+      + panelTitleLines.length * Math.round(fsHeader * 1.08)
+      + Math.round(lgW * (0.006 + 0.035 + 0.045 + 0.03));
+    const coLines = wrap(plan.criticalOrder.join('  →  '), innerW, bodyFont);
+    const criticalH = plan.criticalOrder.length
+      ? Math.round(fsSection * 1.3) + coLines.length * lineH + blockGap
+      : 0;
+    const siteRulesH = (maxRules: number): number => {
+      if (!plan.siteRules.length) return 0;
+      let h = Math.round(fsSection * 1.3);
+      for (const r of plan.siteRules.slice(0, maxRules)) h += wrap(r, bulletTextW, bodyFont).length * lineH;
+      return h + blockGap;
+    };
+
+    // One line of cushion so a small measurement under-estimate clips gracefully at the foot rather
+    // than crowding it — the header/divider spacing rounds a hair looser than phaseBlockH models.
+    const availH = panelBottom - (lgY + ip) - lineH;
+    // Degrade to fit, most-expendable first: surplus site rules (beyond 4) → bullets to 2 → surplus
+    // rules to 3 → bullets to 1 → rules to 2 → bullets to 0 → rules to 1. Keeps at least two bullets
+    // and several rules for as long as the sheet has room at this type size.
+    let bulletCap = 3;
+    let maxRules = plan.siteRules.length;
+    const fits = () =>
+      headerH + plan.phases.reduce((s, p) => s + phaseBlockH(p, bulletCap), 0) + criticalH + siteRulesH(maxRules) <= availH;
+    while (!fits() && maxRules > 4) maxRules--;
+    while (!fits() && bulletCap > 2) bulletCap--;
+    while (!fits() && maxRules > 3) maxRules--;
+    while (!fits() && bulletCap > 1) bulletCap--;
+    while (!fits() && maxRules > 2) maxRules--;
+    while (!fits() && bulletCap > 0) bulletCap--;
+    while (!fits() && maxRules > 1) maxRules--;
+
+    return { fits: fits(), fsHeader, fsSection, fsBody, lineH, blockGap, headerFont, sectionFont, titleFont,
+      bodyFont, weekFont, holdFont, wrap, chipS, titleX, titleW, bulletDotX, bulletTextX, bulletTextW,
+      panelTitleLines, coLines, bulletCap, maxRules, weekOffset };
   };
-
-  // Chip geometry (colour swatch carrying the phase number, mirroring the map pin).
-  const chipS = Math.round(fsBody * 1.7);
-  const titleX = innerX + chipS + Math.round(fsBody * 0.7);
-  const titleW = lgX + lgW - ip - titleX;
-  const bulletDotX = innerX + Math.round(fsBody * 0.2);
-  const bulletTextX = innerX + Math.round(fsBody * 1.0);
-  const bulletTextW = lgX + lgW - ip - bulletTextX;
-  // 09, not 08. This sheet printed the same number as the Whole-design sheet, so a plan set handed
-  // to a funder or a builder had two sheet 08s and no sheet 09 — see docs/PLAN-SET-SPEC.md, where
-  // Phasing has been 09 since Earthworks took 05. A hardcoded string is why it drifted; the number
-  // is now taken from the same table the sheet buttons read.
-  const phasingSheetNo = DESIGN_SHEETS.find(
-    (sheet) => 'exact' in sheet && sheet.exact === 'implementation',
-  )?.no ?? '09';
-  const panelTitleLines = wrap(`${phasingSheetNo} — IMPLEMENTATION MAP & PHASING`, innerW, headerFont);
-
-  // ── Measurement (so we can size the phase area and pick the bullet cap) ──────────────────────
-  const phaseBlockH = (phase: (typeof plan.phases)[number], bulletCap: number): number => {
-    const titleLines = wrap(`${phase.title}`, titleW, titleFont).length;
-    let h = Math.max(chipS, titleLines * lineH); // title row (chip beside wrapped title)
-    h += lineH; // week range
-    for (const t of phase.tasks.slice(0, bulletCap)) h += wrap(t, bulletTextW, bodyFont).length * lineH;
-    h += wrap(phase.holdPoint, bulletTextW, holdFont).length * lineH; // hold point
-    return h + blockGap;
-  };
-  const headerH = panel.titleBaseline - ip
-    + panelTitleLines.length * Math.round(fsHeader * 1.08)
-    + Math.round(lgW * (0.006 + 0.035 + 0.045 + 0.03));
-  const coLines = wrap(plan.criticalOrder.join('  →  '), innerW, bodyFont);
-  const criticalH = plan.criticalOrder.length
-    ? Math.round(fsSection * 1.3) + coLines.length * lineH + blockGap
-    : 0;
-  const siteRulesH = (maxRules: number): number => {
-    if (!plan.siteRules.length) return 0;
-    let h = Math.round(fsSection * 1.3);
-    for (const r of plan.siteRules.slice(0, maxRules)) h += wrap(r, bulletTextW, bodyFont).length * lineH;
-    return h + blockGap;
-  };
-
-  // One line of cushion so a small measurement under-estimate clips gracefully at the foot rather
-  // than crowding it — the header/divider spacing rounds a hair looser than phaseBlockH models.
-  const availH = panelBottom - (lgY + ip) - lineH;
-  // Degrade to fit, most-expendable first: surplus site rules (beyond 4) → bullets to 2 → surplus
-  // rules to 3 → bullets to 1 → rules to 2 → bullets to 0 → rules to 1. Keeps at least two bullets
-  // and several rules for as long as the sheet has room; the type never changes size.
-  let bulletCap = 3;
-  let maxRules = plan.siteRules.length;
-  const fits = () =>
-    headerH + plan.phases.reduce((s, p) => s + phaseBlockH(p, bulletCap), 0) + criticalH + siteRulesH(maxRules) <= availH;
-  while (!fits() && maxRules > 4) maxRules--;
-  while (!fits() && bulletCap > 2) bulletCap--;
-  while (!fits() && maxRules > 3) maxRules--;
-  while (!fits() && bulletCap > 1) bulletCap--;
-  while (!fits() && maxRules > 2) maxRules--;
-  while (!fits() && bulletCap > 0) bulletCap--;
-  while (!fits() && maxRules > 1) maxRules--;
+  let schedule = layoutSchedule(typeW);
+  while (!schedule.fits && schedule.fsBody > LEGEND_ROW_FONT_FLOOR) {
+    schedule = layoutSchedule((schedule.fsBody - 1) / SHEET_LEGEND_TYPE.detail);
+  }
+  if (!schedule.fits) {
+    releaseCanvas(canvas);
+    throw new UserFacingError('The implementation schedule cannot fit at readable size. Try a higher print resolution.');
+  }
+  const { fsHeader, fsSection, fsBody, lineH, blockGap, headerFont, sectionFont, titleFont,
+    bodyFont, weekFont, holdFont, wrap, chipS, titleX, titleW, bulletDotX, bulletTextX, bulletTextW,
+    panelTitleLines, coLines, bulletCap, maxRules, weekOffset } = schedule;
 
   // ── Render top-down (with a hard clip at the panel foot as a belt-and-braces guard) ──────────
   let y = panel.titleBaseline;
@@ -10809,18 +10847,8 @@ export async function buildImplementationMap(
     ctx.fillStyle = '#241E12';
     let ty = y;
     for (const ln of titleLines) { if (ty <= panelBottom) ctx.fillText(ln, titleX, ty); ty += lineH; }
-    // Advance below BOTH the chip and the (possibly multi-line) title. A baseline is not a text
-    // edge: the old 0.35 × line-height nudge left the week range's cap-height inside the chip by
-    // about 4px on the demo sheet. Clear the chip by the next font's measured ascent so this remains
-    // true when the schedule column changes width or the browser resolves a different fallback face.
-    const lastTitleBaseline = y + (titleLines.length - 1) * lineH;
-    ctx.font = weekFont;
-    const weekAscent = Math.ceil(ctx.measureText(phase.weekRange).actualBoundingBoxAscent || fsBody * 0.75);
-    const weekTopGap = Math.max(1, Math.round(fsBody * 0.15));
-    y = Math.max(
-      lastTitleBaseline + lineH,
-      chipTop + chipS + weekAscent + weekTopGap,
-    );
+    y += weekOffset(phase, titleLines.length);
+    // Week range.
     // Week range.
     drawLines([phase.weekRange], innerX, weekFont, '#6B6355');
     // Task bullets (capped).
@@ -11429,7 +11457,6 @@ function drawStyleLegendSymbol(
   // which is exactly the "two systems answering one question" drift this codebase keeps finding:
   // the swatch and the map are two descriptions of one symbol, and only one of them got updated.
   if (row.kind === 'outline') {
-    ctx.save();
     ctx.strokeStyle = row.swatch;
     ctx.lineWidth = Math.max(1.4, h * 0.06);
     ctx.strokeRect(x, y - h * 0.34, w, h * 0.68);
@@ -15703,7 +15730,7 @@ export default function DesignGlossy({
       if (polishStage && hybridInput) {
         // The hybrid sheet was rendered at the boundary-framed size, so blank at that size — the
         // raw frame would clear a rectangle that is no longer where the panel sits.
-        hybridInput = await blankPhasingPanel(hybridInput, phasingSheetSize(frame, refLayers));
+        hybridInput = await blankPhasingPanel(hybridInput, phasingSheetSize(state, frame, refLayers));
       }
 
       // BOTH STAGES SEND THE MAP COLUMN ALONE. Everything to the right of it is app-owned chrome —
@@ -15713,7 +15740,7 @@ export default function DesignGlossy({
       // return was then squeezed into the narrower map column by composePhasingSheet: the model's
       // ground landed horizontally compressed against exact content redrawn at full map width.
       // Sending the column means what comes back is the column.
-      const phasingSize = phasingSheetSize(frame, refLayers);
+      const phasingSize = phasingSheetSize(state, frame, refLayers);
       const phasingMapColumn = {
         x: phasingPanelRect(phasingSize).mapX,
         y: 0,
@@ -17066,7 +17093,7 @@ export default function DesignGlossy({
             }
             let scheduleStart: number | undefined;
             if (source.sheetKey === 'implementation') {
-              const size = phasingSheetSize(frozen.frame,frozen.refLayers);
+              const size = phasingSheetSize(frozen.state, frozen.frame, frozen.refLayers);
               scheduleStart = phasingPanelRect(size).lgX / size.W;
               if (selected.some(pin => correctionArea(pin).right > scheduleStart!))
                 throw new Error('Keep the edit area on the illustrated map. The schedule comes from your saved plan.');

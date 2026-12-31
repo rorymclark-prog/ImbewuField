@@ -58,6 +58,36 @@ function helper(name: string, scope: Record<string, unknown>): any {
   return new Function(...Object.keys(scope), js + `; return ${name};`)(...Object.values(scope));
 }
 
+test('outlines leave the next planting key column and fence symbol visible', () => {
+  const draw = helper('drawStyleLegendSymbol', {});
+  let depth = 0, strokes = 0;
+  const ctx = {
+    save() { depth++; },
+    restore() { assert.ok(depth > 0); depth--; },
+    strokeRect() { strokes++; },
+  };
+  for (const swatch of ['#135824', '#427c14']) {
+    draw(ctx, { kind: 'outline', swatch }, 0, 40, 24, 24);
+    assert.equal(depth, 0, 'a saved clip would hide the next column');
+  }
+  assert.equal(strokes, 2);
+});
+
+test('open fences give the implementation schedule the same map extent as planting', () => {
+  const state = { lines: [{ kind: 'fence' }] }, refs = { boundary: [] }, frame = { imgW: 960, imgH: 640 };
+  const extent = [[0.1, 0.1], [0.6, 0.1], [0.6, 0.8], [0.1, 0.8]];
+  const size = helper('phasingSheetSize', {
+    SCALE: 2,
+    presentationExtentRing: (...args: unknown[]) => {
+      assert.deepEqual(args, [state, frame, refs]);
+      return extent;
+    },
+    calculatePhasingSheetSize: (ring: unknown) => ring,
+  });
+  assert.equal(size(state, frame, refs), extent);
+  assert.deepEqual(refs.boundary, []);
+});
+
 type Point = [number, number];
 const drivewayGuideLines = helper('drivewayGuideLines', { polygonClipping, ringArea: helper('ringArea', {}) });
 const glossyArtworkState = helper('glossyArtworkState', { drivewayGuideLines });
