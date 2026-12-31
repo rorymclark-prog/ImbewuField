@@ -174,9 +174,10 @@ async function permit(
     fail('The connection no longer permits this batch.', 403);
   await checkGarden(store, g, siteId, tx);
   if (!(await store.sites(uid, tx)).some((s) => s.id === siteId)) fail('Garden unavailable.', 404);
-  const decision = decideManagedAiRenderAccess((await loadAiMapContext(store.db, account, tx)).policy);
+  const context = await loadAiMapContext(store.db, account, tx);
+  const decision = decideManagedAiRenderAccess(context.policy);
   if (!decision.allowed) fail(decision.message, 403);
-  return (await tx.get(store.db.doc('app_config/renders'))).data();
+  return { mapRates: context.mapRates };
 }
 
 async function capacity(store: ConnectorStorage, tx: Transaction, uid: string, q: Quote) {

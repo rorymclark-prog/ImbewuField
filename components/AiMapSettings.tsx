@@ -10,12 +10,38 @@ import { useLanguage } from '@/lib/i18n';
 interface AiMapSettingsState {
   access: AiRenderAccess; master: boolean; canManage: boolean;
   globalEnabled: boolean; personalEnabled: boolean; selectedOrg: string | null;
+  platformPriced?: boolean;
+  testRate?: { ceilingMicros: number; validUntil: number } | null;
   organizations: { id: string; name: string; enabled: boolean; roles: string[] }[];
   members: { id: string; name: string; role: string; granted: boolean | null }[];
 }
 const roleNames: Record<string, string> = { farmer: 'Farmers', mentor: 'Mentors', student: 'Students', ngo: 'Organisation staff', funder: 'Funders' };
 const row = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 48 } as const;
 const inputStyle = { minHeight: 44, maxWidth: '100%', background: 'var(--bg-2)', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 8, padding: 8 } as const;
+
+function TestPrice({ current, busy, update }: {
+  current: AiMapSettingsState; busy: boolean; update: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [usd, setUsd] = useState('');
+  const rate = current.testRate;
+  return <details style={{ marginTop: 12 }}>
+    <summary style={{ minHeight: 44, cursor: 'pointer' }}>ChatGPT map price · OpenAI Low</summary>
+    <p>For your master account only. Each batch needs your separate approval. Saving a price never starts a render.</p>
+    {current.platformPriced && <p>The platform already has a price for OpenAI Low. It takes priority.</p>}
+    {rate && <>
+      <p>Personal price · USD {(rate.ceilingMicros / 1e6).toFixed(2)} per map until {new Date(rate.validUntil).toLocaleString()}.</p>
+      <button type="button" style={inputStyle} disabled={busy} onClick={() => void update({ action: 'openAiLowTestPrice', usd: null })}>Remove personal price</button>
+    </>}
+    {!current.platformPriced && !rate && <>
+      <p>ChatGPT needs a maximum before it can request a paid map. Only enter an amount you can guarantee. OpenAI may still bill the platform more.</p>
+      <label style={{ display: 'grid', gap: 6, marginBlock: 12 }}>
+        Fixed price per map (USD)
+        <input aria-label="Fixed price per map (USD)" style={{ ...inputStyle, minWidth: 0 }} inputMode="decimal" value={usd} disabled={busy} onChange={e => setUsd(e.target.value)} />
+      </label>
+      <button type="button" style={inputStyle} disabled={busy || !usd.trim()} onClick={() => void update({ action: 'openAiLowTestPrice', usd: usd.trim() })}>Set price for 24 hours</button>
+    </>}
+  </details>;
+}
 
 export default function AiMapSettings() {
   const { user } = useAuth();
@@ -82,6 +108,7 @@ export default function AiMapSettings() {
           <h4 style={{ fontWeight: 700 }}>Your master controls</h4>
           <p style={{ fontSize: 13 }}>Only your platform master account can switch the service or an organisation’s access on and off. Suspending an organisation blocks new renders even if its staff previously granted access.</p>
           <label style={row}><input type="checkbox" role="switch" aria-label="Allow paid AI maps across the platform" checked={current.globalEnabled} disabled={busy} onChange={e => { void update({ action: 'global', enabled: e.target.checked }); }} />Allow paid AI maps across the platform</label>
+          {typeof current.platformPriced === 'boolean' && <TestPrice key={current.uid + String(current.testRate?.validUntil)} current={current} busy={busy} update={update} />}
         </div>}
         {current.canManage && <div style={{ marginTop: 18 }}>
           <h4 style={{ fontWeight: 700 }}>Organisation AI map access</h4>
