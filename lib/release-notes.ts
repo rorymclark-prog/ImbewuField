@@ -44,6 +44,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '1 January 2027', sha: '697a1cfc9', changes: [
     'Compare recorded and proposed counts side by side on longer ChatGPT map keys.',
     'See less blank space at the corners of rotated drone photos.',
+    'Driveway outlines no longer assume tar. Check suggested tree pits before digging.',
   ] },
   { when: '31 December 2026', sha: '410e1bbdc', changes: [
     'See recorded fencing on planting and water plans. Garden areas stay off unrelated sheets.',
