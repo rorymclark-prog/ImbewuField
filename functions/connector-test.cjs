@@ -97,6 +97,7 @@ async function tool(client, name, args = {}, expectError = false) {
   // One MCP server per suite keeps the SDK's real token rate limit in force.
   if (process.argv.includes('--field-write')) {
     await require('./connector-field-write-flow.cjs')({ seed, oauth, connect, tool, db });
+    await require('./connector-visit-manage-flow.cjs')({ seed, oauth, connect, tool, db });
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated mentor visits', outcome:'passed'}));
     return;
   }
@@ -433,7 +434,7 @@ async function tool(client, name, args = {}, expectError = false) {
   const studioDesign=JSON.parse((await studioRef.get()).data().designCanvasJson);
   studioDesign[fixture.siteA].items[0].status='proposed';
   await studioRef.set({designCanvasJson:JSON.stringify(studioDesign)});
-  const studioClient=await connect(await oauth(standalone, 'field:read field:cohort field:visit-write', [fixture.siteA], ['field:cohort','field:visit-write']));
+  const studioClient=await connect(await oauth(standalone, 'field:read field:cohort field:visit-write field:visit-list field:visit-edit', [fixture.siteA], ['field:cohort','field:visit-write','field:visit-list','field:visit-edit']));
   try {
     await tool(studioClient,'get_training_cohort_summary',{});
     const match = await tool(studioClient,'find_visit_participant',{name:'Synthetic connector-course-learner'});
@@ -443,6 +444,12 @@ async function tool(client, name, args = {}, expectError = false) {
     ok(review.status==='preview','mentor can preview a new visit without writing it');
     const saved = await tool(studioClient,'record_field_visit',{...input,confirmed:true,reviewToken:review.reviewToken});
     ok(saved.status==='recorded','confirmed mentor visit is recorded for the assigned participant');
+    const own = await tool(studioClient,'list_field_visits',{});
+    ok(own.visits.length===1 && own.visits[0].visitId===saved.visitId && own.visits[0].participantRef===match.participantRef,'mentor finds the saved visit again by its private reference');
+    const change = {visitId:saved.visitId,retryKey:randomBytes(20).toString('hex'),changes:{focus:['soil']}};
+    const changeReview = await tool(studioClient,'prepare_visit_update',change);
+    const changed = await tool(studioClient,'update_field_visit',{...change,confirmed:true,reviewToken:changeReview.reviewToken});
+    ok(changed.status==='updated','confirmed correction is saved to the mentor\'s own visit');
     const plan=await tool(studioClient,'get_design',{siteId:fixture.siteA});
     await require('./connector-drawing-test.cjs')({tool,ok,studioClient,fixture,studioRef,studioDesign,plan});
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});

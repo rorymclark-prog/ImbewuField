@@ -425,8 +425,26 @@ save this preview, call `record_field_visit` with the same fields, key,
 reviewToken and confirmed true. Keep tokens out of messages. If a reply
 is lost, retry the same operation. If the preview expired or details
 changed, review it again. Distinguish an existing receipt from a new save.
-Use the app for photos, location or corrections. An aggregate visit
+Use the app for photos or location. An aggregate visit
 report never authorises a new entry.
+
+## Review visits and close follow-ups
+
+Only a mentor can do this. Listing needs field:visit-list and changes need
+field:visit-edit. `list_field_visits` covers the mentor's own visits to
+currently assigned growers. Use status open or overdue for follow-ups and
+nextCursor for more. Names, notes and the agreed action are withheld, so
+describe a visit by its date, focus and due date and ask the mentor to check
+it in the app. Never guess who it concerns. If the mentor gives a full name,
+`find_visit_participant` may return the matching participantRef.
+Use `prepare_visit_update` with the visitId, a fresh random retryKey and only
+the fields the mentor wants to change. To close an action, ask when it was
+done and what was seen, then give actionCompletedOn and actionOutcome. Show
+the preview. If replacesSavedText is true, say that existing wording will be
+lost and have the mentor check it in the app. After an explicit request to
+save, call `update_field_visit` with the same fields, key, reviewToken and
+confirmed true. Retry a lost reply with the same operation. If the visit
+changed after the preview, prepare it again.
 
 ## Read dated copies on the owner's instructions
 

@@ -5,6 +5,7 @@ import { jobSummary, inspectRenderArtwork } from './render-artwork';
 import { registerWorkflowTests } from './test-log';
 import { registerNetworkSummary } from './network-summary';
 import { registerFieldVisitWrite } from './record-field-visit';
+import { registerFieldVisitManagement } from './manage-field-visit';
 import { registerVisitLookup } from './visit-lookup';
 import { registerWatershedLesson } from './watershed-lesson';
 import { registerSiteAtlas } from './site-atlas';
@@ -327,6 +328,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   registerDeviceShares(tool,store);
   registerNetworkSummary(tool,store);
   registerFieldVisitWrite(tool,store);
+  registerFieldVisitManagement(tool,store);
   registerVisitLookup(tool,store);
   registerWatershedLesson(tool,store);
   registerSiteAtlas(tool,store);

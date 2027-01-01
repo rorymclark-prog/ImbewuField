@@ -1,5 +1,16 @@
 # ImbewuField — Build Progress
 
+## 2 January 2027 — mentors can read and close follow-ups through the connector (draft, not deployed)
+
+`list_field_visits` shows a mentor their own visits to currently assigned growers, with
+open, overdue and completed follow-ups. `prepare_visit_update` and `update_field_visit`
+correct a visit or close its action after a preview and approval. Two new opt-in
+permissions, `field:visit-list` and `field:visit-edit`. Names, notes, action wording and
+location are withheld. Not done: Rory has not decided how growers would consent to that
+text reaching an AI company, so nothing exposes it.
+Code: `functions/src/connector/manage-field-visit.ts`.
+Tests: `functions/connector-visit-manage-flow.cjs` (`connector-test.cjs --field-write`).
+
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 
 Eight of the nine sheets sent the finished technical map to the image model, which
