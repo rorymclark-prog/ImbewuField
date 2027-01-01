@@ -113,7 +113,7 @@ export function formatDue(due_at: string | null, today: string, lang: string = '
   if (days <= DUE_SOON_DAYS) return `Due in ${days} days`;
   const [y, m, d] = due_at.split('-').map(Number);
   const month = monthAbbrev(m - 1, lang);
-  return `Due ${d} ${month}${y === new Date().getFullYear() ? '' : ` ${y}`}`;
+  return `Due ${d} ${month}${y === Number(today.slice(0, 4)) ? '' : ` ${y}`}`;
 }
 
 const DUE_TEXT_LANGUAGES = new Set(['zu', 'st', 've', 'ts']);
