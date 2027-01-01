@@ -36,6 +36,8 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     res.set('Access-Control-Expose-Headers', 'WWW-Authenticate, MCP-Session-Id');
     if (req.method === 'OPTIONS') { res.status(204).end(); return; } next();
   });
+  // A prepared set carries the frozen scene and an inventory for each of nine sheets.
+  app.use('/map-pack', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '512kb' }));
   app.use(express.urlencoded({ extended: false, limit: '32kb' }));
   app.get('/health', (_req, res) => { res.json({ service: 'ImbewuField connector', version: CONNECTOR_VERSION, transport: 'streamable-http', resource: provider.resource }); });

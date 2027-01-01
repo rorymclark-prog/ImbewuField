@@ -1,3 +1,4 @@
+import { exactSheetLineLegendGroups } from '../lib/glossy-filters.ts';
 import { tracedLineLabelMidpoint } from '../lib/leader-labels.ts';
 import { basinSurface, swaleBankSide } from '@/lib/earthworks-relief';
 import { terrainFallVector } from '@/lib/overland-flow';
@@ -16,8 +17,9 @@ import { resolveBaseAlign } from '../lib/base-photo-align.ts';
 import { sheetRenderRoute, DEFAULT_PRODUCER_STYLE } from '../lib/sheet-render-route.ts';
 import { canopyForegroundAlpha, assertMatchingImageAspects } from '../lib/image-producer.ts';
 import { ELEMENTS_BY_ID } from '../lib/design-elements.ts';
-import { itemInFilter, isContextElement, zonesInFilter, lineInFilter, exactSheetElementRegister, exactSheetElementLegendGroups, exactSheetLineRegister, EXACT_CONTEXT_ALPHA } from '../lib/glossy-filters.ts';
+import { needsTreePitReview, itemInFilter, isContextElement, zonesInFilter, lineInFilter, exactSheetElementRegister, exactSheetElementLegendGroups, exactSheetLineRegister, EXACT_CONTEXT_ALPHA } from '../lib/glossy-filters.ts';
 import { plotBox } from '../lib/producer-labels.ts';
+import { phasePinPosition } from '../lib/phasing.ts';
 import { statusOf } from '../lib/design-canvas.ts';
 import { authoritativeHouseFootprints, sameFootprint } from '../lib/house-footprints.ts';
 import polygonClipping from 'polygon-clipping';
@@ -272,11 +274,13 @@ test('only placed basins receive a ring at the saved footprint; a separate tree 
   let centre = [0, 0];
   const ctx = {canvas:{width:100,height:100}, save(){},restore(){},translate(x:number,y:number){centre=[x,y];},
     beginPath(){},arc(x:number,y:number){pits.push([x,y]);},stroke(){},fill(){},setLineDash(){}};
-  const paint = helper('drawEarthworksFeatures', {ELEMENTS_BY_ID,itemInFilter,CROP_SOIL_COLOR:'#654',
+  const paint = helper('drawEarthworksFeatures', {ELEMENTS_BY_ID,itemInFilter,needsTreePitReview,CROP_SOIL_COLOR:'#654',
     drawEarthworksBasin:(_pen:unknown, kind:string, w:number, h:number)=>rings.push([kind,centre,w,h])});
   const items = [{id:'banana',defId:'banana_circle',x:.2,y:.3,wM:4,hM:3},
     {id:'basin',defId:'tree_basin',x:.65,y:.4,wM:1.5,hM:1},
     {id:'inside',defId:'tree_mango',x:.65,y:.4},
+    {id:'retained',defId:'tree_mango',status:'existing',x:.1,y:.7},
+    {id:'underplanting',defId:'tree_other',status:'proposed',x:.45,y:.8},
     {id:'pit',defId:'tree_mango',x:.9,y:.8}];
   const saved = JSON.stringify(items);
   paint(ctx,{items},'earthworks',(x:number)=>x*100,(y:number)=>y*100,2);
@@ -285,17 +289,17 @@ test('only placed basins receive a ring at the saved footprint; a separate tree 
   assert.equal(JSON.stringify(items),saved);
 });
 
-test('Water, Zones and Structures show their saved planting context instead of asking the model to guess it', () => {
+test('Only Water borrows a bed as a destination. Faint beds became new crops on Zones and Structures in the paid redraw', () => {
   const saved={items:[{id:'bed',defId:'veg_bed',x:.4,y:.5,wM:12,hM:2,rot:17}],zones:[],lines:[]};
   const refs={boundary:[],house:[],driveway:[]};
   const frozen=JSON.stringify(saved);
   const draw=helper('drawMarks',{glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,SCALE:2,authoritativeHouseFootprints,
     zoneBadgePositions:()=>new Map(),ELEMENTS_BY_ID,itemInFilter,lineInFilter});
-  for(const [filter,alpha] of [['water',EXACT_CONTEXT_ALPHA.water],['zones',EXACT_CONTEXT_ALPHA.zones],['structures',EXACT_CONTEXT_ALPHA.structures]] as const) {
+  for(const filter of ['water','zones','structures'] as const) {
     const ctx:any=probeCanvas([]).getContext(),marks:unknown[]=[];
     ctx.fillRect=(...rect:number[])=>marks.push({rect,alpha:ctx.globalAlpha});ctx.strokeRect=()=>{};ctx.rotate=()=>{};
     draw(ctx,saved,frame,refs,200,200,filter,true,{showHouseMark:false,showDrivewayMark:false,showToolGlyphs:false});
-    assert.deepEqual(marks,[{rect:[-12,-2,24,4],alpha}],`${filter} keeps the same bed as subordinate context`);
+    assert.deepEqual(marks,filter === 'water' ? [{rect:[-12,-2,24,4],alpha:EXACT_CONTEXT_ALPHA.water}] : [],filter);
   }
   assert.equal(JSON.stringify(saved),frozen);
 });
@@ -638,8 +642,9 @@ test('saved artwork names the print setting that can recover it on the current d
     SCALE: scale, SHEET_RENDER_RECIPE: 'recipe', PLAN_VERSION: 'v1', deviceSheetScale: () => phone ? 2 : 3, peekSafeMode: () => ({ active: light }),
   });
   assert.equal(message(3)(scene), null);
-  assert.match(message(2)(scene), /Choose High under Underlay/);
-  assert.match(message(3)({ ...scene, outputScale: 2 }), /Choose Standard under Underlay/);
+  // Print quality moved into More options, so the message has to name that place.
+  assert.match(message(2)(scene), /Choose High under More options → Print quality/);
+  assert.match(message(3)({ ...scene, outputScale: 2 }), /Choose Standard under More options → Print quality/);
   assert.match(message(2, true)(scene), /on a computer/);
   assert.match(message(2, false, true)(scene), /Try the photo again/);
   assert.match(message(2)({ ...scene, renderRecipe: 'older' }), /different map version/);
@@ -727,6 +732,7 @@ test('new Phasing artwork keeps model materials, exact phase positions and the s
   const draw=helper('drawPhasingExactContent',{
     buildExactLayerOverlay:async()=>{overlays++;return undefined;},drawBlueprintHouse:()=>{},drawBlueprintDriveway:()=>{},
     drawBlueprintBoundary:()=>{boundaries++;},readableTextOn:()=> '#000',SHEET_BODY_FONT:'Arial',
+    phasePinPosition, // the real placement, shared with the illustration guide
   });
   await draw(probe.ctx,saved,{imgW:100,imgH:100,mPerPx:1},refs,plan,100,100,true);
   assert.equal(overlays,0,'SVG beds and trees must not cover the new painted materials');
@@ -823,7 +829,7 @@ test('Site keeps paid painted roofs visible while Photo Plan retains its factual
     boundaryPresentationContext:async()=>snapshot,document:{createElement:()=>probe.canvas},loadImage:async(src:string)=>({src}),
     buildExactLayerOverlay:async()=>{ground++;return 'ground';},drawBlueprintBoundary:()=>{},drawExistingSiteItems:()=>{items++;},
     existingSiteGroundRings:()=>[],existingSiteItemRows:()=>[],groundLabelsForSheet:()=>[],drawBlueprintLabelPills:()=>{},
-    existingSiteGroundLegendGroups:()=>[],PRODUCER_STYLES:[],drainCanvasToDataUrl:()=> 'map-art',
+    siteLegendRows:()=>[],PRODUCER_STYLES:[],drainCanvasToDataUrl:()=> 'map-art',
     composeStyleSheet:async(...args:any[])=>{options=args.at(-1);return 'sheet';}});
   await finish('paid-art','precision_atlas',snapshot);
   assert.deepEqual([ground,source,items],[0,0,0],'painted roofs and ground must not be covered by exact symbols or photo patches');
@@ -1299,4 +1305,56 @@ test('final Water polish places saved pipes over the normalized artwork and scor
   assert.deepEqual(await compose({ ...options, filter: 'planting' }), { sheet: 'model', mapArt: 'model' });
   operations.length = 0;
   assert.deepEqual(await compose({ ...options, appDrawsWaterRoutes: false }), { sheet: 'model', mapArt: 'model' });
+});
+
+test('The site key names both roof wings once and counts existing tanks separately from proposals', () => {
+  const rows = helper('siteLegendRows', {
+    mappedBuildingName: () => 'Crèche building',
+    existingSiteGroundLegendGroups: () => [
+      {feature:'house',text:'Crèche building'}, {feature:'house',text:'Store room'},
+    ],
+    existingSiteItems: (state: any) => state.items.filter((item: any) => item.status === 'existing'),
+    ELEMENTS_BY_ID,
+  });
+  const result = rows({items:['existing','proposed','existing'].map(status => ({defId:'jojo_5000',status}))},
+    {house:[[0,0],[1,0],[1,1]],boundary:[],driveway:[]},'Test');
+  assert.deepEqual(result.map((r: any) => r.text),['Crèche building','Store room',ELEMENTS_BY_ID.jojo_5000!.name+' ×2']);
+});
+
+test('The promoted roof keeps one callout across both wings, while a different building and individual tanks stay labelled', () => {
+  const labels = helper('groundLabelsForSheet', {
+    buildingMapLabel: () => 'Crèche building', ringArea: () => 1,
+    compareLabelRows: (a: any, b: any) => a.cy - b.cy,
+  });
+  const roofs = ['Crèche building', 'Kitchen'].map((name, i) => ({
+    id: 'roof-' + i, feature: 'house', name, points: [[0,0],[0.2,0],[0.2,0.2]],
+  }));
+  const main = {id:'reflayer-house', text:'CRÈCHE BUILDING', cx:50, cy:50};
+  const tanks = [100, 200].map(cy => ({id:'tank-'+cy, text:'TANK', cx:60, cy}));
+  const result = labels({}, {}, 1000, 1000, 'all', undefined, roofs, [main, ...tanks]);
+  assert.deepEqual(result.map((r: any) => r.id).sort(), ['reflayer-house','roof-1','tank-100','tank-200']);
+  assert.equal(labels({}, {}, 1000, 1000, 'all', undefined, roofs, []).length, 2);
+});
+
+test('A proposed enclosure stays separate from existing open fences in the infrastructure and whole garden keys', () => {
+  const lines = ['existing','existing','proposed'].map((status,i) => ({
+    id: String(i), status, kind:'fence', points:[[0,0],[0.4,0.3]],
+  }));
+  for (const sheet of ['structures', 'all'] as const) {
+    const groups = exactSheetLineLegendGroups({lines} as any, sheet);
+    assert.deepEqual(groups.map(g => [g.text,g.count]), [['Existing fence',2],['Proposed fence',1]]);
+  }
+});
+
+test('Fence proposals have hollow posts even when printed without colour', () => {
+  const post = helper('drawFencePosts', { LINE_COLORS: {fence:'#714592'} });
+  const render = (status: string) => {
+    const ink: string[] = [];
+    const ctx = { beginPath(){}, arc(){}, fillStyle:'', strokeStyle:'',
+      fill(){ ink.push(this.fillStyle); }, stroke(){ ink.push(this.strokeStyle); } };
+    post(ctx, [[10, 10], [20, 10]], Number, Number, 1, status);
+    return ink.slice(0, 2);
+  };
+  assert.deepEqual(render('existing'), ['#714592', '#FFFEFA']);
+  assert.deepEqual(render('proposed'), ['#FFFEFA', '#714592']);
 });

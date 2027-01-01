@@ -229,7 +229,9 @@ test('saved bed coordinates describe the same geometry at every print resolution
   assert.match(register,/centre\(20.00,40.00\), size\(12.00,4.00\), rotation 17deg/);
   assert.match(register,/centre\(30.00,50.00\)/);
   for(const scale of [1,2,3]) assert.equal(bedFootprintRegister(items,{imgW:frame.imgW*scale,imgH:frame.imgH*scale,mPerPx:frame.mPerPx/scale},'earthworks'),register);
-  assert.equal(bedFootprintRegister(items,frame,'structures'),register,'Structures retains the exact sheet\'s planting context at its saved footprint');
+  // A faint borrowed bed in the reference became a fully planted row on the paid sheet.
+  for (const sheet of ['structures', 'zones'] as const)
+    assert.equal(bedFootprintRegister(items,frame,sheet),'',sheet + ' must not ask for beds');
   assert.equal(bedFootprintRegister(items,{...frame,mPerPx:0},'planting'),'');
   assert.equal(JSON.stringify(items),frozen);
   assert.match(buildLockedIllustrationPrompt('Planting','precision_atlas','Vegetable Bed ×2','','photo',register),/BED FOOTPRINTS/);

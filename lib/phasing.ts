@@ -579,3 +579,37 @@ export function buildPhasePlan(
 
   return { phases, criticalOrder: buildCriticalOrder(inv, refLayers), siteRules: buildSiteRules(inv, refLayers, site) };
 }
+
+/** Where a phase's numbered pin sits: the centroid of the objects it builds, with distinct NW/SE
+ * fallback anchors for the two bookend phases so set-out and commissioning never stack when neither
+ * a driveway nor a house is traced. The exact schedule and the AI guide both read it from here. */
+export function phasePinPosition(
+  phase: Pick<Phase, 'key' | 'itemIds'>,
+  state: Pick<DesignCanvasState, 'items' | 'lines'>,
+  refLayers: PhasingRefLayers,
+): [number, number] {
+  const centroidOfPts = (pts: Array<[number, number]>): [number, number] | null => {
+    if (!pts.length) return null;
+    const n = pts.length;
+    return [pts.reduce((s, p) => s + p[0], 0) / n, pts.reduce((s, p) => s + p[1], 0) / n];
+  };
+  const itemById = new Map(state.items.map((it) => [it.id, it]));
+  const lineById = new Map(state.lines.map((l) => [l.id, l]));
+  const pts: Array<[number, number]> = [];
+  for (const id of phase.itemIds) {
+    const it = itemById.get(id);
+    if (it) { pts.push([it.x, it.y]); continue; }
+    const c = centroidOfPts(lineById.get(id)?.points ?? []);
+    if (c) pts.push(c);
+  }
+  const built = centroidOfPts(pts);
+  if (built) return built;
+  const ring = refLayers.boundary;
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+  const anchor = (part: number, fallback: number): [number, number] => ring.length
+    ? [Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * part,
+      Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * part]
+    : [fallback, fallback];
+  if (phase.key === 'setout') return refLayers.driveway[0] ?? anchor(0.28, 0.4);
+  return centroidOfPts(refLayers.house) ?? anchor(0.72, 0.6);
+}

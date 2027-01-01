@@ -155,15 +155,23 @@ test('Preview map chooses a starting sheet without reviving the retired compact 
     'a starting filter is navigation state, not permission to swap the entire Glossy UI');
 });
 
-test('the left rail reads as one numbered Preview & Export workflow', () => {
+test('the left rail reads as three steps: sheet, style, make the map', () => {
   assert.match(glossy, /className=\{styles\.controlsBackdrop\}/);
-  for (let number = 1; number <= 5; number += 1) {
-    assert.match(glossy, new RegExp(`WorkflowHeading number=\\{${number}\\}`));
-  }
-  // The tester-only engine/style steps disappear for ordinary accounts.
-  assert.match(glossy, /WorkflowHeading number=\{aiRenderOn \? 6 : 4\}/);
+  const at = (title: string) => glossy.search(new RegExp(`<WorkflowHeading number=\\{[^}]+\\} title=${title}`));
+  const [sheet, style, make] = ["\\{t\\('designGlossyPlanSet'\\)\\}", "\\{t\\('designGlossyStyle'\\)\\}", '"Make the map"'].map(at);
+  assert.ok(sheet > 0 && style > sheet && make > style, 'the steps keep their order');
+  assert.equal(glossy.split('<WorkflowHeading ').length - 1, 3,
+    'a fourth step belongs in More options: the page had grown to six');
   assert.match(css, /\.controlsBackdrop \{[\s\S]*?grid-row: 2 \/ span 2;/,
     'settings and finish controls should sit on one visual panel rather than swapped cards');
+});
+
+// Rory, 1 January 2027: remove the proposed-area checkboxes, with no replacement panel.
+test('export offers no layer or proposed-area checkboxes', () => {
+  const flight = readFileSync(new URL('../components/design/FlightGuide.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(flight, /Leave proposed areas|\bomit\b|type="checkbox"[^>]*zone/i);
+  assert.doesNotMatch(glossy, /Leave proposed areas|omit:/);
+  assert.match(flight, /prepare\(\{ photo: selected, allSheets \}\)/, 'the aligned photo choice stays');
 });
 
 test('saved-map rail stays thumbnail-only and the centre loads at most one full image', () => {
@@ -384,25 +392,19 @@ test('enlarging a finished map keeps its original image and lets a reader pan wi
   } finally { act(() => view.unmount()); }
 });
 
-test('finish choices appear before advanced options and their longer explanation', () => {
+test('the two ways to make a map come before the closed More options panel', () => {
   const actionsStart = glossy.indexOf('className={compact ? undefined : styles.actionsRail}');
   const savedRailStart = glossy.indexOf('<aside className={styles.savedRail}', actionsStart);
   assert.ok(actionsStart > 0 && savedRailStart > actionsStart, 'action rail boundaries moved');
   const actions = glossy.slice(actionsStart, savedRailStart);
-  const finish = actions.indexOf("t('designGlossyFinishHeading')");
-  const explanation = actions.indexOf("t('designGlossyHowFinishesWork')");
-  const more = actions.indexOf("t('designGlossyMoreOptions')");
-
-  assert.ok(finish >= 0 && explanation > finish && more >= 0,
-    'finish controls and their collapsed explanation must remain in the primary action rail');
-  assert.match(actions, /WorkflowHeading number=\{5\}[\s\S]*?enginePicker[\s\S]*?qualityPicker[\s\S]*?WorkflowHeading number=\{aiRenderOn \? 6 : 4\}[\s\S]*?designGlossyFinishHeading/,
-    'engine and quality are step 5; the paid/free finish decision follows as step 6');
-  assert.match(actions, /order: 1,[\s\S]*?WorkflowHeading number=\{aiRenderOn \? 6 : 4\}[\s\S]*?order: 2,[\s\S]*?designGlossyHowFinishesWork/,
-    'the numbered finish choice and its disclosure must lead the action rail');
-  assert.match(actions, /order: 3,[\s\S]*?designGlossyMoreOptions/,
-    'advanced controls must visually follow the primary finish controls');
-  assert.doesNotMatch(actions.slice(0, finish), /designGlossyFinishHelp/,
-    'the long finish explanation must stay collapsed until after the finish choice');
+  // Flex order, not source order, decides what the farmer meets first.
+  assert.match(actions, /id="map-more-options" style=\{\{ order: 2,/);
+  assert.match(actions, /<div style=\{\{ order: 1,[\s\S]*?title="Make the map"[\s\S]*?runExactStep[\s\S]*?openPagePreview\(\)/);
+  assert.match(glossy, /const \[moreOpen, setMoreOpen\] = useState\(false\)/, 'the panel starts closed');
+  const more = actions.slice(actions.indexOf('id="map-more-options"'), actions.indexOf('<div style={{ order: 1,'));
+  for (const kept of ['{exactChoices}', 'Background', 'Print quality', 'Plant labels', 'enginePicker', 'qualityPicker',
+    'AI viewpoint', '<FlightGuide', 'Prepare exact sheets for ChatGPT', 'generateAllViaQueue', 'generateAllSheets',
+    'designGlossyHowFinishesWork']) assert.ok(more.includes(kept), `${kept} must still be reachable`);
 });
 
 test('every offered finish has its own decodable-format garden sample before a farmer spends a credit', () => {

@@ -47,7 +47,8 @@ type Approval = {
     revisionNumber?: number;
     estimateMicros: number;
     ceilingMicros: number;
-    guide?: {features:string[]};
+    /** Absent on previews made before every sheet had its own guide. */
+    guides?: { key: string; features: string[] }[];
     sheets: { key: string }[];
   };
 };
@@ -321,6 +322,8 @@ export default function Review() {
   const view = user && data?.uid === user.uid ? data : undefined;
   const a = view?.approval;
   const q = a?.quote;
+  const guides = q?.guides ?? [];
+  const ready = !!q && q.sheets.every(({ key }) => guides.some((g) => g.key === key));
   const m = view?.maps?.[0];
   return (
     <main className={styles.root}>
@@ -346,7 +349,10 @@ export default function Review() {
             {q.siteId} · {q.revisionNumber != null ? 'R' + q.revisionNumber + ' · ' : ''}
             {q.designRevision.slice(0, 12)}
           </p>
-          <p>Inspect the exact sheets before approving</p>
+          <p>
+            Choose each sheet before approving. The illustrator receives its construction guide and feature
+            list. The exact plan stays separate for comparison.
+          </p>
           <div className={styles.controls}>
             {q.sheets.map(({ key }) => (
               <button
@@ -358,7 +364,7 @@ export default function Review() {
                   setProof(undefined);
                   try {
                     const result = await request('map-proof', { id: view?.batch, key });
-                    if (key === 'all' && q.guide && !result.guide) throw Error('Missing guide.');
+                    if (!result.guide) throw Error('Missing guide.');
                     setProof({ digest: a.digest, key, image: result.image, guide:result.guide });
                   } catch {
                     setError('This sheet could not be verified. Reload the page before approving.');
@@ -371,19 +377,17 @@ export default function Review() {
               </button>
             ))}
           </div>
-          {q.guide && (
-            <>
-              <p>Whole design uses a marked aerial and the feature list below. The exact plan stays separate for comparison. Choose all to inspect both images.</p>
-              <details><summary>Features shared with the illustrator</summary>
-                <ul style={{overflowWrap:'anywhere'}}>{q.guide.features.map((feature,i)=><li key={i}>{feature}</li>)}</ul>
-              </details>
-            </>
-          )}
           {proof?.digest === a.digest && proof.guide && (
             <>
               <h3>Guide sent to the illustrator</h3>
-              <img alt="Aerial with temporary outlines" src={proof.guide}
+              <img alt={'Construction guide · ' + proof.key} src={proof.guide}
                 style={{display:'block',width:'100%',maxWidth:960,height:'auto'}} />
+              <details>
+                <summary>Features shared with the illustrator</summary>
+                <ul style={{overflowWrap:'anywhere'}}>
+                  {guides.find((g) => g.key === proof.key)?.features.map((feature, i) => <li key={i}>{feature}</li>)}
+                </ul>
+              </details>
               <h3>Exact Studio plan for comparison</h3>
             </>
           )}
@@ -414,13 +418,15 @@ export default function Review() {
           </p>
           <p>
             AI will draw each full page including the legend. Check it against the separate exact plan.
-            Approval lets this connection send the selected {q.guide ? 'guide, feature list and any other selected sheets' : 'exact sheets'}, including imagery and labels, to the named
+            Approval lets this connection send the selected guides and feature lists, including imagery and labels, to the named
             provider once. A failed result can still cost money. No automatic retries.
           </p>
           {a.approved ? (
             <strong>
               {a.submitted ? 'Batch submitted' : 'Approved. Return to ChatGPT to submit this batch.'}
             </strong>
+          ) : !ready ? (
+            <strong>This preview is out of date. Ask ChatGPT for a new one. Nothing was charged.</strong>
           ) : (
             <button
               disabled={busy || Boolean(error)}

@@ -33,7 +33,9 @@ const i18n =
 test('all top-down purchases review a complete page before one explicit paid action', () => {
   const ui = glossy.slice(glossy.indexOf('const visibleResultImage ='));
   assert.doesNotMatch(ui, /runLockedPolishFlow\(|generateLegacyBatch\(|fullTreatmentVisible/);
-  assert.equal((ui.match(/setPageReview\('one'\)/g) ?? []).length, 2);
+  // One way in. The header and the picture each used to carry a second button for the same review.
+  assert.equal((ui.match(/setPageReview\('one'\)/g) ?? []).length, 1);
+  assert.equal((ui.match(/openPagePreview\(\)/g) ?? []).length, 1);
   assert.match(glossy, /const generateAllViaQueue = \(\) => setPageReview\('batch'\)/);
   const review = readFileSync(new URL('../components/design/AiPageReview.tsx', import.meta.url), 'utf8');
   assert.match(review, /Preview exact reference · free/);
@@ -153,7 +155,7 @@ test('legend keeps a group together unless doing so clips its entries', () => {
 
 test('both workers accept whole AI pages and reject masks, corrections and geometry locking', () => {
   for (const engine of ['openai','gemini']) {
-    const sheet = aiPageSpec('water','Water','reference','ink','paper',['Gate']);
+    const sheet = aiPageSpec('water','Water','reference','guide','ink','paper',['Gate']);
     const check = (s:object) => workerRenderJobContractError({uid:'u',siteId:'a',engine,style:'ink',sheets:[s]});
     assert.equal(check(sheet),null);
     assert.match(sheet.prompt,/legend/);

@@ -58,30 +58,41 @@ export type SheetElementNaming = 'individual' | 'grouped';
  * obligation to give that element family a legend row. */
 export const EXACT_FULL_STRENGTH_ALPHA = 1;
 export const EXACT_CONTEXT_ALPHA = {
-  // The zone bands are the whole subject of sheet 03 and they are translucent themselves, so the
-  // element ghosts underneath stay very quiet or the sheet becomes two competing layers.
-  zones: 0.2,
   water: 0.72,
-  /**
-   * Raised from 0.24. Rory, on sheet 07: "plantings trees are barely visible again … maybe make
-   * the plants and other elements not translucent."
-   *
-   * He is right, and the old number was hard to defend beside its neighbours: the water sheet
-   * showed the same kind of orientation context at 0.72 while structures showed it at 0.24, for
-   * the same job. At 0.24 over a muted aerial a tree canopy is a smudge — it fails even as
-   * context, because context you cannot see does not orient anyone.
-   *
-   * NOT raised to 1, deliberately, and the constant above says why: full strength carries the
-   * obligation of a legend row, and a legend listing every tree on the structures sheet would be
-   * claiming them as this sheet's content when the sheet is about the compost bay and the path.
-   * 0.55 is plainly visible and just as plainly subordinate to the full-strength marks beside it.
-   */
-  structures: 0.55,
   implementation: 0.88,
 } as const;
 
 /** Main-map access track spelling shared by the AI content list and the exact masterplan legend. */
-export const EXACT_DRIVEWAY_LEGEND_TEXT = 'Tarred driveway';
+// A trace tells us where the track runs, not which surface the grower used.
+export const EXACT_DRIVEWAY_LEGEND_TEXT = 'Driveway';
+
+// The generic circular marker is also used for groundcovers and mixed
+// underplanting. Its shape alone cannot justify an excavation instruction.
+export function needsTreePitReview(item: { defId: string; status?: ElementStatus }) {
+  const def = ELEMENTS_BY_ID[item.defId];
+  return statusOf(item) === 'proposed' && item.defId.startsWith('tree_') &&
+    item.defId !== 'tree_other' && def?.category === 'growing' && def.shape === 'circle';
+}
+
+/** Proposed trees with no basin of their own already placed. Sheet 05, its key and the AI guide
+ * must derive the same pits; none of them is written back into the design. */
+export function possibleTreePits(
+  state: Pick<DesignCanvasState, 'items'>,
+  frame: { imgW: number; imgH: number; mPerPx: number },
+): DesignCanvasState['items'] {
+  const basinDef = ELEMENTS_BY_ID.tree_basin;
+  if (!basinDef) return [];
+  const pxPerM = 1 / frame.mPerPx;
+  const placed = state.items.filter((item) => item.defId === 'tree_basin');
+  return state.items.filter((item) => {
+    if (!needsTreePitReview(item)) return false;
+    return !placed.some((basin) => {
+      const dx = (basin.x - item.x) * frame.imgW;
+      const dy = (basin.y - item.y) * frame.imgH;
+      return Math.hypot(dx, dy) < Math.max(6, basinDef.wM * pxPerM * 0.75);
+    });
+  });
+}
 
 /**
  * One naming rule for both on-map callouts and legend inventory.
@@ -99,10 +110,9 @@ export function exactSheetElementRegister(
   sheet: ExactPlanSheetKey,
 ): ExactElementRegister {
   if (sheet === 'base' || sheet === 'sector') return 'absent';
-  if (sheet === 'zones' || sheet === 'implementation') return 'context';
+  if (sheet === 'implementation') return 'context';
   if (sheet === 'all' || itemInFilter(def.category, sheet, def.id)) return 'content';
   if (sheet === 'water' && isContextElement(def, sheet)) return 'context';
-  if (sheet === 'structures' && itemInFilter(def.category, 'planting', def.id)) return 'context';
   return 'absent';
 }
 
@@ -110,7 +120,7 @@ export function exactSheetElementRegister(
  * The same three-state register elements have, for LINES.
  *
  * WHY LINES NEEDED ONE. Elements could already be 'content' on their own sheet and 'context' on a
- * neighbouring one — that is how planting shows up as quiet ghosts under the Structures sheet.
+ * neighbouring one — for example the receiving bed at the end of an irrigation line.
  * Lines only ever had a boolean: lineInFilter says yes or no, and a swale that is not 'yes' on the
  * Water sheet is simply not drawn there.
  *
@@ -132,7 +142,7 @@ export function exactSheetElementRegister(
  */
 export function exactSheetLineRegister(kind: string, sheet: ExactPlanSheetKey): ExactElementRegister {
   if (sheet === 'base' || sheet === 'sector') return 'absent';
-  if (sheet === 'zones' || sheet === 'implementation') return 'context';
+  if (sheet === 'implementation') return 'context';
   if (sheet === 'all' || lineInFilter(kind, sheet)) return 'content';
   // A swale is the destination of the Water sheet's own overland-flow arrows. Shown as the
   // earthwork it is (see drawSwaleCrossSection) and never as another blue plumbing line, which is
@@ -182,7 +192,7 @@ export const INTEGRATED_LEGEND_FAMILIES: ReadonlyArray<{
       && !(def.category === 'growing' && def.shape === 'circle'),
   },
   {
-    text: 'Orchard & support trees', swatch: '#426044', section: 'PLANTING',
+    text: 'Orchard & support plants', swatch: '#426044', section: 'PLANTING',
     matches: (def) => def.category === 'growing' && def.shape === 'circle',
   },
   {
@@ -215,6 +225,7 @@ export interface ExactElementLegendGroup {
 }
 
 export interface ExactLineLegendGroup {
+  status?: ElementStatus;
   text: string;
   count: number;
   lineKind?: LineShape['kind'];
@@ -312,10 +323,22 @@ export function exactSheetLineLegendGroups(
     || sheet === 'implementation'
   ) return [];
 
+  // Counting a planned enclosure alongside recorded runs reads as a longer
+  // existing perimeter. The prompt and printed key must distinguish the two.
+  const fenceGroups = (): ExactLineLegendGroup[] => {
+    const existing = recordedFences(state).length;
+    const proposed = state.lines.filter(l => l.kind === 'fence' && l.points.length >= 2 && statusOf(l) === 'proposed').length;
+    const rows: ExactLineLegendGroup[] = [];
+    if (existing) rows.push({ text: 'Existing fence', status: 'existing', count: existing, lineKind: 'fence' });
+    if (proposed) rows.push({ text: 'Proposed fence', status: 'proposed', count: proposed, lineKind: 'fence' });
+    return rows;
+  };
+
   if (sheet === 'all') {
     const groups: ExactLineLegendGroup[] = [];
     // Each line symbol needs its own key, even on the summary sheet.
     for (const [kind, text] of [['path','Path'], ['bedpath','Bed path'], ['fence','Fence'], ['windbreak','Windbreak']] as const) {
+      if (kind === 'fence') { groups.push(...fenceGroups()); continue; }
       const count = state.lines.filter(line => line.kind === kind && line.points.length >= 2).length;
       if (count) groups.push({ text, count, lineKind: kind });
     }
@@ -337,6 +360,7 @@ export function exactSheetLineLegendGroups(
     // earthwork measurement a farmer needs while reading the runoff sheet. List that one
     // context mark without assigning the swale's Design Studio ownership away from Earthworks.
     if (!lineInFilter(kind, sheet) && !(sheet === 'water' && kind === 'swale')) continue;
+    if (kind === 'fence') { groups.push(...fenceGroups()); continue; }
     const lines = state.lines.filter((line) => line.kind === kind && line.points.length >= 2);
     if (!lines.length) continue;
     const text = sheet === 'earthworks'

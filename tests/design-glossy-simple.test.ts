@@ -35,17 +35,23 @@ function paidButtonCondition(message: string): string {
   return conditions.join(' && ');
 }
 
+// Background, print quality, plant labels, engine and viewpoint share one closed panel. The panel
+// carries the Simple gate, so one check covers every control inside it.
+function moreOptions(): string {
+  const start = GLOSSY.indexOf('{!compact && !simple && (\n        <div id="map-more-options"');
+  const end = GLOSSY.indexOf("{t('designGlossyHowFinishesWork')}", start);
+  assert.ok(start > 0 && end > start, 'More options must exist behind !simple');
+  return GLOSSY.slice(start, end);
+}
+
 // Whole now has a grouped legend, so an extra sheet-naming guard is legitimate. Execute the
 // real heading's enclosing condition instead of pinning the old two-clause source spelling.
 function plantLabelCondition(source: string): string {
   const tree = ts.createSourceFile('DesignGlossy.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  let heading: ts.JsxSelfClosingElement | undefined;
+  let heading: ts.JsxElement | undefined;
   function visit(node: ts.Node) {
-    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(tree) === 'WorkflowHeading'
-      && node.attributes.properties.some(attribute => ts.isJsxAttribute(attribute)
-        && attribute.name.getText(tree) === 'title'
-        && attribute.initializer && ts.isStringLiteral(attribute.initializer)
-        && attribute.initializer.text === 'Plant labels')) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(tree) === 'OptionHeading'
+      && node.children.map((child) => child.getText(tree)).join('').trim() === 'Plant labels') {
       assert.equal(heading, undefined, 'the plant-label chooser has one heading');
       heading = node;
     }
@@ -63,23 +69,16 @@ function plantLabelCondition(source: string): string {
 }
 
 function assertPlantLabelVisibility(condition: string) {
-  const visible = new Function('sheetHasPlantCodes', 'filter', 'simple', 'sheetElementNaming',
+  const visible = new Function('sheetHasPlantCodes', 'filter', 'sheetElementNaming',
     `return Boolean(${condition});`) as (
-      hasPlants: boolean, sheet: ExactPlanSheetKey, simple: boolean,
-      naming: typeof sheetElementNaming,
+      hasPlants: boolean, sheet: ExactPlanSheetKey, naming: typeof sheetElementNaming,
     ) => boolean;
-  for (const filter of ['planting', 'all'] as const) {
-    for (const hasPlants of [true, false]) {
-      assert.equal(visible(hasPlants, filter, true, sheetElementNaming), false,
-        'Simple must hide plant-label controls on both Planting and Whole');
-    }
-  }
-  assert.equal(visible(true, 'planting', false, sheetElementNaming), true,
+  assert.equal(visible(true, 'planting', sheetElementNaming), true,
     'All tools must retain the individual Planting label chooser');
-  assert.equal(visible(false, 'planting', false, sheetElementNaming), false,
+  assert.equal(visible(false, 'planting', sheetElementNaming), false,
     'an empty sheet must not offer plant-label controls');
-  assert.equal(visible(true, 'all', false, sheetElementNaming), false,
-    'Whole uses its grouped legend rather than individual label controls');
+  assert.equal(visible(true, 'all', sheetElementNaming), false,
+    'Whole uses its grouped legend');
 }
 
 test('DesignGlossy computes simple from useAppLevel(), called unconditionally', () => {
@@ -91,41 +90,31 @@ test('DesignGlossy computes simple from useAppLevel(), called unconditionally', 
   );
 });
 
-test('Simple hides the header context strip and the saved-maps icon button, keeps Export & Share', () => {
-  assert.match(
-    GLOSSY,
-    /\{!simple && \(\s*\n\s*<div className=\{styles\.contextStrip\}/,
-    'the context strip must not render in Simple',
-  );
-  assert.match(
-    GLOSSY,
-    /\{!simple && \(\s*\n\s*<button\s*\n\s*type="button"\s*\n\s*className=\{styles\.iconButton\}/,
-    'the header saved-maps icon button must not render in Simple',
-  );
-  assert.match(
-    GLOSSY,
-    /<Upload size=\{16\} \/> \{t\('designGlossyExportShare'\)\}/,
-    'the header Export & Share button must still exist for every mode',
-  );
+// Rory, 1 January 2027: "please simplify the export map gemerator ai generator page". The header
+// repeated the sheet, the style and the AI button that the numbered steps already hold.
+test('the header keeps Export & Share and repeats nothing from the steps', () => {
+  const header = GLOSSY.slice(GLOSSY.indexOf('<header className={styles.workspaceHeader}>'), GLOSSY.indexOf('</header>'));
+  assert.match(header, /<Upload size=\{16\} \/> \{t\('designGlossyExportShare'\)\}/,
+    'the header Export & Share button must still exist for every mode');
+  assert.doesNotMatch(header, /contextStrip|AI map generator|designGlossyOpenSaved/);
 });
 
-test('Simple hides Underlay and the Quality chooser', () => {
-  assert.match(
-    GLOSSY,
-    /\{!simple && \(\s*\n\s*<>\s*\n\s*<WorkflowHeading number=\{2\} title="Underlay" \/>/,
-    'the Underlay heading + pills must not render in Simple',
-  );
-  assert.match(GLOSSY, /Quality\s*\n\s*<\/span>/, 'the Quality chooser label must still exist for All tools');
+test('Simple hides Background and Print quality, which All tools keeps in More options', () => {
+  const more = moreOptions();
+  for (const heading of ['Background', 'Print quality']) {
+    assert.equal(GLOSSY.split(`<OptionHeading>${heading}</OptionHeading>`).length, 2, `${heading} appears once`);
+    assert.ok(more.includes(`<OptionHeading>${heading}</OptionHeading>`), `${heading} must sit in More options`);
+  }
 });
 
 test('Simple hides plant labels while All tools keeps the Planting chooser and Whole grouping', () => {
+  assert.ok(moreOptions().includes('<OptionHeading>Plant labels</OptionHeading>'),
+    'the chooser must inherit the Simple gate of More options');
   assertPlantLabelVisibility(plantLabelCondition(GLOSSY));
 });
 
-test('plant-label coverage rejects exposed Simple controls, hidden Planting controls and missing sheet guards', () => {
+test('plant-label coverage rejects hidden Planting controls and missing sheet guards', () => {
   const condition = plantLabelCondition(GLOSSY);
-  assert.throws(() => assertPlantLabelVisibility(condition.replace('!simple', 'true')),
-    /Simple must hide/);
   assert.throws(() => assertPlantLabelVisibility(`(${condition}) && false`),
     /All tools must retain/);
   assert.throws(() => assertPlantLabelVisibility(condition.replace('sheetHasPlantCodes', 'true')),
@@ -137,22 +126,16 @@ test('plant-label coverage rejects exposed Simple controls, hidden Planting cont
 test('Simple hides the style-pack picker and "More style packs"', () => {
   assert.match(
     GLOSSY,
-    /\{aiLayerMode && !simple && \(\s*\n\s*<>\s*\n\s*<WorkflowHeading number=\{4\} title=\{t\('designGlossyStyle'\)\} \/>/,
+    /\{aiLayerMode && !simple && \(\s*\n\s*<>\s*\n\s*<WorkflowHeading number=\{2\} title=\{t\('designGlossyStyle'\)\} \/>/,
     'the Style heading + style cards must not render in Simple',
   );
   assert.match(GLOSSY, /\{t\('designGlossyMoreStyles'\)\}/, '"More style packs" must still exist for All tools');
 });
 
 test('Simple hides the paid AI finish buttons, the AI engine/quality controls and "More options"', () => {
-  assert.match(
-    GLOSSY,
-    /\{!simple && \(\s*\n\s*<>\s*\n\s*\{aiRenderOn && selectedSheet && <WorkflowHeading number=\{5\}/,
-    'the Engine & Quality heading must require !simple',
-  );
-  assert.match(
-    GLOSSY,
+  assert.match(moreOptions(),
     /\{aiRenderOn && selectedSheet && enginePicker\}\s*\n\s*\{aiRenderOn && selectedSheet && qualityPicker\}/,
-    'the engine and quality pickers must both live inside the !simple wrapper',
+    'the engine and quality pickers must both live inside More options',
   );
   // The old hidden full-treatment purchase must no longer be reachable.
   assert.doesNotMatch(GLOSSY, /onClick=\{\(\) => runLockedPolishFlow/);
@@ -171,24 +154,17 @@ test('Simple hides the paid AI finish buttons, the AI engine/quality controls an
     assert.equal(withoutSimpleGate(true, true, 'top-down', true), true,
       'removing the Simple gate must expose the button, so the check above would catch it');
   }
-  assert.match(
-    GLOSSY,
-    /\{!compact && !simple && \(\s*\n\s*<div style=\{\{ order: 3,/,
-    '"More options" (Style all sheets / generate-all) must not render in Simple',
-  );
+  assert.match(moreOptions(), /generateAllSheets/, 'the whole-set actions sit in More options');
 });
 
-test('Simple hides the "About your map" disclosure and the engine/analysis footnotes', () => {
-  assert.match(
-    GLOSSY,
-    /\{selectedSheet && !simple && \(\s*\n\s*<details[\s\S]{0,350}designGlossyHowFinishesWork/,
-    'the "About your map" (How finishes work) disclosure must not render in Simple',
-  );
-  assert.match(
-    GLOSSY,
-    /\{!simple && \(\s*\n\s*<div style=\{\{ order: 4, fontSize: 11, opacity: 0\.6 \}\}>/,
-    'the engine/analysis footnote must not render in Simple',
-  );
+// Moving a cost setting out of sight would be a worse page, not a simpler one.
+test('All tools shows the background, engine and quality beside the button they affect', () => {
+  const step = GLOSSY.slice(GLOSSY.indexOf('title="Make the map"'), GLOSSY.indexOf('onClick={runExactStep}'));
+  assert.match(step, /\{selectedSheet && !simple && \([\s\S]*?currentSettings[\s\S]*?setMoreOpen\(true\)/,
+    'the summary must be shown and must open the panel that changes it');
+  const summary = GLOSSY.slice(GLOSSY.indexOf('const currentSettings = ['), GLOSSY.indexOf("].join(' · ');"));
+  assert.match(summary, /UNDERLAY_LABEL\[underlay\]/);
+  assert.match(summary, /aiRenderOn \? \[selectedEngineLabel[\s\S]*?quality/);
 });
 
 test('Simple always shows this sheet — the "This sheet / All sheets" tabs do not render', () => {
@@ -204,22 +180,23 @@ test('Simple always shows this sheet — the "This sheet / All sheets" tabs do n
   );
 });
 
-test('Simple hides the right rail\'s site picker and the whole Export summary, keeps the saved-maps list', () => {
+test('Simple hides the right rail\'s site picker and keeps the saved-maps list', () => {
   assert.match(
     GLOSSY,
     /\{!simple && \(\s*\n\s*<label className=\{styles\.sitePicker\}>/,
     'the saved-maps rail site picker must not render in Simple',
   );
-  assert.match(
-    GLOSSY,
-    /\{!simple && \(\s*\n\s*<section className=\{styles\.railSection\}>\s*\n\s*<div className=\{styles\.railHeader\}>\s*\n\s*<h2>\{t\('designGlossyExportSummary'\)\}<\/h2>/,
-    'the Export summary rail section must not render in Simple',
-  );
   assert.doesNotMatch(
     GLOSSY,
     /\{!simple && \([^)]*savedRailItems\.map/,
-    'the Saved maps list itself must stay visible in Simple, only its site picker and the Export summary hide',
+    'the Saved maps list itself must stay visible in Simple',
   );
+});
+
+test('the exact finish choices stay beside the sheet in Simple and move to More options otherwise', () => {
+  assert.match(GLOSSY, /\{simple && <div className=\{styles\.exactChoices\}>\{exactChoices\}<\/div>\}/);
+  assert.ok(moreOptions().includes('{exactChoices}'));
+  assert.equal(GLOSSY.split('{exactChoices}').length, 3, 'nowhere else');
 });
 
 test('the Design Map action, sheet picker, Download and Export & Share are not gated on simple', () => {
@@ -232,15 +209,11 @@ test('the Design Map action, sheet picker, Download and Export & Share are not g
   assert.match(GLOSSY, /onClick=\{handleStageDownload\}/, 'the Download action must exist for every mode');
 });
 
-test('the Finish heading renumbers to 2 in Simple, with no gap', () => {
-  assert.match(
-    GLOSSY,
-    /\{selectedSheet && !simple && <WorkflowHeading number=\{aiRenderOn \? 6 : 4\} title=\{t\('designGlossyFinishHeading'\)\} \/>\}/,
-    'the All-tools Finish heading numbering (5/6 or 4) must be unchanged',
-  );
-  assert.match(
-    GLOSSY,
-    /\{selectedSheet && simple && <WorkflowHeading number=\{2\} title=\{t\('designGlossyFinishHeading'\)\} \/>\}/,
-    'Simple must show its own Finish heading numbered 2 (1 = sheet picker, 2 = finish), with no gap',
-  );
+test('the last step is numbered with no gap: 3 after Style, otherwise 2', () => {
+  const number = /\{selectedSheet && <WorkflowHeading number=\{([^}]+)\} title="Make the map" \/>\}/.exec(GLOSSY);
+  assert.ok(number, 'the last step needs its heading');
+  const step = new Function('aiLayerMode', 'simple', `return ${number[1]};`);
+  assert.equal(step(true, false), 3);
+  assert.equal(step(true, true), 2, 'Simple has no Style step');
+  assert.equal(step(false, false), 2, 'an account without AI maps has no Style step');
 });

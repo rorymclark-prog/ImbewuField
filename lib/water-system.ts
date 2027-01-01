@@ -28,6 +28,9 @@ import {
   WATER_SHEET_ROOF_RUNOFF_COEFFICIENT,
   roofHarvestLitres,
 } from '@/lib/roof-runoff';
+import { BED_DEF_IDS } from '@/lib/design-bed-footprint';
+import { interceptFlowArrows, overlandFlowArrows, type FlowArrow } from '@/lib/overland-flow';
+import type { SectorSite } from '@/lib/sector';
 import { computeTankSizing } from '@/lib/tank-sizing';
 import { numberLabel } from '@/lib/format-figures';
 
@@ -858,4 +861,49 @@ export function deriveWaterSystem(
   notes.push('Confirm pipe sizes, greywater source and levels on site.');
 
   return { runs, nodes, notes, storageNotes, storageFacts };
+}
+
+/** Standing advice printed under every water budget, on the exact sheet and on the AI page. */
+export const WATER_REFERENCE_NOTES = 'Use plant-compatible cleaning products. Keep greywater below mulch and off edible leaves. Confirm pipe sizes, soil infiltration and local requirements on site.';
+
+// The same indicative ground-flow field belongs on both finishes and in the AI guide. Its
+// interceptors are the saved swales and bed footprints, so the arrows stop where the plan says
+// water spreads.
+export function waterTerrainFlowArrows(
+  state: Pick<DesignCanvasState, 'items' | 'lines' | 'zones'>,
+  frame: Pick<CanvasFrame, 'imgW' | 'imgH' | 'mPerPx'>,
+  refLayers: { boundary: Array<[number, number]> },
+  site: Pick<SectorSite, 'elevation'> | null | undefined,
+): FlowArrow[] {
+  return interceptFlowArrows(
+    overlandFlowArrows({
+      boundary: refLayers.boundary,
+      aspectDeg: site?.elevation?.aspectDeg ?? Number.NaN,
+      slopeDeg: site?.elevation?.slopeDeg ?? Number.NaN,
+      directionConfidence: site?.elevation?.directionConfidence,
+    }),
+    // Everything whose JOB is stopping runoff, in the arrows' own normalised space. Bed
+    // footprints convert metres to normalised through the frame; a rotated bed keeps its
+    // rotation so the arrow is cut at the bed's true edge, not its bounding box.
+    {
+      polylines: state.lines
+        .filter((line) => line.kind === 'swale' && line.points.length >= 2)
+        .map((line) => line.points),
+      rects: state.items
+        .filter((it) => (BED_DEF_IDS as readonly string[]).includes(it.defId))
+        .map((it) => {
+          const def = ELEMENTS_BY_ID[it.defId];
+          return {
+            cx: it.x,
+            cy: it.y,
+            w: (it.wM ?? def?.wM ?? 1) / (frame.imgW * frame.mPerPx),
+            h: (it.hM ?? def?.hM ?? 1) / (frame.imgH * frame.mPerPx),
+            rotDeg: it.rot ?? 0,
+          };
+        }),
+      rings: state.zones
+        .filter((z) => z.feature === 'staple_garden' && z.points.length >= 3)
+        .map((z) => z.points),
+    },
+  );
 }

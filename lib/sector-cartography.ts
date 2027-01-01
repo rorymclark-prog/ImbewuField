@@ -147,6 +147,19 @@ export function presentSectorCartography(model: SectorModel): SectorPresentation
   return result;
 }
 
+/** Key wording for one sector, shared by the exact sheet and the AI guide. A regional pattern must
+ * say so in its own words, because the AI page does not carry the exact sheet's footnote mark. */
+export function sectorKeyText(key: string, from: string): string {
+  switch (key) {
+    case 'wind:summer_cooling': return `Regional summer cooling wind — ${from}`;
+    case 'wind:cold_front': return `Regional cold front — driving rain — ${from}`;
+    case 'wind:berg': return `Regional berg wind — ${from}`;
+    case 'fire': return `Regional fire approach (${from})`;
+    case 'driveway': return `Driveway access — dust & noise — ${from}`;
+    default: throw Error('No sector key wording for ' + key);
+  }
+}
+
 /**
  * The two seasonal paths share one centre, so their radius is part of the message rather than
  * decoration: the lower, shorter winter path belongs INSIDE the high summer path. Keeping this

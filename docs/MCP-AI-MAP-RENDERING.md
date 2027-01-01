@@ -15,6 +15,17 @@ The pack records the source image digest, frozen Studio scene revision, view,
 style and each sheet digest. It does not update the drawing. A prepared set
 survives later edits. It is not a request to render the newest revision.
 
+Each of the nine sheets also gets its own construction guide, built by
+`lib/ai-render/illustration-guide.ts` from the same frozen scene. It holds bare
+outlines, positions, codes and a compact feature list that matches the exact
+sheet's key. The provider receives the guide and the list. It never receives
+the finished technical sheet, because models traced its lettering and symbols.
+Both files are checked by digest when the set is saved, previewed and sent.
+Sets prepared before 1 January 2027 hold a guide for the whole design only.
+Their other sheets are refused before any charge and must be prepared again.
+A new set follows the current saved design, so an area left out of an older
+set comes back unless the design itself has been corrected.
+
 Use `list_map_packs`, then `preview_map_batch` for one model and tier at a time.
 The signed-in owner reviews a price ceiling at the private approval link.
 A design grant cannot issue that approval. Only then can `submit_map_batch`
@@ -38,7 +49,8 @@ still checked separately. Do not retry an uncertain provider outcome.
 
 ## Private review
 
-For assistant batches the worker verifies a visible redraw and checks storage
+For assistant batches the worker refuses a near copy of either the exact
+sheet or the guide. It also verifies a visible redraw and checks storage
 readback for both the original AI PNG and the exact reference. A changed page
 shape prompts visual review. The private gallery offers `list_finished_maps`
 and `get_finished_map`. Use `downloadUrl` for the whole AI page and `exactUrl`

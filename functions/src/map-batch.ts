@@ -6,12 +6,15 @@ import { fail, hash } from './connector/policy';
 export type Engine = 'openai' | 'gemini';
 export type Tier = 'low' | 'medium' | 'high';
 export type MapInput = { key: string; sha256: string };
+export type SheetGuide = { key: string } & IllustrationGuide;
 export type MapPack = {
   siteId: string;
   designRevision: string;
   imagery: string;
   imageDigest: string | null;
+  /** Sets prepared before every sheet had a guide hold one, for Whole design only. */
   guide?: IllustrationGuide;
+  guides?: SheetGuide[];
   reference?: { sha256: string; width: number; height: number };
   style: string;
   view: 'overhead' | 'oblique';
@@ -47,6 +50,12 @@ export function pricedMapOptions(
       .map(quality => ({engine, quality})));
 }
 
+/** The clean reference the model receives for one sheet. Never fall back to the exact drawing. */
+export function guideFor(pack: Pick<MapPack, 'guide' | 'guides'>, key: string): SheetGuide | undefined {
+  return pack.guides?.find((g) => g.key === key)
+    ?? (key === 'all' && pack.guide ? { key, ...pack.guide } : undefined);
+}
+
 export function quoteMaps(
   pack: MapPack,
   keys: string[],
@@ -69,11 +78,14 @@ export function quoteMaps(
   const jobs: MapInput[][] = [];
   for (let i = 0; i < sheets.length; i += MAX_RENDER_SHEETS_PER_JOB)
     jobs.push(sheets.slice(i, i + MAX_RENDER_SHEETS_PER_JOB));
-  // A Water-only request must never send the whole design inventory.
-  const {guide, ...base} = pack;
+  // A Water-only request must never send the whole design inventory, or buy a
+  // near-copy of the technical drawing because its own guide is missing.
+  const guides = keys.map((key) => guideFor(pack, key) ??
+    fail('The ' + key + ' sheet in this set has no illustration guide. Prepare the sheets again in Studio. No render requested.', 409));
+  const {guide: _single, guides: _every, ...base} = pack;
   return {
     ...base,
-    ...(guide && keys.includes('all') ? {guide} : {}),
+    guides,
     pageContract: PAGE_MARKER,
     sheets,
     jobs,
@@ -100,7 +112,7 @@ export function approvalDigest(uid: string, grantId: string, quote: Quote, expir
       quote.designRevision,
       quote.imageDigest,
       quote.reference && [quote.reference.sha256, quote.reference.width, quote.reference.height],
-      ...(quote.guide ? [['illustrated-plan-v1',quote.guide.sha256,quote.guide.features]] : []),
+      ['illustrated-sheets-v2', quote.guides.map((g) => [g.key, g.sha256, g.features])],
       quote.imagery,
       quote.style,
       quote.view,

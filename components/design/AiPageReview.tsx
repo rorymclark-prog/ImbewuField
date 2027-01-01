@@ -16,7 +16,7 @@ interface Props {
   details: string;
   close(): void;
   prepare(drawing: DesignCanvasState, sheets: string[]): Promise<{
-    pages: { image: string; label: string }[];
+    pages: { image: string; exact: string; label: string }[];
     submit(): Promise<void>;
   }>;
 }
@@ -66,7 +66,7 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
     e.preventDefault(); if (!busy) close();
   }} style={{background:'#fffdf8',color:'#19382b',border:0,borderRadius:18,width:`min(${94 / textScale}vw, 940px)`,maxHeight:`${92 / textScale}dvh`,overflow:'auto',padding:18,boxSizing:'border-box'}}>
     <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',gap:12}}>
-      <h2 id="ai-page-heading" style={{margin:0,fontSize:21}}>{preview ? 'Check the exact reference' : 'AI-generated map'}</h2>
+      <h2 id="ai-page-heading" style={{margin:0,fontSize:21}}>{preview ? 'Check the map before paying' : 'AI-generated map'}</h2>
       <button type="button" style={{...action,flexShrink:0,whiteSpace:'nowrap'}} disabled={!!busy} onClick={close}>Close</button>
     </div>
     <p>{details}</p>
@@ -78,8 +78,11 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
             onChange={()=>setSheets(toggle(sheets,s.no))}/> {s.no} · {s.label}
         </label>)}
       </fieldset>}
-      <p>Check buildings, trees, gates, fences and access. A photo alone does not identify which features still exist.</p>
-      <label style={{display:'block'}}>Include landmarks from a saved base map
+      <p>First see a free preview of what the AI will work from. Nothing is charged until you press Generate.</p>
+      <details style={{margin:'12px 0'}}>
+      <summary style={{cursor:'pointer',minHeight:44,paddingBlock:10,fontWeight:700}}>Add landmarks from a saved base map</summary>
+      <p>Use this when buildings, trees, gates or fences are missing from the current drawing. A photo alone does not identify which features still exist.</p>
+      <label style={{display:'block',marginTop:8}}>Saved base map
         <select style={{display:'block',width:'100%',boxSizing:'border-box',padding:10,marginTop:6}} value={base?.entry.id ?? ''} disabled={!!busy}
           onChange={e => {const id=e.target.value; void run('Checking the saved frame…',()=>load(id));}}>
           <option value="">Current drawing only</option>
@@ -95,16 +98,23 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
           {o.point && <small> · {Math.round(o.point[0]*100)}% across, {Math.round(o.point[1]*100)}% down</small>}
         </label>)}
       </fieldset>}
-      <p>The free preview shows the exact reference. Only the paid Generate button asks AI to redraw the whole page, labels and legend. Check measurements and planting counts on the exact map.</p>
+      </details>
       <button type="button" style={action} disabled={!!busy || !sheets.length} onClick={()=>void run('Drawing the reference…',async()=>{
         setPreview(await prepare(base ? withBaseLandmarks(state,base.drawing,ids) : state,sheets));
       })}>Preview exact reference · free</button>
     </> : <>
       <button type="button" style={action} disabled={!!busy} onClick={()=>setZoom(!zoom)}>{zoom?'Fit page':'Enlarge'}</button>
-      {preview.pages.map(p=><div key={p.label} style={{overflow:'auto',marginTop:10}}>
-        <img src={p.image} alt={p.label} style={{width:zoom?'190%':'100%',maxWidth:'none',display:'block'}}/>
-      </div>)}
-      <p>Check the crop, labels and landmarks. The selected provider will receive these references and draw the complete page. AI can change text, counts and positions.</p>
+      {preview.pages.map(p=><section key={p.label} aria-label={p.label} style={{marginTop:14}}>
+        <h3 style={{margin:0,fontSize:17}}>{p.label}</h3>
+        {([['Construction guide · sent to the AI',p.image],['Exact map · kept separately, not sent',p.exact]] as const).map(([caption,src])=>
+          <figure key={caption} style={{margin:'8px 0 0'}}>
+            <figcaption>{caption}</figcaption>
+            <div style={{overflow:'auto'}}>
+              <img src={src} alt={p.label + ' · ' + caption} style={{width:zoom?'190%':'100%',maxWidth:'none',display:'block'}}/>
+            </div>
+          </figure>)}
+      </section>)}
+      <p>Check the crop, placements and landmarks. The selected provider will receive each guide with a list of its features, and paint the complete page. AI can change text, counts and positions.</p>
       <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
         <button type="button" style={action} disabled={!!busy || submitting.current} onClick={()=>{setPreview(undefined);setError('');}}>Edit selection</button>
         <button type="button" style={{...action,background:'#17452f',color:'white'}} disabled={!!busy || submitting.current} onClick={()=>void run('Submitting…',async()=>{
@@ -170,7 +180,7 @@ export function FlaggedPages({uid,siteId,latest}: {uid:string;siteId:string;late
     {selected && (failed ? <p role="alert">Could not verify these images. Check your connection before reopening the review. No new render started.</p>
       : !images ? <p role="status">Checking both images…</p>
       : <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 340px),1fr))',gap:12}}>
-        <div><h3>Exact reference</h3><img style={{width:'100%'}} alt="Exact plan sent to the model" src={images.exact}/></div>
+        <div><h3>Exact reference</h3><img style={{width:'100%'}} alt="Exact plan kept for comparison" src={images.exact}/></div>
         <div><h3>Flagged AI page · unverified</h3><img style={{width:'100%'}} alt="Rejected illustration for review only" src={images.flagged}/>
           <a download={`unverified-${selected.engine}-${selected.key}.png`} href={images.flagged}>Download unverified PNG</a>
         </div>

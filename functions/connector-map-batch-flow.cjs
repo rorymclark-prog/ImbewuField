@@ -62,8 +62,16 @@ module.exports = async function run({ db, seed, fixture, request, oauth, connect
           );
       return PNG.sync.write(p);
     };
+    const lines = () => {
+      const p = new PNG({ width: 480, height: 320 });
+      for (let y = 0; y < p.height; y++)
+        for (let x = 0; x < p.width; x++)
+          p.data.set(x % 60 < 2 || y % 60 < 2 ? [90, 90, 90, 255] : [255, 255, 255, 255], 4 * (y * p.width + x));
+      return PNG.sync.write(p);
+    };
     const source = make(false),
       output = make(true),
+      guide = lines(),
       bucket = getStorage().bucket();
     const pack = {
       sceneJson: JSON.stringify(scene),
@@ -72,10 +80,13 @@ module.exports = async function run({ db, seed, fixture, request, oauth, connect
       style: 'precision_atlas',
       view: 'overhead',
       sheets: [{ key: 'water', sha256: digest(source) }],
+      guides: [{ key: 'water', sha256: digest(guide), features: ['Key: Tap Point ×1 | 43.9,36.0'] }],
     };
+    // Studio uploads both files first. The set is checked against the stored bytes.
+    await bucket.file('renders/' + uid + '/prepared-' + packId + '/water.png').save(source);
+    await bucket.file('renders/' + uid + '/prepared-' + packId + '/guide-water.png').save(guide);
     const staged = await request('/map-pack', pack, user.idToken);
     assert.equal(staged.res.status, 200);
-    await bucket.file('renders/' + uid + '/prepared-' + packId + '/water.png').save(source);
     assert.equal((await tool(client, 'list_map_packs', { siteId })).packs[0].packId, packId);
     await tool(client, 'list_map_packs', { siteId: fixture.siteB }, true);
     const input = {
@@ -101,9 +112,10 @@ module.exports = async function run({ db, seed, fixture, request, oauth, connect
     assert.deepEqual((await tool(client, 'submit_map_batch', arg)).jobIds, [jobId]);
     const d = await authorisedInput(store, uid, jobId, arg.batchId, 'water');
     assert.deepEqual(d.bytes, source);
+    assert.deepEqual(d.guide, guide);
     await assert.rejects(authorisedInput(store, uid, jobId, arg.batchId, 'water'));
-    await assert.rejects(assembleReviewMap(source, source, 'gemini'));
-    const page = await assembleReviewMap(source, output, 'gemini');
+    await assert.rejects(assembleReviewMap(source, source, 'gemini', guide));
+    const page = await assembleReviewMap(source, output, 'gemini', guide);
     const id = digest(jobId);
     assert.deepEqual(page.page, output);
     assert.deepEqual(page.exact, source);

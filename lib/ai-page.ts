@@ -87,7 +87,8 @@ export function pageExtent(state: Drawing, frame: Pick<StudioFrame,'imgW'|'imgH'
 import { wholePageSettings } from './ai-render/whole-page';
 export { PAGE_MARKER, assertPageContract, pageShapeChanged } from './ai-render/whole-page';
 
-export function aiPageSpec(key: string, label: string, image: string, style: string,
+/** `image` is the exact sheet kept for comparison. `guide` is the only picture the model receives. */
+export function aiPageSpec(key: string, label: string, image: string, guide: string, style: string,
   background: string, features: string[]): RenderSheetSpec {
-  return {key, compositeDataUrl: image, ...wholePageSettings(label, style, background, features, 'overhead', false, key)};
+  return {key, compositeDataUrl: image, guideDataUrl: guide, ...wholePageSettings(label, style, background, features, 'overhead', key)};
 }

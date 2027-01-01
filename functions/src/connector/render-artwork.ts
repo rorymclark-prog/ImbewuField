@@ -1,5 +1,5 @@
 import { AttachmentPreview } from './image-response';
-import { verifyArtwork, rawArtworkPreview } from '../artwork-verification';
+import { verifyArtwork, verifyIllustration, rawArtworkPreview } from '../artwork-verification';
 import { RENDER_SHEET_KEYS } from '../render-job-contract';
 import { fail, identifier } from './policy';
 // The art reader needs only these capabilities, not the connector's auth/tenant
@@ -71,8 +71,10 @@ export async function inspectRenderArtwork<C extends ArtworkContext>(store: Artw
   const source = await read(`${root}/input-${sheetKey}.jpg`);
   const output = await read(`${root}/output-${sheetKey}.png`);
   const mask = sheet.protectMaskPath ? await read(`${root}/mask-${sheetKey}.png`) : undefined;
+  const guide = sheet.guidePath ? await read(`${root}/guide-${sheetKey}.png`) : undefined;
   const details = { jobId, siteId: job.siteId, sheetKey, engine: job.engine ?? null, model: job.model ?? null,
-    designRevision: job.designRevision ?? null, artwork: await verifyArtwork(source, output, job.engine, mask, sheet.resultKind === 'ai-page'),
+    designRevision: job.designRevision ?? null, artwork: guide ? await verifyIllustration(source, guide, output, job.engine)
+      : await verifyArtwork(source, output, job.engine, mask, sheet.resultKind === 'ai-page'),
     finalMapVerified: false, galleryPersistence: 'not-confirmed',
     limits: 'No paid generation. Compares the stored provider PNG to its submitted source; neither cartographic accuracy nor final assembly is certified.' };
   if (!preview) return details;
