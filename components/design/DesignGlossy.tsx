@@ -416,6 +416,7 @@ function drawFencePosts(
   px: (n: number) => number,
   py: (n: number) => number,
   scale: number,
+  status: ElementStatus,
 ): void {
   if (points.length < 2) return;
   const posts: Array<[number, number]> = [[px(points[0][0]), py(points[0][1])]];
@@ -428,9 +429,10 @@ function drawFencePosts(
   for (const [cx, cy] of posts) {
     ctx.beginPath();
     ctx.arc(cx, cy, 3.2 * scale, 0, Math.PI * 2);
-    ctx.fillStyle = LINE_COLORS.fence;
+    // Hollow posts distinguish a proposal without making the wire look like a dashed path.
+    ctx.fillStyle = status === 'proposed' ? '#FFFEFA' : LINE_COLORS.fence;
     ctx.fill();
-    ctx.strokeStyle = '#FFFEFA';
+    ctx.strokeStyle = status === 'proposed' ? LINE_COLORS.fence : '#FFFEFA';
     ctx.lineWidth = 1.2 * scale;
     ctx.stroke();
   }
@@ -1144,7 +1146,7 @@ export function drawMarks(
     ctx.stroke();
     ctx.setLineDash([]);
     // Post-and-wire fence: round posts along the line (violet), never the boundary's ticks.
-    if (line.kind === 'fence') for (const run of runs) drawFencePosts(ctx, run, px, py, SCALE);
+    if (line.kind === 'fence') for (const run of runs) drawFencePosts(ctx, run, px, py, SCALE, statusOf(line));
   }
 
   // Items — footprint + emoji label. NB: this canvas may be SCALE× the logical frame
@@ -5366,7 +5368,10 @@ function groundLabelsForSheet(
   const fs = 26, padX = 14, pillH = fs + 14;
   const rings = ringsOverride ?? groundContentRingsForSheet(state, refLayers, filter);
   if (!rings.length && !extraRows?.length) return [];
-  const rows = rings
+  // A promoted main roof already has its own pointer. A second span with the
+  // same name must not suggest a second building. Keep individual item labels.
+  const mainRoof = extraRows?.find(row => row.id === 'reflayer-house');
+  const rows = rings.slice()
     .sort((a, b) => ringArea(b.points) - ringArea(a.points))
     .map((z) => {
       // "Cleared / other" is a good CHIP label — it is the none-of-the-above bucket the farmer
@@ -5392,6 +5397,8 @@ function groundLabelsForSheet(
       const cy = (z.points.reduce((s2, p) => s2 + p[1], 0) / z.points.length) * H;
       return { id: z.id, text, cx, cy, pw: Math.min(W - 28, padX * 2 + text.length * fs * 0.62) };
     })
+    .filter(row => !mainRoof || row.text !== mainRoof.text ||
+      !rings.some(ring => ring.id === row.id && ring.feature === 'house'))
     // One row per NAME: two lawns AT THE SAME LEVEL are one label, or the margin fills with
     // repeats — but the level suffix above means two lawns at different levels no longer share
     // a name, so this correctly keeps both.
@@ -6778,7 +6785,7 @@ function drawFilteredLines(
     ctx.lineWidth = routeVisual?.width ?? 3.5;
     ctx.stroke();
     // Post-and-wire: round posts along the run, matching the composite exactly.
-    if (l.kind === 'fence') for (const run of runs) drawFencePosts(ctx, run, px, py, 1);
+    if (l.kind === 'fence') for (const run of runs) drawFencePosts(ctx, run, px, py, 1, statusOf(l));
   }
   ctx.restore();
 }
@@ -11006,6 +11013,7 @@ export function sheetLegendRows(
         swatch: LINE_COLORS[group.lineKind] ?? '#8A6D3B',
         text: countedLegendText(group.text, group.count),
         lineKind: group.lineKind,
+        status: group.status,
         section: 'SITE EDGE',
       });
     }
@@ -11101,6 +11109,7 @@ export function sheetLegendRows(
       swatch: earthworksStyle?.color ?? waterStyle?.color ?? plantingStyle?.color ?? LINE_COLORS[kind] ?? '#8C8577',
       text: countedLegendText(group.text, group.count),
       lineKind: kind,
+      status: group.status,
       ...(earthworksStyle ? { visual: 'earthworks-swale' as const } : {}),
       section: earthworksStyle ? 'WATER EARTHWORKS'
         : waterStyle
@@ -11431,8 +11440,9 @@ function drawStyleLegendSymbol(
       for (let px = x; px <= x + w; px += Math.max(8, w / 4)) {
         ctx.beginPath(); ctx.arc(px, cy, Math.max(1.5, h * 0.09), 0, Math.PI * 2);
         const wire = row.swatch === LINE_COLORS.fence;
-        ctx.fillStyle = wire ? row.swatch : '#D7E9A8'; ctx.fill();
-        ctx.strokeStyle = wire ? '#FFFEFA' : '#355819'; ctx.lineWidth = Math.max(0.7, h * 0.025); ctx.stroke();
+        const hollow = wire && row.status === 'proposed';
+        ctx.fillStyle = hollow ? '#FFFEFA' : wire ? row.swatch : '#D7E9A8'; ctx.fill();
+        ctx.strokeStyle = hollow ? row.swatch : wire ? '#FFFEFA' : '#355819'; ctx.lineWidth = Math.max(0.7, h * 0.025); ctx.stroke();
       }
     }
     ctx.restore();

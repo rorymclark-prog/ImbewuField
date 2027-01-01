@@ -205,6 +205,7 @@ export interface ExactElementLegendGroup {
 }
 
 export interface ExactLineLegendGroup {
+  status?: ElementStatus;
   text: string;
   count: number;
   lineKind?: LineShape['kind'];
@@ -302,10 +303,22 @@ export function exactSheetLineLegendGroups(
     || sheet === 'implementation'
   ) return [];
 
+  // Counting a planned enclosure alongside recorded runs reads as a longer
+  // existing perimeter. The prompt and printed key must distinguish the two.
+  const fenceGroups = (): ExactLineLegendGroup[] => {
+    const existing = recordedFences(state).length;
+    const proposed = state.lines.filter(l => l.kind === 'fence' && l.points.length >= 2 && statusOf(l) === 'proposed').length;
+    const rows: ExactLineLegendGroup[] = [];
+    if (existing) rows.push({ text: 'Existing fence', status: 'existing', count: existing, lineKind: 'fence' });
+    if (proposed) rows.push({ text: 'Proposed fence', status: 'proposed', count: proposed, lineKind: 'fence' });
+    return rows;
+  };
+
   if (sheet === 'all') {
     const groups: ExactLineLegendGroup[] = [];
     // Each line symbol needs its own key, even on the summary sheet.
     for (const [kind, text] of [['path','Path'], ['bedpath','Bed path'], ['fence','Fence'], ['windbreak','Windbreak']] as const) {
+      if (kind === 'fence') { groups.push(...fenceGroups()); continue; }
       const count = state.lines.filter(line => line.kind === kind && line.points.length >= 2).length;
       if (count) groups.push({ text, count, lineKind: kind });
     }
@@ -327,6 +340,7 @@ export function exactSheetLineLegendGroups(
     // earthwork measurement a farmer needs while reading the runoff sheet. List that one
     // context mark without assigning the swale's Design Studio ownership away from Earthworks.
     if (!lineInFilter(kind, sheet) && !(sheet === 'water' && kind === 'swale')) continue;
+    if (kind === 'fence') { groups.push(...fenceGroups()); continue; }
     const lines = state.lines.filter((line) => line.kind === kind && line.points.length >= 2);
     if (!lines.length) continue;
     const text = sheet === 'earthworks'

@@ -1,3 +1,4 @@
+import { exactSheetLineLegendGroups } from '../lib/glossy-filters.ts';
 import { tracedLineLabelMidpoint } from '../lib/leader-labels.ts';
 import { basinSurface, swaleBankSide } from '@/lib/earthworks-relief';
 import { terrainFallVector } from '@/lib/overland-flow';
@@ -1315,4 +1316,42 @@ test('The site key names both roof wings once and counts existing tanks separate
   const result = rows({items:['existing','proposed','existing'].map(status => ({defId:'jojo_5000',status}))},
     {house:[[0,0],[1,0],[1,1]],boundary:[],driveway:[]},'Test');
   assert.deepEqual(result.map((r: any) => r.text),['Crèche building','Store room',ELEMENTS_BY_ID.jojo_5000!.name+' ×2']);
+});
+
+test('The promoted roof keeps one callout across both wings, while a different building and individual tanks stay labelled', () => {
+  const labels = helper('groundLabelsForSheet', {
+    buildingMapLabel: () => 'Crèche building', ringArea: () => 1,
+    compareLabelRows: (a: any, b: any) => a.cy - b.cy,
+  });
+  const roofs = ['Crèche building', 'Kitchen'].map((name, i) => ({
+    id: 'roof-' + i, feature: 'house', name, points: [[0,0],[0.2,0],[0.2,0.2]],
+  }));
+  const main = {id:'reflayer-house', text:'CRÈCHE BUILDING', cx:50, cy:50};
+  const tanks = [100, 200].map(cy => ({id:'tank-'+cy, text:'TANK', cx:60, cy}));
+  const result = labels({}, {}, 1000, 1000, 'all', undefined, roofs, [main, ...tanks]);
+  assert.deepEqual(result.map((r: any) => r.id).sort(), ['reflayer-house','roof-1','tank-100','tank-200']);
+  assert.equal(labels({}, {}, 1000, 1000, 'all', undefined, roofs, []).length, 2);
+});
+
+test('A proposed enclosure stays separate from existing open fences in the infrastructure and whole garden keys', () => {
+  const lines = ['existing','existing','proposed'].map((status,i) => ({
+    id: String(i), status, kind:'fence', points:[[0,0],[0.4,0.3]],
+  }));
+  for (const sheet of ['structures', 'all'] as const) {
+    const groups = exactSheetLineLegendGroups({lines} as any, sheet);
+    assert.deepEqual(groups.map(g => [g.text,g.count]), [['Existing fence',2],['Proposed fence',1]]);
+  }
+});
+
+test('Fence proposals have hollow posts even when printed without colour', () => {
+  const post = helper('drawFencePosts', { LINE_COLORS: {fence:'#714592'} });
+  const render = (status: string) => {
+    const ink: string[] = [];
+    const ctx = { beginPath(){}, arc(){}, fillStyle:'', strokeStyle:'',
+      fill(){ ink.push(this.fillStyle); }, stroke(){ ink.push(this.strokeStyle); } };
+    post(ctx, [[10, 10], [20, 10]], Number, Number, 1, status);
+    return ink.slice(0, 2);
+  };
+  assert.deepEqual(render('existing'), ['#714592', '#FFFEFA']);
+  assert.deepEqual(render('proposed'), ['#FFFEFA', '#714592']);
 });
