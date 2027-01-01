@@ -41,10 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '1 January 2027', sha: '9a2b4c75e', changes: [
+  { when: '1 January 2027', sha: 'd7dc6ccc0', changes: [
     'Structures and Zones leave out planting symbols. The AI guide follows fence bends.',
     'See beds, tanks and ponds in the site key, with one entry for each building name.',
-    'Compare recorded and proposed counts side by side on longer ChatGPT map keys.',
+    'Compare fence counts in the key. Hollow posts mark the proposed runs.',
     'See less blank space at the corners of rotated drone photos.',
     'Driveway outlines no longer assume tar. Check suggested tree pits before digging.',
     'Numbers on bent zones now follow the strip around the building.',
