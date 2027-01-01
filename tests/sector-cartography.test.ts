@@ -607,14 +607,16 @@ test('the shared exact-layer stack puts each boundary treatment below the sheetâ
     drawRecordedFences: () => events.push('recorded-fences'),
     drawExactFeaturesWithPresentation: (_ctx: unknown, _w: number, _h: number, _style: unknown, paint: (ctx: unknown) => void) => paint(ctx),
     drawFilteredLines: () => {},
-    drawFilteredItems: feature,
+    drawFilteredItems: (_ctx: unknown, _state: unknown, filter: string) => {
+      events.push('items-' + filter);
+      feature();
+    },
     drawWaterFeatures: feature,
     drawContextItems: feature,
     drawWaterRoutes: () => {},
     drawWaterLeaderLabels: () => {},
     drawEarthworksFeatures: feature,
-    buildZoneOverlay: () => undefined,
-    EXACT_CONTEXT_ALPHA: { zones: 0.5, structures: 0.5 },
+    buildZoneOverlay: () => { feature(); return undefined; },
     drainCanvasToDataUrl: () => 'overlay',
   };
   const paint = new Function(...Object.keys(scope), javascript + '; return buildExactLayerOverlay;')(...Object.values(scope));
@@ -623,6 +625,9 @@ test('the shared exact-layer stack puts each boundary treatment below the sheetâ
     await paint({}, { imgW: 100, mPerPx: 1, satDataUrl: 'photo' }, {}, sheet, 100, 100);
     assert.equal(events[0], sheet === 'zones' ? 'zone-boundary' : 'boundary', sheet);
     assert.ok(events.includes('feature'), sheet + ' must exercise actual feature painting');
+    // Layers may no longer borrow a second set of plants behind their own symbols.
+    if (sheet === 'zones' || sheet === 'structures')
+      assert.deepEqual(events.filter(e => e.startsWith('items-')), sheet === 'zones' ? [] : ['items-structures']);
     const needsContext = sheet !== 'structures' && sheet !== 'all';
     assert.equal(events.includes('recorded-fences'), needsContext, sheet + ' must not double-paint fences');
     if (needsContext) assert.ok(events.indexOf('recorded-fences') < events.indexOf('feature'));

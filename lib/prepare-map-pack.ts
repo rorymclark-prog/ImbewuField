@@ -104,7 +104,7 @@ export async function prepareMapPack(
           designRevision: scene.designRevision,
         }),
       });
-      if (!response.ok) throw new UserFacingError('Studio could not confirm the sheet set. No render was requested.');
+      if (!response.ok) throw new UserFacingError('Studio could not confirm the sheet set. Check the prepared sets in ChatGPT before trying Standard print quality. No render was requested.');
       return sheets.length;
     },
   };

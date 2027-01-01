@@ -1172,8 +1172,7 @@ export function drawMarks(
   });
   if (contextItems.length) {
     ctx.save();
-    ctx.globalAlpha = filter === 'structures' ? EXACT_CONTEXT_ALPHA.structures
-      : filter === 'zones' ? EXACT_CONTEXT_ALPHA.zones : EXACT_CONTEXT_ALPHA.water;
+    ctx.globalAlpha = EXACT_CONTEXT_ALPHA.water;
     for (const item of contextItems) {
       const def = ELEMENTS_BY_ID[item.defId]!;
       const wLogical = (item.wM ?? def.wM) * pxPerM;
@@ -7330,12 +7329,7 @@ async function buildExactLayerOverlay(
   }
 
   if (filter === 'zones') {
-    // Quiet element ghosts make the effort zones falsifiable without claiming those elements as
-    // zone content. The exact zone bands then sit above them, as in the benchmark plan.
-    ctx.save();
-    ctx.globalAlpha = EXACT_CONTEXT_ALPHA.zones;
-    drawFilteredItems(ctx, state, 'all', px, py, pxPerM);
-    ctx.restore();
+    // The numbered areas explain use. Ghost beds become new crops when reillustrated.
     const zones = buildZoneOverlay(state, refLayers, W, H);
     if (zones) ctx.drawImage(await loadImage(zones), 0, 0, W, H);
   } else if (filter === 'water') {
@@ -7376,18 +7370,6 @@ async function buildExactLayerOverlay(
     // share one biggest-first stack, so a small canopy/fitting is never hidden merely because its
     // category happened to be painted in an earlier subsystem pass.
     drawWaterRoutes(ctx, state, frame, W, H, filter, fall);
-    drawExactFeaturesWithPresentation(ctx, W, H, featurePresentation, (featureCtx) => {
-      drawFilteredItems(featureCtx, state, filter, px, py, pxPerM, exactFinish);
-    });
-  } else if (filter === 'structures') {
-    // Prior planting remains visible as quiet context, matching the benchmark infrastructure
-    // sheet. It is not counted or legended as Structures content.
-    ctx.save();
-    ctx.globalAlpha = EXACT_CONTEXT_ALPHA.structures;
-    drawFilteredLines(ctx, state, 'planting', px, py, pxPerM);
-    drawFilteredItems(ctx, state, 'planting', px, py, pxPerM);
-    ctx.restore();
-    drawFilteredLines(ctx, state, filter, px, py, pxPerM);
     drawExactFeaturesWithPresentation(ctx, W, H, featurePresentation, (featureCtx) => {
       drawFilteredItems(featureCtx, state, filter, px, py, pxPerM, exactFinish);
     });
@@ -7570,6 +7552,32 @@ function mappedBuildingName(state: DesignCanvasState, ring: Array<[number, numbe
     sameFootprint(zone.points, ring))?.name?.trim() || buildingMapLabel(placeName, 'Building');
 }
 
+// Several roof polygons can be wings of one named building. Keep their outlines
+// but give that name one key, alongside the actual items visible on the Base sheet.
+function siteLegendRows(state: DesignCanvasState, refs: DesignGlossyProps['refLayers'], placeName?: string) {
+  const building = refs.house.length >= 3 ? mappedBuildingName(state, refs.house, placeName) : '';
+  const rows: StyleLegendRow[] = existingSiteGroundLegendGroups(state, refs, placeName)
+    .filter(group => group.feature !== 'house' || group.text !== building)
+    .map(group => ({ swatch: group.color, text: group.text, kind: 'ground' }));
+  if (building) rows.unshift({ swatch: '#3E4648', text: building, kind: 'surface' });
+  if (refs.driveway.length >= 2) rows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
+  if (refs.boundary.length >= 3) rows.push({ swatch: BOUNDARY_LINE_GREEN, text: 'Property boundary', lineKind: 'fence' });
+  const inventory = new Map<string, { defId: string; text: string; count: number }>();
+  for (const item of existingSiteItems(state)) {
+    const def = ELEMENTS_BY_ID[item.defId];
+    if (!def) continue;
+    const text = item.label ?? def.name;
+    const key = JSON.stringify([def.id, text]);
+    const entry = inventory.get(key) ?? { defId: def.id, text, count: 0 };
+    entry.count++;
+    inventory.set(key, entry);
+  }
+  for (const { defId, text, count } of inventory.values()) {
+    rows.push({ defId, swatch: ELEMENTS_BY_ID[defId]!.color, text: text + ' ×' + count });
+  }
+  return rows;
+}
+
 export async function buildBlueprintBaseMap(
   state: DesignCanvasState,
   frame: CanvasFrame,
@@ -7688,20 +7696,7 @@ export async function buildBlueprintBaseMap(
   extraRows.push(...existingSiteItemRows(renderState, W, H));
   drawBlueprintLabelPills(ctx, groundLabelsForSheet(renderState, renderRefLayers, W, H, 'all', undefined, baseRings, extraRows, placeName));
 
-  const legendRows: StyleLegendRow[] = existingSiteGroundLegendGroups(renderState, renderRefLayers, placeName).map((group) => ({
-    swatch: group.color,
-    text: group.text,
-    kind: 'ground',
-  }));
-  if (renderRefLayers.house.length >= 3) {
-    legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house, placeName), kind: 'surface' });
-  }
-  if (renderRefLayers.driveway.length >= 2) {
-    legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
-  }
-  if (renderRefLayers.boundary.length >= 3) {
-    legendRows.push({ swatch: BOUNDARY_LINE_GREEN, text: 'Property boundary', lineKind: 'fence' });
-  }
+  const legendRows = siteLegendRows(renderState, renderRefLayers, placeName);
   addRecordedFenceKey(legendRows, renderState);
 
   // The compositor decodes this image into its own full-size surface. Release the map canvas
@@ -15491,20 +15486,7 @@ export default function DesignGlossy({
       // ground features. styleLabel reflects the CHOSEN style (unlike the exact sheet, which is
       // always labelled "Reference Blueprint" since it has no style choice) — matching how every
       // other sheet's finishStyledSheet passes styleDef.label through to composeStyleSheet.
-      const legendRows: StyleLegendRow[] = existingSiteGroundLegendGroups(renderState, renderRefLayers, placeName).map((group) => ({
-        swatch: group.color,
-        text: group.text,
-        kind: 'ground',
-      }));
-      if (renderRefLayers.house.length >= 3) {
-        legendRows.unshift({ swatch: '#3E4648', text: mappedBuildingName(renderState, renderRefLayers.house, placeName), kind: 'surface' });
-      }
-      if (renderRefLayers.driveway.length >= 2) {
-        legendRows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
-      }
-      if (renderRefLayers.boundary.length >= 3) {
-        legendRows.push({ swatch: BOUNDARY_LINE_GREEN, text: 'Property boundary', lineKind: 'fence' });
-      }
+      const legendRows = siteLegendRows(renderState, renderRefLayers, placeName);
       const styleLabel = PRODUCER_STYLES.find((s) => s.key === styleKey)?.label ?? 'AI Hybrid';
 
       const mapDataUrl = drainCanvasToDataUrl(canvas, 'image/png');

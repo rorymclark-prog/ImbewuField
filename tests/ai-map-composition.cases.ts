@@ -285,17 +285,17 @@ test('only placed basins receive a ring at the saved footprint; a separate tree 
   assert.equal(JSON.stringify(items),saved);
 });
 
-test('Water, Zones and Structures show their saved planting context instead of asking the model to guess it', () => {
+test('Only Water borrows a bed as a destination. Faint beds became new crops on Zones and Structures in the paid redraw', () => {
   const saved={items:[{id:'bed',defId:'veg_bed',x:.4,y:.5,wM:12,hM:2,rot:17}],zones:[],lines:[]};
   const refs={boundary:[],house:[],driveway:[]};
   const frozen=JSON.stringify(saved);
   const draw=helper('drawMarks',{glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,SCALE:2,authoritativeHouseFootprints,
     zoneBadgePositions:()=>new Map(),ELEMENTS_BY_ID,itemInFilter,lineInFilter});
-  for(const [filter,alpha] of [['water',EXACT_CONTEXT_ALPHA.water],['zones',EXACT_CONTEXT_ALPHA.zones],['structures',EXACT_CONTEXT_ALPHA.structures]] as const) {
+  for(const filter of ['water','zones','structures'] as const) {
     const ctx:any=probeCanvas([]).getContext(),marks:unknown[]=[];
     ctx.fillRect=(...rect:number[])=>marks.push({rect,alpha:ctx.globalAlpha});ctx.strokeRect=()=>{};ctx.rotate=()=>{};
     draw(ctx,saved,frame,refs,200,200,filter,true,{showHouseMark:false,showDrivewayMark:false,showToolGlyphs:false});
-    assert.deepEqual(marks,[{rect:[-12,-2,24,4],alpha}],`${filter} keeps the same bed as subordinate context`);
+    assert.deepEqual(marks,filter === 'water' ? [{rect:[-12,-2,24,4],alpha:EXACT_CONTEXT_ALPHA.water}] : [],filter);
   }
   assert.equal(JSON.stringify(saved),frozen);
 });
@@ -823,7 +823,7 @@ test('Site keeps paid painted roofs visible while Photo Plan retains its factual
     boundaryPresentationContext:async()=>snapshot,document:{createElement:()=>probe.canvas},loadImage:async(src:string)=>({src}),
     buildExactLayerOverlay:async()=>{ground++;return 'ground';},drawBlueprintBoundary:()=>{},drawExistingSiteItems:()=>{items++;},
     existingSiteGroundRings:()=>[],existingSiteItemRows:()=>[],groundLabelsForSheet:()=>[],drawBlueprintLabelPills:()=>{},
-    existingSiteGroundLegendGroups:()=>[],PRODUCER_STYLES:[],drainCanvasToDataUrl:()=> 'map-art',
+    siteLegendRows:()=>[],PRODUCER_STYLES:[],drainCanvasToDataUrl:()=> 'map-art',
     composeStyleSheet:async(...args:any[])=>{options=args.at(-1);return 'sheet';}});
   await finish('paid-art','precision_atlas',snapshot);
   assert.deepEqual([ground,source,items],[0,0,0],'painted roofs and ground must not be covered by exact symbols or photo patches');
@@ -1299,4 +1299,18 @@ test('final Water polish places saved pipes over the normalized artwork and scor
   assert.deepEqual(await compose({ ...options, filter: 'planting' }), { sheet: 'model', mapArt: 'model' });
   operations.length = 0;
   assert.deepEqual(await compose({ ...options, appDrawsWaterRoutes: false }), { sheet: 'model', mapArt: 'model' });
+});
+
+test('The site key names both roof wings once and counts existing tanks separately from proposals', () => {
+  const rows = helper('siteLegendRows', {
+    mappedBuildingName: () => 'Crèche building',
+    existingSiteGroundLegendGroups: () => [
+      {feature:'house',text:'Crèche building'}, {feature:'house',text:'Store room'},
+    ],
+    existingSiteItems: (state: any) => state.items.filter((item: any) => item.status === 'existing'),
+    ELEMENTS_BY_ID,
+  });
+  const result = rows({items:['existing','proposed','existing'].map(status => ({defId:'jojo_5000',status}))},
+    {house:[[0,0],[1,0],[1,1]],boundary:[],driveway:[]},'Test');
+  assert.deepEqual(result.map((r: any) => r.text),['Crèche building','Store room',ELEMENTS_BY_ID.jojo_5000!.name+' ×2']);
 });

@@ -196,6 +196,12 @@ test('a whole-plan aerial keeps the bend in an existing swale and leaves the ent
   assert.match(features.join(' '),/Existing swale \(1\)/);
   assert.doesNotMatch(features.join(' '),/private|staple garden/i);
   assert.throws(()=>planGuide(scene,width+1,size.H),/frames disagree/);
+  const runs = planGuide({...scene,state:{...scene.state,lines:[
+    {id:'open',kind:'fence',status:'existing',points:[[.3,.3],[.5,.5],[.7,.3]]},
+    {id:'pond',kind:'fence',status:'proposed',points:[[.4,.4],[.6,.6],[.6,.4],[.4,.4]]},
+  ]}},width,size.H);
+  assert.match(runs.features.join(' '), /Existing fence \(1\) [\d.,]+ to 50.0,50.0 to [\d.,]+/);
+  assert.match(runs.features.join(' '), /Proposed fence \(1\) ([\d.,]+) to [\d.,]+ to [\d.,]+ to \1/);
 });
 
 test('the approved drawing guide cannot be exchanged or leaked to a different sheet',()=>{
@@ -211,6 +217,8 @@ test('the approved drawing guide cannot be exchanged or leaked to a different sh
   const plan=wholePageSettings('Whole design','photo plan','photo',guide.features,'overhead',true);
   assert.match(plan.prompt,/Existing swale/);
   assert.match(plan.prompt,/empty paper at right/);
+  assert.match(plan.prompt,/open ends and gaps/);
+  assert.doesNotMatch(plan.prompt,/garden fill the available map panel/);
   assert.doesNotMatch(plan.prompt,/supplied exact plan/);
   assert.equal(plan.geometryLock,false);
   assert.throws(()=>wholePageSettings('Whole design','photo plan','photo',['x'.repeat(16000)],'overhead',true));

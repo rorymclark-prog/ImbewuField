@@ -51,7 +51,10 @@ export function planGuide(
       center[0] += x / points.length;
       center[1] += y / points.length;
     }
-    locations.push(close ? anchor(center) : anchor(points[0]) + ' to ' + anchor(points[points.length - 1]));
+    // Two endpoints made every closed pond fence look like a single dot and
+    // lost the gap between adjacent open runs. Keep each fence path separate.
+    locations.push(close ? anchor(center) : name === 'fence' ? points.map(anchor).join(' to ')
+      : anchor(points[0]) + ' to ' + anchor(points[points.length - 1]));
     groups.set(label, locations);
     marks.push({ points, close, ink, proposed });
   }
