@@ -8,6 +8,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 initializeApp({ projectId: 'fieldproof-sa', storageBucket: 'fieldproof-sa.appspot.com' });
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const { MAP_TOOLS } = require('./connector-map-batch-flow.cjs');
 const db = getFirestore(), auth = getAuth();
 const base = 'http://127.0.0.1:5101', resource = 'http://127.0.0.1:4246/api/assistant/mcp';
 const digest = b => createHash('sha256').update(b).digest('hex');
@@ -104,6 +105,17 @@ async function tool(client, name, args = {}, expectError = false) {
     await require('./connector-cohort-flow.cjs')({ seed, oauth, connect, tool, db });
     await require('./connector-questionnaire-flow.cjs')({ seed, oauth, connect, tool, db });
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated education records', outcome:'passed'}));
+    return;
+  }
+  // These two sign-ins took the full run past the SDK's 50 token requests, so
+  // neither this flow nor the catalogue check after it ever ran.
+  if (process.argv.includes('--maps')) {
+    const mapReader = await connect(await oauth(users['connector-b'],'field:read',[fixture.siteA]));
+    try {
+      await require('./connector-map-batch-flow.cjs')({db,seed,fixture,request,oauth,connect,tool,digest,reader:mapReader});
+    } finally { await mapReader.close(); }
+    assert.deepEqual(MAP_TOOLS.filter(name=>!exercised.has(name)),[],'every AI map action needs at least one successful call');
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated AI map batches', outcome:'passed'}));
     return;
   }
   if (process.argv.includes('--network')) {
@@ -448,15 +460,11 @@ async function tool(client, name, args = {}, expectError = false) {
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}
-  const mapReader = await connect(await oauth(users['connector-b'],'field:read',[fixture.siteA]));
-  try {
-    await require('./connector-map-batch-flow.cjs')({db,seed,fixture,request,oauth,connect,tool,digest,reader:mapReader});
-  } finally { await mapReader.close(); }
   for (const name of ['docs/ASSISTANT-TOOL-AUDIT.md','plugins/imbewu-field/skills/field-work/SKILL.md']) {
     const doc = fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
     for (const action of advertised) assert.ok(doc.includes('`'+action+'`'), name+' must cover '+action);
   }
-  assert.deepEqual([...advertised].filter(name=>!exercised.has(name)),[],'every advertised MCP tool needs at least one successful call');
+  assert.deepEqual([...advertised].filter(name=>!exercised.has(name)).sort(),[...MAP_TOOLS].sort(),'every advertised MCP tool needs at least one successful call, here or in the --maps run');
   for (const [name,n] of [...exercised.entries()].sort()) console.log(['TOOL',name,n,'sign-in required','unknown argument rejected'].join(' | '));
   fs.writeFileSync('/tmp/imbewu-connector-test-browser.json', JSON.stringify({ user: users['connector-a'], consentUrl: fresh.consentUrl, resource, fixture }), { mode: 0o600 });
   console.log(JSON.stringify({ checks, tools:exercised.size, outcome: 'passed', fixture: 'isolated Firebase auth/firestore/storage emulators', original: 'bounded authorised JPG, exact bytes verified', productionWrites: 0 }));
