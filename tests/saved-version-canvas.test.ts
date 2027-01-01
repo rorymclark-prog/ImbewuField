@@ -154,7 +154,8 @@ test('MCP never turns a building into a numbered zone or a proposal into recorde
   const {mapMarks}=await import('../functions/src/connector/map-marks.ts');
   const points=[[0,0],[1,0],[1,1]];
   const plan={frame:{imgW:100,imgH:100},items:[],
-    zones:[{points,zone:4,feature:'house',status:'existing'},{points,zone:2,status:'proposed'}],
+    zones:[{points,zone:4,feature:'house',status:'existing'},{points,zone:2,status:'proposed'},
+      {points,zone:1,feature:'veg_garden',status:'existing'}],
     lines:['existing','proposed'].map(status=>({kind:'fence',status,points}))};
   const paint=(sheet:string)=>mapMarks(plan,sheet,(x,y)=>[x,y]);
   const zones=paint('zones');
@@ -164,7 +165,9 @@ test('MCP never turns a building into a numbered zone or a proposal into recorde
     const view=paint(sheet);
     assert.equal(view.legend.find(x=>x.label==='Fence')?.count,1,sheet);
     assert.equal(view.legend.find(x=>x.label==='Fence')?.recorded,1);
-    assert.equal((view.svg.match(/<polygon/g)??[]).length,Number(sheet==='sector'||sheet==='zones'));
+    assert.equal((view.svg.match(/<polygon/g)??[]).length,Number(['sector','zones','planting'].includes(sheet)));
   }
+  assert.doesNotMatch(JSON.stringify(paint('sector').legend), /Veg garden/);
+  assert.match(JSON.stringify(paint('planting').legend), /Veg garden/);
   assert.equal(paint('structures').legend.find(x=>x.label==='Fence')?.count,2);
 });

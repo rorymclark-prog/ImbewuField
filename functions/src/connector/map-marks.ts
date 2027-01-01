@@ -159,7 +159,7 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
       (sheet === 'whole' && !!ground) ||
       (boundary && (siteRecord || !['site', 'sector', 'opportunities'].includes(sheet))) ||
       (sheet === 'site' && ground && siteRecord) ||
-      (sheet === 'sector' && (builtAreas.has(row.feature) || row.feature === 'veg_garden') && siteRecord) ||
+      (sheet === 'sector' && builtAreas.has(row.feature) && siteRecord) ||
       (sheet === 'opportunities' &&
         (builtAreas.has(row.feature) || plantingAreas.has(row.feature)) &&
         siteRecord) ||

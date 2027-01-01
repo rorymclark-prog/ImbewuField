@@ -53,3 +53,51 @@ export function registeredBaseId(url: string) {
   const id = url.slice(registeredBasePrefix.length);
   return url.startsWith(registeredBasePrefix) && /^[a-f0-9]{64}$/.test(id) ? id : null;
 }
+
+// Some rotated drone exports fill the unphotographed corner with solid grey.
+// Require a straight diagonal between two edges, a flat interior and a different
+// exterior. A roof, a shadow or just a dark photograph must not become a hole.
+export function photoFootprint({ data, width, height }: { data: ArrayLike<number>; width: number; height: number }): string | undefined {
+  if (width < 64 || height < 64) return;
+  const points: number[][] = [];
+  for (const [x, y, dx, dy] of [[0, 0, 1, 1], [1, 0, -1, 1], [1, 1, -1, -1], [0, 1, 1, -1]]) {
+    const index = (u: number, v: number) => 4 * ((y * (height - 1) + dy * v) * width + x * (width - 1) + dx * u);
+    const start = index(0, 0);
+    const grey = data[start];
+    const blank = (u: number, v: number) => {
+      const i = index(u, v);
+      return data[i + 3] === 255 && Math.abs(data[i] - grey) <= 4
+        && Math.abs(data[i + 1] - grey) <= 4 && Math.abs(data[i + 2] - grey) <= 4;
+    };
+    let w = 0, h = 0;
+    if (grey <= 72 && blank(0, 0)) {
+      while (w < width && blank(w, 0)) w++;
+      while (h < height && blank(0, h)) h++;
+    }
+    let wedge = w >= 12 && h >= 12 && w < width - 6 && h < height - 6;
+    let extent = 1;
+    if (wedge) {
+      for (let v = 0; v < h; v++) {
+        const edge = Math.round(w * (1 - v / h));
+        for (let u = 0; u < edge - 5; u++) {
+          if (!blank(u, v)) { wedge = false; break; }
+        }
+        // A JPEG edge may start a few pixels early on the first scanline.
+        // Measure the diagonal across all rows rather than amplifying that error.
+        for (let u = Math.max(0, edge - 5); u < edge + 5; u++) {
+          if (blank(u, v)) extent = Math.max(extent, (u + 1) / w + (v + 1) / h);
+        }
+        if (!wedge || blank(edge + 5, v)) { wedge = false; break; }
+      }
+    }
+    if (!wedge) points.push([x, y]);
+    else {
+      // Allow for the compressed edge pixels. Coordinates are fractions of
+      // the original image, before its existing registration transform.
+      const alongX = [x + dx * Math.min(1, (w * extent + 1) / width), y];
+      const alongY = [x, y + dy * Math.min(1, (h * extent + 1) / height)];
+      points.push(...(dx === dy ? [alongY, alongX] : [alongX, alongY]));
+    }
+  }
+  return points.length > 4 ? points.map(point => point.join(',')).join(' ') : undefined;
+}
