@@ -121,3 +121,8 @@ test('a paper register or an unapproved training photo is never shared, even if 
   const photos = [{ kind: 'register', shared: true }, { kind: 'group', shared: false }, { kind: 'group' }, { kind: 'group', shared: true }];
   assert.deepEqual(sharedTrainingPhotos(photos), [photos[3]]);
 });
+
+test('every permission is offered to at least one role, so a new one cannot be silently hidden from everyone', () => {
+  const roles = ['farmer', 'student', 'mentor', 'ngo', 'funder', 'admin'];
+  assert.deepEqual(CUSTOMER_SCOPES.filter(scope => !roles.some(role => roleAllowsScope(role, scope))), []);
+});
