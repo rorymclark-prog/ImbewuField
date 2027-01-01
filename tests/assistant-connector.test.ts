@@ -1,10 +1,17 @@
 import type { CourseProgress as DatabaseRow } from '../lib/db/types';
-import type { CourseProgress as MentorProgress } from '../functions/src/connector/course-progress-fields';
+import type { CourseProgress as MentorProgress, ProductionLog as Harvest, SalesLog as Sale, ExpenseLog as Spending } from '../functions/src/connector/course-progress-fields';
+import type { ProductionLog, SalesLog, ExpenseLog } from '../lib/db/types';
 
 type SameProjection<A extends B, B> = A;
 type MentorFields = Pick<DatabaseRow, keyof MentorProgress>;
 export type MentorProjectionContract = [
   SameProjection<MentorFields, MentorProgress>, SameProjection<MentorProgress, MentorFields>
+];
+// The funder portfolio reads the app's ledger rows through the same kind of projection.
+export type PortfolioProjectionContract = [
+  SameProjection<Pick<ProductionLog, keyof Harvest>, Harvest>, SameProjection<Harvest, Pick<ProductionLog, keyof Harvest>>,
+  SameProjection<Pick<SalesLog, keyof Sale>, Sale>, SameProjection<Sale, Pick<SalesLog, keyof Sale>>,
+  SameProjection<Pick<ExpenseLog, keyof Spending>, Spending>, SameProjection<Spending, Pick<ExpenseLog, keyof Spending>>
 ];
 
 import assert from 'node:assert/strict';

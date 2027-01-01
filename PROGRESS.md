@@ -1,5 +1,21 @@
 # ImbewuField — Build Progress
 
+## 1 January 2027 — assistant tools by role, and four funder tools (not deployed)
+
+Each assistant connection is offered only the tools for its account's role: farmer and
+student 86, extension officer 94, organisation 92, funder 11, instead of all 101. The role
+is checked again on every call. The approval screen offers one set of permissions for the
+role, with every permission written out and a way to choose them one by one. Funders gain
+`list_funded_organisations`, `get_portfolio_overview`, `export_portfolio` and
+`get_shared_training_evidence`, all read-only, and `get_funder_report` now gives names.
+Portfolio figures cover only growers who agreed, and groups under five are withheld.
+Not done: new tools for the other roles, grower names for anyone, and a real funder account
+trying it. Connections made before this keep their permissions. Code:
+`functions/src/connector/role-tools.ts`, `portfolio.ts`, `shared-training.ts`.
+Tests: `tests/connector-roles.test.ts`, `functions/connector-roles-test.cjs`,
+`functions/connector-portfolio-flow.cjs` (emulator).
+Record: `docs/audits/2027-01-01/connector-roles.md`.
+
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 
 Eight of the nine sheets sent the finished technical map to the image model, which

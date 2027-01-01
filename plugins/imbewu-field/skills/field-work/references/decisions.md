@@ -128,6 +128,10 @@ and confirmation rules. An extension title alone does not grant mentor rights.
 ## Funder, trustee or external brief
 
 Start a clean published-only evidence set even after an internal review.
+A funder's own connection can list its organisations by name with
+`list_funded_organisations`, read combined figures from growers who agreed
+with `get_portfolio_overview`, and read published sessions and approved photos
+with `get_shared_training_evidence`. Anything else stays out.
 Use `get_funder_report` for permitted active grants. For eligible organisation,
 programme and assessment reports, explicitly request `publishedOnly: true`
 and check the returned scope. Confirm the intended audience is entitled to

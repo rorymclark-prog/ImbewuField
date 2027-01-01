@@ -72,7 +72,9 @@ async function start(t,scopes=scopeList,role='farmer') {
 }
 
 test('discovery advertises the right scope, keeps operators hidden and cannot grant write by argument',async t=>{
-  const {client,denied,call,docs}=await start(t,['field:read']);
+  // An extension officer is offered every kind of write in this list. Each role's
+  // own list is checked in tests/connector-roles.test.ts and connector-roles-test.cjs.
+  const {client,denied,call,docs}=await start(t,['field:read'],'mentor');
   const list=(await client.listTools()).tools;
   // The host must ask before every write, including a new tool added to an
   // existing permission. The old list predated survey, harvest and geometry writes.
@@ -581,7 +583,8 @@ test('the chat reads only the selected site’s approved evidence and pages of t
   assert.equal((await page(6000)).nextOffset,null);
   await denied('get_site_conditions',{siteId:'site:-29.00000,30.00000'});
   ctx.profile.role='funder';
-  assert.equal((await call('prepare_site_report',site)).sharedReport,null);
+  // A funder is no longer offered garden tools, so the whole brief is refused.
+  await denied('prepare_site_report',site);
   await denied('prepare_site_report',{...site,reportPage:{token}});
   ctx.profile.role='farmer';
   for(const change of [{origin:'prepared-example'},{placeId:'different'},{siteId:'site:-29.00000,30.00000'},
