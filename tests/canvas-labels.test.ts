@@ -340,6 +340,17 @@ const ringAt = (cx: number, cy: number): Array<[number, number]> => [
   [cx - 0.05, cy - 0.05], [cx + 0.05, cy - 0.05], [cx + 0.05, cy + 0.05], [cx - 0.05, cy + 0.05],
 ];
 
+test('a bent perimeter strip keeps its automatic number off the neighbouring classroom', () => {
+  const strip: Array<[number, number]> = [[.1,.1],[.2,.1],[.2,.7],[.9,.7],[.9,.8],[.1,.8]];
+  const saved = JSON.stringify(strip);
+  const out = zoneBadgePositions([{ id: 'strip', points: strip }], .01);
+  const [x, y] = out.get('strip')!;
+  assert.ok((x > .1 && x < .2 && y > .1 && y < .8) || (x > .1 && x < .9 && y > .7 && y < .8));
+  assert.equal(JSON.stringify(strip), saved);
+  const pinned = zoneBadgePositions([{ id: 'strip', points: strip, labelDx: .1 }], .01);
+  assert.ok(Math.abs(pinned.get('strip')![0] - .5) < 1e-8, 'an intentional drag may sit outside');
+});
+
 test('two badges on top of each other are pushed apart', () => {
   const r = 0.02;
   const out = zoneBadgePositions([

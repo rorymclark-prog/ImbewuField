@@ -17,6 +17,8 @@
 // Vertical-only displacement keeps every leader a short vertical line, which is the most readable
 // possible pill→icon association and can never cross another leader on the same x.
 
+import { pointInRing } from '@/lib/design-canvas';
+
 export interface CanvasLabelInput {
   id: string;
   /** Icon centre, in the same units as everything else the caller draws (SVG viewBox units). */
@@ -285,7 +287,36 @@ export function zoneBadgePositions(
     }
     if (!moved) break;
   }
+  // A perimeter strip can wrap around a classroom. Its vertex average then
+  // labels the classroom instead of the strip. Repair only misplaced automatic
+  // badges, after separation, so a saved drag remains the farmer's decision.
+  const rings = new Map(zones.map(z => [z.id, z.points]));
   for (const p of pos) {
+    const ring = rings.get(p.id)!;
+    if (!pinned.has(p.id) && !pointInRing([p.x, p.y], ring)) {
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      for (const [x, y] of ring) {
+        left = Math.min(left, x); right = Math.max(right, x);
+        top = Math.min(top, y); bottom = Math.max(bottom, y);
+      }
+      // A bounded grid keeps dragging predictable even on detailed outlines.
+      // Prefer the greatest clearance from any edge, leaving neighbouring
+      // badges in place. If no safe interior exists, retain the separated point.
+      let best = 0;
+      for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) {
+        const x = left + (right - left) * i / 20, y = top + (bottom - top) * j / 20;
+        if (x < radius || x > 1 - radius || y < radius || y > 1 - radius || !pointInRing([x, y], ring)) continue;
+        if (pos.some(q => q !== p && Math.hypot(x - q.x, y - q.y) < minGap)) continue;
+        let clearance = Infinity;
+        for (let k = 0; k < ring.length; k++) {
+          const [ax, ay] = ring[k], [bx, by] = ring[(k + 1) % ring.length];
+          const dx = bx - ax, dy = by - ay;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+          clearance = Math.min(clearance, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+        }
+        if (clearance > best) { best = clearance; p.x = x; p.y = y; }
+      }
+    }
     out.set(p.id, [
       Math.min(1 - radius, Math.max(radius, p.x)),
       Math.min(1 - radius, Math.max(radius, p.y)),
