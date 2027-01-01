@@ -409,6 +409,8 @@ or main. Local Downloads packs remain dated reading snapshots.
 
 ## Date index
 
+- [Studio sheets and ChatGPT map exports — 1 January 2027](2027-01-01/map-exports.md).
+
 - [MCP garden workflow — 27 December 2026](2026-12-27/connector-garden-check.md).
 
 - [Full garden access switch — 27 December 2026](2026-12-27/assistant-access-switch-codex.md).
