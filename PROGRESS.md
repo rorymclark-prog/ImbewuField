@@ -6,8 +6,8 @@
 open, overdue and completed follow-ups. `prepare_visit_update` and `update_field_visit`
 correct a visit or close its action after a preview and approval. Two new opt-in
 permissions, `field:visit-list` and `field:visit-edit`. Names, notes, action wording and
-location are withheld. Not done: Rory has not decided how growers would consent to that
-text reaching an AI company, so nothing exposes it.
+location are withheld. Rory decided on 2 January 2027 to keep them hidden: growers have
+not been told that text could reach an AI company. Officers read it in the app.
 Code: `functions/src/connector/manage-field-visit.ts`.
 Tests: `functions/connector-visit-manage-flow.cjs` (`connector-test.cjs --field-write`).
 
