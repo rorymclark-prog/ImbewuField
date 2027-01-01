@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '1 January 2027', sha: '81ed2172', changes: [
+  { when: '1 January 2027', sha: '3c4c33a7', changes: [
     'Preview & Export is shorter. Pick a map, pick a style, then make it.',
     'Backgrounds, print quality, plant labels and ChatGPT tools are under More options.',
     'AI maps use a clean guide for every sheet, with the plant codes and counts from your key.',

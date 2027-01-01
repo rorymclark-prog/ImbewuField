@@ -7,6 +7,8 @@ traced it. Each sheet now has its own clean guide and a feature list that matche
 exact key, in Studio and in the ChatGPT connector, for both engines. The exact map is
 kept apart for comparison. Preview & Export is now: pick a map, pick a style, make it.
 Everything else sits under More options and the proposed-area tick boxes are gone.
+Zone numbers and phase pins use the exact sheets' own placement, checked on a real
+drawing with bent zones and open fences. Colour codes stay out of the lettered key.
 Not done: no paid AI page has been made with this code. Older ChatGPT sets must be
 prepared again. Record: `docs/audits/2027-01-01/whole-page-ai-maps.md`.
 Tests: `tests/ai-sheet-guides.test.ts`, `functions/map-batches-test.cjs`.

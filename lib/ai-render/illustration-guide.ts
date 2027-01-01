@@ -2,6 +2,7 @@ import { pageExtent } from '../ai-page';
 import { statusOf, type DesignCanvasState } from '../design-canvas';
 import { buildingMapLabel, ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS } from '../design-elements';
 import { polygonAreaCentroid } from '../boundary-geometry';
+import { zoneBadgePositions } from '../canvas-labels';
 import {
   exactSheetElementLegendGroups,
   exactSheetElementRegister,
@@ -46,6 +47,8 @@ export interface GuideMark {
   bold?: boolean;
   /** Plant code, zone number, phase number or sector number, lettered once beside its mark. */
   tag?: string;
+  /** The tag's settled place on the exact sheet. Never averaged from the outline or nudged again. */
+  at?: Point;
 }
 type GuideScene = Pick<RenderSceneInput, 'frame' | 'refLayers' | 'outputScale' | 'placeName'> &
   Partial<Pick<RenderSceneInput, 'site' | 'labelMode'>> & {
@@ -69,6 +72,8 @@ const inks = {
   bedpath: '#fff6b8',
 };
 const PALE = '#ffffff';
+// The exact Zones sheet spaces its number discs by this radius, in map pixels.
+const ZONE_BADGE_RADIUS = 20;
 
 const mean = (points: Point[]): Point => [
   points.reduce((sum, p) => sum + p[0], 0) / points.length,
@@ -107,10 +112,10 @@ export function planGuide(
     ((x - crop.cropX) * mapW) / crop.cropWidth,
     ((y - crop.cropY) * mapH) / crop.cropHeight,
   ];
-  const anchor = (p: Point) =>
-    ((100 * p[0]) / mapW).toFixed(detail ? 0 : 1) + ',' + ((100 * p[1]) / mapH).toFixed(detail ? 0 : 1);
+  const anchor = (p: Point, digits = detail ? 0 : 1) =>
+    ((100 * p[0]) / mapW).toFixed(digits) + ',' + ((100 * p[1]) / mapH).toFixed(digits);
   const run = (points: Point[], bends: boolean) =>
-    bends && detail < 2 ? points.map(anchor).join(' to ')
+    bends && detail < 2 ? points.map((p) => anchor(p)).join(' to ')
       : anchor(points[0]) + ' to ' + anchor(points[points.length - 1]);
   const px = mapW / (frame.imgW * frame.mPerPx * crop.cropWidth);
   const footprint = (item: DesignCanvasState['items'][number], defId = item.defId): Point[] => {
@@ -147,8 +152,13 @@ export function planGuide(
   const sheetState = {
     items: state.items.map((i) => { const [x, y] = fit([i.x, i.y]); return { ...i, x, y }; }),
     lines: state.lines.map((l) => ({ ...l, points: l.points.map(fit) })),
-    zones: state.zones.map((z) => ({ ...z, points: z.points.map(fit) })),
+    // A number the grower dragged is saved as a distance on the whole drawing, so it scales with the crop.
+    zones: state.zones.map((z) => ({ ...z, points: z.points.map(fit),
+      labelDx: z.labelDx == null ? undefined : z.labelDx / crop.cropWidth,
+      labelDy: z.labelDy == null ? undefined : z.labelDy / crop.cropHeight })),
   };
+  const sheetRefs = { ...refs, boundary: refs.boundary.map(fit), house: refs.house.map(fit), driveway: refs.driveway.map(fit) };
+  const onMap = ([x, y]: Point): Point => [x * mapW, y * mapH];
   const marks: GuideMark[] = [];
   const draw = (mark: GuideMark) => {
     if (mark.points.length) marks.push(mark);
@@ -292,14 +302,20 @@ export function planGuide(
     for (const [row, items] of placed)
       entry(`${JSON.parse(row)[1]} ×${items.length}`, items.map((i) => anchor(project([i.x, i.y]))));
   } else if (key === 'zones') {
+    // The average of a bent strip's corners can land in the building it wraps. Settle every number
+    // together, on the cropped sheet, with the placement the exact Zones sheet uses.
+    const zones = sheetState.zones.filter((z) => !z.feature && z.points.length >= 3);
+    const badges = zoneBadgePositions(zones, ZONE_BADGE_RADIUS / mapW);
     for (const group of exactSheetZoneLegendGroups(state, key)) {
       const { color } = ZONE_DEFS[group.zone];
-      const rings = state.zones.filter((z) => !z.feature && z.zone === group.zone && z.points.length >= 3)
-        .map((z) => z.points.map(project));
-      entry((group.zone === 0 && options.zoneZero ? options.zoneZero : group.text) + ' · wash ' + color,
-        rings.map((points) => anchor(mean(points))));
-      for (const points of rings)
-        draw({ points, close: true, ink: color, proposed: false, tag: String(group.zone) });
+      const rings = zones.filter((z) => z.zone === group.zone)
+        .map((z) => ({ points: z.points.map(onMap), at: onMap(badges.get(z.id)!) }));
+      // Colours are painting directions. Words before the bar are lettered in the key as they stand.
+      // Whole percentages could round a number out of a narrow strip, so these keep their decimal.
+      entry(group.zone === 0 && options.zoneZero ? options.zoneZero : group.text,
+        ['wash ' + color, ...rings.map(({ at }) => anchor(at, 1))]);
+      for (const { points, at } of rings)
+        draw({ points, close: true, ink: color, proposed: false, tag: String(group.zone), at });
     }
   } else if (key === 'sector') {
     sector();
@@ -315,14 +331,16 @@ export function planGuide(
     context('faint outlines show the saved design. Paint them softly beneath the phase pins.');
     const plan = buildPhasePlan(full, refs, scene.site);
     for (const phase of plan.phases) {
-      const at = project(phasePinPosition(phase, state, refs));
+      // Measured on the cropped sheet, as the exact schedule does. Its fallback for a garden with no
+      // boundary is a fixed place on that sheet, which cropping a second time pushed off the photo.
+      const at = onMap(phasePinPosition(phase, sheetState, sheetRefs));
       const r = Math.max(8, mapW * 0.012);
       draw({
         points: Array.from({ length: 20 }, (_, i): Point =>
           [at[0] + r * Math.cos((i * Math.PI) / 10), at[1] + r * Math.sin((i * Math.PI) / 10)]),
         close: true, ink: phase.colour, proposed: false, bold: true, tag: String(phase.n),
       });
-      entry(`${phase.n} · ${phase.title} · ${phase.weekRange} · ${phase.holdPoint} · pin ${phase.colour}`, [anchor(at)]);
+      entry(`${phase.n} · ${phase.title} · ${phase.weekRange} · ${phase.holdPoint}`, [`pin ${phase.colour}`, anchor(at, 1)]);
     }
     if (plan.criticalOrder.length)
       say('Critical order: ' + plan.criticalOrder.map((step, i) => `${i + 1}. ${step}`).join(' '));
@@ -344,13 +362,13 @@ export function planGuide(
     elements(key);
     lines(key);
     if (key === 'water') {
-      const arrows = waterTerrainFlowArrows(sheetState, sheetFrame, { boundary: refs.boundary.map(fit) }, scene.site);
+      const arrows = waterTerrainFlowArrows(sheetState, sheetFrame, sheetRefs, scene.site);
       const elevation = scene.site?.elevation;
       if (arrows.length && elevation)
         entry(overlandFlowLegendText(elevation.slopeDeg, elevation.aspectLabel) +
           ` | ${arrows.length} small arrows as traced`);
       for (const { from, to } of arrows)
-        draw({ points: [from, to].map(([x, y]): Point => [x * mapW, y * mapH]), close: false, ink: inks.pipe, proposed: false, arrow: true });
+        draw({ points: [from, to].map(onMap), close: false, ink: inks.pipe, proposed: false, arrow: true });
       const budget = deriveWaterSystem({ ...full, frame }, refs, {
         rainfallMm: scene.site?.rainfallMm,
         monthlyRainfallMm: scene.site?.monthlyRainfallMm,
@@ -527,15 +545,15 @@ export async function makeIllustrationGuide(
 }
 
 // Thin lines only. Anything that looks finished gets copied into the artwork.
-function drawGuideMarks(ctx: CanvasRenderingContext2D, marks: GuideMark[], mapW: number, mapH: number, aerial: boolean, weight: number) {
+export function drawGuideMarks(ctx: CanvasRenderingContext2D, marks: GuideMark[], mapW: number, mapH: number, aerial: boolean, weight: number) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, mapW, mapH);
   ctx.clip();
   ctx.lineJoin = 'round';
   const hair = Math.max(1, mapW / 850);
-  const tags: { text: string; at: Point }[] = [];
-  for (const { points, close, ink, proposed, muted, arrow, bold, tag } of marks) {
+  const tags: { text: string; at: Point; settled: boolean }[] = [];
+  for (const { points, close, ink, proposed, muted, arrow, bold, tag, at } of marks) {
     const pen = hair * (bold ? 2.5 : muted ? 1 : weight);
     ctx.globalAlpha = muted ? 0.5 : 1;
     ctx.beginPath();
@@ -558,7 +576,7 @@ function drawGuideMarks(ctx: CanvasRenderingContext2D, marks: GuideMark[], mapW:
     ctx.strokeStyle = ink;
     ctx.lineWidth = pen;
     ctx.stroke();
-    if (tag) tags.push({ text: tag, at: close ? mean(points) : points[0] });
+    if (tag) tags.push({ text: tag, at: at ?? (close ? mean(points) : points[0]), settled: !!at });
   }
   // A pin can stand on the map's edge. Its number must not be cut in half.
   ctx.restore();
@@ -569,10 +587,10 @@ function drawGuideMarks(ctx: CanvasRenderingContext2D, marks: GuideMark[], mapW:
   ctx.font = `700 ${size}px sans-serif`;
   ctx.lineWidth = hair * 4;
   const placed: Point[] = [];
-  for (const { text, at: [x, y] } of tags) {
+  for (const { text, at: [x, y], settled } of tags) {
     // A tree planted in its own basin has two codes on one spot. Stack them so both can be read.
     const at: Point = [x, y];
-    while (placed.some((p) => Math.abs(p[0] - at[0]) < size * 1.6 && Math.abs(p[1] - at[1]) < size * 1.1)) at[1] += size * 1.2;
+    while (!settled && placed.some((p) => Math.abs(p[0] - at[0]) < size * 1.6 && Math.abs(p[1] - at[1]) < size * 1.1)) at[1] += size * 1.2;
     placed.push(at);
     ctx.strokeStyle = '#fff';
     ctx.strokeText(text, ...at);
