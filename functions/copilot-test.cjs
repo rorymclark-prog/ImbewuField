@@ -804,6 +804,8 @@ test('saved Zones and Planting exports link the exact version and validated regi
       await denied('export_design_drawing',{...args,registrationId:'c'.repeat(64)});
     }
   }
-  assert.deepEqual(docs,before,'reading saved maps cannot change any drawing or registration');
+  // Cloning drops the class of a server timestamp, so both sides must be clones.
+  // Comparing the live records with a clone failed even when nothing had changed.
+  assert.deepEqual(structuredClone(docs),before,'reading saved maps cannot change any drawing or registration');
   assert.equal(hash(bytes),sha);
 });

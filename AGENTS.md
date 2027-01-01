@@ -49,13 +49,13 @@ its own affected-feature tests; passing map tests cannot validate unrelated work
 | Event | Required CI lanes |
 | --- | --- |
 | Non-main development push | `checks` (typecheck and release-note advisory), `focused-render` (map/export and whitespace), independent `rules` |
-| Pull request (including draft) | All of the above plus all eight `full-suite` shards and the final `test` aggregate; use the PR's tested combined tree |
+| Pull request (including draft) | All of the above plus all eight `full-suite` shards, `connector` (the tests in `functions/`, on local emulators) and the final `test` aggregate; use the PR's tested combined tree |
 | Main push, nightly run, manual Tests dispatch | The same full verification as a pull request |
 
 `scripts/test-shard.mjs` partitions the same `npm test` file list without changing
 its flags, omitting a file or running a file twice. CI runs eight isolated shards,
 each with the canonical per-runner concurrency. `test` succeeds only if all shards,
-`checks`, `focused-render` and `rules` succeed. A skipped `test` on a development
+`checks`, `focused-render`, `rules` and `connector` succeed. A skipped `test` on a development
 push is expected, **not** a passed full suite. Emulator-backed security tests are
 separate and always run; no path filter or test selection can suppress them.
 

@@ -1,5 +1,13 @@
 # ImbewuField — Build Progress
 
+## 2 January 2027 — the connector's own tests run on every pull request
+
+The tests in `functions/` were in no workflow, and three were failing on main. A new
+`connector` job builds the connector, runs its in-memory tests, then signs in and calls
+the real tools on local emulators. Releases now need it to pass. Two of the three faults
+are fixed in #1534; the third was a test comparing timestamps with a copy that had lost
+their class. Code: `scripts/connector-tests.mjs`.
+
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 
 Eight of the nine sheets sent the finished technical map to the image model, which
