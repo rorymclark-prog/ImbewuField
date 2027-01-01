@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '1 January 2027', sha: '697a1cfc9', changes: [
+  { when: '1 January 2027', sha: '9a2b4c75e', changes: [
     'Structures and Zones leave out planting symbols. The AI guide follows fence bends.',
     'See beds, tanks and ponds in the site key, with one entry for each building name.',
     'Compare recorded and proposed counts side by side on longer ChatGPT map keys.',
