@@ -16,7 +16,7 @@ import { resolveBaseAlign } from '../lib/base-photo-align.ts';
 import { sheetRenderRoute, DEFAULT_PRODUCER_STYLE } from '../lib/sheet-render-route.ts';
 import { canopyForegroundAlpha, assertMatchingImageAspects } from '../lib/image-producer.ts';
 import { ELEMENTS_BY_ID } from '../lib/design-elements.ts';
-import { itemInFilter, isContextElement, zonesInFilter, lineInFilter, exactSheetElementRegister, exactSheetElementLegendGroups, exactSheetLineRegister, EXACT_CONTEXT_ALPHA } from '../lib/glossy-filters.ts';
+import { needsTreePitReview, itemInFilter, isContextElement, zonesInFilter, lineInFilter, exactSheetElementRegister, exactSheetElementLegendGroups, exactSheetLineRegister, EXACT_CONTEXT_ALPHA } from '../lib/glossy-filters.ts';
 import { plotBox } from '../lib/producer-labels.ts';
 import { statusOf } from '../lib/design-canvas.ts';
 import { authoritativeHouseFootprints, sameFootprint } from '../lib/house-footprints.ts';
@@ -272,11 +272,13 @@ test('only placed basins receive a ring at the saved footprint; a separate tree 
   let centre = [0, 0];
   const ctx = {canvas:{width:100,height:100}, save(){},restore(){},translate(x:number,y:number){centre=[x,y];},
     beginPath(){},arc(x:number,y:number){pits.push([x,y]);},stroke(){},fill(){},setLineDash(){}};
-  const paint = helper('drawEarthworksFeatures', {ELEMENTS_BY_ID,itemInFilter,CROP_SOIL_COLOR:'#654',
+  const paint = helper('drawEarthworksFeatures', {ELEMENTS_BY_ID,itemInFilter,needsTreePitReview,CROP_SOIL_COLOR:'#654',
     drawEarthworksBasin:(_pen:unknown, kind:string, w:number, h:number)=>rings.push([kind,centre,w,h])});
   const items = [{id:'banana',defId:'banana_circle',x:.2,y:.3,wM:4,hM:3},
     {id:'basin',defId:'tree_basin',x:.65,y:.4,wM:1.5,hM:1},
     {id:'inside',defId:'tree_mango',x:.65,y:.4},
+    {id:'retained',defId:'tree_mango',status:'existing',x:.1,y:.7},
+    {id:'underplanting',defId:'tree_other',status:'proposed',x:.45,y:.8},
     {id:'pit',defId:'tree_mango',x:.9,y:.8}];
   const saved = JSON.stringify(items);
   paint(ctx,{items},'earthworks',(x:number)=>x*100,(y:number)=>y*100,2);

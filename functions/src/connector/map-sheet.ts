@@ -7,7 +7,7 @@ import { checkDrawingSize } from './design-drawing';
 import { siteData } from './copilot';
 import { mapMarks } from './map-marks';
 import { sectorDiagram } from './map-sectors';
-import { label } from './map-text';
+import { label, mapKeyRows } from './map-text';
 import type { ConnectorMedia } from './media';
 import { fail, hash } from './policy';
 import { sharedReport } from './shared-report';
@@ -189,19 +189,11 @@ function keyPanel(marks: ReturnType<typeof mapMarks>, sheet: keyof typeof titles
     opportunities: 'Review access to water and shelter.',
     sector: '',
   };
-  // The sixteenth planting entry used to disappear below a fixed row cap.
-  const max = 25;
-  const rowGap = Math.min(35, Math.floor(520 / Math.max(1, Math.min(legend.length, max) - 1)));
-  let panel = label(995, 165, 'MAP KEY', 18, '#9b4b22', true) + label(995, 207, hints[sheet], 19);
+  const dense = legend.length > 25;
+  let panel = label(995, dense ? 121 : 165, 'MAP KEY', 18, '#9b4b22', true) +
+    label(995, dense ? 150 : 207, hints[sheet], 19);
   if (!count) panel += label(995, 265, 'No matching features in this drawing.', 19);
-  legend.slice(0, max).forEach(({ color, label: name, count: n }, i) => {
-    const y = 246 + i * rowGap;
-    panel +=
-      `<rect x="995" y="${y - 15}" width="16" height="16" rx="3" fill="${color}"/>` +
-      label(1025, y, short(name, 27), 18) +
-      label(1415, y, String(n), 18, '#143e33', true, 'end');
-  });
-  if (legend.length > max) panel += label(995, 792, 'Further categories in the returned key.', 17);
+  else panel += mapKeyRows(legend, dense);
   if (sheet === 'opportunities' && legend.length <= 7) {
     panel +=
       label(995, 558, 'QUESTIONS FOR A SITE WALK', 17, '#91511c', true) +

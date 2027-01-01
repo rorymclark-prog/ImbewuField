@@ -12,6 +12,7 @@ import { producerLabels } from '../lib/producer-labels.ts';
 import {
   EXACT_CONTEXT_ALPHA,
   EXACT_DRIVEWAY_LEGEND_TEXT,
+  needsTreePitReview,
   EXACT_FULL_STRENGTH_ALPHA,
   INTEGRATED_LEGEND_FAMILIES,
   exactSheetElementLegendGroups,
@@ -259,16 +260,28 @@ test('prompt-only context is structurally context, never an unlegended content e
   }
 });
 
-test('driveway uses the content channel only on the masterplan and context fabric elsewhere', () => {
+test('only proposed, identified tree markers can suggest a pit for review', () => {
+  assert.ok(needsTreePitReview({ defId: 'tree_lemon', status: 'proposed' }));
+  assert.ok(!needsTreePitReview({ defId: 'tree_lemon', status: 'existing' }));
+  for (const defId of ['tree_other', 'tree_basin', 'banana_clump', 'missing']) {
+    assert.ok(!needsTreePitReview({ defId, status: 'proposed' }));
+  }
+});
+
+test('a driveway trace specifies access, never its surface, and enters the legend only on the masterplan', () => {
+  // A named demo driveway used to impose its material on every unmeasured farm track.
+  assert.equal(EXACT_DRIVEWAY_LEGEND_TEXT, 'Driveway');
   const state = buildDemoDesignCanvasState();
   for (const sheet of ['zones', 'water', 'planting', 'structures'] as const) {
     const prompt = overlayElementsText(state, PROMPT_REF_LAYERS, sheet);
-    assert.doesNotMatch(prompt.elements, /Tarred driveway/i, `${sheet}: context became content`);
-    assert.match(prompt.fabric, /Tarred driveway/i, `${sheet}: context must still be named to the model`);
+    assert.doesNotMatch(prompt.fabric, /tarred driveway/i);
+    assert.doesNotMatch(prompt.elements, /\bdriveway\b/i, `${sheet}: context became content`);
+    assert.match(prompt.fabric, /\bdriveway\b/i, `${sheet}: context must still be named to the model`);
   }
   const masterplan = overlayElementsText(state, PROMPT_REF_LAYERS, 'all');
-  assert.match(masterplan.elements, /Tarred driveway/i);
-  assert.doesNotMatch(masterplan.fabric, /Tarred driveway/i);
+  assert.doesNotMatch(masterplan.elements, /tarred driveway/i);
+  assert.match(masterplan.elements, /\bdriveway\b/i);
+  assert.doesNotMatch(masterplan.fabric, /\bdriveway\b/i);
 });
 
 // A label the legend cannot explain is worse than no label. The Ubhejane render at v80 carried a

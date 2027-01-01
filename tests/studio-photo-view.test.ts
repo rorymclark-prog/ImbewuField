@@ -171,6 +171,14 @@ test('only a flat triangular border reveals the map beneath a registered photo',
   assert.equal(pts.length, 5);
   assert.ok(pts[1][0] <= 0.75 && pts[1][0] > 0.70 && pts[1][1] === 0);
   assert.ok(pts[2][0] === 1 && pts[2][1] >= 0.5 && pts[2][1] < 0.55);
+  // A compressed edge can interrupt the first row without spoiling the
+  // otherwise flat diagonal. Both opposing corners must survive the check.
+  const opposite = sample((x, y) => {
+    const u = x < 64 ? x : 127 - x;
+    const v = x < 64 ? y : 127 - y;
+    return u + v < 58 && !(v === 0 && u === 51);
+  });
+  assert.equal(opposite?.split(' ').length, 6);
   assert.equal(sample((x,y) => x > 90 && y < 50), undefined);
   assert.equal(sample((x,y) => x >= 96 + y / 2 && (x+y)%11 !== 0), undefined);
   assert.equal(sample(() => true), undefined);

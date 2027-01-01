@@ -89,6 +89,7 @@ import {
   EXACT_CONTEXT_ALPHA,
   EXACT_FULL_STRENGTH_ALPHA,
   EXACT_DRIVEWAY_LEGEND_TEXT,
+  needsTreePitReview,
   INTEGRATED_LEGEND_FAMILIES,
   exactSheetElementLegendGroups,
   exactSheetElementRegister,
@@ -2254,7 +2255,7 @@ function producerElementsText(
   );
   if (filter === 'earthworks') {
     const pits = derivedTreeBasinCount(state, state.frame);
-    if (pits > 0) parts.push(`Tree pit to dig (one per tree) ×${pits}`);
+    if (pits > 0) parts.push(`Possible tree pit · verify ×${pits}`);
   }
   // On the zones layer, describe the effort-zone areas instead of individual elements.
   if (zonesInFilter(filter)) {
@@ -2297,7 +2298,7 @@ function producerElementsText(
   // not a placed item — Rory: "it's not picking up driveway").
   // Only the whole-design sheet lists the driveway. On a layer sheet it is context, and listing
   // it there gave an access track a legend row and a label alongside the actual design work.
-  if (refLayers.driveway.length >= 2 && filter === 'all') parts.push('Tarred driveway');
+  if (refLayers.driveway.length >= 2 && filter === 'all') parts.push(EXACT_DRIVEWAY_LEGEND_TEXT);
   return parts.join(', ');
 }
 
@@ -5871,8 +5872,7 @@ function drawEarthworksFeatures(
   const basinDef = ELEMENTS_BY_ID.tree_basin;
   if (basinDef) {
     for (const item of state.items) {
-      const def = ELEMENTS_BY_ID[item.defId];
-      if (!def || def.category !== 'growing' || def.shape !== 'circle') continue;
+      if (!needsTreePitReview(item)) continue;
       const alreadyDug = placedBasins.some((basin) => {
         const dx = (basin.x - item.x) * ctx.canvas.width;
         const dy = (basin.y - item.y) * ctx.canvas.height;
@@ -5913,8 +5913,7 @@ export function derivedTreeBasinCount(state: DesignCanvasState, frame: Pick<Canv
   const pxPerM = 1 / frame.mPerPx;
   const placed = state.items.filter((item) => item.defId === 'tree_basin');
   return state.items.filter((item) => {
-    const def = ELEMENTS_BY_ID[item.defId];
-    if (!def || def.category !== 'growing' || def.shape !== 'circle') return false;
+    if (!needsTreePitReview(item)) return false;
     return !placed.some((basin) => {
       const dx = (basin.x - item.x) * frame.imgW;
       const dy = (basin.y - item.y) * frame.imgH;
@@ -7560,7 +7559,7 @@ function siteLegendRows(state: DesignCanvasState, refs: DesignGlossyProps['refLa
     .filter(group => group.feature !== 'house' || group.text !== building)
     .map(group => ({ swatch: group.color, text: group.text, kind: 'ground' }));
   if (building) rows.unshift({ swatch: '#3E4648', text: building, kind: 'surface' });
-  if (refs.driveway.length >= 2) rows.push({ swatch: '#5A5D57', text: 'Existing tarred driveway', kind: 'surface' });
+  if (refs.driveway.length >= 2) rows.push({ swatch: '#5A5D57', text: EXACT_DRIVEWAY_LEGEND_TEXT, kind: 'surface' });
   if (refs.boundary.length >= 3) rows.push({ swatch: BOUNDARY_LINE_GREEN, text: 'Property boundary', lineKind: 'fence' });
   const inventory = new Map<string, { defId: string; text: string; count: number }>();
   for (const item of existingSiteItems(state)) {
@@ -9856,7 +9855,7 @@ function drawSectorContextLabels(
   }
   if (refLayers.driveway.length >= 2) {
     const [x, y] = centroidOf(refLayers.driveway);
-    labels.push({ text: 'TARRED DRIVEWAY', x: x * W, y: y * H, area: 9 });
+    labels.push({ text: EXACT_DRIVEWAY_LEGEND_TEXT.toUpperCase(), x: x * W, y: y * H, area: 9 });
   }
   const groundName: Partial<Record<GroundFeatureKind, string>> = {
     lawn: 'LAWN TERRACE',
@@ -10958,7 +10957,7 @@ export function sheetLegendRows(
     if (pits > 0) {
       rows.push({
         swatch: ELEMENTS_BY_ID.tree_basin?.color ?? '#A9743F',
-        text: countedLegendText('Tree pit to dig (one per tree)', pits),
+        text: countedLegendText('Possible tree pit · verify', pits),
         defId: 'tree_basin',
         visual: 'earthworks-soil',
       });

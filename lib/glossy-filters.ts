@@ -63,7 +63,16 @@ export const EXACT_CONTEXT_ALPHA = {
 } as const;
 
 /** Main-map access track spelling shared by the AI content list and the exact masterplan legend. */
-export const EXACT_DRIVEWAY_LEGEND_TEXT = 'Tarred driveway';
+// A trace tells us where the track runs, not which surface the grower used.
+export const EXACT_DRIVEWAY_LEGEND_TEXT = 'Driveway';
+
+// The generic circular marker is also used for groundcovers and mixed
+// underplanting. Its shape alone cannot justify an excavation instruction.
+export function needsTreePitReview(item: { defId: string; status?: ElementStatus }) {
+  const def = ELEMENTS_BY_ID[item.defId];
+  return statusOf(item) === 'proposed' && item.defId.startsWith('tree_') &&
+    item.defId !== 'tree_other' && def?.category === 'growing' && def.shape === 'circle';
+}
 
 /**
  * One naming rule for both on-map callouts and legend inventory.
@@ -163,7 +172,7 @@ export const INTEGRATED_LEGEND_FAMILIES: ReadonlyArray<{
       && !(def.category === 'growing' && def.shape === 'circle'),
   },
   {
-    text: 'Orchard & support trees', swatch: '#426044', section: 'PLANTING',
+    text: 'Orchard & support plants', swatch: '#426044', section: 'PLANTING',
     matches: (def) => def.category === 'growing' && def.shape === 'circle',
   },
   {
