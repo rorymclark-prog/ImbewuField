@@ -19,13 +19,15 @@ import { productionCoveragePeriods } from './programme-trends';
 import { AttachmentPreview, attachmentPreview } from './attachment-preview';
 import { drawingGuide, farmDesignGuide, fieldGuide, workflowGuide, workflowKeys } from './workflows';
 import { visibleGardens } from './garden-access';
-import { CONNECTOR_VERSION,GARDEN_SCOPES } from './policy';
+import { CONNECTOR_VERSION,GARDEN_SCOPES,PAUSED_SCOPES } from './policy';
 import { canvasPositions, designPositions, parseVersionCanvas, positionFor, registerDesign } from './design';
 import { reviewDesignLayout } from '../../../lib/design-layout-review';
 import { analysisLink, readMapSketchNotes } from './map-sketch-notes';
 import { designVersion, nextCopyEdit, withDesignVersions } from './design-versions';
 import { registerSurvey } from './survey';
 import { registerFieldReview } from './field-review';
+import { registerGardenChanges } from './garden-changes';
+import { registerOwnRecords } from './own-records';
 import { registerCropProposals } from './crop-proposals';
 import { registerStudioMaps } from './studio-maps';
 import { registerCopilot } from './copilot';
@@ -85,7 +87,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
       try {
         const c = await store.context(context.grantId);
         c.grant = { ...c.grant, scopes: c.grant.scopes.filter(s => context.grant.scopes.includes(s)) };
-        if (c.grant.gardenEditingPaused && scope !== 'field:read' && GARDEN_SCOPES.includes(scope))
+        if (c.grant.gardenEditingPaused && PAUSED_SCOPES.includes(scope))
           return { isError: true, content: [{ type: 'text', text: `Garden editing is off. The owner can turn it on for this connection at ${access(c).manageAccessUrl}` }] };
         if (!c.grant.scopes.includes(scope)) return { isError: true, content: [{ type: 'text', text: `Reconnect and grant ${scope} to use this action. Check this connection at ${access(c).manageAccessUrl}` }], _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${issuer}/resource-metadata", error="insufficient_scope", error_description="Reconnect to grant this action", scope="${[...new Set([...c.grant.scopes,...(scope !== 'field:survey' && GARDEN_SCOPES.includes(scope) ? GARDEN_SCOPES : [scope])])].join(' ')}"`] } };
         return out(await run(args, c));
@@ -337,6 +339,8 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   registerCropProposals(tool,store,appOrigin);
   registerSurvey(tool,store);
   registerFieldReview(tool,store,media);
+  registerOwnRecords(tool, store);
+  registerGardenChanges(tool, store, media);
   registerWorkflowTests(tool, store, catalogue);
   if (context.operator) {
     tool('get_platform_health', 'Platform owner only: read bounded AI configuration and connector health metadata. Returns no provider keys, credentials, prompts, farmer records or shell access.', 'field:operator', {}, false, async (_, c) => {

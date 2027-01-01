@@ -41,6 +41,13 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '1 January 2027', sha: 'de88cc1ed', changes: [
+    'Ask your assistant to list, correct or delete one harvest, cost or sale, or add a sale.',
+    'Ask it to rename a garden, or to bring back a saved drawing.',
+    'It can delete a garden or a photo only if you allow that and approve each one.',
+    'Gardens deleted this way stay deleted when an old phone syncs.',
+    'Reconnect your assistant to give it these new permissions.',
+  ] },
   { when: '1 January 2027', sha: '3c4c33a7', changes: [
     'Preview & Export is shorter. Pick a map, pick a style, then make it.',
     'Backgrounds, print quality, plant labels and ChatGPT tools are under More options.',

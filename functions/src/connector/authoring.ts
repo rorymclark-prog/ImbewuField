@@ -53,8 +53,13 @@ export function edit(
   schema: z.ZodRawShape,
   run: (a: any, c: Context, tx: Transaction) => Promise<object>,
   options?: {
-    previewBinding: (a: any, c: Context, tx: Transaction) => Promise<string | undefined>;
-    checkReplay: (a: any, c: Context, tx: Transaction, result: object) => Promise<void>;
+    previewBinding?: (a: any, c: Context, tx: Transaction) => Promise<string | undefined>;
+    checkReplay?: (a: any, c: Context, tx: Transaction, result: object) => Promise<void>;
+    // The saved change can remove this site ID. A lost response must still be
+    // answered from its receipt, so only the transaction checks the garden.
+    siteMayEnd?: true;
+    // Work outside Firestore, run once the save is committed and again on a retry.
+    afterSave?: (c: Context) => Promise<object>;
   }
 ) {
   // A grower can opt in for their design proposals. Other operations retain
@@ -86,8 +91,8 @@ export function edit(
         if (operation === 'add_design_features' &&
             [...input.items, ...input.lines, ...input.zones].some(row => row.status !== 'proposed'))
           fail('Direct saves are only for proposals. Review recorded features first.', 409);
-      } else if (!options && apply && previewId !== token) fail('Preview this exact change first.', 409);
-      if (input.siteId) await store.requireSite(c, input.siteId);
+      } else if (!options?.previewBinding && apply && previewId !== token) fail('Preview this exact change first.', 409);
+      if (input.siteId && !(apply && options?.siteMayEnd)) await store.requireSite(c, input.siteId);
       const authorise = async (tx: Transaction) => {
         const grant = (await tx.get(store.ref('grants', c.grantId))).data();
         if (
@@ -108,7 +113,7 @@ export function edit(
         if (input.siteId) await checkGarden(store,grant as Grant,input.siteId,tx);
       };
       const approve = async (tx: Transaction) => {
-        const binding = await options?.previewBinding(args, c, tx);
+        const binding = await options?.previewBinding?.(args, c, tx);
         const approvalToken = binding === undefined ? token : digest({ change, binding });
         if (apply && !direct && previewId !== approvalToken) fail('Preview this exact change first.', 409);
         return approvalToken;
@@ -121,11 +126,13 @@ export function edit(
           ? { ...result, status: 'saved', saved: true }
           : { ...result, status: 'preview', saved: false, previewId: approvalToken };
       };
-      return apply ? store.once(c, input.retryKey, operation, change, execute, options && (async (tx, result) => {
+      if (!apply) return store.db.runTransaction(execute);
+      const receipt = await store.once(c, input.retryKey, operation, change, execute, options?.checkReplay && (async (tx, result) => {
         await authorise(tx);
         await approve(tx);
-        await options.checkReplay(args, c, tx, result);
-      })) : store.db.runTransaction(execute);
+        await options.checkReplay!(args, c, tx, result);
+      }));
+      return options?.afterSave ? { ...receipt, ...await options.afterSave(c) } : receipt;
     }
   );
 }

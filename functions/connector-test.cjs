@@ -100,6 +100,11 @@ async function tool(client, name, args = {}, expectError = false) {
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated mentor visits', outcome:'passed'}));
     return;
   }
+  if (process.argv.includes('--owner-records')) {
+    await require('./connector-owner-records-flow.cjs')({ seed, oauth, connect, tool, db, digest, fixture });
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated own records and gardens', outcome:'passed'}));
+    return;
+  }
   if (process.argv.includes('--education')) {
     await require('./connector-cohort-flow.cjs')({ seed, oauth, connect, tool, db });
     await require('./connector-questionnaire-flow.cjs')({ seed, oauth, connect, tool, db });

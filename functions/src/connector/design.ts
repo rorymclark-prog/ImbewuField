@@ -9,7 +9,8 @@ import { landscape } from './landscape';
 import { exportMap, mapInput, registeredPreview } from './map-sheet';
 import { exportDrawing } from './design-drawing';
 import { positionPicker } from './position-picker';
-import { backupName, removable, removeFeatures } from './design-removal';
+import { backupName, growingGround, removable, removeFeatures } from './design-removal';
+import { versionForEditing, type Restorable } from '../../../lib/studio-version-restore';
 import { alignSketch } from './sketch-alignment';
 import { geographicPath, geographicPoint, longitudeOnFrame } from './geography';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -166,6 +167,7 @@ type Canvas = {
   roofDrainage?: unknown;
   mapSketchNotes?: unknown;
   scaleFactor?: number;
+  blankMPerPx?: number;
 };
 type Row = Record<string, any>;
 type InputPoint = z.infer<typeof point>;
@@ -385,6 +387,65 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       previewBinding: async (a, c, tx) => (await savedPlace(store, tx, c.grant.uid, a.siteId)).id,
       checkReplay: (a, c, tx, result) => checkDesignVersionReplay(store, a.siteId, c, tx, result),
     });
+  edit(tool, store, 'restore_design_version',
+    'Put a saved version back as the working drawing, including the copy kept before a deletion. Only when the owner asks to restore that version. Use its versionId and revision from list_design_versions, and expectedRevision of the current drawing, or new if there is none. The drawing being replaced is kept as a named version first.',
+    'field:design', { ...selected, versionId: revision, versionRevision: revision, expectedRevision: z.union([fresh, revision]), includeDrawing: z.boolean().default(false) },
+    async (a, c, tx) => {
+      const uid = c.grant.uid;
+      const place = await savedPlace(store, tx, uid, a.siteId);
+      const { entry, canvasJson } = await designVersion(store, tx, uid, a.siteId, place, a.versionId);
+      if (entry.revision !== a.versionRevision) fail('Read this version again before restoring it.', 409);
+      const version = parseVersionCanvas(canvasJson, a.siteId);
+      const ref = store.map(uid, 'design_canvas');
+      const snap = await tx.get(ref);
+      const all = readAll(snap.exists ? snap.data()?.designCanvasJson : '{}');
+      const current = Object.prototype.hasOwnProperty.call(all, a.siteId) ? all[a.siteId] : undefined;
+      if (current) frameFor(current, a.siteId);
+      if ((current ? content(current) : 'new') !== a.expectedRevision)
+        fail('The current drawing changed. Read it again before restoring a version.', 409);
+      let restored = version;
+      if (current) {
+        // The same rule as Restore in Studio: one garden, one background, one scale.
+        try { restored = versionForEditing(current as unknown as Restorable, version as unknown as Restorable) as unknown as Canvas; }
+        catch (e) { fail(e instanceof Error ? e.message : 'This version cannot be restored here. Use Studio.', 409); }
+      }
+      const size = (state: Canvas) => ({ items: state.items.length, zones: state.zones.length, lines: state.lines.length });
+      // Device sync refuses to let an empty drawing replace a populated one, so
+      // this would be reported as restored and then undone by the next phone.
+      if (current && rows(current).length && !rows(restored).length)
+        fail('This version is empty, and a synced device would put the current drawing back. Clear the drawing in Studio instead.', 409);
+      if (current && content({ ...restored, rev: 0, updatedAt: '', step: '' }) === content({ ...current, rev: 0, updatedAt: '', step: '' }))
+        fail('The working drawing already matches this version.');
+      const revs = [current?.rev ?? 0, version.rev ?? 0];
+      if (!revs.every(rev => Number.isSafeInteger(rev) && rev >= 0 && rev < Number.MAX_SAFE_INTEGER)) fail('Invalid Studio revision.', 409);
+      // Newer than either copy, or a phone holding the old drawing would win the next sync.
+      const times = [current?.updatedAt, version.updatedAt].map(value => Date.parse(value ?? '')).filter(Number.isFinite);
+      const state: Canvas = { ...restored, rev: Math.max(...revs) + 1,
+        updatedAt: new Date(Math.max(Date.now(), ...times.map(time => time + 1))).toISOString() };
+      const kept = new Set(rows(state).map(row => row.id));
+      const leaving = current ? (['items', 'zones', 'lines'] as const).flatMap(section => current[section]
+        .filter(row => !kept.has(row.id)).map(row => ({ section, row }))) : [];
+      const preview = {
+        siteId: a.siteId, versionId: a.versionId, name: entry.name, savedAt: entry.createdAt,
+        before: current ? size(current) : null, after: size(state), featuresLeaving: leaving.length,
+        warnings: [
+          ...(leaving.length ? [`${leaving.length} feature${leaving.length === 1 ? '' : 's'} drawn since this version will leave the working drawing. The kept copy still has ${leaving.length === 1 ? 'it' : 'them'}.`] : []),
+          ...(leaving.some(({ section, row }) => growingGround(section, row)) ? ['Some of them are beds or plots. Crop Planner sowings are stored on the grower’s device and cannot be checked here. Ask whether any sowing uses this ground before saving.'] : []),
+        ],
+        ...(a.includeDrawing && !a.apply ? { drawing: exportDrawing(state).svg } : {}),
+      };
+      all[a.siteId] = state;
+      const json = JSON.stringify(all);
+      if (Buffer.byteLength(json) > 900_000) fail('Design storage is full. Nothing was saved.', 413);
+      const name = `Before restoring · revision ${current?.rev ?? 0}`;
+      const backup: { name: string; versionId?: string; studioUrl?: string } | undefined = current ? await saveDesignVersion(store, tx, uid, place, origin,
+        { siteId: a.siteId, name, expectedRevision: a.expectedRevision, apply: a.apply }, current) : undefined;
+      const safetyCopy = backup && { name, ...(backup.versionId ? { versionId: backup.versionId, studioUrl: backup.studioUrl } : {}) };
+      if (!a.apply) return { ...preview, ...(safetyCopy ? { safetyCopy } : {}) };
+      tx.set(ref, { designCanvasJson: json, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      return { ...preview, revision: content(state), rev: state.rev, ...(safetyCopy ? { safetyCopy } : {}),
+        studioUrl: origin + '/design?lat=' + place.lat + '&lon=' + place.lon };
+    }, { previewBinding: async (a, c, tx) => (await savedPlace(store, tx, c.grant.uid, a.siteId)).id });
   tool(
     'get_design_catalogue',
     'List Studio cards, routes and proposed trees. Supply siteId to screen against the recorded biome. Also read get_site_conditions before suggesting a windbreak.',
