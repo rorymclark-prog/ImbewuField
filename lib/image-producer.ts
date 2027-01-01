@@ -547,6 +547,7 @@ export async function measureRenderDifference(
   inputImage: ImageInput,
   outputImage: ImageInput,
   protectMaskImage?: ImageInput,
+  wholePage = false,
 ): Promise<DifferenceReport> {
   const [input, output, mask] = await Promise.all([
     loadImage(inputImage),
@@ -570,7 +571,8 @@ export async function measureRenderDifference(
     return data;
   };
 
-  return compareRenders(pixels(input), pixels(output), mask ? { protectMask: pixels(mask) } : {});
+  return compareRenders(pixels(input), pixels(output),
+    { ...(mask ? { protectMask: pixels(mask) } : {}), ...(wholePage ? { ignorePaper: true } : {}) });
 }
 
 /** Restore source pixels wherever the mask is opaque, then return a PNG data URL. */

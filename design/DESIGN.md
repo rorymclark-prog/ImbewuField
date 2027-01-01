@@ -6,6 +6,12 @@ and a mockup disagree, the mockup wins unless a newer decision is recorded here.
 
 ## Newer decisions (newest first)
 
+- **2027-01-01 — Preview & Export is three steps.** Rory: "please simplify the export map
+  generator". Pick a map, pick a style, make it. The saved-maps panel stays. Background, print
+  quality, plant labels, AI engine, viewpoint, ChatGPT tools and all-sheet export sit under one
+  closed More options panel, with the current choices named in one line above the buttons. This
+  replaces the numbered settings, context strip and export summary from the August mockups.
+
 - **2026-08-10 — Preview & Export v2 is specced, not traced.** Rory sent three mockups
   ("also i want the preview maps to be like this"): an all-sheets preview grid, a Saved
   Maps & Versions page, and an export summary. The spec — what is new, what to build

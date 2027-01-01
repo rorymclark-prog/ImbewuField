@@ -1,5 +1,16 @@
 # ImbewuField — Build Progress
 
+## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
+
+Eight of the nine sheets sent the finished technical map to the image model, which
+traced it. Each sheet now has its own clean guide and a feature list that matches its
+exact key, in Studio and in the ChatGPT connector, for both engines. The exact map is
+kept apart for comparison. Preview & Export is now: pick a map, pick a style, make it.
+Everything else sits under More options and the proposed-area tick boxes are gone.
+Not done: no paid AI page has been made with this code. Older ChatGPT sets must be
+prepared again. Record: `docs/audits/2027-01-01/whole-page-ai-maps.md`.
+Tests: `tests/ai-sheet-guides.test.ts`, `functions/map-batches-test.cjs`.
+
 ## 25 December 2026 — Simulate button on the Ubhejane sample (local, not shipped)
 
 "Simulate this design" on `/samples` and `/samples/farm` opens `/samples/farm/simulate`:

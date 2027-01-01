@@ -31,6 +31,12 @@ export interface DifferenceOptions {
    * compare the whole frame — which is what the paths that restore and redraw nothing now do.
    */
   protectMask?: Uint8ClampedArray;
+  /**
+   * Whole pages are mostly empty paper, and a genuine illustration turns that paper cream. Counting
+   * it would call a fine sparse sheet a tint, so paper that stayed paper is left out of the score.
+   * Anything drawn on either page still counts.
+   */
+  ignorePaper?: boolean;
 }
 
 export interface DifferenceReport {
@@ -93,6 +99,13 @@ function isBlankPaper(r: number, g: number, b: number): boolean {
   return Math.min(r, g, b) >= 240 && Math.max(r, g, b) - Math.min(r, g, b) <= 12;
 }
 
+/** Empty before and still only light paper after: white, cream or a faint wash. */
+function stayedPaper(before: Uint8ClampedArray, after: Uint8ClampedArray, i: number): boolean {
+  const low = Math.min(after[i], after[i + 1], after[i + 2]);
+  return isBlankPaper(before[i], before[i + 1], before[i + 2]) && low >= 205 &&
+    Math.max(after[i], after[i + 1], after[i + 2]) - low <= 45;
+}
+
 /**
  * Compare a paid render against the image it was given.
  *
@@ -112,7 +125,7 @@ export function compareRenders(
   if (before.length % 4 !== 0) {
     throw new Error(`compareRenders: RGBA buffers must contain whole pixels (${before.length} bytes)`);
   }
-  const { protectMask } = options;
+  const { protectMask, ignorePaper } = options;
   if (protectMask && protectMask.length !== before.length) {
     throw new Error(`compareRenders: mask size mismatch (${protectMask.length} vs ${before.length})`);
   }
@@ -138,6 +151,7 @@ export function compareRenders(
       }
       continue; // restored byte-for-byte afterwards — not the model's work
     }
+    if (ignorePaper && stayedPaper(before, after, i)) continue;
     compared++;
 
     // Score what the farmer will actually see after restoreProtectedPixels.

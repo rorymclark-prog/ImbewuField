@@ -40,6 +40,13 @@ function picture(redrawn) {
       );
   return PNG.sync.write(img);
 }
+function guidePicture() {
+  const img = new PNG({ width: 480, height: 320 });
+  for (let y = 0; y < 320; y++)
+    for (let x = 0; x < 480; x++)
+      img.data.set(x % 60 < 2 || y % 60 < 2 ? [90, 90, 90, 255] : [255, 255, 255, 255], 4 * (480 * y + x));
+  return PNG.sync.write(img);
+}
 test('the AI draws the entire page including the legend, and the exact plan is a separate intact file', async () => {
   const input = picture(false), output = picture(true);
   for (const engine of ['openai','gemini']) {
@@ -56,6 +63,12 @@ test('the AI draws the entire page including the legend, and the exact plan is a
     const resized = await assembleReviewMap(input, native, engine);
     assert.equal(resized.shapeChanged, true);
     assert.deepEqual(resized.page, native);
+    // The guide is what the painter saw. Its own lines coming back are not a finished page either.
+    const guide = guidePicture();
+    await assert.rejects(assembleReviewMap(input, guide, engine, guide));
+    const guided = await assembleReviewMap(input, output, engine, guide);
+    assert.equal(guided.guideSha256 ?? guided.verification?.guideSha256, hash(guide));
+    assert.deepEqual(guided.exact, input);
   }
 });
 test('a garden grant alone cannot spend, race a second claim, change a frozen PNG or survive revocation', async (t) => {
@@ -106,7 +119,8 @@ test('a garden grant alone cannot spend, race a second claim, change a frozen PN
   );
   const packId = randomUUID();
   let bytes = picture(false);
-  store.bucket = () => ({ file: () => ({ download: async () => [bytes] }) });
+  let guideBytes = guidePicture();
+  store.bucket = () => ({ file: (path) => ({ download: async () => [/\/guide-/.test(path) ? guideBytes : bytes] }) });
   const sceneJson = JSON.stringify({
     schemaVersion: 1,
     sourceImageDigest: null,
@@ -114,14 +128,21 @@ test('a garden grant alone cannot spend, race a second claim, change a frozen PN
     underlay: 'plain',
   });
   const designRevision = hash(sceneJson);
-  await savePack(store, uid, {
+  const guide = { key: 'water', sha256: hash(guideBytes), features: ['Key: Tap Point ×1 | 43.9,36.0'] };
+  const pack = {
     packId,
     designRevision,
     sceneJson,
     style: 'precision_atlas',
     view: 'overhead',
     sheets: [{ key: 'water', sha256: hash(bytes) }],
-  });
+    guides: [guide],
+  };
+  // A set from an older Studio tab, a guide for another sheet, and the exact map posing as a guide.
+  await assert.rejects(savePack(store, uid, { ...pack, guides: undefined }));
+  await assert.rejects(savePack(store, uid, { ...pack, guides: [{ ...guide, key: 'base' }] }), /one illustration guide/);
+  await assert.rejects(savePack(store, uid, { ...pack, guides: [{ ...guide, sha256: hash(bytes) }] }));
+  await savePack(store, uid, pack);
   const input = {
     siteId,
     packId,
@@ -138,6 +159,8 @@ test('a garden grant alone cannot spend, race a second claim, change a frozen PN
   const { sheetProof } = require('./lib/functions/src/connector/map-batches.js');
   const proof = await sheetProof(store, uid, { id: batchId, key: 'water' });
   assert.match(proof.image, /^data:image\/png;base64,/);
+  assert.match(proof.guide, /^data:image\/png;base64,/);
+  assert.notEqual(proof.guide, proof.image, 'the free preview shows the guide and the exact map apart');
   await assert.rejects(sheetProof(store, 'other', { id: batchId, key: 'water' }));
   await assert.rejects(sheetProof(store, uid, { id: batchId, key: 'base' }));
   const approval = { id: batchId, digest, limitMicros: 20 };
@@ -152,16 +175,22 @@ test('a garden grant alone cannot spend, race a second claim, change a frozen PN
   assert.equal(page.resultKind, 'ai-page');
   assert.match(page.prompt, /^STUDIO_WHOLE_PAGE_V1\n/);
   assert.match(page.prompt, /heading, label, leader and legend/);
+  assert.match(page.prompt, /Tap Point ×1/);
   assert.equal(page.geometryLock, false);
   assert.equal(page.protectMaskPath, undefined);
   const dispatch = () => authorisedInput(store, uid, a.jobIds[0], batchId, 'water');
   bytes = picture(true);
   await assert.rejects(dispatch(), /changed/);
   bytes = picture(false);
+  guideBytes = picture(true);
+  await assert.rejects(dispatch(), /changed/, 'a swapped guide stops before the provider');
+  guideBytes = guidePicture();
   await store.ref('grants', grantId).update({ revoked: true });
   await assert.rejects(dispatch(), /connection/);
   await store.ref('grants', grantId).update({ revoked: false });
-  assert.deepEqual((await dispatch()).bytes, bytes);
+  const sent = await dispatch();
+  assert.deepEqual(sent.bytes, bytes);
+  assert.deepEqual(sent.guide, guideBytes);
   await assert.rejects(dispatch(), /Duplicate/);
 });
 
@@ -188,8 +217,9 @@ test('the design photo is owner-only, bound to its registered pixels and unavail
   let bytes = picture(true);
   store.bucket = () => ({
     file: (path) => {
-      assert.equal(path, 'renders/owner/prepared-' + packId + '/reference.png');
-      return { download: async () => [bytes] };
+      const name = path.replace('renders/owner/prepared-' + packId + '/', '');
+      assert.match(name, /^(reference|water|guide-water)\.png$/);
+      return { download: async () => [name === 'reference.png' ? bytes : name === 'water.png' ? picture(false) : guidePicture()] };
     },
   });
   const pack = {
@@ -199,7 +229,8 @@ test('the design photo is owner-only, bound to its registered pixels and unavail
     designRevision: hash(sceneJson),
     style: 'precision_atlas',
     view: 'overhead',
-    sheets: [{ key: 'water', sha256: hash('sheet') }],
+    sheets: [{ key: 'water', sha256: hash(picture(false)) }],
+    guides: [{ key: 'water', sha256: hash(guidePicture()), features: ['Key: Tap Point ×1'] }],
   };
   await assert.rejects(savePack(store, uid, pack), /changed/);
   bytes = picture(false);

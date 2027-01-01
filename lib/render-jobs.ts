@@ -63,6 +63,8 @@ export interface RenderSheetSpec {
   label: string;
   prompt: string; // the complete prompt (built client-side so all prompt logic stays here)
   compositeDataUrl: string; // data:image/png;base64,… — the model input
+  /** Clean reference for a whole AI page. The model receives this, never the exact composite. */
+  guideDataUrl?: string;
   review?: { image: string; notes: string[]; original: string; frame: CorrectionFrame };
   protectMaskDataUrl?: string; // optional geometry-lock mask for the strict queue path
   /**
@@ -91,6 +93,7 @@ export interface RenderSheetState {
   label: string;
   prompt: string;
   inputPath: string;
+  guidePath?: string;
   protectMaskPath?: string;
   useProtectMaskForEdit?: boolean;
   status: RenderSheetStatus;
@@ -290,6 +293,13 @@ export function renderJobRequestError(sheets: readonly RenderSheetSpec[]): strin
     if (dataUrlBytes(sheet.compositeDataUrl) >= MAX_COMPOSITE_BYTES) {
       return `Sheet “${sheet.label}” is too large to upload (must be under 12 MB).`;
     }
+    if (sheet.guideDataUrl !== undefined && (sheet.resultKind !== 'ai-page' || !validImageDataUrl(sheet.guideDataUrl)
+      || sheet.guideDataUrl === sheet.compositeDataUrl)) {
+      return `Sheet “${sheet.label}” has an invalid illustration guide.`;
+    }
+    if (sheet.guideDataUrl && dataUrlBytes(sheet.guideDataUrl) >= MAX_COMPOSITE_BYTES) {
+      return `Sheet “${sheet.label}” illustration guide is too large to upload (must be under 12 MB).`;
+    }
     if (sheet.protectMaskDataUrl && !validImageDataUrl(sheet.protectMaskDataUrl)) {
       return `Sheet “${sheet.label}” has an invalid protection mask.`;
     }
@@ -422,6 +432,11 @@ export async function enqueueRenderJob(opts: {
       const inputPath = `renders/${uid}/${jobId}/input-${s.key}.jpg`;
       await uploadString(ref(fb.storage, inputPath), s.compositeDataUrl, 'data_url');
       uploaded.push(inputPath);
+      const guidePath = s.guideDataUrl ? `renders/${uid}/${jobId}/guide-${s.key}.png` : undefined;
+      if (guidePath) {
+        await uploadString(ref(fb.storage, guidePath), s.guideDataUrl!, 'data_url');
+        uploaded.push(guidePath);
+      }
       let correctionFrame: CorrectionFrame | undefined;
       if (s.review) {
         correctionFrame = await freezeCorrectionOriginal(s.review.original, s.review.frame.areas, async (y, png) => {
@@ -454,6 +469,7 @@ export async function enqueueRenderJob(opts: {
         prompt: s.prompt,
         ...(s.review ? { correctionNotes: s.review.notes.slice(), correctionFrame } : {}),
         inputPath,
+        ...(guidePath ? { guidePath } : {}),
         ...(protectMaskPath ? { protectMaskPath } : {}),
         ...(typeof s.useProtectMaskForEdit === 'boolean'
           ? { useProtectMaskForEdit: s.useProtectMaskForEdit }
@@ -556,6 +572,8 @@ export function normaliseRenderJobDoc(jobId: string, value: unknown): RenderJobD
 
     const root = `renders/${job.uid}/${jobId}`;
     if (sheet.inputPath !== `${root}/input-${sheet.key}.jpg`) return null;
+    if (sheet.guidePath !== undefined && (sheet.resultKind !== 'ai-page'
+      || sheet.guidePath !== `${root}/guide-${sheet.key}.png`)) return null;
     if (sheet.protectMaskPath !== undefined && sheet.protectMaskPath !== `${root}/mask-${sheet.key}.png`) {
       return null;
     }
@@ -598,6 +616,7 @@ export function normaliseRenderJobDoc(jobId: string, value: unknown): RenderJobD
       prompt: sheet.prompt,
       inputPath: sheet.inputPath,
       status: sheet.status as RenderSheetStatus,
+      ...(sheet.guidePath === undefined ? {} : { guidePath: sheet.guidePath as string }),
       ...(sheet.protectMaskPath === undefined ? {} : { protectMaskPath: sheet.protectMaskPath as string }),
       ...(sheet.useProtectMaskForEdit === undefined
         ? {}

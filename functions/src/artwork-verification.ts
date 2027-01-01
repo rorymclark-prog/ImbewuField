@@ -13,7 +13,10 @@ export interface ArtworkEvidence {
   status: ArtworkStatus;
   reason: string | null;
   difference?: DifferenceReport;
+  /** The exact drawing the owner compares against. */
   sourceSha256?: string;
+  /** The clean reference the model actually received, when the sheet has one. */
+  guideSha256?: string;
   outputSha256?: string;
   maskSha256?: string;
 }
@@ -108,7 +111,7 @@ export async function verifyArtwork(source: Buffer, output: Buffer, engine: stri
     const before = raster(source, width, height);
     const after = raster(output, width, height);
     const protectMask = mask ? raster(mask, width, height, true) : undefined;
-    const difference = compareRenders(before, after, { protectMask });
+    const difference = compareRenders(before, after, { protectMask, ignorePaper: wholePage });
     return {
       status: difference.verdict === 'content-erased' ? 'rejected' : difference.verdict,
       reason: differenceMessage(difference, 'hybrid'), difference, ...provenance,
@@ -116,6 +119,42 @@ export async function verifyArtwork(source: Buffer, output: Buffer, engine: stri
   } catch (error) {
     return { status: 'rejected', reason: error instanceof Error ? error.message.slice(0, 250) : 'Artwork comparison failed.', ...provenance };
   }
+}
+
+// A page sent back nearly empty is not a sheet, however different it looks.
+const INKED_FLOOR = 0.02;
+// Only an aerial guide has enough picture on it for lost content to mean anything. The thin
+// construction lines on a plain-paper guide are meant to disappear.
+const AERIAL_FLOOR = 0.2;
+
+function inked(bytes: Buffer) {
+  const size = dimensions(bytes);
+  const scale = Math.min(1, CHECK_EDGE / Math.max(size.w, size.h));
+  const data = raster(bytes, Math.max(1, Math.round(size.w * scale)), Math.max(1, Math.round(size.h * scale)));
+  let marks = 0;
+  for (let i = 0; i < data.length; i += 4) if (Math.min(data[i], data[i + 1], data[i + 2]) < 205) marks++;
+  return marks / (data.length / 4);
+}
+
+/** Judge a whole illustrated page against both references. It must be new work, not the technical
+ * drawing traced back and not the construction guide returned. The exact sheet's white panels and
+ * lettering are expected to go, so lost content is measured only against an aerial guide. */
+export async function verifyIllustration(exact: Buffer, guide: Buffer, output: Buffer, engine: string): Promise<ArtworkEvidence> {
+  const plan = await verifyArtwork(exact, output, engine, undefined, true);
+  const proof = await verifyArtwork(guide, output, engine, undefined, true);
+  const provenance = { sourceSha256: plan.sourceSha256, guideSha256: proof.sourceSha256, outputSha256: plan.outputSha256 };
+  if (!plan.difference || !proof.difference) return { ...(plan.difference ? proof : plan), ...provenance };
+  if (plan.sourceSha256 === proof.sourceSha256)
+    return { ...plan, ...provenance, status: 'rejected', reason: 'The illustration guide is the exact sheet.' };
+  if (plan.status === 'unchanged' || plan.status === 'filtered-only')
+    return { ...plan, ...provenance, reason: 'The AI page is a near copy of the technical map, so it was not kept. Your exact map is unchanged.' };
+  if (proof.status === 'unchanged' || proof.status === 'filtered-only')
+    return { ...proof, ...provenance, reason: 'The AI page is a near copy of its construction guide, so it was not kept. Your exact map is unchanged.' };
+  if (inked(output) < INKED_FLOOR)
+    return { ...plan, ...provenance, status: 'rejected', reason: 'The AI page came back almost empty, so it was not kept. Your exact map is unchanged.' };
+  if (proof.difference.verdict === 'content-erased' && inked(guide) >= AERIAL_FLOOR)
+    return { ...proof, ...provenance };
+  return { ...plan, ...provenance, status: 'redrawn', reason: null };
 }
 
 // A model can move a label or a whole legend, leaving its former position white.

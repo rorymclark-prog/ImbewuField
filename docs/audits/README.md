@@ -410,6 +410,7 @@ or main. Local Downloads packs remain dated reading snapshots.
 ## Date index
 
 - [Studio sheets and ChatGPT map exports — 1 January 2027](2027-01-01/map-exports.md).
+- [Whole-page AI maps and a shorter Export page — 1 January 2027](2027-01-01/whole-page-ai-maps.md).
 
 - [MCP garden workflow — 27 December 2026](2026-12-27/connector-garden-check.md).
 

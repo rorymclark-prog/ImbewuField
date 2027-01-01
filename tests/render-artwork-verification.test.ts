@@ -84,6 +84,7 @@ const samplePack = {
   siteId:'garden-a', packId:'prepared', designRevision:'a'.repeat(64), style:'precision_atlas',
   imagery:'photo', imageDigest:'b'.repeat(64), view:'overhead' as const,
   sheets:RENDER_SHEET_KEYS.map(key=>({key,sha256:'c'.repeat(64)})),
+  guides:RENDER_SHEET_KEYS.map(key=>({key:key as string,sha256:'9'.repeat(64),features:['Key: '+key]})),
 };
 const rate = {model:mapModel('gemini','high'), estimateMicros:10, ceilingMicros:20, validUntil:100};
 test('one quote counts every distinct sheet, respects worker limits and fails closed before any spend',()=>{
@@ -159,9 +160,12 @@ test('specialist pages do not request the whole garden when selecting one layer'
     earthworks: 'basin pits', planting: 'outlines unfilled', structures: 'access routes',
     implementation: 'hold point',
   })) {
-    const studio = aiPageSpec(key, 'Translated title', 'reference', 'ink', 'paper', []);
-    const batch = wholePageSettings('Translated title', 'ink', 'paper', [], 'overhead', false, key);
+    const studio = aiPageSpec(key, 'Translated title', 'reference', 'guide', 'ink', 'paper', []);
+    const batch = wholePageSettings('Translated title', 'ink', 'paper', [], 'overhead', key);
     assert.equal(studio.prompt, batch.prompt);
+    // Studio submits the exact sheet for comparison and the guide for painting, never one for both.
+    assert.equal(studio.compositeDataUrl, 'reference');
+    assert.equal(studio.guideDataUrl, 'guide');
     assert.ok(batch.prompt.includes(detail), key);
     assert.match(batch.prompt, /open ends and gaps/);
     assert.doesNotMatch(batch.prompt, /Reillustrate the ground, roofs, planting, paths and water system/);
@@ -204,24 +208,30 @@ test('a whole-plan aerial keeps the bend in an existing swale and leaves the ent
   assert.match(runs.features.join(' '), /Proposed fence \(1\) ([\d.,]+) to [\d.,]+ to [\d.,]+ to \1/);
 });
 
+// Every sheet now needs its own guide. Before, all but Whole design were quoted with none, which
+// sent the finished technical drawing to be traced. A set from that time can still buy Whole
+// design with the guide it was frozen with, and nothing else.
 test('the approved drawing guide cannot be exchanged or leaked to a different sheet',()=>{
   const guide={sha256:'7'.repeat(64),features:['Existing swale (1) 25,50 to 55,55']};
-  const pack={...samplePack,style:'photo_plan',guide};
+  const pack={...samplePack,guides:undefined,style:'photo_plan',guide};
   const price=quoteMaps(pack,['all'],'gemini','high',rate,1);
-  assert.deepEqual(price.guide,guide);
-  assert.equal(quoteMaps(pack,['water'],'gemini','high',rate,1).guide,undefined);
+  assert.deepEqual(price.guides,[{key:'all',...guide}]);
+  assert.throws(()=>quoteMaps(pack,['water'],'gemini','high',rate,1),/Prepare the sheets again/);
+  const water={key:'water',sha256:'6'.repeat(64),features:['Key: Swale']};
+  const both={...pack,guide:undefined,guides:[{key:'all',...guide},water]};
+  assert.deepEqual(quoteMaps(both,['water'],'gemini','high',rate,1).guides,[water]);
   const id=approvalDigest('a','g',price,80);
-  for(const other of [undefined,{...guide,sha256:'8'.repeat(64)},{...guide,features:['another drawing']}]){
-    assert.notEqual(approvalDigest('a','g',{...price,guide:other},80),id);
+  for(const other of [[],[{...price.guides[0],sha256:'8'.repeat(64)}],[{...price.guides[0],features:['another drawing']}],[{...price.guides[0],key:'water'}]]){
+    assert.notEqual(approvalDigest('a','g',{...price,guides:other},80),id);
   }
-  const plan=wholePageSettings('Whole design','photo plan','photo',guide.features,'overhead',true);
+  const plan=wholePageSettings('Whole design','photo plan','photo',guide.features,'overhead');
   assert.match(plan.prompt,/Existing swale/);
   assert.match(plan.prompt,/empty paper at right/);
   assert.match(plan.prompt,/open ends and gaps/);
   assert.doesNotMatch(plan.prompt,/garden fill the available map panel/);
   assert.doesNotMatch(plan.prompt,/supplied exact plan/);
   assert.equal(plan.geometryLock,false);
-  assert.throws(()=>wholePageSettings('Whole design','photo plan','photo',['x'.repeat(16000)],'overhead',true));
+  assert.throws(()=>wholePageSettings('Whole design','photo plan','photo',['x'.repeat(16000)],'overhead'));
 });
 
 import { paperSheetCanvas, calculateSheetLegendPlacement } from '../lib/reference-presentation.ts';

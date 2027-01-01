@@ -19,6 +19,7 @@ import { canopyForegroundAlpha, assertMatchingImageAspects } from '../lib/image-
 import { ELEMENTS_BY_ID } from '../lib/design-elements.ts';
 import { needsTreePitReview, itemInFilter, isContextElement, zonesInFilter, lineInFilter, exactSheetElementRegister, exactSheetElementLegendGroups, exactSheetLineRegister, EXACT_CONTEXT_ALPHA } from '../lib/glossy-filters.ts';
 import { plotBox } from '../lib/producer-labels.ts';
+import { phasePinPosition } from '../lib/phasing.ts';
 import { statusOf } from '../lib/design-canvas.ts';
 import { authoritativeHouseFootprints, sameFootprint } from '../lib/house-footprints.ts';
 import polygonClipping from 'polygon-clipping';
@@ -641,8 +642,9 @@ test('saved artwork names the print setting that can recover it on the current d
     SCALE: scale, SHEET_RENDER_RECIPE: 'recipe', PLAN_VERSION: 'v1', deviceSheetScale: () => phone ? 2 : 3, peekSafeMode: () => ({ active: light }),
   });
   assert.equal(message(3)(scene), null);
-  assert.match(message(2)(scene), /Choose High under Underlay/);
-  assert.match(message(3)({ ...scene, outputScale: 2 }), /Choose Standard under Underlay/);
+  // Print quality moved into More options, so the message has to name that place.
+  assert.match(message(2)(scene), /Choose High under More options → Print quality/);
+  assert.match(message(3)({ ...scene, outputScale: 2 }), /Choose Standard under More options → Print quality/);
   assert.match(message(2, true)(scene), /on a computer/);
   assert.match(message(2, false, true)(scene), /Try the photo again/);
   assert.match(message(2)({ ...scene, renderRecipe: 'older' }), /different map version/);
@@ -730,6 +732,7 @@ test('new Phasing artwork keeps model materials, exact phase positions and the s
   const draw=helper('drawPhasingExactContent',{
     buildExactLayerOverlay:async()=>{overlays++;return undefined;},drawBlueprintHouse:()=>{},drawBlueprintDriveway:()=>{},
     drawBlueprintBoundary:()=>{boundaries++;},readableTextOn:()=> '#000',SHEET_BODY_FONT:'Arial',
+    phasePinPosition, // the real placement, shared with the illustration guide
   });
   await draw(probe.ctx,saved,{imgW:100,imgH:100,mPerPx:1},refs,plan,100,100,true);
   assert.equal(overlays,0,'SVG beds and trees must not cover the new painted materials');

@@ -174,6 +174,8 @@ test('a master can quote their own test without enabling ChatGPT prices for anyo
   const pack: batches.MapPack = {
     siteId: 'site', packId: 'pack', designRevision: 'rev', style: 'photo_plan', imagery: 'satellite',
     imageDigest: null, view: 'overhead', sheets: [{ key: 'all', sha256: 'abc' }],
+    // A quote now freezes the guide the painter will see, so a priced set must carry one.
+    guides: [{ key: 'all', sha256: 'def', features: ['Key: Tap Point ×1'] }],
   };
   const quote = (rate: batches.Tariff) => batches.quoteMaps(pack, ['all'], 'openai', 'low', rate, now);
   const q = quote(mapRates.openai.low);

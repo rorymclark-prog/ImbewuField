@@ -317,7 +317,8 @@ test('new angled views draw their own key in one paid call while older jobs keep
   const legacy = source.indexOf('if (obliqueStyle) {');
   assert.ok(page > 0 && legacy > page);
   assert.match(source.slice(page, legacy).replace(/\n/g, " "), /assertPageContract.*?pushGalleryRef\.current.*?, raw,.*?assembled\.add\(sheet\.key\);\s*continue;/);
-  assert.match(source, /aiView === 'oblique' \? generateObliqueViaQueue\(\) : setPageReview\('one'\)/);
+  // One helper opens the free overhead preview. An angled view still goes to its own queue.
+  assert.match(source, /aiView === 'oblique' \? generateObliqueViaQueue\(\) : openPagePreview\(\)/);
   const finisher = source.indexOf('if (obliqueStyle) {');
   assert.ok(source.lastIndexOf('await fetchRenderOutput(sheet.inputPath)', finisher) > 0);
   assert.ok(source.lastIndexOf("paidRenderDecision(diff, 'hybrid')", finisher) > 0);

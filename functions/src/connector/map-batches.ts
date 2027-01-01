@@ -1,4 +1,4 @@
-import { wholePageSettings, usesIllustrationGuide } from '../../../lib/ai-render/whole-page';
+import { pageTitle, wholePageSettings } from '../../../lib/ai-render/whole-page';
 import { rawArtworkPreview } from '../artwork-verification';
 import { PNG } from 'pngjs';
 import { assertBatchCapacity } from '../render-quotas';
@@ -12,6 +12,7 @@ import { RENDER_SHEET_KEYS } from '../render-job-contract';
 import {
   approvalDigest,
   checkApproval,
+  guideFor,
   quoteMaps,
   type MapPack,
   type Quote,
@@ -27,7 +28,8 @@ const packSchema = z
   .object({
     packId: z.uuid(),
     designRevision: revision,
-    guide: z.object({sha256:revision, features:z.array(z.string().min(1).max(13000)).max(500)}).strict().optional(),
+    guides: z.array(z.object({key:sheet, sha256:revision, features:z.array(z.string().min(1).max(13000)).max(500)}).strict())
+      .min(1).max(RENDER_SHEET_KEYS.length),
     reference: z
       .object({ sha256: revision, width: z.int().positive(), height: z.int().positive() })
       .strict()
@@ -100,12 +102,15 @@ export async function savePack(store: ConnectorStorage, uid: string, raw: unknow
     if (dims?.w !== p.reference.width || dims.h !== p.reference.height)
       fail('Photo dimensions have changed.', 422);
   }
-  if (p.guide) {
-    const all = p.sheets.find(s => s.key === 'all');
-    if (!all || !info.sourceImageDigest || !usesIllustrationGuide(p.style,p.view,info.underlay) ||
-        (info.underlay==='photo' && !p.reference)) fail('Invalid illustration guide.',422);
-    wholePageSettings('Whole design','photo plan',info.underlay,p.guide.features,p.view,true);
-    await loadGuide(store, uid, p.packId, p.guide.sha256, await preparedPng(store,uid,p.packId,all));
+  if (info.underlay !== 'plain' && !info.sourceImageDigest) fail('No source image for this set.', 422);
+  // Every sheet travels with its own guide. Both are checked against the stored
+  // bytes, one sheet at a time, so nine full pages are never decoded together.
+  if (p.guides.length !== p.sheets.length || p.sheets.some((s) => p.guides.filter((g) => g.key === s.key).length !== 1))
+    fail('Each sheet needs one illustration guide.', 422);
+  for (const g of p.guides) {
+    const exact = p.sheets.find((s) => s.key === g.key)!;
+    wholePageSettings(pageTitle(g.key), p.style.replace(/_/g, ' '), info.underlay, g.features, p.view, g.key);
+    await loadGuide(store, uid, p.packId, 'guide-' + g.key, g.sha256, await preparedPng(store, uid, p.packId, exact));
   }
   const { sceneJson, ...pack } = p;
   const doc = register(store, uid, siteId).doc(pack.packId);
@@ -158,8 +163,8 @@ async function readPrepared(
   return buf;
 }
 
-async function loadGuide(store: ConnectorStorage, uid:string, packId:string, digest:string, exact:Buffer) {
-  const guide = await readPrepared(store,uid,packId,'guide',digest);
+async function loadGuide(store: ConnectorStorage, uid:string, packId:string, file:string, digest:string, exact:Buffer) {
+  const guide = await readPrepared(store,uid,packId,file,digest);
   const a = pngDims(exact), b = pngDims(guide);
   if (!a || !b || a.w !== b.w || a.h !== b.h || hash(exact) === digest)
     fail('The illustration guide must be separate and match the exact page frame.',409);
@@ -260,6 +265,14 @@ export async function reviewBatch(store: ConnectorStorage, uid: string, raw: unk
   });
 }
 
+// The approved guide for one quoted sheet. Older sets stored the only one they had as guide.png.
+async function quotedGuide(store: ConnectorStorage, uid: string, q: Quote, key: string, exact: Buffer) {
+  const guide = guideFor(q, key) ?? fail('Illustration guide unavailable. No provider request.', 409);
+  const pack = (await register(store, uid, q.siteId).doc(q.packId).get()).data() as MapPack | undefined;
+  const file = pack?.guides?.some((g) => g.key === key) ? 'guide-' + sheet.parse(key) : 'guide';
+  return loadGuide(store, uid, q.packId, file, guide.sha256, exact);
+}
+
 // Show the owner the exact bytes that are covered by this approval. A site
 // label or revision number alone cannot reveal an accidentally selected photo.
 export async function sheetProof(store: ConnectorStorage, uid: string, raw: unknown) {
@@ -268,18 +281,16 @@ export async function sheetProof(store: ConnectorStorage, uid: string, raw: unkn
   const item = quote.sheets.find((s) => s.key === key);
   if (!item) fail('That sheet is outside this quote.', 404);
   const bytes = await preparedPng(store, uid, quote.packId, item);
-  const guide = key==='all' && quote.guide
-    ? await loadGuide(store,uid,quote.packId,quote.guide.sha256,bytes) : undefined;
+  const guide = await quotedGuide(store, uid, quote, key, bytes);
   const preview = (png:Buffer) => 'data:image/png;base64,' + rawArtworkPreview(png).toString('base64');
-  return { image:preview(bytes), ...(guide ? {guide:preview(guide)} : {}) };
+  return { image:preview(bytes), guide:preview(guide) };
 }
 
 function mapSheet(q: Quote, key: string) {
-  const guide = key === 'all' ? q.guide : undefined;
-  const title = key === 'all' ? 'Whole design' : key[0].toUpperCase() + key.slice(1);
+  const { features } = guideFor(q, key) ?? fail('Illustration guide unavailable. No provider request.', 409);
   return {
     key, status: 'queued',
-    ...wholePageSettings(title, q.style.replace(/_/g, ' '), q.imagery, guide?.features ?? [], q.view, !!guide, key),
+    ...wholePageSettings(pageTitle(key), q.style.replace(/_/g, ' '), q.imagery, features, q.view, key),
   };
 }
 
@@ -338,8 +349,7 @@ export async function authorisedInput(
   const item = r?.quote.jobs[index]?.find((s) => s.key === key);
   if (!r || r.uid !== uid || !item || !r.approvedAt || !r.limitMicros) fail('Unapproved sheet.', 403);
   const bytes = await preparedPng(store, uid, r.quote.packId, item);
-  const guide = key==='all' && r.quote.guide
-    ? await loadGuide(store,uid,r.quote.packId,r.quote.guide.sha256,bytes) : undefined;
+  const guide = await quotedGuide(store, uid, r.quote, key, bytes);
   await store.db.runTransaction(async (tx) => {
     const current = (await tx.get(ref)).data() as Receipt;
     if (
@@ -358,7 +368,7 @@ export async function authorisedInput(
 export function registerMapBatches(tool: Tool, store: ConnectorStorage, origin: string) {
   tool(
     'list_map_packs',
-    'List frozen Studio sheet sets, revisions and imagery. To prepare another, choose Prepare exact sheets for ChatGPT in Studio.',
+    'List frozen Studio sheet sets, revisions and imagery. Only sheets in readyToIllustrate can be quoted. To prepare another, choose Prepare exact sheets for ChatGPT in Studio.',
     'field:read',
     selected,
     false,
@@ -366,8 +376,9 @@ export function registerMapBatches(tool: Tool, store: ConnectorStorage, origin: 
       await store.requireSite(c, siteId);
       const rows = await register(store, c.grant.uid, siteId).orderBy('createdAt', 'desc').limit(20).get();
       return { packs: rows.docs.map((d) => {
-        const {guide,...pack} = d.data();
-        return {...pack,...(guide ? {illustrationGuide:true} : {})};
+        const {guide,guides,...pack} = d.data() as MapPack;
+        const ready = pack.sheets.map((s) => s.key).filter((key) => guideFor({guide,guides},key));
+        return {...pack, illustrationGuide: ready.length === pack.sheets.length, readyToIllustrate: ready};
       }) };
     },
   );

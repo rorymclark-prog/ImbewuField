@@ -37,7 +37,7 @@ import { getFirestore, FieldValue, Timestamp, type DocumentReference } from 'fir
 import { getStorage } from 'firebase-admin/storage';
 import { PNG } from 'pngjs';
 import { compareRenders } from '../../lib/render-difference';
-import { reviewablePage, verifyArtwork, type ArtworkEvidence } from './artwork-verification';
+import { reviewablePage, verifyArtwork, verifyIllustration, type ArtworkEvidence } from './artwork-verification';
 import { decideManagedAiRenderAccess } from '../../lib/ai-render/access';
 import { loadAiMapContext } from './ai-map-access';
 import { GEMINI_IMAGE_MODELS, geminiImageSize, geminiModelForQuality, OPENAI_MAP_MODEL, openAiMapRequestedSize } from '../../lib/ai-render/model';
@@ -114,6 +114,7 @@ interface RenderSheet {
   inputPath: string;
   correctionNotes?: unknown;
   protectMaskPath?: string;
+  guidePath?: string;
   useProtectMaskForEdit?: boolean;
   status: 'queued' | 'running' | 'done' | 'error';
   outputPath?: string;
@@ -427,8 +428,20 @@ export const runRenderJob = onDocumentCreated(
             const [buf] = batch ? [batch.bytes] : await bucket.file(inputPath).download();
             // Keep the approved exact plan for comparison only. Sending its finished
             // typography and bars caused the provider to trace them into the artwork.
-            const providerInput = batch?.guide ?? buf;
-            if (batch?.guide && batch.prompt !== sheet.prompt) throw Error('Illustration guide changed.');
+            // Every overhead page now travels with its own guide. Oblique views build theirs
+            // separately and keep their own brief.
+            const page = sheet.resultKind === 'ai-page';
+            if (page && !batch && !sheet.guidePath && !job.style.startsWith('oblique:'))
+              throw Error('This Studio tab is out of date. Refresh Studio and prepare the sheet again. No AI charge.');
+            const guide = batch?.guide ?? (page && sheet.guidePath
+              ? (await bucket.file(`renders/${job.uid}/${jobId}/guide-${sheet.key}.png`).download())[0] : undefined);
+            if (guide) {
+              const exactSize = pngDims(buf), guideSize = pngDims(guide);
+              if (!exactSize || guideSize?.w !== exactSize.w || guideSize.h !== exactSize.h || hash(guide) === hash(buf))
+                throw Error('The illustration guide does not match this sheet. No provider request.');
+            }
+            const providerInput = guide ?? buf;
+            if (batch && batch.prompt !== sheet.prompt) throw Error('Illustration guide changed.');
             let prompt = String(sheet.prompt ?? '').slice(0, PROMPT_MAX);
             if (!prompt) throw new Error('empty prompt');
             // All source material must exist before a paid dispatch. A missing mask cannot
@@ -478,7 +491,8 @@ export const runRenderJob = onDocumentCreated(
             }
             
             const output = Buffer.from(outB64, 'base64');
-            let artwork = await verifyArtwork(providerInput, output, job.engine, scoreMask, sheet.resultKind === 'ai-page');
+            let artwork = guide ? await verifyIllustration(buf, guide, output, job.engine)
+              : await verifyArtwork(buf, output, job.engine, scoreMask, page);
             // Legacy Gemini masked edits additionally require the original full-resolution
             // protected pixels. Keep that existing rule; a raw difference score doesn't certify it.
             if (job.engine === 'gemini' && maskB64 && artwork.status === 'redrawn') {
@@ -525,11 +539,8 @@ export const runRenderJob = onDocumentCreated(
               assembly = new Promise<void>(resolve => { release = resolve; });
               await previous;
               try {
-                const result = await assembleReviewMap(buf,output,job.engine);
-                const metadata = {
-                  ...galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result),
-                  ...(batch.guide ? {guideSha256:hash(batch.guide)} : {}),
-                };
+                const result = await assembleReviewMap(buf,output,job.engine,guide);
+                const metadata = galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result);
                 for (const [path, bytes, digest] of [
                   [galleryPath(job.uid,id), result.page, metadata.sha256],
                   [exactPath(job.uid,id), result.exact, metadata.sourceSha256],

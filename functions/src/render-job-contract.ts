@@ -28,6 +28,7 @@ interface UntrustedSheet {
   useProtectMaskForEdit?: unknown;
   resultKind?: unknown;
   protectMaskPath?: unknown;
+  guidePath?: unknown;
   correctionNotes?: unknown;
   correctionFrame?: unknown;
 }
@@ -92,6 +93,7 @@ export function workerRenderJobContractError(job: UntrustedJob): string | null {
         return 'invalid AI page';
       }
     }
+    if (raw.guidePath !== undefined && (typeof raw.guidePath !== 'string' || raw.resultKind !== 'ai-page')) return 'invalid illustration guide';
     if (raw.resultKind !== undefined && !resultKinds.has(raw.resultKind as string)) {
       return 'invalid result kind';
     }

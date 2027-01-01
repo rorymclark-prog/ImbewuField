@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import AiPageReview, { FlaggedPages } from './AiPageReview';
+import { makeIllustrationGuide } from '@/lib/ai-render/illustration-guide';
 import { PAGE_MARKER, aiPageSpec, assertPageContract, pageExtent, pageShapeChanged } from '@/lib/ai-page';
 import { resolveBaseLayers } from '@/lib/base-layers';
 
@@ -13,7 +14,7 @@ import { numberLabel } from '@/lib/format-figures';
 import { UserFacingError, userFacingMessage } from '@/lib/user-facing-error';
 import { useDialogFocus } from '@/lib/use-dialog-focus';
 import { useEscapeClose } from '@/lib/use-escape-close';
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, RefreshCw, Gem, FlaskConical, Images, MapPin, Maximize2, ZoomIn, ZoomOut, X, Trash2, Share2, Check, Upload, AlertTriangle, Sparkles, Image as ImageIcon } from 'lucide-react';
 import { jsPDF } from 'jspdf';
@@ -42,7 +43,7 @@ import { canopyForegroundAlpha, compositeAccurateMap, measureRenderDifference, r
 import { paidRenderDecision, retainedRenderHasVisibleChange } from '@/lib/render-difference';
 import { auditFromReport, recordRenderAudit } from '@/lib/render-audit';
 import { polishedRenderPoints, type RenderPoint } from '@/lib/render-geometry';
-import { buildPhasePlan } from '@/lib/phasing';
+import { buildPhasePlan, phasePinPosition } from '@/lib/phasing';
 import { deriveSectorModel, bearingToUnitVector, type SectorSite, type SectorModel } from '@/lib/sector';
 import type { SolarModel } from '@/lib/solar';
 import { fetchSheetContours, type SheetContourResult } from '@/lib/sheet-contours';
@@ -90,6 +91,7 @@ import {
   EXACT_FULL_STRENGTH_ALPHA,
   EXACT_DRIVEWAY_LEGEND_TEXT,
   needsTreePitReview,
+  possibleTreePits,
   INTEGRATED_LEGEND_FAMILIES,
   exactSheetElementLegendGroups,
   exactSheetElementRegister,
@@ -128,7 +130,7 @@ import RecordPlanOption from './RecordPlanOption';
 import { SHEET_RENDER_RECIPE, savedSheetFreshness, type SavedSheetFreshness } from '@/lib/sheet-render-recipe';
 import { newestSavedMapForSheet } from '@/lib/saved-map-preview';
 import { SHADE_CLOTH_ALPHA, STRUCTURES_LEGEND_SECTION_ORDER, isShadeClothStructure, structuresFeaturePresentationDimensions, structuresLegendSectionForFeature, structuresRouteVisualFor, type StructuresLegendSection } from '@/lib/structures-cartography';
-import { presentSectorCartography, seasonalSunArcRadii, sectorEvidenceSummary, SECTOR_STYLES, sectorFillColor, sectorStrokeWidth, type SectorLegendIcon, type SectorVisualKind } from '@/lib/sector-cartography';
+import { presentSectorCartography, seasonalSunArcRadii, sectorEvidenceSummary, sectorKeyText, SECTOR_STYLES, sectorFillColor, sectorStrokeWidth, type SectorLegendIcon, type SectorVisualKind } from '@/lib/sector-cartography';
 import { EDITORIAL_SECTOR_PAGE, editorialContourCaptionAnchor, paintEditorialSectorPage } from '@/lib/sector-editorial';
 import { referenceFeatureArtworkUrl, settleOptionalReferenceArtLoad, stapleTileUrl, vegSpriteUrl, VEG_SPRITES, isTankDefId } from '@/lib/reference-feature-art';
 import {
@@ -159,7 +161,7 @@ import { frameForUnderlay, hasFarmerPhoto, paintPlainPaperGround, PLAIN_PAPER_GR
 import { convertSheetToGreyscale, finishClassicSheet, isClassicMapStyle } from '@/lib/classic-map-media';
 import { drainCanvasToDataUrl, releaseCanvas, releaseImageSource } from '@/lib/release-canvas';
 import { drawEarthworksBasin, swaleBankSide, type FallVector } from '@/lib/earthworks-relief';
-import { terrainFallVector, overlandFlowArrows, overlandFlowLegendText, interceptFlowArrows, type FlowArrow } from '@/lib/overland-flow';
+import { terrainFallVector, overlandFlowLegendText, type FlowArrow } from '@/lib/overland-flow';
 import { ridgeAngleOf, roofRunoffArrows, gutterToTankArrows, tankOverflowArrows, type StoryArrow } from '@/lib/water-story';
 import { BED_DEF_IDS } from '@/lib/design-beds-bridge';
 import {
@@ -177,7 +179,7 @@ import {
   type CropRowLayout,
 } from '@/lib/crop-row-cartography';
 import { overlayElementsText } from '@/lib/overlay-elements';
-import { deriveWaterSystem } from '@/lib/water-system';
+import { deriveWaterSystem, waterTerrainFlowArrows, WATER_REFERENCE_NOTES } from '@/lib/water-system';
 import { drawCartographicWaterSymbol } from '@/lib/cartographic-water-symbols';
 import { drawCartographicStructureSymbol } from '@/lib/cartographic-structure-symbols';
 import {
@@ -5915,18 +5917,7 @@ function drawEarthworksFeatures(
  *  Exported so the legend can name them: nothing is drawn on these sheets without a legend row,
  *  and a derived mark is no exception. */
 export function derivedTreeBasinCount(state: DesignCanvasState, frame: Pick<CanvasFrame, 'imgW' | 'imgH' | 'mPerPx'>): number {
-  const basinDef = ELEMENTS_BY_ID.tree_basin;
-  if (!basinDef) return 0;
-  const pxPerM = 1 / frame.mPerPx;
-  const placed = state.items.filter((item) => item.defId === 'tree_basin');
-  return state.items.filter((item) => {
-    if (!needsTreePitReview(item)) return false;
-    return !placed.some((basin) => {
-      const dx = (basin.x - item.x) * frame.imgW;
-      const dy = (basin.y - item.y) * frame.imgH;
-      return Math.hypot(dx, dy) < Math.max(6, basinDef.wM * pxPerM * 0.75);
-    });
-  }).length;
+  return possibleTreePits(state, frame).length;
 }
 
 /** Earthworks that are HEAPED UP rather than dug out, and so must read as raised ground. A swale is
@@ -7910,46 +7901,6 @@ async function boundaryPresentationContext(
   };
 }
 
-// The same indicative ground-flow field belongs on both finishes. Its interceptors are the
-// saved swales and bed footprints, so the arrows stop where the plan says water spreads.
-function waterTerrainFlowArrows(
-  state: DesignCanvasState,
-  frame: CanvasFrame,
-  refLayers: DesignGlossyProps['refLayers'],
-  site: SectorSite | null | undefined,
-): FlowArrow[] {
-  return interceptFlowArrows(
-    overlandFlowArrows({
-      boundary: refLayers.boundary,
-      aspectDeg: site?.elevation?.aspectDeg ?? Number.NaN,
-      slopeDeg: site?.elevation?.slopeDeg ?? Number.NaN,
-      directionConfidence: site?.elevation?.directionConfidence,
-    }),
-    // Everything whose JOB is stopping runoff, in the arrows' own normalised space. Bed
-    // footprints convert metres to normalised through the frame; a rotated bed keeps its
-    // rotation so the arrow is cut at the bed's true edge, not its bounding box.
-    {
-      polylines: state.lines
-        .filter((line) => line.kind === 'swale' && line.points.length >= 2)
-        .map((line) => line.points),
-      rects: state.items
-        .filter((it) => (BED_DEF_IDS as readonly string[]).includes(it.defId))
-        .map((it) => {
-          const def = ELEMENTS_BY_ID[it.defId];
-          return {
-            cx: it.x,
-            cy: it.y,
-            w: (it.wM ?? def?.wM ?? 1) / (frame.imgW * frame.mPerPx),
-            h: (it.hM ?? def?.hM ?? 1) / (frame.imgH * frame.mPerPx),
-            rotDeg: it.rot ?? 0,
-          };
-        }),
-      rings: state.zones
-        .filter((z) => z.feature === 'staple_garden' && z.points.length >= 3)
-        .map((z) => z.points),
-    },
-  );
-}
 
 function waterFlowLegendRows(arrows: FlowArrow[], site: SectorSite | null | undefined): StyleLegendRow[] {
   if (!arrows.length) return [];
@@ -9768,14 +9719,14 @@ function drawSectorAnalysis(
   const summerCoolingWind = model.namedWind.find((w) => w.id === 'summer_cooling');
   const coldFrontWind = model.namedWind.find((w) => w.id === 'cold_front');
   const bergWind = model.namedWind.find((w) => w.id === 'berg');
-  if (summerCoolingWind) rows.push({ color: SUMMER_COOLING_COLOR, label: artFinish ? `Summer cooling wind · ${summerCoolingWind.fromLabel}` : `Regional summer cooling wind — ${summerCoolingWind.fromLabel} ᴬ`, style: 'dashline', icon: markerIcon(`wind:${summerCoolingWind.id}`), sectorIcon: 'wind' });
-  if (coldFrontWind) rows.push({ color: COLD_FRONT_COLOR, label: artFinish ? `Cold front · driving rain · ${coldFrontWind.fromLabel}` : `Regional cold front — driving rain — ${coldFrontWind.fromLabel} ᴬ`, style: 'dashline', icon: markerIcon(`wind:${coldFrontWind.id}`), sectorIcon: 'wind' });
-  if (bergWind) rows.push({ color: BERG_COLOR, label: artFinish ? `Hot berg wind · ${bergWind.fromLabel}` : `Regional berg wind — ${bergWind.fromLabel} ᴬ`, style: 'dashline', icon: markerIcon(`wind:${bergWind.id}`), sectorIcon: 'wind' });
-  if (model.fire) rows.push({ color: artFinish ? artInk.fire : '#D64A2A', label: artFinish ? `Fire approach · ${model.fire.fromLabel}` : `Regional fire approach (${model.fire.fromLabel}) ᴬ`, style: 'dashline', icon: markerIcon('fire'), sectorIcon: 'fire' });
+  if (summerCoolingWind) rows.push({ color: SUMMER_COOLING_COLOR, label: artFinish ? `Summer cooling wind · ${summerCoolingWind.fromLabel}` : `${sectorKeyText('wind:summer_cooling', summerCoolingWind.fromLabel)} ᴬ`, style: 'dashline', icon: markerIcon(`wind:${summerCoolingWind.id}`), sectorIcon: 'wind' });
+  if (coldFrontWind) rows.push({ color: COLD_FRONT_COLOR, label: artFinish ? `Cold front · driving rain · ${coldFrontWind.fromLabel}` : `${sectorKeyText('wind:cold_front', coldFrontWind.fromLabel)} ᴬ`, style: 'dashline', icon: markerIcon(`wind:${coldFrontWind.id}`), sectorIcon: 'wind' });
+  if (bergWind) rows.push({ color: BERG_COLOR, label: artFinish ? `Hot berg wind · ${bergWind.fromLabel}` : `${sectorKeyText('wind:berg', bergWind.fromLabel)} ᴬ`, style: 'dashline', icon: markerIcon(`wind:${bergWind.id}`), sectorIcon: 'wind' });
+  if (model.fire) rows.push({ color: artFinish ? artInk.fire : '#D64A2A', label: artFinish ? `Fire approach · ${model.fire.fromLabel}` : `${sectorKeyText('fire', model.fire.fromLabel)} ᴬ`, style: 'dashline', icon: markerIcon('fire'), sectorIcon: 'fire' });
   // No ᴬ — computed from the traced driveway, not a regional assumption (see the draw-call
   // comment above). 'line' not 'dashline' for the same reason: solid is this sheet's register for
   // computed geometry.
-  if (model.driveway) rows.push({ color: DRIVEWAY_COLOR, label: `Driveway access — dust & noise — ${model.driveway.fromLabel}`, style: 'line', icon: markerIcon('driveway'), sectorIcon: 'driveway' });
+  if (model.driveway) rows.push({ color: DRIVEWAY_COLOR, label: sectorKeyText('driveway', model.driveway.fromLabel), style: 'line', icon: markerIcon('driveway'), sectorIcon: 'driveway' });
   if (model.water && !externalLegend) rows.push({ color: artFinish ? artInk.fall : '#3A8EC4', label: artFinish ? `Site fall · ${site?.elevation?.aspectLabel ?? 'downhill'} · ~${model.water.slopePct.toFixed(0)}%` : `Site slope estimate falls ${site?.elevation?.aspectLabel ?? 'downhill'} · ~${model.water.slopePct.toFixed(0)}% (five-point SRTM · indicative)`, style: model.water.indicative ? 'dashline' : 'line', icon: markerIcon('water'), sectorIcon: 'water' });
   if (sheetContours?.status === 'ok' && contourIntervalM != null) {
     if(!artFinish||contourIntervalM!==2.5||sheetContours.lines.some(line=>line.major))rows.push({ color: externalLegend ? TERRAIN_CONTOUR_INK : '#7ED46B', label: artFinish ? `Regional contours · ${contourIntervalM===2.5?5:contourIntervalM} m main` : `Regional DEM contour — ${contourIntervalM} m overview`, style: 'dashline', sectorIcon: 'water' });
@@ -10394,44 +10345,12 @@ async function drawPhasingExactContent(
   }
   drawBlueprintBoundary(ctx, refLayers.boundary, px, py, W, state, frame);
 
-  // Phase pin positions: centroid of each phase's built objects, with distinct NW/SE fallback
-  // anchors for the two bookend phases so set-out and commissioning never stack when neither a
-  // driveway nor a house is traced.
-  const centroidOfPts = (pts: Array<[number, number]>): [number, number] | null => {
-    if (!pts.length) return null;
-    const n = pts.length;
-    return [pts.reduce((s, p) => s + p[0], 0) / n, pts.reduce((s, p) => s + p[1], 0) / n];
-  };
-  const itemById = new Map(state.items.map((it) => [it.id, it]));
-  const lineById = new Map(state.lines.map((l) => [l.id, l]));
-  const houseC = centroidOfPts(refLayers.house);
-  const gateC: [number, number] | null = refLayers.driveway.length >= 1 ? refLayers.driveway[0] : null;
-  const bpts = refLayers.boundary;
-  const bb = bpts.length
-    ? { x0: Math.min(...bpts.map((p) => p[0])), y0: Math.min(...bpts.map((p) => p[1])), x1: Math.max(...bpts.map((p) => p[0])), y1: Math.max(...bpts.map((p) => p[1])) }
-    : null;
-  const nwAnchor: [number, number] = bb ? [bb.x0 + (bb.x1 - bb.x0) * 0.28, bb.y0 + (bb.y1 - bb.y0) * 0.28] : [0.4, 0.4];
-  const seAnchor: [number, number] = bb ? [bb.x0 + (bb.x1 - bb.x0) * 0.72, bb.y0 + (bb.y1 - bb.y0) * 0.72] : [0.6, 0.6];
-  const pinPos = (phase: (typeof plan.phases)[number]): [number, number] => {
-    const pts: Array<[number, number]> = [];
-    for (const id of phase.itemIds) {
-      const it = itemById.get(id);
-      if (it) { pts.push([it.x, it.y]); continue; }
-      const ln = lineById.get(id);
-      if (ln) { const c = centroidOfPts(ln.points); if (c) pts.push(c); }
-    }
-    const c = centroidOfPts(pts);
-    if (c) return c;
-    if (phase.key === 'setout') return gateC ?? nwAnchor;
-    return houseC ?? seAnchor;
-  };
-
   // Pins are drawn BEFORE the panel (by the caller, afterward): one whose centroid falls under the
   // right-hand panel is hidden rather than floating over the legend — still fully described in the
   // panel by the same number and colour, so nothing is lost.
   const pinR = Math.max(15, W * 0.015);
   for (const phase of plan.phases) {
-    const [nx, ny] = pinPos(phase);
+    const [nx, ny] = phasePinPosition(phase, state, refLayers);
     const cx = px(nx), cy = py(ny);
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.55)';
@@ -12592,7 +12511,6 @@ interface SavedGlossy {
 // of a version number drift on the next bump. The bump protocol and changelog above stay here,
 // beside the drawing rules that justify a bump.
 
-const WATER_REFERENCE_NOTES = 'Use plant-compatible cleaning products. Keep greywater below mulch and off edible leaves. Confirm pipe sizes, soil infiltration and local requirements on site.';
 
 function waterReferenceFooter(
   state: DesignCanvasState,
@@ -12812,20 +12730,24 @@ function WorkflowHeading({ number, title, help }: { number: number; title: strin
   );
 }
 
+function OptionHeading({ children }: { children: ReactNode }) {
+  return <h3 className={styles.optionHeading}>{children}</h3>;
+}
+
 function savedArtworkSettingsMessage(scene: RenderSceneSnapshot): string | null {
   if (scene.renderRecipe !== SHEET_RENDER_RECIPE || scene.planVersion !== PLAN_VERSION) {
     return 'This artwork uses a different map version. Open the existing copy in Saved maps to view or download it.';
   }
   if (scene.outputScale === SCALE) return null;
   if (scene.outputScale === 3 && deviceSheetScale(3) === 2) {
-    return 'This artwork was saved at High print quality. To reassemble it, open the map on a computer and choose High under Underlay → Quality.';
+    return 'This artwork was saved at High print quality. To reassemble it, open the map on a computer and choose High under More options → Print quality.';
   }
   if (scene.outputScale === 3 && peekSafeMode().active) {
-    return 'This artwork was saved at High print quality. The map opened in light mode. On a computer, choose “Try the photo again”, then choose High under Underlay → Quality if needed.';
+    return 'This artwork was saved at High print quality. The map opened in light mode. On a computer, choose “Try the photo again”, then choose High under More options → Print quality if needed.';
   }
   if (scene.outputScale === 2 || scene.outputScale === 3) {
     const quality = scene.outputScale === 3 ? 'High' : 'Standard';
-    return `This artwork was saved at ${quality} print quality. Choose ${quality} under Underlay → Quality to reassemble it using the original artwork.`;
+    return `This artwork was saved at ${quality} print quality. Choose ${quality} under More options → Print quality to reassemble it using the original artwork.`;
   }
   return 'This artwork uses an earlier print size. Open the existing copy in Saved maps to view or download it.';
 }
@@ -14302,8 +14224,12 @@ export default function DesignGlossy({
     setError(null);
     setNotice(null);
     let made = 0;
+    // The reference, guide and every exported sheet must share one immutable
+    // flight, even if the working map has a different background.
+    const { state: planState, frame: planFrame, refLayers: planRefs } =
+      request?.flight ?? { state, frame, refLayers };
     const step = async (label: string, image: string, cacheKey: string) => {
-      if (request?.pack) { await request.pack.add(cacheKey, image); made++; return; }
+      if (request?.pack) { await request.pack.add(cacheKey, image, caseStudyZoneZeroLabel(planState)); made++; return; }
       if (request && !request.current()) throw new Error('The active drawing changed. Request fresh maps.');
       try { saveGlossy(state.siteId, cacheKey, { image, provider: 'exact', at: new Date().toISOString() }); } catch { /* cache full — gallery still holds it */ }
       pushGallery(`${label} · Design Map`, image, {
@@ -14324,10 +14250,6 @@ export default function DesignGlossy({
       // A paid pack is bound to the imagery in its receipt. The ordinary sheet
       // defaults can select an archive photograph on sites with a historic survey.
       const baseline = request?.pack ? null : undefined;
-      // The reference, guide and every exported sheet must share one immutable
-      // flight and selection, even if the working map has a different background.
-      const { state: planState, frame: planFrame, refLayers: planRefs } =
-        request?.flight ?? { state, frame, refLayers };
       await step('01 · Existing site & base', await buildBlueprintBaseMap(planState, planFrame, planRefs, placeName, baseline, labelMode), 'base');
       // 02 — Sector analysis (always: the sun is real content even before slope/climate load).
       await step('02 · Sector analysis', await buildBlueprintSectorMap(planState, planFrame, planRefs, site, placeName, baseline), 'sector-exact');
@@ -16106,18 +16028,17 @@ export default function DesignGlossy({
       if (flight) {
         if (flight.photo.draft.siteId !== state.siteId || !current()) throw Error('Reopen the flight for this garden.');
         const ground = await flightFrame(renderUser, flight.photo, frameProp);
-        const plan = { ...state, zones: state.zones.filter(z => !flight.omit.includes(z.id)) };
-        const layers = resolveBaseLayers(plan, refLayers);
-        const frozen = await createRenderSceneSnapshot({...liveScene, state: plan, frame: ground, refLayers: layers,
+        const layers = resolveBaseLayers(state, refLayers);
+        const frozen = await createRenderSceneSnapshot({...liveScene, frame: ground, refLayers: layers,
           underlay:'photo', cacheSuffix: ':flight:' + flight.photo.draft.id});
         const pack = await prepareMapPack(owner, frozen, 'photo_plan', 'top-down', current, ground.satAttribution);
-        const p = await boundaryPresentationContext(plan, ground, layers);
+        const p = await boundaryPresentationContext(state, ground, layers);
         await pack.addReference(await buildComposite(p.state, p.frame, p.refLayers, 'all', true));
         if (flight.allSheets) {
-          await generateAllSheets({current, writes: [], pack, flight: {state: plan, frame: ground, refLayers: layers}});
+          await generateAllSheets({current, writes: [], pack, flight: {state, frame: ground, refLayers: layers}});
           return;
         }
-        await pack.add('all', await buildReferenceBlueprintMap(plan, ground, layers, 'all', placeName, site, labelMode));
+        await pack.add('all', await buildReferenceBlueprintMap(state, ground, layers, 'all', placeName, site, labelMode));
         await pack.finish();
         setNotice('Drone Photo Plan ready in ChatGPT. Review the guide and exact plan before paying.');
         return;
@@ -16313,10 +16234,13 @@ export default function DesignGlossy({
                     const after = await loadImage(raw);
                     try { differentShape = pageShapeChanged(before, after); } finally { releaseImageSource(after); }
                   } finally { releaseImageSource(before); }
-                  const diff = await measureRenderDifference(sourceImage, raw, undefined);
+                  const diff = await measureRenderDifference(sourceImage, raw, undefined, true);
                   if (!active) return;
-                  recordRenderAudit(auditFromReport(audit, diff, diff.verdict === 'redrawn'));
-                  if (diff.verdict !== 'redrawn') {
+                  // The worker already measured lost content against the page's own guide. The exact
+                  // sheet's white panels and lettering are supposed to disappear from a guided page.
+                  const repainted = Boolean(sheet.guidePath) && diff.verdict === 'content-erased';
+                  recordRenderAudit(auditFromReport(audit, diff, repainted || diff.verdict === 'redrawn'));
+                  if (!repainted && diff.verdict !== 'redrawn') {
                     rejected.add(sheet.key);
                     setPolishNoChange('This AI page did not pass the artwork check. The exact reference is saved. No automatic retry.');
                     continue;
@@ -16952,33 +16876,21 @@ export default function DesignGlossy({
         : await buildReferenceBlueprintMap(plan, ground, layers, key, scene.placeName, scene.site, labelMode,
           exactFinishes[`${plan.siteId}:${key}`] ?? 'detailed');
       const label = entry.no + ' · ' + (key === 'all' ? 'Whole design' : entry.label);
-      const features: string[] = [];
-      if (key === 'all' || key === 'base' || key === 'structures') {
-        const extent = calculateBoundaryPresentationLayout(presentationExtentRing(plan,ground,layers),ground,SCALE);
-        const point = (x: number, y: number) => {
-          const u = extent ? (x - extent.cropX) / extent.cropWidth : x;
-          const v = extent ? (y - extent.cropY) / extent.cropHeight : y;
-          return (u*100).toFixed(1) + '%, ' + (v*100).toFixed(1) + '%';
-        };
-        for (const item of plan.items) {
-          if (statusOf(item) !== 'existing') continue;
-          const def = ELEMENTS_BY_ID[item.defId];
-          if (key === 'structures' && def?.category !== 'structure' && def?.category !== 'access') continue;
-          features.push((item.label || def?.name || item.defId).slice(0,80) + ' at ' + point(item.x,item.y));
-        }
-        for (const line of plan.lines) {
-          if (line.kind !== 'fence' || !line.points.length || (key === 'base' && statusOf(line) !== 'existing')) continue;
-          features.push('Fence from ' + point(...line.points[0]) + ' to ' + point(...line.points[line.points.length-1]) + ', follow reference bends');
-        }
-        if (layers.driveway.length) features.push('Keep the mapped driveway and its entrance open.');
-      }
-      specs.push(aiPageSpec(key, label, image, pageStyleLabel, SHEET_UNDERLAY_LABEL[underlay], features));
+      const size = await loadImage(image);
+      const { naturalWidth, naturalHeight } = size;
+      releaseImageSource(size);
+      // The same builder prepares ChatGPT's sets, so both routes send one kind of reference.
+      const background = SHEET_UNDERLAY_LABEL[underlay];
+      const guide = await makeIllustrationGuide(sceneSnapshot, naturalWidth, naturalHeight, key,
+        { label, style: pageStyleLabel, background, credit: ground.satAttribution },
+        { zoneZero: caseStudyZoneZeroLabel(plan) });
+      specs.push(aiPageSpec(key, label, image, guide.image, pageStyleLabel, background, guide.features));
     }
     if (!specs.length) throw Error('Select at least one sheet.');
     check();
     const sheets = specs;
     return {
-      pages: sheets.map(s => ({label:s.label, image:s.compositeDataUrl})),
+      pages: sheets.map(s => ({label:s.label, image:s.guideDataUrl!, exact:s.compositeDataUrl})),
       submit: async () => {
         check();
         if (preparingPage.current) throw Error('A submission is already in progress.');
@@ -17021,11 +16933,60 @@ export default function DesignGlossy({
   const stageResultImage = railPreviewImage ?? visibleResultImage;
   const stageIsExact = galleryViewItem ? galleryViewItem.resultKind === 'exact' : isExactRender;
   const galleryViewChip = galleryViewItem ? galleryTileChip(galleryViewItem.resultKind) : null;
-  // The header and the compact preview open the same free review. No purchase here.
+  // This opens the free review. The purchase is a separate button inside it.
   const openPagePreview = () => {
     if (!simple && aiRenderOn && selectedSheet && aiView === 'top-down' && !loading && !queueJobId)
       setPageReview('one');
   };
+  // Simple has no More options, so it shows these beside the sheet instead.
+  const exactChoices = (
+      <>
+        <RecordPlanOption state={state} refLayers={refLayers} onAdd={(image, siteId) => {
+          pushGallery('Whole design · Record plan', image, { siteId, resultKind: 'exact', provider: 'exact', geometryLock: true, showcase: false, underlay: 'plain', validationStatus: 'needs-review' });
+        }} />
+        {selectedSheet && 'filter' in selectedSheet && supportsExactCanopies(selectedSheet.filter) && (
+          <label style={{ display: 'grid', gap: 6, margin: '12px 0 4px', fontSize: 12.5, fontWeight: 800 }}>
+            Exact map finish
+            <select
+              value={exactFinishes[`${state.siteId}:${selectedSheet.filter}`] ?? 'detailed'}
+              disabled={loading !== null || lockedPolishStage !== null}
+              onChange={(event) => {
+                const finish = event.target.value as ExactPlantingFinish;
+                setExactFinishes(previous => ({ ...previous, [`${state.siteId}:${selectedSheet.filter}`]: finish }));
+                if (!manualUnderlaysRef.current.has(`${state.siteId}:${selectedNo}`)) {
+                  setUnderlay(finish === 'detailed'
+                    ? recommendedSheetSettings(selectedSheet.filter, frameProp, DEFAULT_PRODUCER_STYLE, 'exact').underlay
+                    : 'plain');
+                }
+                autoPreviewHandledKeyRef.current = `${gallerySiteId}:${selectedNo}`;
+                setGalleryViewId(null);
+                setResultImage(null);
+                setError(null);
+                setNotice(null);
+                requestedModeRef.current = 'exact';
+                setRequestedMode('exact');
+                setHybridHandoffReady(false);
+                exactAfterFlipRef.current = true;
+                setMode('exact');
+                applySheet(selectedSheet, 'exact');
+              }}
+              style={{ width: '100%', minHeight: 44, border: '1px solid #ded3bd', borderRadius: 11, padding: '6px 10px', color: '#2f2a21', background: '#fffefa', font: 'inherit', fontSize: 13 }}
+            >
+              {Object.entries(EXACT_PLANTING_FINISHES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </label>
+        )}
+        <MapFinishExamples
+          exact={selectedSheet && 'filter' in selectedSheet && supportsExactCanopies(selectedSheet.filter)}
+          aiStyles={availableStyleChoices}
+        />
+      </>
+  );
+  const currentSettings = [
+    historicalActive ? 'Before-works photo' : UNDERLAY_LABEL[underlay],
+    ...(aiRenderOn ? [selectedEngineLabel, `${t(RENDER_QUALITY_CHOICES.find((q) => q.key === quality)!.labelKey)} AI quality`] : []),
+    ...(aiRenderOn && aiView === 'oblique' ? ['Oblique view'] : []),
+  ].join(' · ');
   const fullScreenTitle = galleryViewItem?.label ?? ([placeName, selectedSheet && `${selectedSheet.no} — ${selectedSheet.label}`]
     .filter(Boolean).join(' · ') || t(stageIsExact ? 'designGlossyExactAlt' : 'designGlossyAiAlt'));
   const stageResultBadge = galleryViewItem
@@ -17230,46 +17191,11 @@ export default function DesignGlossy({
             <h1>{t('designGlossyPreviewTitle')}</h1>
             {!isSampleMode() && simple ? (
               <div lang="en">For AI maps, choose All tools in Settings. <SettingsButton showLabel /></div>
-            ) : !simple && aiRenderOn && selectedSheet && aiView === 'top-down' ? (
-              <button type="button" lang="en" className={styles.primaryButton}
-                style={{ marginTop: 6, whiteSpace: 'normal', textAlign: 'left', padding: '7px 12px' }}
-                disabled={loading !== null || Boolean(queueJobId)}
-                onClick={openPagePreview}>
-                <Sparkles size={16} aria-hidden /> AI map generator · free preview
-              </button>
-            ) : !isSampleMode() && !aiRenderOn ? (
-              <div lang="en">{!renderUser ? 'Sign in for AI maps.' : !aiRenderEnabled()
-                ? 'AI maps are off for this deployment.' : <>Check AI glossy maps in Settings. <SettingsButton showLabel /></>}</div>
+            ) : !isSampleMode() && (!renderUser || !aiRenderEnabled()) ? (
+              <div lang="en">{!renderUser ? 'Sign in for AI maps.' : 'AI maps are off for this deployment.'}</div>
             ) : <p>{t('designGlossyPreviewHelp')}</p>}
           </div>
-          {!simple && (
-          <div className={styles.contextStrip} aria-label={t('designGlossyCurrentSettings')}>
-            <div className={styles.contextCell}>
-              <span className={styles.contextLabel}>{t('designGlossyPlanSetShort')}</span>
-              <span className={styles.contextValue}>{t('designGlossyPlanSetValue')}</span>
-            </div>
-            <div className={styles.contextCell}>
-              <span className={styles.contextLabel}>{t('designGlossySheet')}</span>
-              <span className={styles.contextValue}>{selectedSheet ? `${selectedSheet.no} — ${selectedSheet.label}` : t('designGlossyChooseSheet')}</span>
-            </div>
-            <div className={styles.contextCell}>
-              <span className={styles.contextLabel}>{t('designGlossyStyle')}</span>
-              <span className={styles.contextValue}>{selectedStyleLabel}</span>
-            </div>
-          </div>
-          )}
           <div className={styles.headerActions}>
-            {!simple && (
-            <button
-              type="button"
-              className={styles.iconButton}
-              onClick={() => { setGalleryViewId(null); setGalleryOpen(true); }}
-              aria-label={t('designGlossyOpenSaved')}
-              title={t('designGlossySavedMaps').replace(' ({count})', '')}
-            >
-              <Images size={17} />
-            </button>
-            )}
             <button
               type="button"
               className={styles.primaryButton}
@@ -17292,9 +17218,6 @@ export default function DesignGlossy({
           gone: beta lives as a pill ON the AI preview, exact is reached via the links. */}
       {!compact && <div className={styles.controlsBackdrop} aria-hidden="true" />}
       <div className={compact ? undefined : styles.settingsRail}>
-        <RecordPlanOption state={state} refLayers={refLayers} onAdd={(image, siteId) => {
-          pushGallery('Whole design · Record plan', image, { siteId, resultKind: 'exact', provider: 'exact', geometryLock: true, showcase: false, underlay: 'plain', validationStatus: 'needs-review' });
-        }} />
         {/* SHEET — the plan set as a compact 4-up grid (Rory's mockup), canonical 01–09 order.
             Tapping a chip selects it in the CURRENT mode (AI by default); the "View non-AI exact
             version" link under the preview flips the same sheet to its exact render and back. */}
@@ -17358,199 +17281,19 @@ export default function DesignGlossy({
           })}
         </div>
         )}
-        {selectedSheet && 'filter' in selectedSheet && supportsExactCanopies(selectedSheet.filter) && (
-          <label style={{ display: 'grid', gap: 6, margin: '12px 0', fontWeight: 700 }}>
-            Exact map finish
-            <select
-              value={exactFinishes[`${state.siteId}:${selectedSheet.filter}`] ?? 'detailed'}
-              disabled={loading !== null || lockedPolishStage !== null}
-              onChange={(event) => {
-                const finish = event.target.value as ExactPlantingFinish;
-                setExactFinishes(previous => ({ ...previous, [`${state.siteId}:${selectedSheet.filter}`]: finish }));
-                if (!manualUnderlaysRef.current.has(`${state.siteId}:${selectedNo}`)) {
-                  setUnderlay(finish === 'detailed'
-                    ? recommendedSheetSettings(selectedSheet.filter, frameProp, DEFAULT_PRODUCER_STYLE, 'exact').underlay
-                    : 'plain');
-                }
-                autoPreviewHandledKeyRef.current = `${gallerySiteId}:${selectedNo}`;
-                setGalleryViewId(null);
-                setResultImage(null);
-                setError(null);
-                setNotice(null);
-                requestedModeRef.current = 'exact';
-                setRequestedMode('exact');
-                setHybridHandoffReady(false);
-                exactAfterFlipRef.current = true;
-                setMode('exact');
-                applySheet(selectedSheet, 'exact');
-              }}
-              style={{ width: '100%', minHeight: 44, borderRadius: 8, padding: '6px 10px', font: 'inherit' }}
-            >
-              {Object.entries(EXACT_PLANTING_FINISHES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select>
-          </label>
-        )}
-        <MapFinishExamples
-          exact={selectedSheet && 'filter' in selectedSheet && supportsExactCanopies(selectedSheet.filter)}
-          aiStyles={availableStyleChoices}
-        />
-        {/* WHICH PICTURE THE SHEETS SIT ON — always all three: the farmer's own drone/phone aerial,
-            the satellite, and plain paper. The drone pill used to disappear on a site with no
-            imported photo, which read as the option having been removed. It is always present now;
-            without a photo it OPENS THE IMPORTER instead of selecting, because selecting it would
-            render the satellite under a pill that says "Your photo". See lib/sheet-underlay.ts. */}
-        {!simple && (
-        <>
-        <WorkflowHeading number={2} title="Underlay" />
-        {selectedSheet && 'exact' in selectedSheet && selectedSheet.exact==='sector' && <div style={{marginBottom:10}}>
-          <button type="button" disabled={loading!==null} onClick={renderTerrainProfile}>Terrain &amp; Sections</button>
-          <p style={{fontSize:11,lineHeight:1.4}}>Opens a separate terrain sheet. It shows contours and a downhill profile where elevation data supports them. A second profile appears when a section crosses two traced buildings.</p>
-          <details style={{fontSize:11,lineHeight:1.5}}><summary>Terrain source &amp; scale</summary>
-            <p>The sheet uses Mapbox Terrain-RGB. Supplemental contours interpolate the same raster as the profiles; closer lines do not make the ground data more accurate. Interpolated plotting points do not improve the underlying resolution. Source dates, local accuracy and mixed height datums are unverified. The archive photograph is aligned to roof corners, not surveyed ground control. Roof footprint widths use your saved plan scale; building heights are not supplied.</p>
-            <p>Google Earth Pro can show a profile of a drawn path. Its terrain is a comparison source, not a site survey. A controlled drone ground model or measured levels are needed for drainage or construction.</p>
-            <a href="https://docs.mapbox.com/data/tilesets/reference/mapbox-terrain-rgb-v1/" target="_blank" rel="noreferrer">Mapbox source details</a>{' · '}
-            <a href="https://support.google.com/earth/answer/148134" target="_blank" rel="noreferrer">Google Earth profile guide</a>
-          </details>
-        </div>}
-        {historicalSheet && availableHistoricalBaseline && <div style={{fontSize:12,lineHeight:1.5,marginBottom:10}}>
-          <strong>{historicalActive ? 'Before-works archive photo' : 'Current imagery'}</strong>
-          {historicalActive && selectedSheet && 'exact' in selectedSheet && selectedSheet.exact==='base' && <div role="group" aria-label="Photo labels" style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:8}}>
-            {(['names','codes'] as const).map(value=>{
-              const active=labelMode===value;
-              return <button type="button" key={value} disabled={loading!==null} aria-pressed={active}
-                style={{padding:'6px 12px',borderRadius:999,border:`1px solid ${active ? DARK : '#E2D8C4'}`,background:active ? DARK : PAPER,color:active ? PAPER : DARK,fontWeight:700}}
-                onClick={()=>{
-                  if(active)return;
-                  autoPreviewHandledKeyRef.current=`${gallerySiteId}:${selectedNo}`;
-                  setGalleryViewId(null);
-                  setLabelMode(value);
-                  setResultImage(null);
-                }}>{value==='names'?'Area names':'Numbered key'}</button>;
-            })}
-          </div>}
-          <p style={{margin:'4px 0'}}>Site and Sector share the early photograph. Later design sheets keep your current imagery. Alignment is approximate; the two uncovered tips stay blank.</p>
-          <button type="button" disabled={loading!==null} aria-pressed={historicalActive} onClick={()=>{setHistoricalEnabled(!historicalEnabled);if(!historicalEnabled)setUnderlay('photo');setResultImage(null);}}>
-            {historicalActive ? 'Use current background instead' : 'Use before-works photo'}
-          </button>
-        </div>}
-        {!historicalActive && <>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {underlayOptions.map((key) => {
-            const needsImport = key === 'photo' && !hasFarmerPhoto(frameProp);
-            const active = underlay === key && !needsImport;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => { if (needsImport) onImportPhoto?.(); else { manualUnderlaysRef.current.add(`${state.siteId}:${selectedNo}`); setUnderlay(key); } }}
-                disabled={loading !== null || (needsImport && !onImportPhoto)}
-                aria-pressed={active}
-                title={needsImport ? 'Import a drone or phone aerial to draw your sheets on it' : undefined}
-                style={{
-                  padding: '6px 12px', borderRadius: 999,
-                  border: `1px ${needsImport ? 'dashed' : 'solid'} ${active ? DARK : '#E2D8C4'}`,
-                  background: active ? DARK : PAPER,
-                  color: active ? PAPER : '#5C5040',
-                  fontWeight: 700, fontSize: 12,
-                  opacity: needsImport ? 0.75 : 1,
-                  cursor: loading !== null || (needsImport && !onImportPhoto) ? 'default' : 'pointer',
-                }}
-              >
-                {needsImport ? `+ ${UNDERLAY_LABEL.photo}` : UNDERLAY_LABEL[key]}
-              </button>
-            );
-          })}
-          <span style={{ fontSize: 10.5, opacity: 0.6 }}>
-            {underlay === 'photo' && !hasFarmerPhoto(frameProp)
-              ? 'tap “+ Your photo” to import a drone or phone aerial'
-              : underlay === 'plain' && mode === 'ai' && producerStyle && geometryLockCompositionPolicy(producerStyle, 'paper').ground === 'paint'
-                ? 'no photo — AI illustrates the property; the page stays white'
-              : UNDERLAY_HINT[underlay]}
-          </span>
-        </div>
-        </>}
-        {/* SHEET QUALITY — the option Rory asked for ("imagine when this is printed on even A3").
-            Standard is the 1920px master everything has always used; High renders the same
-            drawing at 2880px (~90 dpi on A2, ~128 on A3). It reloads on change: SCALE is read at
-            module load and a half-drawn sheet must never span two scales. AI render costs do NOT
-            change with this setting — every AI-bound bitmap is capped back to the standard width
-            at the upload boundary (lib/sheet-scale.ts). */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-          <span style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.4, opacity: 0.55 }}>
-            Quality
-          </span>
-          {([[2, 'Standard'], [3, 'High — sharper print']] as const).map(([value, label]) => {
-            const active = SCALE === value;
-            const phoneCapped = value === 3 && deviceSheetScale(value) !== value;
-            return (
-              <button
-                key={value}
-                type="button"
-                onClick={() => { if (setSheetScale(value)) window.location.reload(); }}
-                disabled={loading !== null || phoneCapped}
-                aria-pressed={active}
-                title={phoneCapped ? 'High print quality is available on a computer; Standard prevents phone render stalls.' : undefined}
-                style={{ padding: '6px 12px', borderRadius: 999, border: `1px solid ${active ? DARK : '#E2D8C4'}`, background: active ? DARK : PAPER, color: active ? PAPER : '#5C5040', fontWeight: 700, fontSize: 12, cursor: loading !== null || phoneCapped ? 'default' : 'pointer', opacity: phoneCapped ? 0.55 : 1 }}
-              >
-                {label}
-              </button>
-            );
-          })}
-          <span style={{ fontSize: 10.5, opacity: 0.6 }}>
-            {deviceSheetScale(3) === 2
-              ? 'Standard is best for this phone; use a computer for High print'
-              : SCALE === 3
-                ? 'Sharper sheets for detailed printing'
-                : 'High redraws your map at 1.5× resolution for printing'}
-          </span>
-        </div>
-        </>
-        )}
-        {/* HOW THIS SHEET NAMES ITS PLANTS — one or the other, never both. Shown only where the
-            selected sheet actually has coded plants, so it appears on Planting and disappears on
-            Site or Sector rather than sitting there doing nothing. See lib/plant-codes.ts. */}
-        {sheetHasPlantCodes && sheetElementNaming(filter) === 'individual' && !simple && (
-          <>
-          <WorkflowHeading number={3} title="Plant labels" />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {(['codes', 'names', 'onplant'] as const).map((key) => {
-              const active = labelMode === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setLabelMode(key)}
-                  disabled={loading !== null}
-                  aria-pressed={active}
-                  style={{ padding: '6px 12px', borderRadius: 999, border: `1px solid ${active ? DARK : '#E2D8C4'}`, background: active ? DARK : PAPER, color: active ? PAPER : '#5C5040', fontWeight: 700, fontSize: 12, cursor: loading !== null ? 'default' : 'pointer' }}
-                >
-                  {LABEL_MODE_LABEL[key]}
-                </button>
-              );
-            })}
-            <span style={{ fontSize: 10.5, opacity: 0.6 }}>{LABEL_MODE_HINT[labelMode]}</span>
-          </div>
-          </>
-        )}
-
-        {sheetHasPlantCodes && selectedSheet && 'filter' in selectedSheet && sheetElementNaming(filter) === 'grouped' && !simple && (
-          <p style={{ fontSize: 11, opacity: 0.75 }}>
-            Whole design groups plants in the legend. Open the Planting sheet for individual names or codes.
-          </p>
-        )}
+        {simple && <div className={styles.exactChoices}>{exactChoices}</div>}
 
         {/* Oblique needs an appearance choice even when entered from an exact sheet. The
             top-down analysis routes retain their own style restrictions. */}
         {aiLayerMode && !simple && (
         <>
-        <WorkflowHeading number={4} title={t('designGlossyStyle')} />
-        <div lang={aiView === 'oblique' ? 'en' : undefined} style={{ fontSize: 10.5, opacity: 0.6, margin: '-5px 0 7px 34px' }}>
-          {aiView === 'oblique' ? 'For the whole oblique view' : `${t('designGlossyStyle')} (on your ${selectedSheet?.label ?? 'design'} map)`}
-        </div>
+        <WorkflowHeading number={2} title={t('designGlossyStyle')} />
+        {aiView === 'oblique' && (
+          <div lang="en" style={{ fontSize: 12, margin: '-5px 0 7px 30px' }}>For the whole oblique view</div>
+        )}
         <div ref={styleCarouselRef} style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'calc((100% - 16px) / 3)', gap: 8, overflowX: 'auto', padding: '2px 1px 7px', scrollSnapType: 'x proximity', scrollbarWidth: 'thin' }}>
           {availableStyleChoices.map((s) => {
-            const active = (producerStyle ?? (aiView === 'oblique' ? DEFAULT_PRODUCER_STYLE : null)) === s.key;
+            const active = pageStyle === s.key;
             return (
               <button
                 key={s.key}
@@ -17867,41 +17610,19 @@ export default function DesignGlossy({
             </div>
           )}
           {!galleryOpen && compareButton}
-          {/* Review is free. Only the explicit purchase in the dialog may enqueue a page. */}
-          {!simple && aiRenderOn && aiView === 'top-down' && selectedSheet && !galleryViewItem && (compact || mode === 'ai') && (
+          {!simple && aiRenderOn && aiView === 'top-down' && selectedSheet && !galleryViewItem && mode === 'ai' && (
             <button
               type="button"
               onClick={() => {
-                if (mode === 'exact') {
-                  openPagePreview();
-                  return;
-                }
                 setMode('exact');
                 applySheet(selectedSheet, 'exact');
                 setResultImage(null);
                 setNotice(null);
               }}
               disabled={loading !== null}
-              style={{
-                alignSelf: 'flex-end',
-                minHeight: mode === 'exact' ? 44 : undefined,
-                padding: mode === 'exact' ? '10px 16px' : '4px 2px',
-                borderRadius: mode === 'exact' ? 12 : undefined,
-                background: mode === 'exact' ? GREEN : 'transparent',
-                border: mode === 'exact' ? `2px solid ${GREEN}` : 'none',
-                color: mode === 'exact' ? PAPER : GREEN,
-                fontWeight: 800,
-                fontSize: 12.5,
-                cursor: loading !== null ? 'default' : 'pointer',
-                textDecoration: mode === 'exact' ? 'none' : 'underline',
-                textUnderlineOffset: 3,
-              }}
+              style={{ alignSelf: 'flex-end', minHeight: 44, padding: '4px 2px', background: 'transparent', border: 'none', color: GREEN, fontWeight: 800, fontSize: 12.5, cursor: loading !== null ? 'default' : 'pointer', textDecoration: 'underline', textUnderlineOffset: 3 }}
             >
-              {mode === 'ai' ? 'Open current exact map →' : (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Sparkles size={13} style={{ flexShrink: 0 }} /> Review exact reference · free before generating →
-                </span>
-              )}
+              Open current exact map →
             </button>
           )}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -17960,7 +17681,7 @@ export default function DesignGlossy({
         {/* More options comes after the finish controls: settings that change cost or the batch
             must never make the farmer scroll past the two primary ways to make this sheet. */}
         {!compact && !simple && (
-        <div style={{ order: 3, borderRadius: 14, border: '1px solid rgba(0,0,0,0.14)' }}>
+        <div id="map-more-options" style={{ order: 2, borderRadius: 14, border: '1px solid rgba(0,0,0,0.14)' }}>
           <button
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
@@ -17971,7 +17692,187 @@ export default function DesignGlossy({
             <span style={{ opacity: 0.55 }}>{moreOpen ? '▴' : '▾'}</span>
           </button>
           {moreOpen && (
-            <div style={{ padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className={styles.moreOptions}>
+              <div>{exactChoices}</div>
+        {/* WHICH PICTURE THE SHEETS SIT ON — always all three: the farmer's own drone/phone aerial,
+            the satellite, and plain paper. The drone pill used to disappear on a site with no
+            imported photo, which read as the option having been removed. It is always present now;
+            without a photo it OPENS THE IMPORTER instead of selecting, because selecting it would
+            render the satellite under a pill that says "Your photo". See lib/sheet-underlay.ts. */}
+        <OptionHeading>Background</OptionHeading>
+        {selectedSheet && 'exact' in selectedSheet && selectedSheet.exact==='sector' && <div style={{marginBottom:10}}>
+          <button type="button" disabled={loading!==null} onClick={renderTerrainProfile}>Terrain &amp; Sections</button>
+          <p style={{fontSize:11,lineHeight:1.4}}>Opens a separate terrain sheet. It shows contours and a downhill profile where elevation data supports them. A second profile appears when a section crosses two traced buildings.</p>
+          <details style={{fontSize:11,lineHeight:1.5}}><summary>Terrain source &amp; scale</summary>
+            <p>The sheet uses Mapbox Terrain-RGB. Supplemental contours interpolate the same raster as the profiles; closer lines do not make the ground data more accurate. Interpolated plotting points do not improve the underlying resolution. Source dates, local accuracy and mixed height datums are unverified. The archive photograph is aligned to roof corners, not surveyed ground control. Roof footprint widths use your saved plan scale; building heights are not supplied.</p>
+            <p>Google Earth Pro can show a profile of a drawn path. Its terrain is a comparison source, not a site survey. A controlled drone ground model or measured levels are needed for drainage or construction.</p>
+            <a href="https://docs.mapbox.com/data/tilesets/reference/mapbox-terrain-rgb-v1/" target="_blank" rel="noreferrer">Mapbox source details</a>{' · '}
+            <a href="https://support.google.com/earth/answer/148134" target="_blank" rel="noreferrer">Google Earth profile guide</a>
+          </details>
+        </div>}
+        {historicalSheet && availableHistoricalBaseline && <div style={{fontSize:12,lineHeight:1.5,marginBottom:10}}>
+          <strong>{historicalActive ? 'Before-works archive photo' : 'Current imagery'}</strong>
+          {historicalActive && selectedSheet && 'exact' in selectedSheet && selectedSheet.exact==='base' && <div role="group" aria-label="Photo labels" style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:8}}>
+            {(['names','codes'] as const).map(value=>{
+              const active=labelMode===value;
+              return <button type="button" key={value} disabled={loading!==null} aria-pressed={active}
+                style={{padding:'6px 12px',borderRadius:999,border:`1px solid ${active ? DARK : '#E2D8C4'}`,background:active ? DARK : PAPER,color:active ? PAPER : DARK,fontWeight:700}}
+                onClick={()=>{
+                  if(active)return;
+                  autoPreviewHandledKeyRef.current=`${gallerySiteId}:${selectedNo}`;
+                  setGalleryViewId(null);
+                  setLabelMode(value);
+                  setResultImage(null);
+                }}>{value==='names'?'Area names':'Numbered key'}</button>;
+            })}
+          </div>}
+          <p style={{margin:'4px 0'}}>Site and Sector share the early photograph. Later design sheets keep your current imagery. Alignment is approximate; the two uncovered tips stay blank.</p>
+          <button type="button" disabled={loading!==null} aria-pressed={historicalActive} onClick={()=>{setHistoricalEnabled(!historicalEnabled);if(!historicalEnabled)setUnderlay('photo');setResultImage(null);}}>
+            {historicalActive ? 'Use current background instead' : 'Use before-works photo'}
+          </button>
+        </div>}
+        {!historicalActive && <>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {underlayOptions.map((key) => {
+            const needsImport = key === 'photo' && !hasFarmerPhoto(frameProp);
+            const active = underlay === key && !needsImport;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => { if (needsImport) onImportPhoto?.(); else { manualUnderlaysRef.current.add(`${state.siteId}:${selectedNo}`); setUnderlay(key); } }}
+                disabled={loading !== null || (needsImport && !onImportPhoto)}
+                aria-pressed={active}
+                title={needsImport ? 'Import a drone or phone aerial to draw your sheets on it' : undefined}
+                style={{
+                  padding: '6px 12px', borderRadius: 999,
+                  border: `1px ${needsImport ? 'dashed' : 'solid'} ${active ? DARK : '#E2D8C4'}`,
+                  background: active ? DARK : PAPER,
+                  color: active ? PAPER : '#5C5040',
+                  fontWeight: 700, fontSize: 12,
+                  opacity: needsImport ? 0.75 : 1,
+                  cursor: loading !== null || (needsImport && !onImportPhoto) ? 'default' : 'pointer',
+                }}
+              >
+                {needsImport ? `+ ${UNDERLAY_LABEL.photo}` : UNDERLAY_LABEL[key]}
+              </button>
+            );
+          })}
+          <span style={{ fontSize: 10.5, opacity: 0.6 }}>
+            {underlay === 'photo' && !hasFarmerPhoto(frameProp)
+              ? 'tap “+ Your photo” to import a drone or phone aerial'
+              : underlay === 'plain' && mode === 'ai' && producerStyle && geometryLockCompositionPolicy(producerStyle, 'paper').ground === 'paint'
+                ? 'no photo — AI illustrates the property; the page stays white'
+              : UNDERLAY_HINT[underlay]}
+          </span>
+        </div>
+        </>}
+        {/* SHEET QUALITY — the option Rory asked for ("imagine when this is printed on even A3").
+            Standard is the 1920px master everything has always used; High renders the same
+            drawing at 2880px (~90 dpi on A2, ~128 on A3). It reloads on change: SCALE is read at
+            module load and a half-drawn sheet must never span two scales. AI render costs do NOT
+            change with this setting — every AI-bound bitmap is capped back to the standard width
+            at the upload boundary (lib/sheet-scale.ts). */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <OptionHeading>Print quality</OptionHeading>
+          {([[2, 'Standard'], [3, 'High — sharper print']] as const).map(([value, label]) => {
+            const active = SCALE === value;
+            const phoneCapped = value === 3 && deviceSheetScale(value) !== value;
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() => { if (setSheetScale(value)) window.location.reload(); }}
+                disabled={loading !== null || phoneCapped}
+                aria-pressed={active}
+                title={phoneCapped ? 'High print quality is available on a computer; Standard prevents phone render stalls.' : undefined}
+                style={{ padding: '6px 12px', borderRadius: 999, border: `1px solid ${active ? DARK : '#E2D8C4'}`, background: active ? DARK : PAPER, color: active ? PAPER : '#5C5040', fontWeight: 700, fontSize: 12, cursor: loading !== null || phoneCapped ? 'default' : 'pointer', opacity: phoneCapped ? 0.55 : 1 }}
+              >
+                {label}
+              </button>
+            );
+          })}
+          <span style={{ fontSize: 10.5, opacity: 0.6 }}>
+            {deviceSheetScale(3) === 2
+              ? 'Standard is best for this phone; use a computer for High print'
+              : SCALE === 3
+                ? 'Sharper sheets for detailed printing'
+                : 'High redraws your map at 1.5× resolution for printing'}
+          </span>
+        </div>
+        {/* HOW THIS SHEET NAMES ITS PLANTS — one or the other, never both. Shown only where the
+            selected sheet actually has coded plants, so it appears on Planting and disappears on
+            Site or Sector rather than sitting there doing nothing. See lib/plant-codes.ts. */}
+        {sheetHasPlantCodes && sheetElementNaming(filter) === 'individual' && (
+          <>
+          <OptionHeading>Plant labels</OptionHeading>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {(['codes', 'names', 'onplant'] as const).map((key) => {
+              const active = labelMode === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setLabelMode(key)}
+                  disabled={loading !== null}
+                  aria-pressed={active}
+                  style={{ padding: '6px 12px', borderRadius: 999, border: `1px solid ${active ? DARK : '#E2D8C4'}`, background: active ? DARK : PAPER, color: active ? PAPER : '#5C5040', fontWeight: 700, fontSize: 12, cursor: loading !== null ? 'default' : 'pointer' }}
+                >
+                  {LABEL_MODE_LABEL[key]}
+                </button>
+              );
+            })}
+            <span style={{ fontSize: 10.5, opacity: 0.6 }}>{LABEL_MODE_HINT[labelMode]}</span>
+          </div>
+          </>
+        )}
+
+        {sheetHasPlantCodes && selectedSheet && 'filter' in selectedSheet && sheetElementNaming(filter) === 'grouped' && (
+          <p style={{ fontSize: 11, opacity: 0.75 }}>
+            Whole design groups plants in the legend. Open the Planting sheet for individual names or codes.
+          </p>
+        )}
+
+              {aiRenderOn && selectedSheet && enginePicker}
+              {aiRenderOn && selectedSheet && qualityPicker}
+          {aiRenderOn && selectedSheet && (
+            <div lang="en" style={{ display: 'grid', gap: 7 }}>
+              <div style={{ fontSize: 12, fontWeight: 800 }}>AI viewpoint</div>
+              <div role="group" aria-label="AI viewpoint" style={{ display: 'flex', gap: 6 }}>
+                {(['top-down', 'oblique'] as const).map((view) => (
+                  <button key={view} type="button" aria-pressed={aiView === view} disabled={loading !== null}
+                    onClick={() => {
+                      setAiView(view);
+                      if (view === 'top-down' && producerStyle
+                        && !topDownStyleChoices.some((style) => style.key === producerStyle)) {
+                        setProducerStyle(DEFAULT_PRODUCER_STYLE);
+                      }
+                    }}
+                    style={{ padding: '9px 12px', minHeight: 44, borderRadius: 10, border: `1px solid ${GREEN}`,
+                      background: aiView === view ? GREEN : '#FFFFFF', color: aiView === view ? '#FFFFFF' : GREEN, fontWeight: 700 }}>
+                    {view === 'top-down' ? 'Top-down' : 'Oblique · beta'}
+                  </button>
+                ))}
+              </div>
+              {aiView === 'oblique' && <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5 }}>
+                An angled illustration of the whole design. The app prepares your saved layout, registered drone/aerial photo and available terrain automatically. Heights and landform need review; use your top-down plan for measurements.
+              </p>}
+            </div>
+          )}
+              {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && <OptionHeading>Use in ChatGPT</OptionHeading>}
+          {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
+            <FlightGuide key={JSON.stringify([renderUser.uid,state.siteId,state.rev])}
+              user={renderUser} state={state} frame={frameProp} busy={loading !== null || Boolean(queueJobId)}
+              prepare={choice => void prepareForAssistant(choice)} />
+          )}
+          {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
+            <button type="button" className={styles.quietButton} disabled={loading !== null || Boolean(queueJobId)}
+              onClick={() => void prepareForAssistant()} lang="en" style={{minHeight:44}}>
+              Prepare exact sheets for ChatGPT · no AI charge
+            </button>
+          )}
+              <OptionHeading>{t('designGlossyAllSheets')}</OptionHeading>
               {/* RETIRED — the Prompt-rewrite, Geometry Lock and AI-legend toggles used to live
                   here. Rory: "I even get confused every time; it's a layer of complexity I don't
                   want." They were also dishonest: Satellite Overlay overrides all three in code, so
@@ -18024,64 +17925,42 @@ export default function DesignGlossy({
               >
                 {loading === 'exact' ? t('designGlossyDrawing') : t('designGlossyAllExact')}
               </button>
+        {selectedSheet && (
+          <details style={{ border: '1px solid rgba(31,77,43,0.24)', borderRadius: 12, background: 'rgba(31,77,43,0.06)', padding: '0 12px' }}>
+            <summary style={{ padding: '10px 0', color: DARK, fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}>
+              {t('designGlossyHowFinishesWork')}
+            </summary>
+            <p style={{ margin: '0 0 10px', fontSize: 12.5, lineHeight: 1.45 }}>
+              {aiRenderOn ? aiView === 'oblique' ? <span lang="en">AI draws the angled view, labels and legend together. It is not to scale. Check hidden features and positions on the exact plan.</span> : <>The exact plan is free. AI draws the complete sheet including text and key. Check counts, positions and units against the reference.
+              </> : t('designGlossyExactFootnote')}
+            </p>
+          </details>
+        )}
+
             </div>
           )}
         </div>
         )}
 
         <div style={{ order: 1, display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
-          {!aiRenderOn && renderUser && !isSampleMode() && (
+          {!simple && aiRenderEnabled() && !aiRenderOn && renderUser && !isSampleMode() && (
             <div lang="en" style={{ padding: 12, border: '1px solid #D8CEBC', borderRadius: 12 }}>
               <p style={{ fontSize: 12, lineHeight: 1.5, margin: '0 0 8px' }}>AI glossy maps are off or access has not been granted. Open Settings → AI glossy maps to check your account and organisation access.</p>
               <SettingsButton showLabel />
             </div>
           )}
-          {/* The engine determines which account is charged, so it sits beside the finish that
-              spends money. Quality belongs here too: it changes that same paid render. */}
-          {!simple && (
-          <>
-          {aiRenderOn && selectedSheet && <WorkflowHeading number={5} title={`${t('designGlossyEngine')} & ${t('designGlossyQuality')}`} />}
-          {aiRenderOn && selectedSheet && enginePicker}
-          {aiRenderOn && selectedSheet && qualityPicker}
-          {aiRenderOn && selectedSheet && (
-            <div lang="en" style={{ display: 'grid', gap: 7 }}>
-              <div style={{ fontSize: 12, fontWeight: 800 }}>AI viewpoint</div>
-              <div role="group" aria-label="AI viewpoint" style={{ display: 'flex', gap: 6 }}>
-                {(['top-down', 'oblique'] as const).map((view) => (
-                  <button key={view} type="button" aria-pressed={aiView === view} disabled={loading !== null}
-                    onClick={() => {
-                      setAiView(view);
-                      if (view === 'top-down' && producerStyle
-                        && !topDownStyleChoices.some((style) => style.key === producerStyle)) {
-                        setProducerStyle(DEFAULT_PRODUCER_STYLE);
-                      }
-                    }}
-                    style={{ padding: '9px 12px', minHeight: 44, borderRadius: 10, border: `1px solid ${GREEN}`,
-                      background: aiView === view ? GREEN : '#FFFFFF', color: aiView === view ? '#FFFFFF' : GREEN, fontWeight: 700 }}>
-                    {view === 'top-down' ? 'Top-down' : 'Oblique · beta'}
-                  </button>
-                ))}
-              </div>
-              {aiView === 'oblique' && <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5 }}>
-                An angled illustration of the whole design. The app prepares your saved layout, registered drone/aerial photo and available terrain automatically. Heights and landform need review; use your top-down plan for measurements.
-              </p>}
-            </div>
-          )}
-          </>
-          )}
-          {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
-            <FlightGuide key={JSON.stringify([renderUser.uid,state.siteId,state.rev])}
-              user={renderUser} state={state} frame={frameProp} busy={loading !== null || Boolean(queueJobId)}
-              prepare={choice => void prepareForAssistant(choice)} />
-          )}
-          {aiRenderOn && renderUser && !isSampleMode() && !historicalActive && (
-            <button type="button" className={styles.quietButton} disabled={loading !== null || Boolean(queueJobId)}
-              onClick={() => void prepareForAssistant()} lang="en" style={{minHeight:44}}>
-              Prepare exact sheets for ChatGPT · no AI charge
+          {selectedSheet && <WorkflowHeading number={aiLayerMode && !simple ? 3 : 2} title="Make the map" />}
+          {/* Background, engine and quality sit in More options. Say what they are here, because
+              two of them change what a render costs. */}
+          {selectedSheet && !simple && (
+            <button type="button" className={styles.currentSettings} lang="en" aria-controls="map-more-options"
+              aria-label={`Change map settings. ${currentSettings}`} onClick={() => {
+                setMoreOpen(true);
+                requestAnimationFrame(() => document.getElementById('map-more-options')?.scrollIntoView({ block: 'nearest' }));
+              }}>
+              <span>{currentSettings}</span><span>Change</span>
             </button>
           )}
-          {selectedSheet && !simple && <WorkflowHeading number={aiRenderOn ? 6 : 4} title={t('designGlossyFinishHeading')} />}
-          {selectedSheet && simple && <WorkflowHeading number={2} title={t('designGlossyFinishHeading')} />}
           {selectedSheet ? (
           // A new top-down purchase always starts with a free, frozen page preview.
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
@@ -18116,7 +17995,7 @@ export default function DesignGlossy({
             <>
             {aiRenderOn && (<button
               type="button"
-              onClick={() => aiView === 'oblique' ? generateObliqueViaQueue() : setPageReview('one')}
+              onClick={() => aiView === 'oblique' ? generateObliqueViaQueue() : openPagePreview()}
               disabled={loading !== null}
               style={{
                 display: 'flex',
@@ -18197,37 +18076,6 @@ export default function DesignGlossy({
           )}
         </div>
 
-        {selectedSheet && !simple && (
-          <details style={{ order: 2, border: '1px solid rgba(31,77,43,0.24)', borderRadius: 12, background: 'rgba(31,77,43,0.06)', padding: '0 12px' }}>
-            <summary style={{ padding: '10px 0', color: DARK, fontSize: 12.5, fontWeight: 800, cursor: 'pointer' }}>
-              {t('designGlossyHowFinishesWork')}
-            </summary>
-            <p style={{ margin: '0 0 10px', fontSize: 12.5, lineHeight: 1.45 }}>
-              {aiRenderOn ? aiView === 'oblique' ? <span lang="en">AI draws the angled view, labels and legend together. It is not to scale. Check hidden features and positions on the exact plan.</span> : <>The exact plan is free. AI draws the complete sheet including text and key. Check counts, positions and units against the reference.
-              </> : t('designGlossyExactFootnote')}
-            </p>
-          </details>
-        )}
-
-        {!simple && (
-        <div style={{ order: 4, fontSize: 11, opacity: 0.6 }}>
-          {!producerStyle && !analysisStyle ? (
-            <>
-              {t('designGlossyExactFootnote')}
-              {aiLayerMode ? ' For an illustrated version, pick a Style above.' : ''}
-            </>
-          ) : (
-            <>
-              {analysisStyle
-                ? directGeminiNote(t('designGlossyAnalysisFootnote'))
-                : formatDesignTranslation(t('designGlossyEngineFootnote'), {
-                  engine: selectedEngineLabel,
-                })}{' '}
-              {t('designGlossyExactVersion')}
-            </>
-          )}
-        </div>
-        )}
         {!visibleResultImage && !lockedPolishStage && gallery.length > 0 && (
           <button
             onClick={() => { setGalleryViewId(null); setGalleryOpen(true); }}
@@ -18290,7 +18138,7 @@ export default function DesignGlossy({
       </div>
 
       {!compact && (
-        <aside className={styles.savedRail} aria-label={`${t('designGlossySavedMaps').replace(' ({count})', '')} · ${t('designGlossyExportSummary')}`}>
+        <aside className={styles.savedRail} aria-label={t('designGlossySavedMaps').replace(' ({count})', '')}>
           <section className={styles.railSection}>
             <div className={styles.railHeader}>
               <h2>{formatDesignTranslation(t('designGlossySavedMaps'), { count: gallery.length })}</h2>
@@ -18359,33 +18207,6 @@ export default function DesignGlossy({
               </div>
             )}
           </section>
-          {!simple && (
-          <section className={styles.railSection}>
-            <div className={styles.railHeader}>
-              <h2>{t('designGlossyExportSummary')}</h2>
-              <button
-                type="button"
-                className={styles.quietButton}
-                disabled={gallery.length === 0}
-                onClick={() => {
-                  setGalleryViewId(null);
-                  setExportMode(true);
-                  setExportSel(new Set());
-                  setGalleryOpen(true);
-                }}
-              >
-                {t('designGlossyEdit')}
-              </button>
-            </div>
-            <div className={styles.summaryRows}>
-              <div className={styles.summaryRow}><span>{t('designGlossyFormat')}</span><strong>{exportFormat === 'pdf' ? 'PDF' : exportFormat.toUpperCase()}</strong></div>
-              <div className={styles.summaryRow}><span>{t('designGlossyQuality')}</span><strong>{SHEET_EXPORT_PROFILES[exportQuality].label}</strong></div>
-              <div className={styles.summaryRow}><span>{t('designGlossyStyle')}</span><strong>{stageStyleLabel}</strong></div>
-              <div className={styles.summaryRow}><span>{t('designGlossyInclude')}</span><strong>{t('designGlossyExportIncludes')}</strong></div>
-              <div className={styles.summaryRow}><span>{t('designGlossyThisSheet')}</span><strong>{galleryViewItem?.label ?? (stageResultImage ? selectedSheet?.label : '—')}</strong></div>
-            </div>
-          </section>
-          )}
         </aside>
       )}
 

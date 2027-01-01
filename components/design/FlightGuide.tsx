@@ -10,7 +10,7 @@ import {
 import { releaseCanvas, releaseImageSource } from '@/lib/release-canvas';
 import type { CanvasFrame, DesignCanvasState } from '@/lib/design-canvas';
 
-export type FlightChoice = { photo: HistoricalPhoto; omit: string[]; allSheets?: boolean };
+export type FlightChoice = { photo: HistoricalPhoto; allSheets?: boolean };
 type Props = {
   user: PhotoSession['user'];
   state: DesignCanvasState;
@@ -82,11 +82,10 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
   const [rows, setRows] = useState<HistoricalPhoto[]>();
   const [id, setId] = useState('');
   const [allSheets, setAllSheets] = useState(false);
-  const [omit, setOmit] = useState<string[]>([]);
   const [error, setError] = useState(false);
   const { siteId } = state;
-  // Studio recreates its frame during background sync. Keep the open list and
-  // checkboxes in place unless the projection itself changes.
+  // Studio recreates its frame during background sync. Keep the open list
+  // in place unless the projection itself changes.
   const { centerLat, centerLng, zoom, imgW, imgH, mPerPx } = frame;
   const display = useMemo(
     () => ({ centerLat, centerLng, zoom, imgW, imgH, mPerPx }),
@@ -115,17 +114,6 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
     return () => controller.abort();
   }, [user, siteId, display, open]);
   const selected = rows?.find((row) => row.draft.id === id);
-  const optional = state.zones.filter(
-    (z) =>
-      z.feature &&
-      z.status === 'proposed' &&
-      !z.fieldBlock &&
-      z.feature !== 'boundary' &&
-      z.levelM == null &&
-      z.measuredSlopePct == null &&
-      !state.items.some((i) => i.fieldBlockId === z.id) &&
-      !state.lines.some((l) => l.fieldBlockId === z.id),
-  );
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)} lang="en" style={{ padding: '6px 0' }}>
       <summary style={{ cursor: 'pointer', paddingBlock: 12, fontWeight: 700 }}>
@@ -177,31 +165,6 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
                 <input type="checkbox" checked={allSheets} onChange={e => setAllSheets(e.currentTarget.checked)} />
                 Prepare all available sheets from this flight
               </label>
-              {optional.length > 0 && (
-                <details>
-                  <summary style={{ cursor: 'pointer', paddingBlock: 10 }}>
-                    Leave proposed areas out of this copy
-                  </summary>
-                  {optional.map((z, i) => (
-                    <label
-                      key={z.id}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={omit.includes(z.id)}
-                        onChange={(e) =>
-                          setOmit(e.currentTarget.checked ? [...omit, z.id] : omit.filter((x) => x !== z.id))
-                        }
-                      />
-                      {i + 1}. {z.name || z.feature?.replace(/_/g, ' ')}
-                    </label>
-                  ))}
-                  <p>
-                    Only the selected outlines and their entries are omitted. Separate items and lines remain.
-                  </p>
-                </details>
-              )}
               <button
                 type="button"
                 style={{
@@ -212,13 +175,7 @@ export function FlightGuide({ user, state, frame, busy, prepare }: Props) {
                   color: 'white',
                   borderRadius: 8,
                 }}
-                onClick={() =>
-                  prepare({
-                    photo: selected,
-                    allSheets,
-                    omit: optional.filter((z) => omit.includes(z.id)).map((z) => z.id),
-                  })
-                }
+                onClick={() => prepare({ photo: selected, allSheets })}
               >
                 Prepare drone plan · no AI charge
               </button>

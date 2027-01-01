@@ -1,13 +1,14 @@
 import { pageShapeChanged } from '../../lib/ai-render/whole-page';
 import { pngDims } from './image-dimensions';
-import { verifyArtwork } from './artwork-verification';
+import { verifyArtwork, verifyIllustration } from './artwork-verification';
 import { hash } from './connector/policy';
 import type { Quote } from './map-batch';
 
 // The key and labels belong to the model's page. Preserve every byte, including
 // margins at the native output size. The exact plan lives in a separate object.
-export async function assembleReviewMap(input: Buffer, output: Buffer, engine: string) {
-  const check = await verifyArtwork(input, output, engine, undefined, true);
+export async function assembleReviewMap(input: Buffer, output: Buffer, engine: string, guide?: Buffer) {
+  const check = guide ? await verifyIllustration(input, guide, output, engine)
+    : await verifyArtwork(input, output, engine, undefined, true);
   const source = pngDims(input), art = pngDims(output);
   if (!source || !art || check.status !== 'redrawn') throw Error('A new illustration was not verified.');
   const exact = { width: source.w, height: source.h };
@@ -15,6 +16,7 @@ export async function assembleReviewMap(input: Buffer, output: Buffer, engine: s
   return {
     page: output, exact: input, ...pageSize, exactWidth: source.w, exactHeight: source.h,
     shapeChanged: pageShapeChanged(exact, pageSize),
+    ...(check.guideSha256 ? { guideSha256: check.guideSha256 } : {}),
   };
 }
 export function galleryMetadata(
@@ -42,6 +44,7 @@ export function galleryMetadata(
     jobId,
     sheetKey,
     sourceSha256: hash(source),
+    ...(result.guideSha256 ? { guideSha256: result.guideSha256 } : {}),
     outputSha256: hash(output),
     sha256: hash(result.page),
     size: result.page.length,

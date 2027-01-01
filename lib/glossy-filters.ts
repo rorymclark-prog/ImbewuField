@@ -74,6 +74,26 @@ export function needsTreePitReview(item: { defId: string; status?: ElementStatus
     item.defId !== 'tree_other' && def?.category === 'growing' && def.shape === 'circle';
 }
 
+/** Proposed trees with no basin of their own already placed. Sheet 05, its key and the AI guide
+ * must derive the same pits; none of them is written back into the design. */
+export function possibleTreePits(
+  state: Pick<DesignCanvasState, 'items'>,
+  frame: { imgW: number; imgH: number; mPerPx: number },
+): DesignCanvasState['items'] {
+  const basinDef = ELEMENTS_BY_ID.tree_basin;
+  if (!basinDef) return [];
+  const pxPerM = 1 / frame.mPerPx;
+  const placed = state.items.filter((item) => item.defId === 'tree_basin');
+  return state.items.filter((item) => {
+    if (!needsTreePitReview(item)) return false;
+    return !placed.some((basin) => {
+      const dx = (basin.x - item.x) * frame.imgW;
+      const dy = (basin.y - item.y) * frame.imgH;
+      return Math.hypot(dx, dy) < Math.max(6, basinDef.wM * pxPerM * 0.75);
+    });
+  });
+}
+
 /**
  * One naming rule for both on-map callouts and legend inventory.
  *

@@ -17,7 +17,7 @@ export async function assistantProxy(req: Request, path: string): Promise<Respon
   let body: ArrayBuffer | undefined;
   if (!['GET', 'HEAD'].includes(req.method)) {
     body = await req.arrayBuffer();
-    if (body.byteLength > 512 * 1024) return Response.json({ error: 'Use the original-file upload URL for media.' }, { status: 413 });
+    if (body.byteLength > (path === 'map-pack' ? 1024 : 512) * 1024) return Response.json({ error: 'Use the original-file upload URL for media.' }, { status: 413 });
   }
   try {
     const response = await fetch(upstream, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(110_000) });

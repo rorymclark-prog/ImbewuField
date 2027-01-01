@@ -28,6 +28,7 @@ export async function syncStudioPage(store: ConnectorStorage, uid: string, raw: 
   const root = `renders/${uid}/${jobId}`;
   const source = `${root}/input-${sheetKey}.jpg`;
   const output = `${root}/output-${sheetKey}.png`;
+  const guide = `${root}/guide-${sheetKey}.png`;
   if (job.mapBatchId || job.designRevision !== designRevision || !sheet ||
       sheet.status !== 'done' || sheet.resultKind !== 'ai-page' || sheet.inputPath !== source ||
       sheet.outputPath !== output || sheet.flaggedPage) fail('No completed Studio page.', 409);
@@ -37,6 +38,7 @@ export async function syncStudioPage(store: ConnectorStorage, uid: string, raw: 
   if (!snap.createTime || check.data()?.jobCreatedAt !== snap.createTime.toMillis() ||
       proof?.status !== 'redrawn' || proof.reviewAvailable ||
       !digest.safeParse(proof.sourceSha256).success || !digest.safeParse(proof.outputSha256).success ||
+      (proof.guideSha256 !== undefined && !digest.safeParse(proof.guideSha256).success) ||
       (proof.verifiedMapId && proof.verifiedMapId !== id)) fail('Artwork verification unavailable.', 409);
 
   function matches(record: Record<string, unknown> | undefined) {
@@ -65,7 +67,8 @@ export async function syncStudioPage(store: ConnectorStorage, uid: string, raw: 
   }
   const input = await read(source, proof.sourceSha256);
   const png = await read(output, proof.outputSha256);
-  const result = await assembleReviewMap(input, png, job.engine);
+  const reference = proof.guideSha256 ? await read(guide, proof.guideSha256) : undefined;
+  const result = await assembleReviewMap(input, png, job.engine, reference);
   const metadata = galleryMetadata({
     siteId, designRevision, imagery: scene.underlay, imageDigest: scene.sourceImageDigest,
     style: job.style, view: job.style.startsWith('oblique:') ? 'oblique' : 'overhead',

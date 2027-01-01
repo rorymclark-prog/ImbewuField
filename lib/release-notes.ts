@@ -41,6 +41,13 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '1 January 2027', sha: '81ed2172', changes: [
+    'Preview & Export is shorter. Pick a map, pick a style, then make it.',
+    'Backgrounds, print quality, plant labels and ChatGPT tools are under More options.',
+    'AI maps use a clean guide for every sheet, with the plant codes and counts from your key.',
+    'The proposed area tick boxes are gone. Change areas in your design instead.',
+    'Prepare your ChatGPT sheets again before asking for new AI maps.',
+  ] },
   { when: '1 January 2027', sha: 'd7dc6ccc0', changes: [
     'Structures and Zones leave out planting symbols. The AI guide follows fence bends.',
     'See beds, tanks and ponds in the site key, with one entry for each building name.',
