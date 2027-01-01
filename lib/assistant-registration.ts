@@ -75,11 +75,37 @@ export function photoFootprint({ data, width, height }: { data: ArrayLike<number
       while (h < height && blank(0, h)) h++;
     }
     let wedge = w >= 12 && h >= 12 && w < width - 6 && h < height - 6;
+    // A JPEG ripple on either axis can shorten a run by several pixels. Fit
+    // both intercepts from the interior scanlines, then check every row below.
+    // Never use a fit to excuse a textured interior or a non-diagonal edge.
+    if (wedge && h >= 32 && w >= 32) {
+      let sum = 0, moment = 0, variance = 0, rows = 0;
+      const inset = Math.floor(h / 8);
+      for (let v = inset; v < h - inset; v++) {
+        let run = 0;
+        while (run < width && blank(run, v)) run++;
+        const offset = v - (h - 1) / 2;
+        sum += run;
+        moment += offset * run;
+        variance += offset * offset;
+        rows++;
+      }
+      const slope = moment / variance;
+      const across = Math.round(sum / rows - slope * (h - 1) / 2);
+      const down = Math.round(-across / slope);
+      if (Math.abs(across - w) <= 8 && Math.abs(down - h) <= 8 &&
+          across < width - 6 && down < height - 6) {
+        w = across;
+        h = down;
+      }
+    }
     let extent = 1;
     if (wedge) {
       for (let v = 0; v < h; v++) {
         const edge = Math.round(w * (1 - v / h));
-        for (let u = 0; u < edge - 5; u++) {
+        // Allow a wider compression fringe only on the fitted diagonals.
+        const inner = edge - (w >= 32 && h >= 32 ? 8 : 5);
+        for (let u = 0; u < inner; u++) {
           if (!blank(u, v)) { wedge = false; break; }
         }
         // A JPEG edge may start a few pixels early on the first scanline.

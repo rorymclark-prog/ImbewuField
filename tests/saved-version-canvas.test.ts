@@ -171,3 +171,25 @@ test('MCP never turns a building into a numbered zone or a proposal into recorde
   assert.match(JSON.stringify(paint('planting').legend), /Veg garden/);
   assert.equal(paint('structures').legend.find(x=>x.label==='Fence')?.count,2);
 });
+
+test('a busy whole-garden key keeps the last categories and separates recorded beds from proposed beds', async () => {
+  const { mapKeyRows } = await import('../functions/src/connector/map-text.ts');
+  const rows = Array.from({ length: 31 }, (_, i) => ({
+    label: i === 30 ? 'Pump & Filter' : 'Feature ' + i,
+    color: '#143e33', recorded: 9, proposed: 1, count: 10,
+  }));
+  const svg = mapKeyRows(rows, true);
+  assert.match(svg, />Pump &amp; Filter</);
+  assert.equal(svg.match(/>9<\/text>/g)?.length, rows.length);
+  assert.equal(svg.match(/>1<\/text>/g)?.length, rows.length);
+  const ys = Array.from(svg.matchAll(/<rect x="995" y="(\d+)"/g), m => Number(m[1]));
+  assert.equal(ys.length, rows.length);
+  assert.ok(ys.every((y, i) => y < 800 && (!i || y - ys[i - 1] >= 18)));
+  const unknown = mapKeyRows([{ ...rows[0], recorded: 0 }], false);
+  assert.match(unknown, />Total</);
+  assert.match(unknown, />10</);
+  assert.doesNotMatch(unknown, />Proposed</);
+  const longer = mapKeyRows([...rows, ...rows], true);
+  const hidden = Number(longer.match(/\+(\d+) categories/)?.[1]);
+  assert.equal((longer.match(/<rect /g)?.length ?? 0) + hidden, rows.length * 2);
+});
