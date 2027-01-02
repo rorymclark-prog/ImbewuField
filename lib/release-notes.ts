@@ -44,6 +44,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '2 January 2027', sha: 'd6a163f', changes: [
     'Restore for editing now works when an unused photo is still stored behind the satellite.',
   ] },
+  { when: '2 January 2027', sha: 'd6a163fbf', changes: [
+    'Tap once on the Studio map to switch paper, Esri, satellite or your drone photo.',
+  ] },
   { when: '2 January 2027', sha: '2a78a3d09', changes: [
     'Your assistant can open a garden on this screen, switch layers and zoom in.',
     'Turn that on for each device under Assistant connections.',

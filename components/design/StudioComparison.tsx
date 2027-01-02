@@ -64,7 +64,8 @@ export function useStudioComparison(
       if (request.current === generation) setBusy(false);
     }
   };
-  return { image, active, choose, busy, error,
+  const sources: BasemapProvider[] = key ? (['esri', 'mapbox'] as const).filter(p => p === 'esri' ? esri : !!token) : [];
+  return { image, active, choose, busy, error, sources,
     fallback: esri && !choseSource && original === 'mapbox' && frame.satAttribution === MAPBOX_ATTRIBUTION,
     credit: image?.credit ?? (key && original === 'mapbox' ? MAPBOX_ATTRIBUTION : undefined) };
 }
