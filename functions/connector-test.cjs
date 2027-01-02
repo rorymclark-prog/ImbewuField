@@ -10,6 +10,7 @@ const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 const { MAP_TOOLS } = require('./connector-map-batch-flow.cjs');
 const { PORTFOLIO_TOOLS } = require('./connector-portfolio-flow.cjs');
+const { OWNER_TOOLS } = require('./connector-owner-records-flow.cjs');
 const db = getFirestore(), auth = getAuth();
 const base = 'http://127.0.0.1:5101', resource = 'http://127.0.0.1:4246/api/assistant/mcp';
 const digest = b => createHash('sha256').update(b).digest('hex');
@@ -99,7 +100,14 @@ async function tool(client, name, args = {}, expectError = false) {
   // One MCP server per suite keeps the SDK's real token rate limit in force.
   if (process.argv.includes('--field-write')) {
     await require('./connector-field-write-flow.cjs')({ seed, oauth, connect, tool, db });
+    await require('./connector-visit-manage-flow.cjs')({ seed, oauth, connect, tool, db });
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated mentor visits', outcome:'passed'}));
+    return;
+  }
+  if (process.argv.includes('--owner-records')) {
+    await require('./connector-owner-records-flow.cjs')({ seed, oauth, connect, tool, db, digest, fixture });
+    assert.deepEqual(OWNER_TOOLS.filter(name=>!exercised.has(name)),[],'every record and garden action needs at least one successful call');
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated own records and gardens', outcome:'passed'}));
     return;
   }
   if (process.argv.includes('--education')) {
@@ -448,7 +456,7 @@ async function tool(client, name, args = {}, expectError = false) {
   const studioDesign=JSON.parse((await studioRef.get()).data().designCanvasJson);
   studioDesign[fixture.siteA].items[0].status='proposed';
   await studioRef.set({designCanvasJson:JSON.stringify(studioDesign)});
-  const studioClient=await connect(await oauth(standalone, 'field:read field:cohort field:visit-write', [fixture.siteA], ['field:cohort','field:visit-write']));
+  const studioClient=await connect(await oauth(standalone, 'field:read field:cohort field:visit-write field:visit-list field:visit-edit', [fixture.siteA], ['field:cohort','field:visit-write','field:visit-list','field:visit-edit']));
   try {
     await tool(studioClient,'get_training_cohort_summary',{});
     const match = await tool(studioClient,'find_visit_participant',{name:'Synthetic connector-course-learner'});
@@ -458,8 +466,30 @@ async function tool(client, name, args = {}, expectError = false) {
     ok(review.status==='preview','mentor can preview a new visit without writing it');
     const saved = await tool(studioClient,'record_field_visit',{...input,confirmed:true,reviewToken:review.reviewToken});
     ok(saved.status==='recorded','confirmed mentor visit is recorded for the assigned participant');
+    const own = await tool(studioClient,'list_field_visits',{});
+    ok(own.visits.length===1 && own.visits[0].visitId===saved.visitId && own.visits[0].participantRef===match.participantRef,'mentor finds the saved visit again by its private reference');
+    const change = {visitId:saved.visitId,retryKey:randomBytes(20).toString('hex'),changes:{focus:['soil']}};
+    const changeReview = await tool(studioClient,'prepare_visit_update',change);
+    const changed = await tool(studioClient,'update_field_visit',{...change,confirmed:true,reviewToken:changeReview.reviewToken});
+    ok(changed.status==='updated','confirmed correction is saved to the mentor\'s own visit');
     const plan=await tool(studioClient,'get_design',{siteId:fixture.siteA});
     await require('./connector-drawing-test.cjs')({tool,ok,studioClient,fixture,studioRef,studioDesign,plan});
+    // Stand in for the open app, which claims a request and reports what it shows.
+    const screen=studioRef.parent.doc('live_assistant');
+    const stopScreen=screen.onSnapshot(snap=>{
+      const row=snap.data();
+      if(row?.status!=='waiting')return;
+      const command=JSON.parse(row.command);
+      const state={page:'studio',siteId:fixture.siteA,step:command.step??'base',background:'satellite',imageShown:true,layers:['water'],
+        panels:command.panels??'shown',view:null,selected:[],onScreen:true};
+      void screen.set({...row,status:'done',reply:JSON.stringify({ok:true,state})});
+    });
+    try{
+      const moved=await tool(studioClient,'control_live_app',{siteId:fixture.siteA,step:'water',panels:'hidden'});
+      ok(moved.done&&moved.showing.step==='water'&&moved.showing.panels==='hidden','one request moves the open app');
+      ok((await tool(studioClient,'get_live_app')).showing.siteId===fixture.siteA,'the open app reports what it shows');
+      await tool(studioClient,'control_live_app',{siteId:fixture.siteB},true);
+    }finally{stopScreen();}
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}
@@ -467,7 +497,7 @@ async function tool(client, name, args = {}, expectError = false) {
     const doc = fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
     for (const action of advertised) assert.ok(doc.includes('`'+action+'`'), name+' must cover '+action);
   }
-  assert.deepEqual([...advertised].filter(name=>!exercised.has(name)).sort(),[...MAP_TOOLS,...PORTFOLIO_TOOLS].filter(name=>advertised.has(name)).sort(),'every advertised MCP tool needs at least one successful call, here or in the --maps or --network run');
+  assert.deepEqual([...advertised].filter(name=>!exercised.has(name)).sort(),[...MAP_TOOLS,...PORTFOLIO_TOOLS,...OWNER_TOOLS].filter(name=>advertised.has(name)).sort(),'every advertised MCP tool needs at least one successful call, here or in the --maps, --network or --owner-records run');
   for (const [name,n] of [...exercised.entries()].sort()) console.log(['TOOL',name,n,'sign-in required','unknown argument rejected'].join(' | '));
   fs.writeFileSync('/tmp/imbewu-connector-test-browser.json', JSON.stringify({ user: users['connector-a'], consentUrl: fresh.consentUrl, resource, fixture }), { mode: 0o600 });
   console.log(JSON.stringify({ checks, tools:exercised.size, outcome: 'passed', fixture: 'isolated Firebase auth/firestore/storage emulators', original: 'bounded authorised JPG, exact bytes verified', productionWrites: 0 }));

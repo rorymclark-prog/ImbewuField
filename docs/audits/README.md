@@ -413,6 +413,7 @@ or main. Local Downloads packs remain dated reading snapshots.
 
 - [Studio sheets and ChatGPT map exports — 1 January 2027](2027-01-01/map-exports.md).
 - [Whole-page AI maps and a shorter Export page — 1 January 2027](2027-01-01/whole-page-ai-maps.md).
+- [Assistant control of the open app — 2 January 2027](2027-01-02/live-app-control.md).
 
 - [MCP garden workflow — 27 December 2026](2026-12-27/connector-garden-check.md).
 

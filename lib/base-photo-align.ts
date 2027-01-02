@@ -128,6 +128,55 @@ export interface BaseAlignment {
   scale?: number;
 }
 
+/**
+ * Alignment nudge bounds, as a fraction of the frame.
+ *
+ * Was a tenth, on the reasoning that this exceeds "any real georeferencing disagreement". That
+ * reasoning only holds when the photo and the satellite were framed alike — and since a photo is
+ * now auto-fitted to the frame's ground scale on import, a shot taken well off-centre can land
+ * needing considerably more than a tenth of the frame to bring into register. A farmer who runs
+ * out of nudge has no way to finish the job (Rory: "the drone image is not lining perfectly with
+ * the satellite so i want to be able to adjust everything"). A third of the frame still cannot
+ * fling the photo off the map, which is all this bound was ever for.
+ */
+export const MAX_BASE_NUDGE = 0.35;
+
+/** Coerce a persisted/typed nudge into something that cannot put the photo somewhere unrecoverable.
+ *  Non-finite reads as "no nudge" rather than propagating NaN into a transform. */
+export function clampBaseNudge(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v)
+    ? Math.min(MAX_BASE_NUDGE, Math.max(-MAX_BASE_NUDGE, v))
+    : 0;
+}
+
+/**
+ * In-place rotation bound, degrees. This control REFINES an already-aligned photo — squaring a
+ * drone shot to the satellite is a few degrees of work. Gross heading belongs in the import
+ * aligner, where the photo can be re-framed to fill the page after turning; here it cannot,
+ * because covering the exposed corners would mean scaling, and scaling would restate every
+ * measurement on the plan.
+ */
+export const MAX_BASE_ROTATION = 20;
+
+/** Coerce a persisted/typed rotation into the refinement range. Non-finite reads as no rotation. */
+export function clampBaseRotation(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v)
+    ? Math.min(MAX_BASE_ROTATION, Math.max(-MAX_BASE_ROTATION, v))
+    : 0;
+}
+
+/** In-place size bounds. Wide enough for a calibration that came out badly wrong (a factor of
+ *  four either way), tight enough that a slip cannot turn a smallholding into a province. */
+export const MIN_BASE_SCALE = 0.25;
+export const MAX_BASE_SCALE = 4;
+
+/** Coerce a persisted/typed size into the refinement range. Non-finite reads as "as imported". */
+export function clampBaseScale(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0
+    ? Math.min(MAX_BASE_SCALE, Math.max(MIN_BASE_SCALE, v))
+    : 1;
+}
+
 /** The alignment resolved into paintable numbers, in frame pixels. */
 export interface ResolvedBaseAlign {
   tx: number;
