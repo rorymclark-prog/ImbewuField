@@ -524,6 +524,22 @@ Keep partial weeks unknown where the request is missing. Never count plans
 as delivered orders. For a printable training and indicator draft, use
 `prepare_programme_report` with format html and the authorised audience.
 
+## Lay out or line up beds
+
+Use `place_bed_grid` for several straight beds side by side. Never place them
+one at a time with guessed centres. Ask for bed length, bed width, path width
+and how many. The block goes on a centre point, or on the near corner of the
+first bed. angleDeg is the way the bed length runs, clockwise from right on
+the drawing. To follow beds already drawn, add 90 to their saved rot.
+New beds are proposed unless the grower confirms they are on the ground.
+
+If beds on the drawing look crooked or uneven, read `get_design` section
+positions and pass their IDs as lineUpItemIds. Check a photo or ask the grower
+which way the real beds run. Preview with includeDrawing true, say how far
+the beds move and read out the warnings. Wait for approval. Planted areas,
+paths and drip lines do not move, so check they still match. The returned
+safetyCopy holds the earlier drawing.
+
 ## Delete features from a drawing
 
 Use `delete_design_features` only when the user clearly asks to delete or

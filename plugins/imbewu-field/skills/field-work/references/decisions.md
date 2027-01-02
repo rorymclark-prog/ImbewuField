@@ -16,7 +16,7 @@ The installed app and the connected assistant may offer different actions.
   the draft only to resume an interview. A shared copy has its own date.
 - **Photos and maps** — chat-attachment, import-photo, imagery, align-photo,
   design-background, whole-site-plan, design, design-versions, design-advice,
-  live-app, reshape, delete, move-tree, windbreak, maps, export, tour. Check the original,
+  bed-grid, live-app, reshape, delete, move-tree, windbreak, maps, export, tour. Check the original,
   date, frame and fit. A registered overlay can still need ground checks.
 - **Production** — calendar, crop-proposal, crop-plan, tasks, harvest-cycles,
   nursery, seed-sourcing, buyer-orders, daily-handover, produce, preserved-stock,
