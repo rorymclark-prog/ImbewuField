@@ -41,6 +41,13 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '2 January 2027', sha: 'fec66af69', changes: [
+    'AI maps now get each bed as a solid green shape, so beds are harder to miss.',
+    'A shade tunnel is shown to the AI by its corner posts, over the beds.',
+  ] },
+  { when: '2 January 2027', sha: 'b4b34d7ae', changes: [
+    'AI map check: “Move the picture” now opens the map with the arrows to move it.',
+  ] },
   { when: '2 January 2027', sha: '253da913b', changes: [
     'Satellite AI maps now send your design on plain soil, not the satellite picture.',
     'Only recorded roofs show from above. Draw any track or tree you want on the map.',

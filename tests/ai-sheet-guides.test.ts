@@ -468,3 +468,33 @@ test('the painter gets plain soil colour, and the satellite picture only inside 
   assert.equal(ctx.fillStyle, 'rgb(140,100,70)');
   assert.deepEqual(sharp, [true, true], 'real picture only inside a recorded roof');
 });
+
+// A paid page drew seven of nine beds under a shade net, and the net as a small tunnel beside them.
+// The guide held nine bed outlines and the net's own outline, all in thin lines of one weight.
+test('beds are solid shapes, and a net over them is marked by its posts, not outlined across them', () => {
+  const change = (scene: ReturnType<typeof illustratedGarden>) => {
+    for (let i = 0; i < 9; i++) scene.state.items.push({ id: 'bed-under-net-' + i, defId: 'raised_bed',
+      x: 0.48 + i * 0.006, y: 0.5, wM: 1.05, hM: 11, status: 'existing' });
+    scene.state.items.push({ id: 'net', defId: 'shade_house', x: 0.504, y: 0.5, wM: 15, hM: 13, status: 'existing' });
+  };
+  for (const key of ['all', 'base', 'structures'] as const) {
+    const scene = illustratedGarden();
+    change(scene);
+    const { width, height } = page(scene, key);
+    const { marks, features, mapW } = planGuide(scene, width, height, key);
+    const size = (points: number[][]) => Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
+    const before = guide(key).marks;
+    const added = marks.filter((m) => !before.some((b) => String(b.points) === String(m.points)));
+    assert.equal(added.filter((m) => m.points.length === 12 && size(m.points) < mapW / 100).length, 4, key);
+    const beds = added.filter((m) => m.fill);
+    assert.equal(beds.length, key === 'structures' ? 0 : 9, key);
+    assert.ok(!added.some((m) => !m.fill && m.points.length === 4), key + ' outlines the net');
+    const net = features.find((line) => line.startsWith('Context: ' + SHADE_NET))!;
+    assert.match(net, /corner posts( \/ [\d.]+,[\d.]+){4}/, key);
+    // The nine added beds and any the garden already had under the net. Structures draws no beds.
+    const under = /stretched over the (\d+) beds? beneath$/.exec(net);
+    assert.equal(!!under && Number(under[1]) >= 9, key !== 'structures', key);
+  }
+  assert.match(wholePageSettings('Garden', 'Watercolour', 'satellite', [], 'overhead', 'all').prompt,
+    /A solid green shape is one planted bed/);
+});

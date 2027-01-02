@@ -150,7 +150,9 @@ export function paintPlainPaperGround(ctx: GroundPaintContext, width: number, he
 export function frameForUnderlay(frame: CanvasFrame, choice: SheetUnderlay): CanvasFrame {
   if (choice === 'plain') return frame.satDataUrl === null ? frame : { ...frame, satDataUrl: null };
   if (choice !== 'satellite' || !frame.underlayDataUrl) return frame;
-  return { ...frame, satDataUrl: frame.underlayDataUrl };
+  // The credit goes with the pixels. Left behind, the sheet lost its imagery credit and nothing could
+  // tell it was a satellite picture, so the line-up check before an AI map never ran.
+  return { ...frame, satDataUrl: frame.underlayDataUrl, satAttribution: frame.underlayAttribution };
 }
 
 /**
