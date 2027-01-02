@@ -31,7 +31,7 @@ import { recordWeightKg } from './farm-records';
  * handler that builds the live series, and in tests.
  */
 
-import type { ExpenseLog, ProductionLog, SalesLog } from './db/types';
+import type { ExpenseLog, ProductionLog, SalesLog } from '@/lib/db/types';
 
 /** One farmer's already-consent-filtered ledgers. `null` = this viewer may not read that book. */
 export interface CohortLedger {

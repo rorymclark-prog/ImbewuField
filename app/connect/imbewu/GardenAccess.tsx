@@ -337,8 +337,8 @@ function FullGardenSwitch({
       {waiting ? (
         <div className="space-y-2 border-t border-[#bcae91] pt-3">
           <p role="status">
-            Ask your assistant “Check my ImbewuField connection”. Choose “Allow full garden access” when
-            prompted.
+            Ask your assistant “Check my ImbewuField connection”. Approve the access that
+            includes all your gardens when prompted.
           </p>
           <p className="text-sm">
             If no prompt appears, reconnect ImbewuField from your assistant. Refresh to see the new connection
@@ -504,6 +504,8 @@ export function ConnectionPanel({
           const gardenWrite = c.scopes.some((s) =>
             ['field:design', 'field:survey', 'field:write', 'field:create'].includes(s)
           );
+          // The server sends an empty list for a role with no garden pages.
+          const noGardens = account.gardenScopes?.length === 0;
           return (
             <div key={c.id} id={target === c.id ? 'requested-assistant' : undefined}
               className={'space-y-2 border-b border-[#bcae91] pb-4' +
@@ -513,17 +515,17 @@ export function ConnectionPanel({
                 {c.clientName} · {c.id.slice(0, 8)}
               </h3>
               <p>
-                {gardens} · expires {new Date(c.expiresAt).toLocaleDateString('en-ZA')}
+                {noGardens ? 'Shared reports only' : gardens} · expires {new Date(c.expiresAt).toLocaleDateString('en-ZA')}
               </p>
-              <FullGardenSwitch connection={c} approved={full} busy={busy} save={save} />
-              {(c.accessMode === 'selected' || c.accessMode === undefined) && c.siteIds.length > 0 && (
+              {!noGardens && <FullGardenSwitch connection={c} approved={full} busy={busy} save={save} />}
+              {!noGardens && (c.accessMode === 'selected' || c.accessMode === undefined) && c.siteIds.length > 0 && (
                 <SelectedSurveyAccess connection={c} sites={account.sites} busy={busy} save={save} />
               )}
-              {c.scopes.includes('field:design') && !c.gardenEditingPaused && (
+              {!noGardens && c.scopes.includes('field:design') && !c.gardenEditingPaused && (
                 <DirectDesignSwitch connection={c} busy={busy} save={save} />
               )}
               <p className="text-sm font-semibold">
-                {c.gardenEditingPaused
+                {noGardens ? 'Read-only' : c.gardenEditingPaused
                   ? 'Garden editing paused'
                   : full
                     ? c.accessMode === 'all'
@@ -555,7 +557,7 @@ export function ConnectionPanel({
                 </ConnectionEditor>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                  <button
+                  {!noGardens && <button
                     className={button}
                     disabled={busy}
                     onClick={() => {
@@ -568,7 +570,7 @@ export function ConnectionPanel({
                     }}
                   >
                     Change gardens
-                  </button>
+                  </button>}
                   <button className={button} disabled={busy} onClick={() => disconnect(c)}>
                     Disconnect {c.clientName}
                   </button>
