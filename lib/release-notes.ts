@@ -44,6 +44,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '2 January 2027', sha: '24983d427', changes: [
     'Base step: move the satellite picture so it sits under your drawing.',
     'AI maps on satellite now ask you to check that the picture lines up first.',
+    'AI maps are told to paint a shade tunnel as a see-through net, never as a building.',
+  ] },
+  { when: '2 January 2027', sha: 'd568c5740', changes: [
+    'New AI maps come with the counts from your design, so you can check the picture.',
+    'The AI is now told which ground is open, and what is already built.',
+    'It is told to draw only what is in your design, not what a photo seems to show.',
   ] },
   { when: '2 January 2027', sha: '6ae0cd679', changes: [
     'AI map: draw a saved base map on its own, without your current design.',

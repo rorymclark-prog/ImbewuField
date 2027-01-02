@@ -25,7 +25,7 @@ import { bearingToUnitVector, deriveSectorModel } from '../sector';
 import { presentSectorCartography, seasonalSunArcRadii, sectorEvidenceSummary, sectorKeyText } from '../sector-cartography';
 import { countedLegendText } from '../sheet-legend-layout';
 import { deriveWaterSystem, waterTerrainFlowArrows, WATER_REFERENCE_NOTES } from '../water-system';
-import { wholePageSettings } from './whole-page';
+import { ALREADY_THERE, OPEN_GROUND, SHADE_NET, wholePageSettings } from './whole-page';
 import { calculateBoundaryPresentationLayout, photoComparisonPlacement } from '../reference-presentation';
 import { releaseCanvas, releaseImageSource } from '../release-canvas';
 import {
@@ -72,6 +72,16 @@ const inks = {
   bedpath: '#fff6b8',
 };
 const PALE = '#ffffff';
+const LINE_NAMES = {
+  swale: 'Swale',
+  fence: 'Fence',
+  pipe: 'Buried water pipe',
+  drip: 'Drip line',
+  greywater: 'Greywater line',
+  windbreak: 'Windbreak hedge',
+  path: 'Path',
+  bedpath: 'Bed path',
+};
 // The exact Zones sheet spaces its number discs by this radius, in map pixels.
 const ZONE_BADGE_RADIUS = 20;
 
@@ -169,6 +179,30 @@ export function planGuide(
     return { crop, mapW, mapH, mapX: panel.x, mapY: panel.y ?? 0, marks, features };
   };
 
+  // Bare paving can show in the photo as a pale slab. Only the Site sheet keyed it, so the painter
+  // met an unexplained grey rectangle beside the crèche and gave it a metal roof.
+  const openGround = () => state.zones
+    .filter((z) => (z.feature === 'patio' || z.feature === 'cleared') && statusOf(z) === 'existing' &&
+      z.points.length >= 3)
+    .map((z) => {
+      const points = z.points.map(project);
+      if (!marks.some((m) => String(m.points) === String(points)))
+        draw({ points, close: true, ink: PALE, proposed: false, muted: true });
+      const name = (z.name || GROUND_FEATURES[z.feature!].label).slice(0, 100);
+      return `Context: ${OPEN_GROUND}${name} | ${run([...points, points[0]], true)}`;
+    });
+
+  // A net on poles looks like a flat grey roof from above, and the painter gave one metal sheeting.
+  const shadeNets = () => state.items
+    .filter((i) => {
+      const def = ELEMENTS_BY_ID[i.defId];
+      return (i.defId === 'shade_house' || i.defId === 'shade_sail') && def &&
+        (key === 'all' || key === 'implementation' || (key === 'base' && statusOf(i) === 'existing') ||
+          exactSheetElementRegister(def, key) === 'content');
+    })
+    .map((i) => `Context: ${SHADE_NET}${(i.label || ELEMENTS_BY_ID[i.defId]!.name).slice(0, 80)} | ` +
+      anchor(project([i.x, i.y])));
+
   if (key === 'all') {
     const groups = new Map<string, string[]>();
     function mark(name: string, points: Point[], close: boolean, ink: string, proposed = false) {
@@ -197,9 +231,10 @@ export function planGuide(
     for (const item of state.items)
       mark(item.label || ELEMENTS_BY_ID[item.defId]?.name || item.defId, footprint(item), true,
         itemInk(item.defId), statusOf(item) === 'proposed');
-    return done([...groups].map(
+    const listed = [...groups].map(
       ([label, locations]) => label + ' (' + locations.length + ') ' + locations.join(' / '),
-    ));
+    );
+    return done([...listed, ...openGround(), ...shadeNets()]);
   }
 
   // The remaining sheets each have one subject. The same membership and naming
@@ -275,6 +310,23 @@ export function planGuide(
     }
   }
 
+  /** The beds the Water sheet shows quietly under its drip rows. They are listed too, because the
+   * painter draws only what the list records. */
+  function contextBeds() {
+    const groups = new Map<string, { name: string; status: ReturnType<typeof statusOf>; at: string[] }>();
+    for (const i of state.items) {
+      const def = ELEMENTS_BY_ID[i.defId];
+      if (!def || exactSheetElementRegister(def, 'water') !== 'context') continue;
+      const status = statusOf(i);
+      draw({ points: footprint(i), close: true, ink: PALE, proposed: status === 'proposed', muted: true });
+      const group = groups.get(def.name + status) ?? { name: def.name, status, at: [] };
+      group.at.push(anchor(project([i.x, i.y])));
+      groups.set(def.name + status, group);
+    }
+    for (const { name, status, at } of groups.values())
+      context(status === 'existing' ? `${ALREADY_THERE}${name} ×${at.length}` : `${name} ×${at.length}`, at);
+  }
+
   // Site outlines come first so the subject always reads on top of them.
   draw({ points: refs.boundary.map(project), close: true, ink: PALE, proposed: false });
   if (key !== 'base' && key !== 'structures') for (const { ring, name } of houses) {
@@ -329,6 +381,17 @@ export function planGuide(
     for (const i of state.items)
       draw({ points: footprint(i), close: true, ink: itemInk(i.defId), proposed: statusOf(i) === 'proposed', muted: true });
     context('faint outlines show the saved design. Paint them softly beneath the phase pins.');
+    // This sheet keys only phases, so the painter was never told what stands or how many. It called
+    // built swales proposed and read the pond's circle as a fifth tank.
+    const standing = new Map<string, string[]>();
+    const stands = (name: string, where: string) => standing.set(name, [...(standing.get(name) ?? []), where]);
+    for (const i of state.items)
+      if (statusOf(i) === 'existing') stands(ELEMENTS_BY_ID[i.defId]?.name ?? i.defId, anchor(project([i.x, i.y])));
+    for (const l of state.lines)
+      if (statusOf(l) === 'existing' && l.points.length >= 2) stands(LINE_NAMES[l.kind], run(l.points.map(project), false));
+    for (const [name, where] of standing)
+      context(`${ALREADY_THERE}${name} ×${where.length}` +
+        (/pond/i.test(name) ? ', open water in the ground, not a tank' : ''), where);
     const plan = buildPhasePlan(full, refs, scene.site);
     for (const phase of plan.phases) {
       // Measured on the cropped sheet, as the exact schedule does. Its fallback for a garden with no
@@ -362,6 +425,7 @@ export function planGuide(
     elements(key);
     lines(key);
     if (key === 'water') {
+      contextBeds();
       const arrows = waterTerrainFlowArrows(sheetState, sheetFrame, sheetRefs, scene.site);
       const elevation = scene.site?.elevation;
       if (arrows.length && elevation)
@@ -390,6 +454,7 @@ export function planGuide(
   if (refs.boundary.length >= 3 && key !== 'sector') (quiet ? context : entry)('Property boundary');
   if (refs.driveway.length >= 2)
     (quiet || key === 'sector' ? context : entry)(EXACT_DRIVEWAY_LEGEND_TEXT, [anchor(mean(refs.driveway.map(project)))]);
+  features.push(...openGround(), ...shadeNets());
   return done(features);
 
   function sector() {
