@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './read-scope-memo.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedNativeBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -146,11 +147,13 @@ assert.deepEqual(slide.target.body[2].segments[4], { sourceEnglish: stLayer.held
 /** Validate this complete newest layer before any historical snapshot projects it back. */
 export function ensureStudyRemainingControlsCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureStudyRemainingControlsCurrent', () => {
   ensureStudyUiDueUnlockCurrent();
   assert.equal(sha(studyUiDueUnlockSourceBefore('lib/locales/ve.ts', readFileSync(repositoryPath('lib/locales/ve.ts')))), packet.locale.afterSourceSha256, 'complete VE locale source bytes after projecting only the exact newest due/unlock layer');
   assert.equal(sha(readFileSync(repositoryPath(stLayer.path))), stLayer.afterSourceSha256, 'complete live Sesotho registry source bytes');
   const currentPairedPredecessor = studyRemainingControlsPairedBefore(readFileSync(repositoryPath(packet.protectedPaired.path)));
   assert.equal(sha(currentPairedPredecessor), packet.protectedPaired.sha256, 'live paired Reading still composes to its complete exact predecessor');
+  });
   });
 }
 

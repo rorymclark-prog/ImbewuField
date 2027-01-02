@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './read-scope-memo.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedAssetBefore, blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedPairBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -37,6 +38,7 @@ for (const row of plan.groups) {
 let signature = '';
 export function ensureCoreHeldOrdinaryText() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureCoreHeldOrdinaryText', () => {
   const next = Object.keys(expected).map(file => { const s = statSync(file, { bigint: true }); return [file,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':'); }).join('|');
   if (next === signature) return;
   for (const [file, value] of Object.entries(expected)) {
@@ -45,6 +47,7 @@ export function ensureCoreHeldOrdinaryText() {
     assert.deepEqual(veOrdinaryPairBefore(file, afterRuntime), value, 'complete latest layers and all unlisted source/target objects');
   }
   signature = next;
+  });
   });
 }
 /** The newer layer must be checked in full before dated tests see its predecessor.

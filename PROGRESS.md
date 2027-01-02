@@ -1,5 +1,13 @@
 # ImbewuField — Build Progress
 
+## 2 January 2027 — faster full test run (tests only, no app change)
+
+Two tests held the full run at about 1h12m (62 and 53 minutes). Older history checks
+re-ran the checks beneath them thousands of times. Each check now runs once per read-only
+pass (`oncePerReadScope` in `tests/blind-reviewed-study-corrections-history-checks.ts`).
+A failed check is never remembered and nothing carries into the next pass. No assertion
+changed. One-byte changes to stills, the size manifest and the service worker still fail.
+
 ## 2 January 2027 — indicator trends in the connector's programme report (not deployed)
 
 `prepare_programme_report` takes an optional `trend` of month, quarter or year. It lists

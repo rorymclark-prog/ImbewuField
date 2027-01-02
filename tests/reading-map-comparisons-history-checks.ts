@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './read-scope-memo.ts';
 import { blindReviewedPresentationBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -47,9 +48,11 @@ for (const [file, proof] of Object.entries(mapFiles) as [string,any][]) {
 }
 export function ensureMapCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureMapCurrent', () => {
   for (const [file, proof] of Object.entries(mapFiles) as [string,any][]) {
     assert.equal(veReadingFrostSourceBefore(file, readFileSync(file,'utf8')), proof.proposedAfter, file + ': complete current bytes after exact latest projection and all unlisted bytes preserved');
   }
+  });
   });
 }
 export function mapSourceBefore(file: string, bytes: string | Uint8Array): string | Uint8Array {

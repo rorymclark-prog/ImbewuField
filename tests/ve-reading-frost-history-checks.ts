@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './read-scope-memo.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedNativeBefore, blindReviewedPairBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -28,10 +29,12 @@ for (const [url, proof] of Object.entries(frostAssets)) if (!proof.changed) {
 
 export function ensureVeReadingFrostCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureVeReadingFrostCurrent', () => {
   for (const [file, proof] of Object.entries(frostFiles)) {
     const actual = followupSourceBefore(file, readFileSync(file));
     assert.equal(createHash('sha256').update(actual).digest('hex'), proof.afterSha256, `${file}: complete current file after VE frost placement`);
   }
+  });
   });
 }
 

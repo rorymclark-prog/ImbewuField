@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './read-scope-memo.ts';
 import { blindReviewedPresentationBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedAssetBefore, blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -211,6 +212,7 @@ export function studyVegetablesTwoResidualPresentationBefore<T extends { status?
 
 export function ensureStudyVegetablesTwoResidualCurrent(): void {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureStudyVegetablesTwoResidualCurrent', () => {
   assert.equal(packet.status, 'PREPARED_UNREVIEWED_MACHINE_DRAFT_ROOT_REVIEW_PENDING');
   assert.equal(packet.canonicalSourceFile.sha256,
     sha(readFileSync(repositoryPath('lib/course-modules.ts'))), 'canonical source file remains exact');
@@ -233,5 +235,6 @@ export function ensureStudyVegetablesTwoResidualCurrent(): void {
     assert.equal(bytes.byteLength, asset.afterBytes, `${asset.url}: current rendered card length`);
     assert.equal(sha(bytes), asset.afterSha256, `${asset.url}: current rendered card digest`);
   }
+  });
   });
 }

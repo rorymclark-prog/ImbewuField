@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './read-scope-memo.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedNativeBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -64,6 +65,7 @@ for (const [file, proof] of Object.entries(precisionPlan.files) as [string, any]
 let lastSignature = '';
 export function ensurePrecisionCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensurePrecisionCurrent', () => {
   const files = [...Object.keys(precisionPlan.files), 'lib/course-modules.ts'];
   const signature = files.map(file => { const s = statSync(file, { bigint: true }); return [file,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':'); }).join('|');
   if (signature === lastSignature) return;
@@ -74,6 +76,7 @@ export function ensurePrecisionCurrent() {
   }
   assert.equal(sha(readFileSync('lib/course-modules.ts')), 'abfc288afe6715ec7345ec9d35d48faa54580fb73b4cb50ebaa1cf9105a7b397', 'canonical English is unchanged');
   lastSignature = signature;
+  });
   });
 }
 export function precisionNativeBefore<T>(language: 'zu' | 've', actual: T): T {
