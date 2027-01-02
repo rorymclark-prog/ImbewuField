@@ -24,6 +24,7 @@ something the connector can do. For a simple question, answer it directly.
   feature IDs in one request. If it is not connected, give them its openUrl.
   To see the design over its drone photo in chat, use `export_design_drawing`
   with format map, sheet whole and background photo. The app can be closed.
+  `get_live_app` reads what their app shows now, with an optional picture.
   Claim the screen changed only when control_live_app returns done. If
   onScreen is false, ask them to switch to that tab. For spoken requests
   follow [host differences](references/hosts.md). Stop an interrupted task
