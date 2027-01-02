@@ -21,7 +21,8 @@ on:
     branches: ['**']
   pull_request:
   schedule:
-    # A complete regression run even on days when nobody opens a PR.
+    # The complete regression run. Since 2 January 2027 this is where the full
+    # suite runs by default: pull requests and main pushes get the quick lanes.
     - cron: '17 2 * * *'
   workflow_dispatch: {}
 
@@ -76,12 +77,12 @@ jobs:
       # chasing that failure has already cost real time. Build coverage comes from
       # deploy-preview.yml, which runs on the same push.
 
-  # Non-main pushes get fast checks. The pull_request run tests the combined
-  # tree; repeating the entire suite in the push run used to double runner
-  # usage without giving the grower earlier feedback. Main, nightly and manual
-  # runs still exercise the complete canonical npm test manifest.
+  # Nightly and manual runs only, as Rory chose on 2 January 2027 while he is the
+  # sole developer. It took over an hour and ran on every PR and again on main.
+  # For a change AGENTS.md section 1 sends through the full suite before merging,
+  # start it by hand: gh workflow run Tests --ref <branch>
   full-suite:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: checks
     name: full-suite (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
@@ -200,8 +201,8 @@ jobs:
   # them a real fault that stopped every AI map quote being saved.
   #
   # The flows sign in and call the real connector, so they need the Auth, Firestore and
-  # Storage emulators. This job waits for nothing, and finishes before the full-suite
-  # shards do. No production credentials are used.
+  # Storage emulators. It takes about three minutes, waits for nothing, and runs on
+  # every pull request, unlike the nightly full suite. No production credentials are used.
   connector:
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -238,11 +239,11 @@ jobs:
       - name: Connector flows
         run: npm run test:connector
 
-  # Preserve the stable release check name. A skipped push-only full suite
-  # must not be reported as a successful full run; on release runs a missing,
-  # failed or cancelled dependency is a hard failure, including rules.
+  # The result of a FULL run. It is skipped with the full suite, so a quick run
+  # is never reported as a successful full one; on full runs a missing, failed
+  # or cancelled dependency is a hard failure, including rules.
   test:
-    if: ${{ always() && (github.event_name != 'push' || github.ref == 'refs/heads/main') }}
+    if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     needs: [checks, full-suite, focused-render, rules, connector]
     runs-on: ubuntu-latest
     steps:

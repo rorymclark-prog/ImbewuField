@@ -4,7 +4,7 @@
 
 The tests in `functions/` were in no workflow, and three were failing on main. A new
 `connector` job builds the connector, runs its in-memory tests, then signs in and calls
-the real tools on local emulators. Releases now need it to pass. Two of the three faults
+the real tools on local emulators. It is one of the quick checks a merge needs. Two of the three faults
 are fixed in #1534; the third was a test comparing timestamps with a copy that had lost
 their class. Code: `scripts/connector-tests.mjs`.
 
