@@ -92,3 +92,6 @@ module.exports = async function ownerRecordsFlow({ seed, oauth, connect, tool, d
     await call('list_my_records', { kind: 'cost' });
   } finally { await Promise.all([client.close(), limited.close()]); }
 };
+// The actions only this flow calls. The full connector run checks that nothing else was missed.
+module.exports.OWNER_TOOLS = ['list_my_records', 'record_sale', 'update_record', 'delete_record', 'update_site', 'delete_site',
+  'delete_attachment', 'restore_design_version'];
