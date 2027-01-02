@@ -63,19 +63,20 @@ after(() => {
 });
 
 const page = ts.createSourceFile('page.tsx', readFileSync(new URL('../app/design/page.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const callbacks = new Map<string, string>(); let apply = '', persist = '';
+const callbacks = new Map<string, string>(); let apply = '', persist = '', persistEdit = '';
 function inspect(node: ts.Node) {
   if (ts.isVariableDeclaration(node) && ['handleChange', 'handleUndo', 'handleRedo'].includes(node.name.getText(page)) && node.initializer)
     callbacks.set(node.name.getText(page), node.initializer.getText(page));
   if (ts.isFunctionDeclaration(node) && node.name?.text === 'persistCanvasState') persist = node.getText(page);
+  if (ts.isVariableDeclaration(node) && node.name.getText(page) === 'persistEdit' && node.initializer) persistEdit = node.initializer.getText(page);
   if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(page) === 'FieldBlocksPanel') {
     const attribute = node.attributes.properties.find(item => ts.isJsxAttribute(item) && item.name.getText(page) === 'onApply');
     if (attribute && ts.isJsxAttribute(attribute) && attribute.initializer && ts.isJsxExpression(attribute.initializer)) apply = attribute.initializer.expression?.getText(page) ?? '';
   }
   ts.forEachChild(node, inspect);
 }
-inspect(page); assert.equal(callbacks.size, 3); assert.ok(apply); assert.ok(persist);
-const executable = ts.transpileModule(persist + '\n' + [...callbacks].map(([name, value]) => `const ${name}=${value};`).join('\n') + `\nconst apply=${apply};`,
+inspect(page); assert.equal(callbacks.size, 3); assert.ok(apply); assert.ok(persist); assert.ok(persistEdit);
+const executable = ts.transpileModule(persist + `\nconst persistEdit=${persistEdit};\n` + [...callbacks].map(([name, value]) => `const ${name}=${value};`).join('\n') + `\nconst apply=${apply};`,
   { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
 
 /** Execute actual parent callbacks and actual local design persistence. Only
@@ -86,7 +87,7 @@ function parent(initial = filled(), actor: FieldBlockEditActor = expected) {
     onUnsaved: null as (() => void) | null, pushes: 0 };
   const context = { ...authority, configureFieldBlock, reconcileFieldBlockEdit, canvasState: initial, frame,
     fieldFrameRef: { current: frame as CanvasFrame | null }, fieldEditActor: actor,
-    useCallback: <T>(fn: T) => fn, t: (key: string) => key, MAX_UNDO: 20,
+    useCallback: <T>(fn: T) => fn, t: (key: string) => key, MAX_UNDO: 20, editVersion: null,
     undoStack: { current: [] as DesignCanvasState[] }, redoStack: { current: [] as DesignCanvasState[] },
     setCanvasState(fn: (state: DesignCanvasState) => DesignCanvasState) { queue.push(fn); },
     setSaved(value: boolean) { h.saved = value; if (!value) h.onUnsaved?.(); },

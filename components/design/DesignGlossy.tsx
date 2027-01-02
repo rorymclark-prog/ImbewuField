@@ -16840,8 +16840,13 @@ export default function DesignGlossy({
   const pageStyle = producerStyle ?? DEFAULT_PRODUCER_STYLE;
   const pageStyleLabel = PRODUCER_STYLES.find(s => s.key === pageStyle)?.label ?? pageStyle;
   const preparingPage = useRef(false);
-  async function prepareAiPages(drawing: DesignCanvasState, selected: string[]) {
+  async function prepareAiPages(drawing: DesignCanvasState, selected: string[], savedAlone = false) {
     const owner = renderUser?.uid;
+    // A saved base map drawn on its own goes on plain paper. Today's photo behind an older
+    // drawing would let the AI paint today's garden into it.
+    const paper = savedAlone ? 'plain' as const : underlay;
+    const sheetFrame = savedAlone ? frameForUnderlay(frameProp, 'plain') : frame;
+    const suffix = savedAlone ? underlayCacheSuffix('plain', frameProp) : underlaySuffix;
     // Keep the paid review tied to the live drawing before adding any optional
     // historical landmarks. Equivalent cross-tab sync events may replace state.
     const sameDrawing = mapPackSceneCheck(await createRenderSceneSnapshot(liveScene));
@@ -16854,13 +16859,13 @@ export default function DesignGlossy({
     };
     check();
     if (historicalActive) throw Error('Switch off the historical reconstruction to illustrate the current plan. The historical record remains available as an exact map.');
-    if (underlay !== 'plain' && (!frame.satDataUrl || (underlay === 'photo' && !hasFarmerPhoto(frameProp)))) {
+    if (paper !== 'plain' && (!sheetFrame.satDataUrl || (paper === 'photo' && !hasFarmerPhoto(frameProp)))) {
       throw Error('Wait for the selected photo or choose plain paper.');
     }
     const refs = resolveBaseLayers(drawing, refLayers);
     const sceneSnapshot = await createRenderSceneSnapshot({
-      state: drawing, frame, refLayers: refs, site, placeName, labelMode, underlay,
-      outputScale: SCALE, renderRecipe: SHEET_RENDER_RECIPE, planVersion: PLAN_VERSION, cacheSuffix: underlaySuffix,
+      state: drawing, frame: sheetFrame, refLayers: refs, site, placeName, labelMode, underlay: paper,
+      outputScale: SCALE, renderRecipe: SHEET_RENDER_RECIPE, planVersion: PLAN_VERSION, cacheSuffix: suffix,
     });
     const scene = await decodeRenderSceneSnapshot(sceneSnapshot.sceneJson, sceneSnapshot.designRevision, sceneSnapshot.sourceDataUrl);
     const { state: plan, frame: ground, refLayers: layers } = scene;
@@ -16882,7 +16887,7 @@ export default function DesignGlossy({
       const { naturalWidth, naturalHeight } = size;
       releaseImageSource(size);
       // The same builder prepares ChatGPT's sets, so both routes send one kind of reference.
-      const background = SHEET_UNDERLAY_LABEL[underlay];
+      const background = SHEET_UNDERLAY_LABEL[paper];
       const guide = await makeIllustrationGuide(sceneSnapshot, naturalWidth, naturalHeight, key,
         { label, style: pageStyleLabel, background, credit: ground.satAttribution },
         { zoneZero: caseStudyZoneZeroLabel(plan) });
@@ -17367,6 +17372,7 @@ export default function DesignGlossy({
           choices={pageReview === 'one' ? [selectedSheet] : DESIGN_SHEETS.filter(s =>
             'filter' in s ? layerContentCount(state,refLayers,s.filter)>0 : !historicalActive)}
           details={`${pageReview === 'one' ? selectedSheet.label + ' · ' : ''}${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL[underlay]} · ${pageStyleLabel}`}
+          aloneDetails={`01 · Site · ${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL.plain} · ${pageStyleLabel}`}
           prepare={prepareAiPages}/>
       )}
       <section className={compact ? undefined : styles.mapStage} aria-label={t('designGlossyMapPreview')}>

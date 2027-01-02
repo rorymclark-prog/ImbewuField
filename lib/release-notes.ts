@@ -41,6 +41,13 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '2 January 2027', sha: '6ae0cd679', changes: [
+    'AI map: draw a saved base map on its own, without your current design.',
+  ] },
+  { when: '2 January 2027', sha: 'a5b4d0a52', changes: [
+    'Saved versions can now be edited: press “Edit this version”.',
+    'Those edits save into that version. Your working drawing stays as it is.',
+  ] },
   { when: '2 January 2027', sha: 'b3b30eea7', changes: [
     'Restore for editing now works when an unused photo is still stored behind the satellite.',
   ] },
