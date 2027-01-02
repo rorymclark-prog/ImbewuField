@@ -474,6 +474,22 @@ async function tool(client, name, args = {}, expectError = false) {
     ok(changed.status==='updated','confirmed correction is saved to the mentor\'s own visit');
     const plan=await tool(studioClient,'get_design',{siteId:fixture.siteA});
     await require('./connector-drawing-test.cjs')({tool,ok,studioClient,fixture,studioRef,studioDesign,plan});
+    // Stand in for the open app, which claims a request and reports what it shows.
+    const screen=studioRef.parent.doc('live_assistant');
+    const stopScreen=screen.onSnapshot(snap=>{
+      const row=snap.data();
+      if(row?.status!=='waiting')return;
+      const command=JSON.parse(row.command);
+      const state={page:'studio',siteId:fixture.siteA,step:command.step??'base',background:'satellite',imageShown:true,layers:['water'],
+        panels:command.panels??'shown',view:null,selected:[],onScreen:true};
+      void screen.set({...row,status:'done',reply:JSON.stringify({ok:true,state})});
+    });
+    try{
+      const moved=await tool(studioClient,'control_live_app',{siteId:fixture.siteA,step:'water',panels:'hidden'});
+      ok(moved.done&&moved.showing.step==='water'&&moved.showing.panels==='hidden','one request moves the open app');
+      ok((await tool(studioClient,'get_live_app')).showing.siteId===fixture.siteA,'the open app reports what it shows');
+      await tool(studioClient,'control_live_app',{siteId:fixture.siteB},true);
+    }finally{stopScreen();}
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}

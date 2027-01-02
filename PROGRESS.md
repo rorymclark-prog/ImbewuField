@@ -1,5 +1,15 @@
 # ImbewuField — Build Progress
 
+## 2 January 2027 — assistants can move the open app (not deployed)
+
+`control_live_app` and `get_live_app` let a connected assistant open a garden in the
+owner's open app, set the step, background, panels and layers, zoom, and take a picture.
+The owner allows it once on each device. It cannot change a drawing. A map export can
+now show the design over its saved drone photo with the app closed.
+Record: `docs/audits/2027-01-02/live-app-control.md`.
+Tests: `functions/live-app-test.cjs`, `functions/map-export-test.cjs`,
+`tests/live-assistant.test.ts`.
+
 ## 2 January 2027 — mentors can read and close follow-ups through the connector (1.11.0)
 
 `list_field_visits` shows a mentor their own visits to currently assigned growers, with

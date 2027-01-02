@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 
-export const CONNECTOR_VERSION = '1.11.0';
+export const CONNECTOR_VERSION = '1.12.0';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence, requested test results and render progress',
   'field:write': 'Edit garden names, pins and notes, and existing feature labels/status, attach original files and log requested test results',

@@ -109,7 +109,11 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // Listing visits must never authorise changing one.
     'field:visit-edit':['update_field_visit'],
     'field:survey':['save_survey_draft','submit_site_survey','discard_survey_draft'],
+    // Moving the owner's open screen changes no record with read access, but it is
+    // not a silent read either. The saved background switch is refused separately.
+    'field:read':['control_live_app'],
   };
+  assert.equal(list.find(action=>action.name==='control_live_app').annotations.destructiveHint,false);
   for(const name of ['find_visit_participant','prepare_field_visit']) {
     assert.deepEqual(list.find(action=>action.name===name)._meta.securitySchemes[0].scopes,['field:visit-write']);
   }
