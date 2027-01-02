@@ -11,6 +11,8 @@
     "test:rules": "firebase emulators:exec --project fieldproof-sa --only firestore \"node --import ./tests/register-alias.mjs --test tests/firestore-rules.test.ts\"",
     "test:storage-rules": "firebase emulators:exec --project fieldproof-sa --only storage,firestore \"node --import ./tests/register-alias.mjs --test tests/storage-rules.test.ts\"",
     "test:provisioning": "firebase emulators:exec --project fieldproof-sa --only firestore,auth \"node --import ./tests/register-alias.mjs --test tests/provision-org.emulator.test.ts\"",
+    "test:connector:unit": "node scripts/connector-tests.mjs unit",
+    "test:connector": "firebase emulators:exec --project fieldproof-sa --only firestore,auth,storage \"node scripts/connector-tests.mjs flows\"",
     "seed": "node scripts/seed.mjs",
     "backfill:org-id": "node scripts/backfill-org-id.mjs",
     "seed:emulator": "node scripts/seed-emulator.mjs",

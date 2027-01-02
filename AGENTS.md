@@ -49,19 +49,19 @@ its own affected-feature tests; passing map tests cannot validate unrelated work
 
 | Event | Required CI lanes |
 | --- | --- |
-| Branch push, pull request (including draft), main push | `checks` (typecheck and release notes, blocking on main), `focused-render` (map/export and whitespace), independent `rules` |
+| Branch push, pull request (including draft), main push | `checks` (typecheck and release notes, blocking on main), `focused-render` (map/export and whitespace), independent `rules`; on pull requests and main also `connector` (the tests in `functions/`, on local emulators) |
 | Nightly run on main, manual Tests dispatch | All of the above plus all eight `full-suite` shards and the final `test` aggregate |
 
 `scripts/test-shard.mjs` partitions the same `npm test` file list without changing
 its flags, omitting a file or running a file twice. CI runs eight isolated shards,
 each with the canonical per-runner concurrency. `test` succeeds only if all shards,
-`checks`, `focused-render` and `rules` succeed. A skipped `test` on a push or pull
+`checks`, `focused-render`, `rules` and `connector` succeed. A skipped `test` on a push or pull
 request is expected, **not** a passed full suite. Emulator-backed security tests are
 separate and always run; no path filter or test selection can suppress them.
 
 Merging to `main` triggers production deployment. **Before merging a PR, the exact
-current head must have passing `checks`, `focused-render`, `rules` and preview
-build**, its affected tests must pass (the list above), all applicable reviews and
+current head must have passing `checks`, `focused-render`, `rules`, `connector` and
+preview build**, its affected tests must pass (the list above), all applicable reviews and
 visual checks must pass, and the release-note check must be verified. Re-run when
 the head or base changes. No direct pushes to main.
 
