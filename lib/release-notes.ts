@@ -44,6 +44,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { when: '2 January 2027', sha: 'b3b30eea7', changes: [
     'AI map: draw a saved base map on its own, without your current design.',
   ] },
+  { when: '2 January 2027', sha: 'a5b4d0a52', changes: [
+    'Restore for editing now works when an unused photo is still stored behind the satellite.',
+  ] },
   {
     when: '2 January 2027',
     sha: '861f8f474',
