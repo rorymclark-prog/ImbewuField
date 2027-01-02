@@ -176,7 +176,8 @@ export function planGuide(
   const building = buildingMapLabel(placeName);
   const done = (features: string[]) => {
     if (placeName) features.unshift('Site ' + placeName.slice(0, 100));
-    return { crop, mapW, mapH, mapX: panel.x, mapY: panel.y ?? 0, marks, features };
+    const roofs = authoritativeHouseFootprints(state, refs).map((ring) => ring.map(project));
+    return { crop, mapW, mapH, mapX: panel.x, mapY: panel.y ?? 0, marks, roofs, features };
   };
 
   // Bare paving can show in the photo as a pale slab. Only the Site sheet keyed it, so the painter
@@ -555,6 +556,47 @@ export function fitPlanGuide(
   throw tooLong;
 }
 
+/** The painter copies whatever it can see. On 2 January 2027 a grey patch in the satellite picture
+ * came back as a metal-roofed building although the words forbade one, and softening the picture
+ * only left a grey blob and dark blobs to copy. So it gets the site's own soil colour and no shapes,
+ * with the real picture kept inside the recorded roofs. */
+export function drawPlainGround(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  from: [number, number, number, number],
+  mapW: number,
+  mapH: number,
+  roofs: Point[][],
+) {
+  const sample = document.createElement('canvas');
+  try {
+    sample.width = sample.height = 48;
+    const pen = sample.getContext('2d');
+    if (!pen) throw Error('Guide canvas unavailable.');
+    pen.drawImage(source, ...from, 0, 0, 48, 48);
+    const { data } = pen.getImageData(0, 0, 48, 48);
+    // The middle value, so a pale roof or a dark clump of trees cannot tint the whole page.
+    const soil = [0, 1, 2].map((channel) =>
+      data.filter((_, i) => i % 4 === channel).sort()[(48 * 48) >> 1]);
+    ctx.save();
+    ctx.fillStyle = `rgb(${soil.join(',')})`;
+    ctx.fillRect(0, 0, mapW, mapH);
+    for (const roof of roofs) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(...roof[0]);
+      for (const point of roof.slice(1)) ctx.lineTo(...point);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(source, ...from, 0, 0, mapW, mapH);
+      ctx.restore();
+    }
+    ctx.restore();
+  } finally {
+    releaseCanvas(sample);
+  }
+}
+
 export async function makeIllustrationGuide(
   frozen: PreparedRenderSceneSnapshot,
   width: number,
@@ -568,7 +610,7 @@ export async function makeIllustrationGuide(
     frozen.designRevision,
     frozen.sourceDataUrl,
   );
-  const { crop, mapW, mapH, mapX, mapY, marks, features } = fitPlanGuide(scene, width, height, key, page, options);
+  const { crop, mapW, mapH, mapX, mapY, marks, roofs, features } = fitPlanGuide(scene, width, height, key, page, options);
   const aerial = scene.underlay === 'plain' ? null : scene.frame.satDataUrl;
   if (scene.underlay !== 'plain' && !aerial) throw Error('The selected photo is unavailable.');
   const source = aerial ? new Image() : null;
@@ -589,17 +631,11 @@ export async function makeIllustrationGuide(
     if (source) {
       const w = source.naturalWidth,
         h = source.naturalHeight;
-      ctx.drawImage(
-        source,
-        crop.cropX * w,
-        crop.cropY * h,
-        crop.cropWidth * w,
-        crop.cropHeight * h,
-        0,
-        0,
-        mapW,
-        mapH,
-      );
+      const from: [number, number, number, number] =
+        [crop.cropX * w, crop.cropY * h, crop.cropWidth * w, crop.cropHeight * h];
+      // A grower's own drone photo is sharp enough to be read for what it is, so it goes as it is.
+      if (scene.underlay === 'satellite') drawPlainGround(ctx, source, from, mapW, mapH, roofs);
+      else ctx.drawImage(source, ...from, 0, 0, mapW, mapH);
     }
     drawGuideMarks(ctx, marks, mapW, mapH, !!source, key === 'all' ? 1 : 1.5);
     return { image: canvas.toDataURL('image/png'), features };
