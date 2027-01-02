@@ -5,7 +5,7 @@
 Nine AI sheets of one garden passed the pixel check with a roofed yard, built swales called
 proposed, an extra tank and made-up counts. Every sheet's list now names recorded paving as
 open ground, the phase sheet lists what stands with counts, the brief asks for no count a line
-does not give, and new AI pages carry the plan's counts on the review page and in
+does not give, only listed things may be drawn over a photo or paper, and new AI pages carry the plan's counts on the review page and in
 `get_finished_map`. Missed plant codes, beds and tree pits are the model's and are not fixed.
 No paid render was made, so the pictures are unverified.
 Record: `docs/audits/2027-01-02/ai-map-true-to-design.md`.

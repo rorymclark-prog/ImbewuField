@@ -8,6 +8,7 @@ import { ALREADY_THERE, OPEN_GROUND, planFacts, wholePageSettings } from '../lib
 import { pageExtent } from '../lib/ai-page.ts';
 import { zoneBadgePositions } from '../lib/canvas-labels.ts';
 import { pointInRing } from '../lib/design-canvas.ts';
+import { exactSheetElementRegister } from '../lib/glossy-filters.ts';
 import { ELEMENTS_BY_ID, ZONE_DEFS } from '../lib/design-elements.ts';
 import { buildPhasePlan, phasePinPosition } from '../lib/phasing.ts';
 import { RENDER_SHEET_KEYS } from '../lib/render-job-contract.ts';
@@ -373,6 +374,39 @@ test('the brief lets no count be made up and no pale ground be roofed', () => {
   const phases = wholePageSettings('Garden', 'Watercolour', 'auto', [], 'overhead', 'implementation').prompt;
   assert.match(phases, /The phase schedule is the only key/);
   assert.doesNotMatch(phases, /Distinguish existing and proposed features/);
+});
+
+// The renders read a shade net over the vegetable garden as two metal roofs.
+test('on every sheet and background only what is listed is drawn, never what a photo seems to show', () => {
+  for (const key of RENDER_SHEET_KEYS) {
+    for (const background of ['satellite', 'photo', 'plain']) {
+      const { prompt } = wholePageSettings('Garden', 'Watercolour', background, guide(key).features, 'overhead', key);
+      assert.match(prompt, /Draw only what the inventory and guide marks record/, key);
+      assert.match(prompt, /A photo supplies only ground colour and terrain/, key);
+      assert.match(prompt, /including neighbouring buildings and any grey, pale or dark patch/, key);
+      assert.match(prompt, /On plain paper add nothing unlisted/, key);
+      assert.doesNotMatch(prompt, /structures in place|already in the photo/, key);
+    }
+  }
+});
+
+test('every sheet lists the recorded buildings, since only what is listed is drawn', () => {
+  assert.ok(illustratedGarden().refLayers.house.length >= 3);
+  for (const key of RENDER_SHEET_KEYS) {
+    assert.ok(guide(key).features.some((line) => /Classroom|building|house/i.test(line)), key);
+  }
+});
+
+test('the water sheet lists the beds it shows under the drip rows', () => {
+  const { state } = illustratedGarden();
+  const beds = state.items.filter((item) =>
+    exactSheetElementRegister(ELEMENTS_BY_ID[item.defId], 'water') === 'context');
+  assert.ok(beds.length);
+  const listed = guide('water').features
+    .filter((line) => line.startsWith('Context: ') && / ×\d+ \| /.test(line));
+  assert.equal(listed.reduce((sum, line) => sum + Number(/×(\d+)/.exec(line)![1]), 0), beds.length);
+  for (const line of listed)
+    assert.equal(line.split(' | ')[1].split(' / ').length, Number(/×(\d+)/.exec(line)![1]), line);
 });
 
 test('the review checklist carries the guide’s counts and none of its drawing directions', () => {

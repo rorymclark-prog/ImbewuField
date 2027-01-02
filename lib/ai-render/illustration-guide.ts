@@ -299,6 +299,23 @@ export function planGuide(
     }
   }
 
+  /** The beds the Water sheet shows quietly under its drip rows. They are listed too, because the
+   * painter draws only what the list records. */
+  function contextBeds() {
+    const groups = new Map<string, { name: string; status: ReturnType<typeof statusOf>; at: string[] }>();
+    for (const i of state.items) {
+      const def = ELEMENTS_BY_ID[i.defId];
+      if (!def || exactSheetElementRegister(def, 'water') !== 'context') continue;
+      const status = statusOf(i);
+      draw({ points: footprint(i), close: true, ink: PALE, proposed: status === 'proposed', muted: true });
+      const group = groups.get(def.name + status) ?? { name: def.name, status, at: [] };
+      group.at.push(anchor(project([i.x, i.y])));
+      groups.set(def.name + status, group);
+    }
+    for (const { name, status, at } of groups.values())
+      context(status === 'existing' ? `${ALREADY_THERE}${name} ×${at.length}` : `${name} ×${at.length}`, at);
+  }
+
   // Site outlines come first so the subject always reads on top of them.
   draw({ points: refs.boundary.map(project), close: true, ink: PALE, proposed: false });
   if (key !== 'base' && key !== 'structures') for (const { ring, name } of houses) {
@@ -397,6 +414,7 @@ export function planGuide(
     elements(key);
     lines(key);
     if (key === 'water') {
+      contextBeds();
       const arrows = waterTerrainFlowArrows(sheetState, sheetFrame, sheetRefs, scene.site);
       const elevation = scene.site?.elevation;
       if (arrows.length && elevation)
