@@ -15,8 +15,12 @@
 type BasemapProvider = 'esri' | 'mapbox';
 type BasemapFrame = { centerLng: number; centerLat: number; zoom: number };
 
-/** How far the picture is moved on screen, in metres. A saved 0, 0 means "looked at, lines up". */
-export interface SatelliteShift { eastM: number; northM: number; checkedAt: string }
+/**
+ * How far the picture is moved on screen, in metres. Moving it is not the same as saying it is
+ * right: `checkedAt` is set only when someone confirms the fit, and any later move clears it.
+ * A confirmed 0, 0 means "looked at, lines up".
+ */
+export interface SatelliteShift { eastM: number; northM: number; checkedAt?: string }
 export type SatelliteShifts = Partial<Record<BasemapProvider, SatelliteShift>>;
 type Move = Pick<SatelliteShift, 'eastM' | 'northM'>;
 
@@ -36,15 +40,28 @@ export function clampShift({ eastM, northM }: Move): Move {
 }
 
 /**
- * The saved shift, or null when nobody has checked this provider's picture on this drawing.
- * A damaged entry reads as unchecked. It must never stop the drawing opening, nor move a picture.
+ * The saved shift, or null when this provider's picture was never moved or checked here. Use
+ * shiftChecked to ask whether someone confirmed it.
+ * A damaged entry reads as null. It must never stop the drawing opening, nor move a picture.
  */
 export function savedShift(shifts: unknown, provider: BasemapProvider | null): SatelliteShift | null {
   if (!provider || !shifts || typeof shifts !== 'object') return null;
   const row = (shifts as Record<string, unknown>)[provider] as SatelliteShift | undefined;
-  if (!row || typeof row !== 'object' || typeof row.checkedAt !== 'string') return null;
+  if (!row || typeof row !== 'object') return null;
+  if (row.checkedAt !== undefined && typeof row.checkedAt !== 'string') return null;
   const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_SATELLITE_SHIFT_M;
   return ok(row.eastM) && ok(row.northM) ? row : null;
+}
+
+/** True only when someone confirmed this provider's picture sits under the drawing as it is now. */
+export function shiftChecked(shifts: unknown, provider: BasemapProvider | null): boolean {
+  return !!savedShift(shifts, provider)?.checkedAt;
+}
+
+/** What an assistant is told. A moved picture nobody confirmed must not read as an aligned one. */
+export function alignmentReport(shifts: unknown, provider: BasemapProvider): 'unchecked' | (SatelliteShift & { confirmed: boolean }) {
+  const row = savedShift(shifts, provider);
+  return row ? { ...row, confirmed: !!row.checkedAt } : 'unchecked';
 }
 
 /** The view to FETCH so the picture lands moved by `shift`. Moving it east means looking further west. */

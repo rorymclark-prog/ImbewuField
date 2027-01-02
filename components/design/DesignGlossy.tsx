@@ -205,7 +205,7 @@ import { activeAccountUid } from '@/lib/account-local-storage';
 import { editSheetPins, loadSheetMetas, loadSheetImage, loadSheetComparison, patchSheetThumb, saveSheet, deleteSheet, clearSheets, type SheetProvider, type SheetResultKind } from '@/lib/sheet-store';
 import { backfillThumbnails } from '@/lib/gallery-thumbnails';
 import { basemapAttribution, fetchBasemapForFrame, providerOfCredit } from '@/lib/basemap-imagery';
-import { SATELLITE_NAME, savedShift, shiftedFrame } from '@/lib/satellite-shift';
+import { SATELLITE_NAME, savedShift, shiftChecked, shiftedFrame } from '@/lib/satellite-shift';
 import { formatDesignTranslation } from '@/lib/design-studio-i18n';
 import { designSiteIdFromLocation } from '@/lib/design-studio';
 import { loadPlaces, type SavedPlace } from '@/lib/saved-places';
@@ -16023,7 +16023,7 @@ export default function DesignGlossy({
   // A satellite picture can sit metres away from the drawing. An AI asked to paint both has to
   // choose, and may move the house, so nobody pays for one until a person has looked.
   const satelliteSource = underlay === 'satellite' ? providerOfCredit(frame.satAttribution) : null;
-  const uncheckedSatellite = satelliteSource && !savedShift(state.satelliteShift, satelliteSource)
+  const uncheckedSatellite = satelliteSource && !shiftChecked(state.satelliteShift, satelliteSource)
     ? SATELLITE_NAME[satelliteSource] : undefined;
   async function prepareForAssistant(flight?: FlightChoice) {
     if (!renderUser || !aiRenderOn || loading || queueJobId || isSampleMode() || historicalActive) return;

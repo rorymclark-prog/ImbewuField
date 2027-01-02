@@ -701,7 +701,7 @@ module.exports = async function accessTests({
     assert.equal((await tool(c,'get_design',{siteId})).satelliteAlignment.esri,'unchecked');
     await tool(c,'set_satellite_alignment',{...lining,apply:true,previewId:liningCheck.previewId});
     const lined = (await tool(c,'get_design',{siteId})).satelliteAlignment;
-    assert.deepEqual([lined.esri.eastM,lined.esri.northM,lined.mapbox],[3.5,-1.5,'unchecked']);
+    assert.deepEqual([lined.esri.eastM,lined.esri.northM,lined.esri.confirmed,lined.mapbox],[3.5,-1.5,true,'unchecked']);
     assert.deepEqual(await geometryCopy(),geometryBefore);
     ok(true,'a satellite picture is moved for one provider after a preview and no stored feature moves');
     await require('./connector-survey-renewal-test.cjs')({

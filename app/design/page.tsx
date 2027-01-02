@@ -147,7 +147,7 @@ import type { LineShape } from '@/lib/design-canvas';
 import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
 import { ESRI_PROVIDER, fetchStudioBasemap, providerOfCredit, satelliteProvider } from '@/lib/basemap-imagery';
-import { NO_SHIFT, SATELLITE_NAME, SATELLITE_SHIFT_STEP_M, clampShift, describeShift, savedShift, shiftPixels, shiftedFrame, type SatelliteShifts } from '@/lib/satellite-shift';
+import { NO_SHIFT, SATELLITE_NAME, SATELLITE_SHIFT_STEP_M, clampShift, describeShift, savedShift, shiftChecked, shiftPixels, shiftedFrame, type SatelliteShifts } from '@/lib/satellite-shift';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
 import { datedBaseMap } from '@/lib/design-versions';
 import { historicalBaseView } from '@/lib/design-canvas';
@@ -2283,20 +2283,23 @@ function DesignStudioInner() {
   // no point, metre or area changes. While a button is held, and until the refetch lands, the
   // canvas slides the picture it already has (satelliteOffset).
   const satelliteSource = designBaseMode(canvasState) === 'satellite' ? providerOfCredit(frame?.satAttribution) : null;
-  const checkedShift = savedShift(canvasState?.satelliteShift, satelliteSource);
-  const wantedShift = holdShift ?? checkedShift ?? NO_SHIFT;
+  const currentShift = savedShift(canvasState?.satelliteShift, satelliteSource);
+  const wantedShift = holdShift ?? currentShift ?? NO_SHIFT;
+  const pictureChecked = !holdShift && shiftChecked(canvasState?.satelliteShift, satelliteSource);
+  const pictureMoved = wantedShift.eastM !== 0 || wantedShift.northM !== 0;
   const satelliteOffset = frame && satelliteSource ? shiftPixels(frame, paintedShift, wantedShift) : undefined;
-  const saveShift = useCallback((move: { eastM: number; northM: number }) => {
+  // Only "It lines up" confirms. A half-finished move must not pass the check before an AI map.
+  const saveShift = useCallback((move: { eastM: number; northM: number }, confirmed = false) => {
     if (!satelliteSource) return;
     handleChange((prev) => ({ ...prev, satelliteShift: { ...prev.satelliteShift,
-      [satelliteSource]: { ...clampShift(move), checkedAt: new Date().toISOString() } } }));
+      [satelliteSource]: { ...clampShift(move), ...(confirmed ? { checkedAt: new Date().toISOString() } : {}) } } }));
   }, [handleChange, satelliteSource]);
   const nudgeSatellite = useCallback((eastM: number, northM: number) => {
-    const from = holdShiftRef.current ?? checkedShift ?? NO_SHIFT;
+    const from = holdShiftRef.current ?? currentShift ?? NO_SHIFT;
     const next = clampShift({ eastM: from.eastM + eastM, northM: from.northM + northM });
     holdShiftRef.current = next;
     setHoldShift(next);
-  }, [checkedShift]);
+  }, [currentShift]);
   const commitShift = useCallback(() => {
     const final = holdShiftRef.current;
     if (!final) return;
@@ -2306,7 +2309,7 @@ function DesignStudioInner() {
   }, [saveShift]);
   // Sheets and AI guides read the pixels themselves, so a moved picture is fetched again in its
   // new place. This one rule also covers undo, redo and a change from an assistant or another device.
-  const savedEast = checkedShift?.eastM ?? 0, savedNorth = checkedShift?.northM ?? 0;
+  const savedEast = currentShift?.eastM ?? 0, savedNorth = currentShift?.northM ?? 0;
   const hasSatellitePicture = !!frame?.satDataUrl;
   useEffect(() => {
     if (!frame || !canvasState || !satelliteSource || !hasSatellitePicture || holdShift) return;
@@ -4482,25 +4485,27 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                             {...holdProps(() => nudgeSatellite(east, north))}
                             // A keyboard press has no pointer events, so it arrives here alone.
                             onClick={(e) => { if (e.detail === 0) { nudgeSatellite(east, north); commitShift(); } }}
-                            style={STEP_BTN}
+                            style={{ ...STEP_BTN, width: 36, height: 36 }}
                           >
                             {glyph}
                           </button>
                         ))}
                       </span>
-                      {!checkedShift && !holdShift && (
-                        <button type="button" onClick={() => saveShift(NO_SHIFT)}
+                      {!pictureChecked && (
+                        <button type="button" onClick={() => saveShift(wantedShift, true)}
                           style={{ minHeight: 30, padding: '4px 11px', border: `1px solid ${OCHRE}`, borderRadius: 9,
                             background: PAPER, color: OCHRE, cursor: 'pointer', fontSize: 12.5, fontWeight: 700 }}>
                           It lines up
                         </button>
                       )}
                       <span role="status">
-                        {checkedShift || holdShift
+                        {pictureChecked
                           ? `${SATELLITE_NAME[satelliteSource]} picture lined up (${describeShift(wantedShift)})`
-                          : 'Does your drawing sit on the same roof in the picture? If not, move the picture with the arrows. Your drawing stays as it is.'}
+                          : pictureMoved
+                            ? `Picture moved ${describeShift(wantedShift)}. Press "It lines up" when your drawing sits on the same roof.`
+                            : 'Does your drawing sit on the same roof in the picture? If not, move the picture with the arrows. Your drawing stays as it is.'}
                       </span>
-                      {!!checkedShift && (checkedShift.eastM !== 0 || checkedShift.northM !== 0) && (
+                      {pictureMoved && !holdShift && (
                         <button type="button" onClick={() => saveShift(NO_SHIFT)}
                           style={{ border: 'none', background: 'transparent', color: DARK, opacity: 0.65, fontWeight: 600, cursor: 'pointer', fontSize: 12, padding: '4px 4px' }}>
                           Put picture back

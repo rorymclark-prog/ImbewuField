@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_SATELLITE_SHIFT_M, NO_SHIFT, clampShift, describeShift, savedShift, shiftPixels, shiftedFrame } from '../lib/satellite-shift.ts';
+import { MAX_SATELLITE_SHIFT_M, NO_SHIFT, alignmentReport, clampShift, describeShift, savedShift, shiftChecked, shiftPixels, shiftedFrame } from '../lib/satellite-shift.ts';
 import { ESRI_ATTRIBUTION, MAPBOX_ATTRIBUTION, providerOfCredit } from '../lib/basemap-imagery.ts';
 import { projectorForFrame } from '../lib/design-canvas.ts';
 import { versionForEditing } from '../lib/studio-version-restore.ts';
@@ -40,9 +40,25 @@ test('a damaged or missing entry means unchecked, and zero means someone looked'
   assert.equal(savedShift({ esri: good }, 'mapbox'), null);
   assert.equal(savedShift({ esri: good }, null), null);
   for (const bad of [null, 4, 'x', {}, { ...good, eastM: '4' }, { ...good, northM: NaN },
-    { ...good, eastM: MAX_SATELLITE_SHIFT_M + 1 }, { eastM: 1, northM: 1 }])
+    { ...good, eastM: MAX_SATELLITE_SHIFT_M + 1 }, { ...good, checkedAt: 5 }])
     assert.equal(savedShift({ esri: bad }, 'esri'), null);
   for (const bad of [undefined, null, 'esri', 3]) assert.equal(savedShift(bad, 'esri'), null);
+});
+
+// Found on the real page: one nudge, or "Put picture back", read as "lined up" and would have let
+// an AI map through with nobody having confirmed the fit.
+test('moving the picture is not the same as confirming it lines up', () => {
+  const moved = { eastM: 3.5, northM: -1.5 };
+  assert.equal(savedShift({ esri: moved }, 'esri'), moved);
+  assert.equal(shiftChecked({ esri: moved }, 'esri'), false);
+  assert.equal(shiftChecked({ esri: { eastM: 0, northM: 0 } }, 'esri'), false);
+  assert.equal(shiftChecked({ esri: { ...moved, checkedAt } }, 'esri'), true);
+  assert.equal(shiftChecked({ esri: { ...moved, checkedAt } }, 'mapbox'), false);
+  assert.equal(alignmentReport(undefined, 'esri'), 'unchecked');
+  assert.deepEqual(alignmentReport({ esri: moved }, 'esri'), { ...moved, confirmed: false });
+  assert.deepEqual(alignmentReport({ esri: { ...moved, checkedAt } }, 'esri'), { ...moved, checkedAt, confirmed: true });
+  const glossy = readFileSync('components/design/DesignGlossy.tsx', 'utf8');
+  assert.match(glossy, /satelliteSource && !shiftChecked\(state\.satelliteShift, satelliteSource\)/);
 });
 
 test('a move is held to a sane distance and described in plain words', () => {
