@@ -1,3 +1,4 @@
+import { fenceDrawing } from './boundary-geometry';
 import { BED_DEF_IDS } from './design-bed-footprint';
 import { ELEMENTS_BY_ID } from './design-elements';
 import { dripLinesForBeds, type BedDripFrame } from './bed-drip';
@@ -137,16 +138,22 @@ export function reviewDesignLayout({ frame, items, lines, zones }: Drawing) {
       !hit([...plot.points,plot.points[0]],outer.points,true));
     return within.length ? [{ id:ref(plot), inside:within.map(ref) }] : [];
   });
+  // Finished maps close these gaps, so the saved fence should be checked where they do.
+  const fences = fenceDrawing(lines.filter(l => l.kind === 'fence') as { points: Pt[]; status?: string }[],
+    items.filter(i => i.defId === 'gate') as { x: number; y: number; wM?: number; rot?: number }[], frame);
+  const fenceGaps = fences.gates.filter(g => g.inferred)
+    .map(g => ({ x:g.x, y:g.y, widthM:Math.round(g.widthM * 10) / 10 }));
   // Dense overlaps can be quadratic even with a small row count.
   const result = {
     available:true, symbols:summary(items), areas:summary(zones), lines:summary(lines),
-    dripLines:summary(drip), pipeLines:summary(pipes), bedChecks, nestedPlots, walks, earthworkOverlaps,
+    dripLines:summary(drip), pipeLines:summary(pipes), bedChecks, nestedPlots, walks, earthworkOverlaps, fenceGaps,
     interpretation:[
       'Join IDs to items, lines and zones on this revision only. Use status and source notes. Drawn records can be historical.',
       'Nested vegetable plots and bed centres can represent the same space. Do not sum overlapping areas or count strips as additional beds.',
       'Line overlap uses the Studio bed symbol test and may use catalogue dimensions. A proposed line is not installed irrigation. Verify supply, route and performance separately.',
       'Swale overlaps identify areas to inspect before planting or digging. They do not establish contour, gradient or flow direction.',
       'Walks use drawn centre lines. Crossings include nonparallel touches, exclude collinear overlaps and do not prove a gate, door, clearance or usable access. Nearest is a reference only.',
+      'Fence gaps are gate-sized openings with no gate placed. Maps draw a gate to check there. Look at dated photos, then place the real gate or finish the fence.',
     ],
   };
   if (JSON.stringify(result).length > 45000)

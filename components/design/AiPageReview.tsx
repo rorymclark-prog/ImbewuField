@@ -24,6 +24,8 @@ interface Props {
   close(): void;
   prepare(drawing: DesignCanvasState, sheets: string[], savedAlone?: boolean): Promise<{
     pages: { image: string; exact: string; label: string }[];
+    /** True only for the one style where the AI letters its own page. */
+    ownPage?: boolean;
     submit(): Promise<void>;
   }>;
 }
@@ -121,7 +123,7 @@ export default function AiPageReview({uid, state, choices, details, aloneDetails
       <button type="button" style={action} disabled={!!busy} onClick={()=>setZoom(!zoom)}>{zoom?'Fit page':'Enlarge'}</button>
       {preview.pages.map(p=><section key={p.label} aria-label={p.label} style={{marginTop:14}}>
         <h3 style={{margin:0,fontSize:17}}>{p.label}</h3>
-        {([['Construction guide · sent to the AI',p.image],['Exact map · kept separately, not sent',p.exact]] as const).map(([caption,src])=>
+        {([[preview.ownPage ? 'Construction guide · sent to the AI' : 'Picture the AI paints over',p.image],[preview.ownPage ? 'Exact map · kept separately, not sent' : 'Your exact map · lines, labels and key go back on top',p.exact]] as const).map(([caption,src])=>
           <figure key={caption} style={{margin:'8px 0 0'}}>
             <figcaption>{caption}</figcaption>
             <div style={{overflow:'auto'}}>
@@ -142,7 +144,9 @@ export default function AiPageReview({uid, state, choices, details, aloneDetails
           <button type="button" style={action} onClick={usePlainPaper}>Use plain paper instead</button>
         </div>
       </fieldset>}
-      <p>Check the crop, placements and landmarks. The selected provider will receive each guide with a list of its features, and paint the complete page. AI can change text, counts and positions.</p>
+      <p>{preview.ownPage
+        ? 'Check the crop, placements and landmarks. The selected provider will receive each guide with a list of its features, and paint the complete page. AI can change text, counts and positions.'
+        : 'Check that everything is in the right place. The AI paints the ground, plants and materials. The app then draws your exact fences, lines, labels and key on top. Check the painted plants against your exact map.'}</p>
       {needsLook && <p style={{fontWeight:700}}>Tick “The outlines sit on the picture” above before you generate.</p>}
       <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
         <button type="button" style={action} disabled={!!busy || submitting.current} onClick={()=>{setPreview(undefined);setError('');}}>Edit selection</button>

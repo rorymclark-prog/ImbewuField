@@ -120,6 +120,28 @@ function geometryLockTail(): string {
   );
 }
 
+/**
+ * What the site record says, for the cases where a photo alone misleads the model. A grey patch
+ * once came back as a metal-roofed building, and planting climbed the wrong side of the swales.
+ */
+export function artworkGuards(
+  structures: string,
+  plan: { lines: Array<{ kind: string }>; items: Array<{ defId: string }> },
+  fallKnown: boolean,
+  source: 'photo' | 'paper',
+): string {
+  const has = (kind: string) => plan.lines.some(line => line.kind === kind);
+  return [
+    `RECORDED BUILDINGS: ${structures ? `${structures} ` : ''}These, with any building in the feature register, are the only roofs inside the property. ${source === 'photo' ? 'Any other grey, pale or dark patch, sheet or parked vehicle in the photograph is plain open ground: paint the soil, gravel or grass around it and never a roof, wall or shed.' : 'Leave unrecorded ground plain.'}`,
+    plan.items.some(item => item.defId === 'shade_house')
+      ? 'SHADE NET: paint thin see-through netting on slim poles over its whole footprint, with the ground and beds showing through. It is never a building, a tunnel or a solid roof.' : '',
+    has('swale') ? fallKnown
+      ? 'SWALE SIDES: each swale has an open trench on its uphill side and one earth bank on its downhill side, as shaded in the source. Paint plants only on the downhill bank. Keep the uphill edge as bare or short-grassed ground, flush and unplanted, and the trench floor open.'
+      : 'SWALE SIDES: the slope is not confirmed. Keep each swale a neutral open trench and plant neither edge.' : '',
+    has('fence') ? 'FENCES: the app draws every fence and gate afterwards. Paint the ground beneath them. Add no fence, wall or hedge of your own.' : '',
+  ].filter(Boolean).join('\n\n');
+}
+
 const WATER_ROUTE_PAINTING = 'Paint the ground beneath the coloured pipe, drip and greywater guides. The app draws these routes and emitters over the finished artwork. Keep every tank and fitting in place. Leave out duplicate pipes.';
 
 /**

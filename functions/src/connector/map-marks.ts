@@ -1,8 +1,11 @@
+import { fenceDrawing, halfOpenGate, type FenceGate, type NormPoint } from '../../../lib/boundary-geometry';
+import { offsetPolyline, swaleBankSide, type FallVector } from '../../../lib/swale-sides';
 import {
   CATEGORY_STEP,
   ELEMENTS_BY_ID,
   GROUND_FEATURES,
   buildingMapLabel,
+  canBeOval,
   ZONE_DEFS,
   type DesignElementDef,
 } from '../../../lib/design-elements';
@@ -25,6 +28,7 @@ const colors = {
   structures: '#634d60',
   unknown: '#6f7476',
   boundary: '#35484a',
+  trench: '#4d3a2b',
   ground: '#77735a',
 };
 const routeKinds = {
@@ -85,8 +89,10 @@ function itemOnSheet(sheet: string, def: DesignElementDef): boolean {
 }
 
 /** A paint-only view of the saved map. The caller supplies the frame's active metres per pixel
- * when known and clips the projected SVG to the sheet's map panel. */
-export function mapMarks(state: MapState, sheet: string, project: (x: number, y: number) => Point, siteName?: string) {
+ * when known and clips the projected SVG to the sheet's map panel. `fall` points downhill on a
+ * north-up map. Without it a swale is one plain band, because its bank side is not known. */
+export function mapMarks(state: MapState, sheet: string, project: (x: number, y: number) => Point, siteName?: string,
+  fall?: FallVector | null) {
   const shapes: string[] = [];
   const boundaries: string[] = [];
   const legend = new Map<string, LegendRow>();
@@ -181,13 +187,14 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
     record(JSON.stringify(['area', ground ? row.feature : zone ? row.zone : null]), label, color, status);
   }
 
+  const fences: { points: NormPoint[]; status: Status }[] = [];
   for (const row of state.lines) {
     const route = lookup<(typeof routeKinds)[keyof typeof routeKinds]>(routeKinds, row.kind);
     const status = statusOf(row.status);
     if (
       sheet !== 'whole' &&
       route?.sheet !== sheet &&
-      !(row.kind === 'fence' && status === 'existing' && ['sector','zones','water','earthworks','planting'].includes(sheet)) &&
+      !(row.kind === 'fence' && status === 'existing' && ['sector','zones','water','earthworks','planting','phasing','opportunities'].includes(sheet)) &&
       !(sheet === 'phasing' && status === 'proposed') &&
       !(sheet === 'site' && status === 'existing')
     )
@@ -199,16 +206,54 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
       row.kind === 'swale' && scale && isPositive(row.widthM)
         ? (row.widthM / scale.metres) * Math.min(Math.hypot(...scale.x), Math.hypot(...scale.y))
         : 2;
-    shapes.push(
+    const screen = row.points.map(([x, y]: Point) => project(x, y)) as Point[];
+    const bank = row.kind === 'swale' && width > 2
+      ? swaleBankSide(...screen[0], ...screen.at(-1)!, fall) : 0;
+    if (row.kind === 'fence') fences.push({ points: row.points.map(([x, y]: Point): NormPoint => [x, y]), status });
+    else if (bank) {
+      // Water stops in the trench on the uphill side. The dug soil is the bank below it.
+      for (const [side, ink] of [[-bank, colors.trench], [bank, color]] as const)
+        shapes.push(`<polyline points="${offsetPolyline(screen, side * width / 4).map((p) => p.map((n) => +n.toFixed(2)).join(',')).join(' ')}" ${paint(ink, status, width / 2, 0)} stroke-linejoin="round"/>`);
+    } else shapes.push(
       `<polyline points="${points}" ${paint(color, status, width, 0)} stroke-linejoin="round" stroke-linecap="round"/>`,
     );
     record(
       JSON.stringify(['route', route ? row.kind : null]),
-      route?.label ?? 'Uncategorised route',
+      (bank ? 'Swale, bank downhill' : route?.label) ?? 'Uncategorised route',
       color,
       status,
     );
   }
+
+  const gateRows = state.items.filter((row) => row.defId === 'gate' && point(row.x, row.y));
+  const gateMark = (gate: Pick<FenceGate, 'x' | 'y' | 'widthM' | 'rot'>, status: Status) => {
+    const centre = point(gate.x, gate.y);
+    if (!centre || !scale) return;
+    const turn = (gate.rot % 360) * Math.PI / 180, c = Math.cos(turn), s = Math.sin(turn);
+    const at = ([x, y]: NormPoint) => {
+      const u = (x * c - y * s) / scale.metres, v = (x * s + y * c) / scale.metres;
+      return [centre[0] + u * scale.x[0] + v * scale.y[0], centre[1] + u * scale.x[1] + v * scale.y[1]].map((n) => +n.toFixed(2));
+    };
+    const pixel = scale.metres / Math.hypot(...scale.x);
+    const { posts, leaves, swings } = halfOpenGate(gate.widthM, 10 * pixel);
+    const trace = (points: NormPoint[]) => `<path d="M${points.map((p) => at(p).join(',')).join('L')}"`;
+    const ink = status === 'unknown' ? colors.unknown : colors.structures;
+    shapes.push(...swings.map((p) => `${trace(p)} ${paint(colors.structures, 'unknown', 0.8, 0)}/>`),
+      ...leaves.map((p) => `${trace(p)} ${paint(colors.structures, status, 2.4, 0)}/>`),
+      ...posts.map((p) => { const [x, y] = at(p); return `<circle cx="${x}" cy="${y}" r="2.4" fill="${ink}"/>`; }));
+  };
+  const fenced = fenceDrawing(fences, gateRows.map((row) => ({ x: row.x, y: row.y, status: statusOf(row.status), rot: row.rot,
+    wM: isPositive(row.wM) ? row.wM : ELEMENTS_BY_ID.gate.wM })), { imgW, imgH, mPerPx: scale?.metres ?? 0 });
+  for (const run of fenced.runs) {
+    const points = path(run.points, 2);
+    if (points) shapes.push(`<polyline points="${points}" ${paint(colors.structures, statusOf(run.status), 2, 0)} stroke-linejoin="round" stroke-linecap="round"/>`);
+  }
+  for (const gate of fenced.gates.filter((g) => g.inferred)) {
+    gateMark(gate, statusOf(gate.status));
+    // Nobody saved this gate. Explain the symbol without adding it to the drawing's totals.
+    legend.set('gap', { label: 'Gate, check on site', color: colors.structures, count: 0, proposed: 0, recorded: 0 });
+  }
+  const onFence = new Set(fenced.gates.filter((g) => !g.inferred).map((g) => `${g.x},${g.y}`));
 
   for (const row of state.items) {
     const def = lookup<DesignElementDef>(ELEMENTS_BY_ID, row.defId);
@@ -218,7 +263,8 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
       !(def && itemOnSheet(sheet, def)) &&
       !(sheet === 'phasing' && status === 'proposed') &&
       !(sheet === 'opportunities' && status === 'existing' && def?.category === 'water') &&
-      !(sheet === 'site' && status === 'existing')
+      !(sheet === 'site' && status === 'existing') &&
+      !(row.defId === 'gate' && onFence.has(`${row.x},${row.y}`))
     )
       continue;
     const centre = point(row.x, row.y);
@@ -235,11 +281,15 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
           : 'unknown';
     const color = colors[category];
     const ink = paint(color, status, 1.2, 0.34);
-    if (def && scale) {
+    if (def?.id === 'gate' && scale) {
+      const placed = fenced.gates.find((g) => !g.inferred && g.x === row.x && g.y === row.y);
+      gateMark(placed ?? { x: row.x, y: row.y, widthM: isPositive(row.wM) ? row.wM : def.wM, rot: Number.isFinite(row.rot) ? row.rot : 0 }, status);
+    } else if (def && scale) {
       const w = (isPositive(row.wM) ? row.wM : def.wM) / scale.metres;
       const h = (isPositive(row.hM) ? row.hM : def.hM) / scale.metres;
+      const oval = canBeOval(def) && w !== h;
       const angle =
-        def.shape === 'rect' && typeof row.rot === 'number' && Number.isFinite(row.rot)
+        (def.shape === 'rect' || oval) && typeof row.rot === 'number' && Number.isFinite(row.rot)
           ? ((row.rot % 360) * Math.PI) / 180
           : 0;
       const c = Math.cos(angle),
@@ -248,7 +298,9 @@ export function mapMarks(state: MapState, sheet: string, project: (x: number, y:
         [d, e] = scale.y;
       const matrix = [a * c + d * s, b * c + e * s, d * c - a * s, e * c - b * s, ...centre];
       const geometry =
-        def.shape === 'circle'
+        oval
+          ? `<ellipse rx="${w / 2}" ry="${h / 2}"`
+          : def.shape === 'circle'
           ? `<circle r="${w / 2}"`
           : `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"`;
       shapes.push(

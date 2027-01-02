@@ -141,7 +141,7 @@ test('a duplicate closed driveway guide stays editable while genuine paths remai
   assert.match(text,/DRIVEWAY GUIDE OMITTED:/);
   assert.match(text,/3× walking path/,'the real open path and separate walking loops stay in the register');
   assert.doesNotMatch(brief(saved,{...refs,driveway:[]},'Fictional',null),/DRIVEWAY GUIDE OMITTED:/);
-  const draw=helper('drawMarks',{glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,TAR:'#12140F',SCALE:3,
+  const draw=helper('drawMarks',{paintFences:()=>{},glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,TAR:'#12140F',SCALE:3,
     authoritativeHouseFootprints,zoneBadgePositions:()=>new Map(),lineInFilter,LINE_COLORS:{path:'#C4A74E'}});
   for(const line of [lines[0],lines[1]]) {
     const canvas=probeCanvas([[100,100]]),ctx:any=canvas.getContext(),dashes:unknown[]=[];
@@ -294,7 +294,7 @@ test('Only Water borrows a bed as a destination. Faint beds became new crops on 
   const saved={items:[{id:'bed',defId:'veg_bed',x:.4,y:.5,wM:12,hM:2,rot:17}],zones:[],lines:[]};
   const refs={boundary:[],house:[],driveway:[]};
   const frozen=JSON.stringify(saved);
-  const draw=helper('drawMarks',{glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,SCALE:2,authoritativeHouseFootprints,
+  const draw=helper('drawMarks',{paintFences:()=>{},glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,SCALE:2,authoritativeHouseFootprints,
     zoneBadgePositions:()=>new Map(),ELEMENTS_BY_ID,itemInFilter,lineInFilter});
   for(const filter of ['water','zones','structures'] as const) {
     const ctx:any=probeCanvas([]).getContext(),marks:unknown[]=[];
@@ -828,7 +828,7 @@ test('Phasing paper styles retain a white page while illustrated property styles
 });
 
 test('Site keeps paid painted roofs visible while Photo Plan retains its factual source materials', async () => {
-  const probe=artProbe();let ground=0,source=0,items=0,options:any;
+  const probe=artProbe();let ground=0,source=0,items=0,fences=0,options:any;
   const structure=helper('buildGeometryLockStructureOverlay',{geometryLockCompositionPolicy,
     buildLockedStructureOverlay:async()=>{source++;return 'source-roofs';},buildPaintedStructureOverlay:async()=> 'paper-roofs'});
   const snapshot={state:{items:[],lines:[],zones:[]},frame:{imgW:100,imgH:120,mPerPx:1,satDataUrl:'photo'},
@@ -836,11 +836,13 @@ test('Site keeps paid painted roofs visible while Photo Plan retains its factual
   const finish=helper('finishSiteSheet',{SCALE:1,geometryLockCompositionPolicy,buildGeometryLockStructureOverlay:structure,
     boundaryPresentationContext:async()=>snapshot,document:{createElement:()=>probe.canvas},loadImage:async(src:string)=>({src}),
     buildExactLayerOverlay:async()=>{ground++;return 'ground';},drawBlueprintBoundary:()=>{},drawExistingSiteItems:()=>{items++;},
+    drawRecordedFences:()=>{fences++;},
     existingSiteGroundRings:()=>[],existingSiteItemRows:()=>[],groundLabelsForSheet:()=>[],drawBlueprintLabelPills:()=>{},
     siteLegendRows:()=>[],PRODUCER_STYLES:[],drainCanvasToDataUrl:()=> 'map-art',
     composeStyleSheet:async(...args:any[])=>{options=args.at(-1);return 'sheet';}});
   await finish('paid-art','precision_atlas',snapshot);
   assert.deepEqual([ground,source,items],[0,0,0],'painted roofs and ground must not be covered by exact symbols or photo patches');
+  assert.equal(fences,1,'the recorded fence goes back on every painted base map');
   assert.equal(options.aiArtwork,true,'AI Site must never say Exact Plan in its footer');
   await finish('paid-art','photo_plan',snapshot);
   assert.deepEqual([ground,source,items],[1,1,1],'Photo Plan must preserve its distinct factual photograph contract');

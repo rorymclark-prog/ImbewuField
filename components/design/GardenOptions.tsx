@@ -4,7 +4,7 @@ import { compareLayouts, pixels, type Comparison } from '@/lib/garden-options';
 import { footprint, openReview, placementProblem } from '@/lib/garden-review';
 import type { CanvasFrame, DesignCanvasState, PlacedItem } from '@/lib/design-canvas';
 import type { MapRefLayers } from '@/lib/base-layers';
-import { ELEMENTS_BY_ID } from '@/lib/design-elements';
+import { canTurn, ELEMENTS_BY_ID } from '@/lib/design-elements';
 import styles from './GardenOptions.module.css';
 
 const GardenOption3D = lazy(() => import('./GardenOption3D'));
@@ -52,7 +52,9 @@ export function GardenPlan({ plan, frame, refs, state, moved, anchor, versionLab
     {plan.items.map(i => <g key={i.id}>
       <title>{title(i)}</title>
       {ELEMENTS_BY_ID[i.defId]?.shape === 'circle' ?
-        <circle cx={i.x*w} cy={i.y*h} r={(i.wM ?? ELEMENTS_BY_ID[i.defId].wM)/(2*frame.mPerPx)}
+        <ellipse cx={i.x*w} cy={i.y*h} rx={(i.wM ?? ELEMENTS_BY_ID[i.defId].wM)/(2*frame.mPerPx)}
+          ry={(i.hM ?? ELEMENTS_BY_ID[i.defId].hM)/(2*frame.mPerPx)}
+          transform={canTurn(ELEMENTS_BY_ID[i.defId]) && i.rot ? 'rotate('+i.rot+' '+i.x*w+' '+i.y*h+')' : undefined}
           fill={moved.has(i.id) ? '#cf580f' : i === anchor ? '#176594' : '#578346'}
           fillOpacity=".76" stroke="#37533e" strokeWidth={size/12} /> :
         <polygon points={points(footprint(i,frame))} fill={moved.has(i.id) ? '#cf580f' : i === anchor ? '#176594' : '#52845a'}

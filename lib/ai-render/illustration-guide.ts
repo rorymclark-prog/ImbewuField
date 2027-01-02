@@ -1,7 +1,7 @@
 import { pageExtent } from '../ai-page';
 import { statusOf, type DesignCanvasState } from '../design-canvas';
 import { buildingMapLabel, ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS } from '../design-elements';
-import { polygonAreaCentroid } from '../boundary-geometry';
+import { fenceDrawing, halfOpenGate, polygonAreaCentroid, type FenceGate } from '../boundary-geometry';
 import { zoneBadgePositions } from '../canvas-labels';
 import {
   exactSheetElementLegendGroups,
@@ -18,12 +18,13 @@ import {
   type ExactPlanSheetKey,
 } from '../glossy-filters';
 import { authoritativeHouseFootprints, sameFootprint } from '../house-footprints';
-import { overlandFlowLegendText } from '../overland-flow';
+import { overlandFlowLegendText, terrainFallVector } from '../overland-flow';
 import { buildPhasePlan, phasePinPosition } from '../phasing';
 import { codedLegendText, plantCodesForSheet } from '../plant-codes';
 import { bearingToUnitVector, deriveSectorModel } from '../sector';
 import { presentSectorCartography, seasonalSunArcRadii, sectorEvidenceSummary, sectorKeyText } from '../sector-cartography';
 import { countedLegendText } from '../sheet-legend-layout';
+import { offsetPolyline, swaleBankSide } from '../swale-sides';
 import { deriveWaterSystem, waterTerrainFlowArrows, WATER_REFERENCE_NOTES } from '../water-system';
 import { ALREADY_THERE, OPEN_GROUND, SHADE_NET, wholePageSettings } from './whole-page';
 import { calculateBoundaryPresentationLayout, photoComparisonPlacement } from '../reference-presentation';
@@ -185,7 +186,41 @@ export function planGuide(
   };
   const building = buildingMapLabel(placeName);
   type ItemMark = Omit<GuideMark, 'points' | 'close' | 'fill'>;
+  /** Each leaf stands at its open angle in the gap the fence leaves for it. */
+  const drawGate = (gate: Pick<FenceGate, 'x' | 'y' | 'widthM' | 'rot'>, mark: ItemMark) => {
+    const [x, y] = project([gate.x, gate.y]), a = (gate.rot * Math.PI) / 180;
+    for (const leaf of halfOpenGate(gate.widthM, mapW / 90 / px).leaves)
+      draw({ ...mark, tag: undefined, close: false, points: leaf.map(([u, v]): Point =>
+        [x + (u * Math.cos(a) - v * Math.sin(a)) * px, y + (u * Math.sin(a) + v * Math.cos(a)) * px]) });
+  };
+  /** Fences as they stand: closed where they were traced in pieces, and cut at each gate. */
+  const standing = (lines: DesignCanvasState['lines']) => fenceDrawing(
+    lines.filter((l) => l.kind === 'fence' && l.points.length >= 2).map((l) => ({ points: l.points, status: statusOf(l) })),
+    state.items.filter((i) => i.defId === 'gate')
+      .map((i) => ({ x: i.x, y: i.y, wM: i.wM ?? ELEMENTS_BY_ID.gate?.wM, rot: i.rot, status: statusOf(i) })), frame);
+  const gatePlace = (g: Pick<FenceGate, 'x' | 'y' | 'widthM'>) => `${g.widthM >= 3 ? 'two leaves' : 'one leaf'} standing half open at ${anchor(project([g.x, g.y]))}`;
+  /** Where an item stands. A gate also says how it stands, so it is never painted as a bar. */
+  const itemPlace = (i: DesignCanvasState['items'][number]) => i.defId === 'gate'
+    ? gatePlace({ x: i.x, y: i.y, widthM: i.wM ?? ELEMENTS_BY_ID.gate?.wM ?? 3 }) : anchor(project([i.x, i.y]));
+  const fall = terrainFallVector(scene.site?.elevation);
+  /** The soil from a swale lies on its downhill side. A thin second line shows the painter which. */
+  const bank = (line: DesignCanvasState['lines'][number], mark: Pick<GuideMark, 'proposed' | 'muted'>) => {
+    if (line.kind !== 'swale' || line.points.length < 2 || !fall) return '';
+    const points = line.points.map(project), a = points[0], b = points[points.length - 1];
+    const side = swaleBankSide(a[0], a[1], b[0], b[1], fall);
+    if (!side) return '';
+    const width = line.widthM && line.widthM > 0 ? line.widthM : 1.5;
+    draw({ ...mark, points: offsetPolyline(points, side * Math.max(width * px, mapW / 200)), close: false, ink: inks.swale, muted: true });
+    const nx = -(b[1] - a[1]) * side, ny = (b[0] - a[0]) * side;
+    const way = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+    const turn = Math.round(Math.atan2(nx, -ny) / (Math.PI / 4));
+    return ` bank on its ${way[(turn + 8) % 8]} side`;
+  };
   const drawItem = (item: DesignCanvasState['items'][number], mark: ItemMark) => {
+    if (item.defId === 'gate') {
+      drawGate({ x: item.x, y: item.y, widthM: item.wM ?? ELEMENTS_BY_ID.gate?.wM ?? 3, rot: item.rot ?? 0 }, { ...mark, ink: inks.fence });
+      return;
+    }
     if (!isNet(item.defId)) {
       draw({ points: footprint(item), close: true, ...mark, ...(/_bed$/.test(item.defId) ? { fill: inks.windbreak } : {}) });
       return;
@@ -247,13 +282,13 @@ export function planGuide(
   if (key === 'all') {
     const groups = new Map<string, string[]>();
     function mark(name: string, points: Point[], close: boolean, ink: string, proposed = false,
-      item?: DesignCanvasState['items'][number]) {
+      item?: DesignCanvasState['items'][number], note = '') {
       if (!points.length) return;
       const label = (proposed ? 'Proposed ' : 'Existing ') + name.trim().slice(0, 80);
       const locations = groups.get(label) ?? [];
       // Two endpoints made every closed pond fence look like a single dot and
       // lost the gap between adjacent open runs. Keep each fence path separate.
-      locations.push(close ? anchor(mean(points)) : run(points, name === 'fence'));
+      locations.push((item ? itemPlace(item) : close ? anchor(mean(points)) : run(points, name === 'fence')) + note);
       groups.set(label, locations);
       if (item) drawItem(item, { ink, proposed });
       else draw({ points, close, ink, proposed });
@@ -269,8 +304,15 @@ export function planGuide(
         z.name || (z.feature === 'house' ? building : (GROUND_FEATURES[z.feature]?.label ?? z.feature));
       mark(name, z.points.map(project), true, PALE, statusOf(z) === 'proposed');
     }
-    for (const line of state.lines)
-      mark(line.kind, line.points.map(project), false, inks[line.kind], statusOf(line) === 'proposed');
+    for (const line of state.lines) if (line.kind !== 'fence')
+      mark(line.kind, line.points.map(project), false, inks[line.kind], statusOf(line) === 'proposed', undefined,
+        bank(line, { proposed: statusOf(line) === 'proposed' }));
+    const fences = standing(state.lines);
+    for (const { points, status } of fences.runs)
+      mark('fence', points.map(project), false, inks.fence, status === 'proposed');
+    const unplaced = fences.gates.filter((g) => g.inferred);
+    for (const gate of unplaced) drawGate(gate, { ink: inks.fence, proposed: gate.status === 'proposed' });
+    if (unplaced.length) groups.set('Gate, check on site', unplaced.map(gatePlace));
     for (const item of state.items)
       mark(item.label || ELEMENTS_BY_ID[item.defId]?.name || item.defId, footprint(item), true,
         itemInk(item.defId), statusOf(item) === 'proposed', item);
@@ -319,19 +361,34 @@ export function planGuide(
   // The key splits swales by the width the grower gave, so their positions must split the same way.
   const statedWidth = (l: { widthM?: number }) =>
     Number.isFinite(l.widthM) && l.widthM! > 0 ? ` — ${l.widthM} m wide` : '';
+  /** A gate-sized gap with no gate placed in it is keyed as a question for the next visit. */
+  const gatesToCheck = (gates: FenceGate[], mark: Pick<GuideMark, 'muted'> = {}) => {
+    const rows = gates.filter((g) => g.inferred);
+    for (const gate of rows) drawGate(gate, { ...mark, ink: inks.fence, proposed: gate.status === 'proposed' });
+    if (rows.length) (quiet ? context : entry)('Gate — check on site', rows.map(gatePlace));
+  };
   function lines(sheet: ExactPlanSheetKey) {
+    const fences = standing(state.lines);
+    let gatesKeyed = false;
     for (const group of exactSheetLineLegendGroups(state, sheet)) {
       const rows = state.lines.filter((l) => l.kind === group.lineKind && l.points.length >= 2 &&
         (!group.status || statusOf(l) === group.status) &&
         (l.kind !== 'swale' || (statedWidth(l) ? group.text.endsWith(statedWidth(l)) : !/ m wide$/.test(group.text))));
-      const standing = rows.filter((l) => statusOf(l) === 'existing').length;
+      const built = rows.filter((l) => statusOf(l) === 'existing').length;
+      const runs = group.lineKind === 'fence' ? fences.runs.filter((r) => !group.status || r.status === group.status) : null;
       const bends = group.lineKind === 'fence' || group.lineKind === 'swale';
       // The exact key has one row for the kind, so what already stands is a drawing direction.
       entry(countedLegendText(group.text, group.count),
-        [...(!group.status && standing ? [`${standing} of ${rows.length} already there`] : []),
-          ...rows.map((l) => run(l.points.map(project), bends))]);
-      for (const l of rows)
-        draw({ points: l.points.map(project), close: false, ink: inks[l.kind], proposed: statusOf(l) === 'proposed' });
+        [...(!group.status && built ? [`${built} of ${rows.length} already there`] : []),
+          ...(runs ? runs.map((r) => run(r.points.map(project), true))
+            : rows.map((l) => run(l.points.map(project), bends) + bank(l, { proposed: statusOf(l) === 'proposed' })))]);
+      for (const l of runs ?? rows)
+        draw({ points: l.points.map(project), close: false, ink: inks[group.lineKind!],
+          proposed: (runs ? l.status : statusOf(l as typeof rows[number])) === 'proposed' });
+      if (group.lineKind === 'fence' && !gatesKeyed) {
+        gatesKeyed = true;
+        gatesToCheck(fences.gates);
+      }
     }
   }
   function elements(sheet: ExactPlanSheetKey) {
@@ -346,7 +403,7 @@ export function planGuide(
           exactSheetElementRegister(def, sheet) === 'content';
       });
       entry(codedLegendText(code, countedLegendText(group.text, group.count, group.status)),
-        rows.map((i) => anchor(project([i.x, i.y]))));
+        rows.map(itemPlace));
       for (const i of rows)
         drawItem(i, { ink: itemInk(i.defId), proposed: group.status === 'proposed', ...(code ? { tag: code } : {}) });
     }
@@ -394,7 +451,7 @@ export function planGuide(
       drawItem(item, { ink: itemInk(item.defId), proposed: false });
     }
     for (const [row, items] of placed)
-      entry(`${JSON.parse(row)[1]} ×${items.length}`, items.map((i) => anchor(project([i.x, i.y]))));
+      entry(`${JSON.parse(row)[1]} ×${items.length}`, items.map(itemPlace));
   } else if (key === 'zones') {
     // The average of a bent strip's corners can land in the building it wraps. Settle every number
     // together, on the cropped sheet, with the placement the exact Zones sheet uses.
@@ -418,20 +475,24 @@ export function planGuide(
       if (!z.feature || z.feature === 'boundary' || z.feature === 'house' || z.points.length < 3) continue;
       draw({ points: z.points.map(project), close: true, ink: PALE, proposed: statusOf(z) === 'proposed', muted: true });
     }
-    for (const l of state.lines)
+    for (const l of state.lines) if (l.kind !== 'fence')
       draw({ points: l.points.map(project), close: false, ink: inks[l.kind], proposed: statusOf(l) === 'proposed', muted: true });
+    const fences = standing(state.lines);
+    for (const { points, status } of fences.runs)
+      draw({ points: points.map(project), close: false, ink: inks.fence, proposed: status === 'proposed', muted: true });
+    gatesToCheck(fences.gates, { muted: true });
     for (const i of state.items)
       drawItem(i, { ink: itemInk(i.defId), proposed: statusOf(i) === 'proposed', muted: true });
     context('faint outlines show the saved design. Paint them softly beneath the phase pins.');
     // This sheet keys only phases, so the painter was never told what stands or how many. It called
     // built swales proposed and read the pond's circle as a fifth tank.
-    const standing = new Map<string, string[]>();
-    const stands = (name: string, where: string) => standing.set(name, [...(standing.get(name) ?? []), where]);
+    const built = new Map<string, string[]>();
+    const stands = (name: string, where: string) => built.set(name, [...(built.get(name) ?? []), where]);
     for (const i of state.items)
-      if (statusOf(i) === 'existing') stands(ELEMENTS_BY_ID[i.defId]?.name ?? i.defId, anchor(project([i.x, i.y])));
+      if (statusOf(i) === 'existing') stands(ELEMENTS_BY_ID[i.defId]?.name ?? i.defId, itemPlace(i));
     for (const l of state.lines)
-      if (statusOf(l) === 'existing' && l.points.length >= 2) stands(LINE_NAMES[l.kind], run(l.points.map(project), false));
-    for (const [name, where] of standing)
+      if (statusOf(l) === 'existing' && l.points.length >= 2) stands(LINE_NAMES[l.kind], run(l.points.map(project), false) + bank(l, { proposed: false }));
+    for (const [name, where] of built)
       context(`${ALREADY_THERE}${name} ×${where.length}` +
         (/pond/i.test(name) ? ', open water in the ground, not a tank' : ''), where);
     const plan = buildPhasePlan(full, refs, scene.site);
@@ -488,10 +549,15 @@ export function planGuide(
 
   // Every sheet except Structures keys the recorded fence apart from its own subject.
   if (key !== 'structures') {
-    const fences = quiet ? [] : recordedFences(state);
-    for (const l of fences)
-      draw({ points: l.points.map(project), close: false, ink: inks.fence, proposed: false, muted: key !== 'base' });
-    if (fences.length) entry('Existing fence', fences.map((l) => run(l.points.map(project), true)));
+    const { runs, gates } = standing(quiet ? [] : recordedFences(state));
+    const muted = key !== 'base';
+    for (const { points } of runs) draw({ points: points.map(project), close: false, ink: inks.fence, proposed: false, muted });
+    if (runs.length) entry('Existing fence', runs.map(({ points }) => run(points.map(project), true)));
+    gatesToCheck(gates, { muted });
+    // The Site sheet already lists its placed gates. Elsewhere they come with the fence.
+    const placed = muted ? gates.filter((g) => !g.inferred) : [];
+    for (const gate of placed) drawGate(gate, { ink: inks.fence, proposed: gate.status === 'proposed', muted });
+    if (placed.length) context('gate in the fence', placed.map(gatePlace));
   }
   if (refs.boundary.length >= 3 && key !== 'sector') (quiet ? context : entry)('Property boundary');
   if (refs.driveway.length >= 2)

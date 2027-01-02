@@ -41,6 +41,12 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '2 January 2027', sha: '74d227c7c', changes: [
+    'AI maps put your exact drawing back on top of the painting, as they did in November.',
+    'Fences close all the way round. A gate is drawn standing half open.',
+    'Ponds can be round or oval: drag the handles to the real length and width.',
+    'Swales show the bank on the downhill side, with planting on that bank.',
+  ] },
   { when: '2 January 2027', sha: 'a74c8adf7', changes: [
     'Using your own photo? Switching an AI map to satellite now asks if it lines up.',
     'If the satellite picture is off, one tap takes you back to your own photo.',

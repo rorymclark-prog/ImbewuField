@@ -28,8 +28,9 @@ const i18n =
   readFileSync(new URL('../lib/i18n.tsx', import.meta.url), 'utf8') +
   readFileSync(new URL('../lib/i18n-pending.ts', import.meta.url), 'utf8');
 
-// The paid control used to be pinned to the hybrid dispatcher. The product
-// now requires a full AI page, including its type. A renamed hybrid must fail.
+// On 30 December every paid sheet moved to a page painted wholly by the AI. Fences opened, counts
+// drifted and swale planting climbed uphill. Rory asked for the November maps back: the AI paints
+// the ground and the app puts its exact marks on top. Only Satellite Overlay letters its own page.
 test('all top-down purchases review a complete page before one explicit paid action', () => {
   const ui = glossy.slice(glossy.indexOf('const visibleResultImage ='));
   assert.doesNotMatch(ui, /runLockedPolishFlow\(|generateLegacyBatch\(|fullTreatmentVisible/);
@@ -44,8 +45,17 @@ test('all top-down purchases review a complete page before one explicit paid act
   assert.equal((prepare.match(/await enqueueRenderJobCapped\(/g) ?? []).length, 1);
   assert.ok(prepare.indexOf('submit: async') > 0 && prepare.indexOf('submit: async') < prepare.indexOf('await enqueueRenderJobCapped'));
   assert.match(prepare, /await Promise.all\(writes\)/);
-  assert.match(prepare, /aiPageSpec\(/);
-  assert.doesNotMatch(prepare, /hybrid|polishAfter|protectMask/);
+  assert.match(prepare, /const ownPage = isModelChromeStyle\(pageStyle\);/);
+  assert.match(prepare, /if \(!ownPage\) \{\s*specs\.push\(await buildArtworkSheetSpec\(key, label, pageStyle, scene\)\);\s*continue;/);
+  assert.match(prepare, /outputMode: 'hybrid'/);
+  assert.match(prepare, /pushGallery\(sheet\.label \+ ' · Exact reference', exacts\[i\]/);
+  const spec = glossy.slice(glossy.indexOf('async function buildArtworkSheetSpec'), glossy.indexOf('function paintPlannedCanopyFootprints'));
+  assert.match(spec, /resultKind: 'hybrid'/);
+  assert.match(spec, /renderAuthorityFlagsForStyle\(style\)/);
+  assert.match(spec, /lockedProtectMaskOptions\(filter, style, source === 'photo'\)/);
+  assert.equal((spec.match(/artworkGuards\(/g) ?? []).length, 1);
+  assert.equal((spec.match(/\$\{guards\(/g) ?? []).length, 3);
+  assert.doesNotMatch(spec, /guideDataUrl|polishAfter/);
 });
 
 test('a resumed page goes straight to the gallery after validation with no app overpaint', () => {
