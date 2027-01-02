@@ -41,9 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '2 January 2027', sha: 'bc10cb20c', changes: [
+  { when: '2 January 2027', sha: 'a74c8adf7', changes: [
     'Using your own photo? Switching an AI map to satellite now asks if it lines up.',
     'If the satellite picture is off, one tap takes you back to your own photo.',
+    'Ask your AI assistant to place an even block of beds, or to line up crooked ones.',
   ] },
   { when: '2 January 2027', sha: 'fec66af69', changes: [
     'AI maps now get each bed as a solid green shape, so beds are harder to miss.',
