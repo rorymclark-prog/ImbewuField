@@ -14,8 +14,13 @@ interface Props {
   state: DesignCanvasState;
   choices: { no: string; label: string }[];
   details: string;
+  aloneDetails: string;
+  /** Provider of a satellite picture nobody has compared with this drawing yet. */
+  uncheckedSatellite?: string;
+  usePlainPaper(): void;
+  lineUpPicture?(): void;
   close(): void;
-  prepare(drawing: DesignCanvasState, sheets: string[]): Promise<{
+  prepare(drawing: DesignCanvasState, sheets: string[], savedAlone?: boolean): Promise<{
     pages: { image: string; exact: string; label: string }[];
     submit(): Promise<void>;
   }>;
@@ -24,19 +29,22 @@ interface Props {
 const action = { padding: '10px 14px', borderRadius: 12, border: '1px solid #708575', fontWeight: 700 };
 const name = (id: string) => ELEMENTS_BY_ID[id]?.name ?? id;
 
-export default function AiPageReview({uid, state, choices, details, close, prepare}: Props) {
+export default function AiPageReview({uid, state, choices, details, aloneDetails, uncheckedSatellite, usePlainPaper, lineUpPicture, close, prepare}: Props) {
   // The root zoom scales viewport units too. Keep both ends of a tall dialog reachable.
   const { textScale } = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
   const [versions, setVersions] = useState<VersionEntry[]>([]);
   const [base, setBase] = useState<{entry: VersionEntry; drawing: DesignCanvasState; options: Landmark[]}>();
   const [ids, setIds] = useState<string[]>([]);
+  const [alone, setAlone] = useState(false);
   const [sheets, setSheets] = useState<string[]>(choices.length === 1 ? [choices[0].no] : []);
   const [preview, setPreview] = useState<Awaited<ReturnType<Props['prepare']>>>();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const submitting = useRef(false);
   const [zoom, setZoom] = useState(false);
+  const [linedUp, setLinedUp] = useState(false);
+  const needsLook = !!uncheckedSatellite && !alone && !linedUp;
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -54,7 +62,7 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
     finally { setBusy(''); }
   }
   async function load(id: string) {
-    setBase(undefined); setIds([]);
+    setBase(undefined); setIds([]); setAlone(false);
     const entry = versions.find(v => v.id === id);
     if (!entry) return;
     const drawing = await openStudioVersion(uid, entry);
@@ -69,9 +77,9 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
       <h2 id="ai-page-heading" style={{margin:0,fontSize:21}}>{preview ? 'Check the map before paying' : 'AI-generated map'}</h2>
       <button type="button" style={{...action,flexShrink:0,whiteSpace:'nowrap'}} disabled={!!busy} onClick={close}>Close</button>
     </div>
-    <p>{details}</p>
+    <p>{alone ? aloneDetails : details}</p>
     {!preview ? <>
-      {choices.length > 1 && <fieldset disabled={!!busy}>
+      {choices.length > 1 && !alone && <fieldset disabled={!!busy}>
         <legend>Choose up to {MAX_RENDER_SHEETS_PER_JOB} sheets</legend>
         {choices.map(s => <label key={s.no} style={{display:'inline-block',padding:8}}>
           <input type="checkbox" checked={sheets.includes(s.no)} disabled={sheets.length >= MAX_RENDER_SHEETS_PER_JOB && !sheets.includes(s.no)}
@@ -80,8 +88,8 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
       </fieldset>}
       <p>First see a free preview of what the AI will work from. Nothing is charged until you press Generate.</p>
       <details style={{margin:'12px 0'}}>
-      <summary style={{cursor:'pointer',minHeight:44,paddingBlock:10,fontWeight:700}}>Add landmarks from a saved base map</summary>
-      <p>Use this when buildings, trees, gates or fences are missing from the current drawing. A photo alone does not identify which features still exist.</p>
+      <summary style={{cursor:'pointer',minHeight:44,paddingBlock:10,fontWeight:700}}>Use a saved base map</summary>
+      <p>Draw a saved map on its own, or borrow buildings, trees, gates and fences that are missing from the current drawing. A photo alone does not identify which features still exist.</p>
       <label style={{display:'block',marginTop:8}}>Saved base map
         <select style={{display:'block',width:'100%',boxSizing:'border-box',padding:10,marginTop:6}} value={base?.entry.id ?? ''} disabled={!!busy}
           onChange={e => {const id=e.target.value; void run('Checking the saved frame…',()=>load(id));}}>
@@ -89,7 +97,11 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
           {versions.map(v=><option key={v.id} value={v.id}>{v.name} · R{v.rev}</option>)}
         </select>
       </label>
-      {base && <fieldset disabled={!!busy} style={{marginTop:12}}>
+      {base && <label style={{display:'block',padding:'12px 6px',fontWeight:700}}>
+        <input type="checkbox" checked={alone} disabled={!!busy} onChange={()=>setAlone(!alone)}/> Draw this saved map on its own
+      </label>}
+      {alone && <p>Makes the Site sheet from this saved map only, on plain paper. Nothing from the current drawing goes in, and neither drawing changes.</p>}
+      {base && !alone && <fieldset disabled={!!busy} style={{marginTop:12}}>
         <legend>Existing features from R{base.entry.rev}</legend>
         <p>Only tick features still in place. Check for moved or duplicate features in the preview. Neither drawing changes.</p>
         {!base.options.length && <p>No additional existing landmarks found.</p>}
@@ -99,8 +111,9 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
         </label>)}
       </fieldset>}
       </details>
-      <button type="button" style={action} disabled={!!busy || !sheets.length} onClick={()=>void run('Drawing the reference…',async()=>{
-        setPreview(await prepare(base ? withBaseLandmarks(state,base.drawing,ids) : state,sheets));
+      <button type="button" style={action} disabled={!!busy || (!alone && !sheets.length)} onClick={()=>void run('Drawing the reference…',async()=>{
+        setPreview(await (alone && base ? prepare(base.drawing,['01'],true)
+          : prepare(base ? withBaseLandmarks(state,base.drawing,ids) : state,sheets)));
       })}>Preview exact reference · free</button>
     </> : <>
       <button type="button" style={action} disabled={!!busy} onClick={()=>setZoom(!zoom)}>{zoom?'Fit page':'Enlarge'}</button>
@@ -114,10 +127,23 @@ export default function AiPageReview({uid, state, choices, details, close, prepa
             </div>
           </figure>)}
       </section>)}
+      {uncheckedSatellite && !alone && <fieldset disabled={!!busy} style={{margin:'14px 0',padding:12,borderRadius:12,border:'2px solid #b4661a'}}>
+        <legend style={{fontWeight:700}}>Does the satellite picture line up?</legend>
+        <p style={{marginTop:0}}>The {uncheckedSatellite} picture can sit a few metres off. Press Enlarge and look at the house in the exact map. Its outline should follow the roof in the picture. If it does not, the AI may draw things in the wrong place.</p>
+        <label style={{display:'block',padding:'8px 0',fontWeight:700}}>
+          <input type="checkbox" checked={linedUp} onChange={()=>setLinedUp(!linedUp)}/> The outlines sit on the picture
+        </label>
+        <p>If they do not, move the picture first, or leave it out.</p>
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+          {lineUpPicture && <button type="button" style={action} onClick={lineUpPicture}>Move the picture</button>}
+          <button type="button" style={action} onClick={usePlainPaper}>Use plain paper instead</button>
+        </div>
+      </fieldset>}
       <p>Check the crop, placements and landmarks. The selected provider will receive each guide with a list of its features, and paint the complete page. AI can change text, counts and positions.</p>
+      {needsLook && <p style={{fontWeight:700}}>Tick “The outlines sit on the picture” above before you generate.</p>}
       <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
         <button type="button" style={action} disabled={!!busy || submitting.current} onClick={()=>{setPreview(undefined);setError('');}}>Edit selection</button>
-        <button type="button" style={{...action,background:'#17452f',color:'white'}} disabled={!!busy || submitting.current} onClick={()=>void run('Submitting…',async()=>{
+        <button type="button" style={{...action,background:'#17452f',color:'white'}} disabled={!!busy || submitting.current || needsLook} onClick={()=>void run('Submitting…',async()=>{
           submitting.current = true;
           await preview.submit();
           close();

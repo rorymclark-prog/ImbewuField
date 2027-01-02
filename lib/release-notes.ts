@@ -41,6 +41,55 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '2 January 2027', sha: '253da913b', changes: [
+    'Satellite AI maps now send your design on plain soil, not the satellite picture.',
+    'Only recorded roofs show from above. Draw any track or tree you want on the map.',
+  ] },
+  { when: '2 January 2027', sha: 'ce212a554', changes: [
+    'Base step: move the satellite picture so it sits under your drawing.',
+    'AI maps on satellite now ask you to check that the picture lines up first.',
+    'AI maps are told to paint a shade tunnel as a see-through net, never as a building.',
+  ] },
+  { when: '2 January 2027', sha: 'd568c5740', changes: [
+    'New AI maps come with the counts from your design, so you can check the picture.',
+    'The AI is now told which ground is open, and what is already built.',
+    'It is told to draw only what is in your design, not what a photo seems to show.',
+  ] },
+  { when: '2 January 2027', sha: '6ae0cd679', changes: [
+    'AI map: draw a saved base map on its own, without your current design.',
+  ] },
+  { when: '2 January 2027', sha: 'a5b4d0a52', changes: [
+    'Saved versions can now be edited: press “Edit this version”.',
+    'Those edits save into that version. Your working drawing stays as it is.',
+  ] },
+  { when: '2 January 2027', sha: 'b3b30eea7', changes: [
+    'Restore for editing now works when an unused photo is still stored behind the satellite.',
+  ] },
+  {
+    when: '2 January 2027',
+    sha: '861f8f474',
+    changes: [
+      'AI maps work again: High quality sheets were being refused before they were drawn.',
+      'Design Studio: switch the map background with one tap.',
+      'A connected assistant can move your open app and show a design over its drone photo.',
+      'A connected assistant can help you see, correct and delete your own records.',
+    ],
+  },
+  { when: '2 January 2027', sha: 'd6a163fbf', changes: [
+    'Tap once on the Studio map to switch paper, Esri, satellite or your drone photo.',
+  ] },
+  { when: '2 January 2027', sha: '2a78a3d09', changes: [
+    'Your assistant can open a garden on this screen, switch layers and zoom in.',
+    'Turn that on for each device under Assistant connections.',
+    'Ask your assistant for a map of your design over your own drone photo.',
+  ] },
+  { when: '2 January 2027', sha: 'd6a163fbf', changes: [
+    'Ask your assistant to list, correct or delete one harvest, cost or sale, or add a sale.',
+    'Ask it to rename a garden, or to bring back a saved drawing.',
+    'It can delete a garden or a photo only if you allow that and approve each one.',
+    'Gardens deleted this way stay deleted when an old phone syncs.',
+    'Reconnect your assistant to give it these new permissions.',
+  ] },
   { when: '2 January 2027', sha: 'f51666cf0', changes: [
     'Yards, paving and cleared ground have a thin dark edge, so you can find them on pale soil.',
     'Ask your assistant to correct the name of a yard, building or fence on a saved base map.',

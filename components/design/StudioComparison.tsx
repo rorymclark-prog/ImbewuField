@@ -5,9 +5,10 @@ import { ComparisonTileError, basemapAttribution, ESRI_ATTRIBUTION, MAPBOX_ATTRI
 import { buildSatelliteUrl, fetchImageAsDataUrl } from '@/lib/design-canvas';
 import { frameKey } from '@/lib/studio-photo-history';
 import type { StudioFrame } from '@/lib/studio-projection';
+import { SATELLITE_NAME, savedShift, shiftedFrame, type SatelliteShifts } from '@/lib/satellite-shift';
 
 const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
-const names = { esri: 'Esri', mapbox: 'Mapbox' };
+const names = SATELLITE_NAME;
 const esri = !!basemapAttribution();
 
 type ImageChoice = { key: string; provider: BasemapProvider; data: string; credit: string };
@@ -17,8 +18,9 @@ type ImageChoice = { key: string; provider: BasemapProvider; data: string; credi
 export function useStudioComparison(
   session: { user: { uid: string }; siteId: string } | undefined,
   frame: StudioFrame & { satDataUrl?: string | null; satAttribution?: string },
+  shifts?: SatelliteShifts,
 ) {
-  const key = session ? JSON.stringify([session.user.uid, session.siteId, frameKey(frame)]) : '';
+  const key = session ? JSON.stringify([session.user.uid, session.siteId, frameKey(frame), shifts]) : '';
   const [alternate, setAlternate] = useState<ImageChoice>();
   const [choseSource, setChoseSource] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,9 +48,10 @@ export function useStudioComparison(
     }
     setBusy(true);
     try {
-      const { centerLng, centerLat, zoom, imgW, imgH } = frame;
+      const view = shiftedFrame(frame, savedShift(shifts, provider));
+      const { centerLng, centerLat, zoom, imgW, imgH } = view;
       const data = provider === 'esri'
-        ? await fetchBasemapForFrame(frame, '', fetchImageAsDataUrl, 'comparison')
+        ? await fetchBasemapForFrame(view, '', fetchImageAsDataUrl, 'comparison')
         : await fetchImageAsDataUrl(buildSatelliteUrl(centerLng, centerLat, zoom, imgW, imgH, token));
       if (!data) throw Error();
       if (request.current === generation) setAlternate({ key, provider, data,
@@ -64,7 +67,8 @@ export function useStudioComparison(
       if (request.current === generation) setBusy(false);
     }
   };
-  return { image, active, choose, busy, error,
+  const sources: BasemapProvider[] = key ? (['esri', 'mapbox'] as const).filter(p => p === 'esri' ? esri : !!token) : [];
+  return { image, active, choose, busy, error, sources,
     fallback: esri && !choseSource && original === 'mapbox' && frame.satAttribution === MAPBOX_ATTRIBUTION,
     credit: image?.credit ?? (key && original === 'mapbox' ? MAPBOX_ATTRIBUTION : undefined) };
 }

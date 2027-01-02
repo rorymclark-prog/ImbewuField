@@ -540,7 +540,7 @@ export const runRenderJob = onDocumentCreated(
               await previous;
               try {
                 const result = await assembleReviewMap(buf,output,job.engine,guide);
-                const metadata = galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result);
+                const metadata = galleryMetadata(batch.quote,jobId,sheet.key,buf,output,result,sheet.prompt);
                 for (const [path, bytes, digest] of [
                   [galleryPath(job.uid,id), result.page, metadata.sha256],
                   [exactPath(job.uid,id), result.exact, metadata.sourceSha256],

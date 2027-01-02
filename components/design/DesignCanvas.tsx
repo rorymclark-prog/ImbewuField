@@ -9,7 +9,7 @@
 // via `onChange`. Pointer-event driven (phone-first); the clientToViewBox conversion
 // mirrors HybridRender.tsx's touch-up overlay pattern.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Camera, Check, Eye, EyeOff, CopyCheck, Move, Pencil, Ruler, Satellite, Square, Sun, Undo2, X } from 'lucide-react';
 import type { CanvasFrame, DesignBaseMode, DesignCanvasState, DetectSuggestion, GroundFeatureKind, LineShape, PlacedItem, ZoneShape } from '@/lib/design-canvas';
 import { newId, groundFillPolys, nearestPointOnRing, normaliseRotation, MIN_MAP_TEXT_SCALE, MAX_MAP_TEXT_SCALE, clampBaseOpacity, normaliseAreaFill, parseSwaleWidthM, type AreaFillStyle } from '@/lib/design-canvas';
@@ -55,6 +55,8 @@ import { frameKey } from '@/lib/studio-photo-history';
 import { useStudioComparison } from './StudioComparison';
 import { AnalysisInk, waterReferences } from './AnalysisLayers';
 import type { AnalysisView } from '@/lib/analysis-layers';
+import { liveTransform, liveViewOf } from '@/lib/live-assistant';
+import type { LiveCanvas } from '@/lib/use-live-studio';
 import SectorOverlay from './SectorOverlay';
 import SketchOverlay, { type SketchCanvasControls } from './SketchOverlay';
 
@@ -135,6 +137,8 @@ interface RefLayers {
 }
 
 export interface DesignCanvasProps {
+  /** Lets a connected assistant move this view. It can never edit through here. */
+  live?: Ref<LiveCanvas>;
   frame: CanvasFrame;
   /** Viewing a saved snapshot is not an edit step. Gestures pan rather than move features. */
   readOnly?: boolean;
@@ -171,6 +175,10 @@ export interface DesignCanvasProps {
    *  lib/design-canvas.ts) so the plan sheets paint the same aligned pixels this canvas does,
    *  whereas a half-transparent photo is a working state no delivered sheet should inherit. */
   baseAlign?: { opacity?: number } | null;
+  /** Frame pixels the satellite picture still has to slide while it is being lined up. */
+  satelliteOffset?: [number, number];
+  /** True while another provider's picture is being compared over the saved one. */
+  onComparing?: (comparing: boolean) => void;
   /** Non-null ARMS block placement: tap a corner, swing to aim, tap again to commit. The page
    *  owns the spec (the farmer's typed bed length/width/path/count) and the commit; the canvas
    *  owns only the gesture and the ghost. Arming also sets tool to a placement mode, which is
@@ -598,6 +606,8 @@ export default function DesignCanvas({
   mapTextScale: mapTextScaleRaw = 1,
   areaFill: areaFillRaw,
   baseAlign = null,
+  satelliteOffset,
+  onComparing,
   bedBlock = null,
   onPlaceBedBlock,
   onToggleSiteReferences,
@@ -630,6 +640,7 @@ export default function DesignCanvas({
   cleanupPreview,
   onConfirmCleanup,
   onCancelCleanup,
+  live,
 }: DesignCanvasProps) {
   const { t } = useLanguage();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -639,10 +650,16 @@ export default function DesignCanvas({
   const history = !rivierView && !onPaper && !baseAlign && historySession?.siteId === state.siteId
     ? historySession : undefined;
   // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
-  const comparison = useStudioComparison(history?.reader ? undefined : history, frame);
-  const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : comparison.image?.data ?? frame.satDataUrl;
-  const underlayDataUrl = rivierView ? null : frame.underlayDataUrl ?? null;
-  const imageryAttribution = rivierView?.image?.credit ?? comparison.credit
+  const comparison = useStudioComparison(history?.reader ? undefined : history, frame, state.satelliteShift);
+  const comparing = !!comparison.image;
+  useEffect(() => { onComparing?.(comparing); }, [comparing, onComparing]);
+  const [slideX, slideY] = (!rivierView && !comparing && satelliteOffset) || [0, 0];
+  // The Background switch hides imagery on this screen only; the saved base and exports keep theirs.
+  const [paperChosen, setPaperChosen] = useState(false);
+  const paperView = !!history && paperChosen;
+  const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : paperView ? null : comparison.image?.data ?? frame.satDataUrl;
+  const underlayDataUrl = rivierView || paperView ? null : frame.underlayDataUrl ?? null;
+  const imageryAttribution = paperView ? undefined : rivierView?.image?.credit ?? comparison.credit
     ?? (underlayDataUrl ? frame.underlayAttribution : satDataUrl ? frame.satAttribution : undefined);
   // The sheet renderer has the established paper convention for buildings. A map-sourced house
   // can exist only in refLayers (before it is adopted as a Studio zone), so ask the shared
@@ -957,6 +974,23 @@ export default function DesignCanvas({
   function runAutoFit() {
     setView(computeAutoFit());
   }
+
+  useImperativeHandle(live, () => ({
+    fit: runAutoFit,
+    show: (points, zoom) => {
+      const now = viewRef.current;
+      const { x, y } = liveViewOf(now, imgW, imgH);
+      setView(liveTransform(points ?? [[x, y]], imgW, imgH, points ? zoom : zoom ?? now.k));
+    },
+    view: () => liveViewOf(viewRef.current, imgW, imgH),
+    // A half-drawn shape, an armed measurement or a finger on the map all belong to the grower.
+    drafting: () => draftPoints.length > 0 || !!blockAnchor || measurePts.length > 0 || activePointers.current.size > 0,
+    picture: async () => {
+      if (!svgRef.current) throw Error('No canvas.');
+      const { svgPicture } = await import('@/lib/svg-picture');
+      return svgPicture(svgRef.current, imgW, imgH, imageryAttribution);
+    },
+  }));
 
   function zoomAbout(vx: number, vy: number, factor: number) {
     setView((prev) => {
@@ -2454,7 +2488,7 @@ export default function DesignCanvas({
             background: '#ffedb9', borderRadius: 22, color: '#183622', fontWeight: 700, fontSize: 14 }}>
           {view.k > 2 ? 'All fields' : 'Zoom to beds'}
         </button>}
-      {imageryAttribution && <small lang="en" style={{ position: 'absolute', zIndex: 1, left: 8, bottom: 8,
+      {imageryAttribution && <small lang="en" style={{ position: 'absolute', zIndex: 1, left: 8, bottom: 'calc(var(--map-bottom-inset, 0px) + 8px)',
         background: '#142418df', color: 'white', padding: '2px 6px', borderRadius: 4, fontSize: 11, pointerEvents: 'none' }}>
         {imageryAttribution}
       </small>}
@@ -2466,7 +2500,9 @@ export default function DesignCanvas({
         preserveAspectRatio="xMidYMid meet"
         // The letterbox belongs to the canvas as much as the drawn frame does. Keeping it dark
         // on the blank base made the paper-preview read like a black map with a white strip.
-        style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', background: onPaper ? '#FFFEFA' : rivierView ? '#243b2c' : '#0B120B' }}
+        // On a phone the tools lie over the bottom of this box. Ending the map where they start keeps
+        // the whole site in view. The floor stops it vanishing when the tools are pulled right up.
+        style={{ display: 'block', width: '100%', height: 'max(calc(100% - var(--map-bottom-inset, 0px)), min(100%, 220px))', touchAction: 'none', background: onPaper ? '#FFFEFA' : rivierView ? '#243b2c' : '#0B120B' }}
         onPointerDown={handleBackgroundPointerDown}
         onPointerMove={(e) => {
           handleBackgroundPointerMove(e);
@@ -2526,8 +2562,8 @@ export default function DesignCanvas({
         {satDataUrl ? (
           <image
             href={satDataUrl}
-            x={rivierView?.wide ? -imgW / 2 : 0}
-            y={rivierView?.wide ? -imgH / 2 : 0}
+            x={rivierView?.wide ? -imgW / 2 : slideX}
+            y={rivierView?.wide ? -imgH / 2 : slideY}
             width={rivierView?.wide ? 2 * imgW : imgW}
             height={rivierView?.wide ? 2 * imgH : imgH}
             opacity={baseOpacity}
@@ -4552,6 +4588,7 @@ export default function DesignCanvas({
       {history && <PhotoHistory {...history} frame={frame} layer={historyLayer} comparison={comparison}
         iconTop={(onToggleAdditive && tool === 'select' ? 156 : 108) + 48}
         savedBase={basePhoto}
+        ground={{paper: paperChosen, setPaper: setPaperChosen}}
         key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame),
           history.registrationFrame ? frameKey(history.registrationFrame) : null])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds

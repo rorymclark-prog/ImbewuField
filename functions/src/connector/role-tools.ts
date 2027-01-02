@@ -13,7 +13,10 @@ export type ConnectorRole = 'farmer' | 'student' | 'mentor' | 'ngo' | 'funder' |
 
 // A person's own gardens and own books. Extension officers and organisation staff
 // keep these because the app gives them the same garden pages (lib/role-navigation.ts).
-const OWN = [...GARDEN_SCOPES, 'field:harvest', 'field:records', 'field:costs', 'field:learning'];
+const OWN = [...GARDEN_SCOPES, 'field:harvest', 'field:records', 'field:costs', 'field:learning',
+  // Reading, correcting and deleting one's own records or gardens. Each is ticked by
+  // itself, so neither may join a bundle below.
+  'field:ledger', 'field:remove'];
 type RolePolicy = { label: string; scopes: string[]; bundle: string[]; summary: string };
 
 const POLICY: Record<ConnectorRole, RolePolicy> = {
@@ -27,9 +30,9 @@ const POLICY: Record<ConnectorRole, RolePolicy> = {
   },
   mentor: {
     label: 'Extension officer',
-    scopes: [...OWN, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visits'],
-    bundle: [...GARDEN_SCOPES, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visits'],
-    summary: 'Record visits and read totals for the people assigned to me.',
+    scopes: [...OWN, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visit-list', 'field:visit-edit', 'field:visits'],
+    bundle: [...GARDEN_SCOPES, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visit-list', 'field:visit-edit', 'field:visits'],
+    summary: 'Record visits, review and correct my own visits, close their follow-up actions, and read totals for the people assigned to me.',
   },
   ngo: {
     label: 'Organisation',

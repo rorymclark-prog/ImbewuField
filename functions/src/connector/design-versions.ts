@@ -9,7 +9,7 @@ import type { ConnectorStorage, Context } from './storage';
 
 // A Studio link opens a preview. An assistant can still work from that snapshot
 // without asking the owner to swap the drawing used by the crop planner.
-export const copyAdvice = 'Keep the working drawing and crop plan unchanged. Use get_design with versionId, then preview a new named copy. Studio Restore replaces the working drawing. Never use it as a workaround.';
+export const copyAdvice = 'Keep the working drawing and crop plan unchanged. Use get_design with versionId, then preview a new named copy. Studio Restore replaces the working drawing, and so does restore_design_version. Use either only when the owner asks for that version back, never as a workaround.';
 
 export function nextCopyEdit(versionId: string, revision: string, allowed: boolean) {
   if (!allowed) return { available: false, guidance: 'This connection cannot edit designs. Review the saved version without restoring it.' };

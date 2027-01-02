@@ -18,7 +18,11 @@ const sourcePath = `assistant/originals/${uid}/${assetId}`;
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const snapshot = (value) => ({ data: () => value, exists: value !== undefined });
 
-async function fixture() {
+const studioPath = `photos/design-base/${uid}/1700000000000-garden.jpg`;
+const studioUrl = (path = studioPath, bucket = 'fixture-bucket') =>
+  `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=fixture`;
+
+async function fixture(customBase, studioBytes) {
   const context = {
     grantId: 'map-fixture-grant',
     grant: { uid, scopes: ['field:read'], siteIds: [siteId, otherSiteId] },
@@ -58,6 +62,7 @@ async function fixture() {
       },
     ],
     items: [{ id: 'tank', defId: 'jojo_1000', x: 0.28, y: 0.34, status: 'existing' }],
+    ...(customBase ? { customBase } : {}),
   };
   const json = JSON.stringify({ [siteId]: state });
   const photo = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#ad516c' } })
@@ -131,7 +136,9 @@ async function fixture() {
     },
     bucket() {
       return {
+        name: 'fixture-bucket',
         file(path) {
+          if (studioBytes && path === studioPath) return { download: async () => { accesses.downloads++; return [studioBytes]; } };
           assert.equal(path, sourcePath);
           return {
             download: async () => {
@@ -363,4 +370,78 @@ test('a tampered transform cannot distort the photo even if its stored fingerpri
   data.registration.matrix[2] = 1;
   await assert.rejects(exportMap({ registrationId }), { status: 409 });
   assert.equal(accesses.downloads, 0);
+});
+
+// Four flat colours, so a pixel in the finished map shows which part of the photo landed there.
+async function quarters() {
+  const part = (background, left, top) => ({ left, top, input: { create: { width: 300, height: 200, channels: 3, background } } });
+  return sharp({ create: { width: 600, height: 400, channels: 3, background: '#ffffff' } })
+    .composite([part('#d02020', 0, 0), part('#20a040', 300, 0), part('#2040d0', 0, 200), part('#d0b020', 300, 200)]).jpeg().toBuffer();
+}
+async function colourCounts(preview) {
+  const { data, info } = await sharp(await jpegBytes(preview)).raw().toBuffer({ resolveWithObject: true });
+  const counts = { red: 0, green: 0, blue: 0, yellow: 0 };
+  for (let i = 0; i < data.length; i += info.channels) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    if (r > 190 && g < 110 && b < 110) counts.red++;
+    else if (r < 110 && g > 150 && b < 130) counts.green++;
+    else if (r < 110 && g < 130 && b > 190) counts.blue++;
+    else if (r > 190 && g > 170 && b < 110) counts.yellow++;
+  }
+  return counts;
+}
+
+test('the drone photo saved in Studio appears under the drawing without the app open', async () => {
+  const { exportMap, accesses } = await fixture({ url: studioUrl(), mPerPx: 0.25 }, await quarters());
+  const result = await exportMap({ background: 'photo' });
+  const counts = await colourCounts(result);
+  for (const [colour, n] of Object.entries(counts)) assert.ok(n > 20_000, `${colour} ${n}`);
+  assert.equal(result.details.background, 'studio-photo');
+  assert.equal(result.details.count, 3);
+  assert.equal(accesses.downloads, 1);
+  assert.equal((await exportMap()).details.background, 'drawing');
+  assert.equal(accesses.downloads, 1, 'a plain map must not read the photo');
+});
+
+test('a Studio photo wider than the garden never shrinks the drawing', async () => {
+  const { exportMap } = await fixture({ url: studioUrl(), mPerPx: 0.25, scale: 3 }, await quarters());
+  const photo = Object.values(await colourCounts(await exportMap({ background: 'photo' }))).reduce((sum, n) => sum + n, 0);
+  // The map window holds 772 800 pixels. Fitting the whole photo instead would fill under 520 000.
+  assert.ok(photo > 650_000, `photo pixels ${photo}`);
+});
+
+test('the connector places a Studio photo exactly where the app bakes it', () => {
+  const { studioPhotoMatrix } = require('./lib/functions/src/connector/studio-photo.js');
+  const { resolveBaseAlign } = require('./lib/lib/base-photo-align.js');
+  const frame = { imgW: 600, imgH: 400 }, base = { dx: 0.1, dy: -0.05, rotationDeg: 5, scale: 1.1 };
+  const [a, b, c, d, e, f] = studioPhotoMatrix(base, frame);
+  const { tx, ty, rad, cx, cy, scale } = resolveBaseAlign(base, frame.imgW, frame.imgH);
+  for (const [x, y] of [[0, 0], [600, 0], [120, 333]]) {
+    // translate(c + t) · rotate · scale · translate(-c), as bakeBaseAlignment does it.
+    const u = (x - cx) * scale, v = (y - cy) * scale;
+    const want = [cx + tx + u * Math.cos(rad) - v * Math.sin(rad), cy + ty + u * Math.sin(rad) + v * Math.cos(rad)];
+    assert.ok(Math.hypot(a * x + c * y + e - want[0], b * x + d * y + f - want[1]) < 1e-9);
+  }
+});
+
+for (const [label, url] of [
+  ["another account's photo", studioUrl('photos/design-base/someone-else/1700000000000-garden.jpg')],
+  ['a path that climbs out of the folder', studioUrl(`photos/design-base/${uid}/../someone-else/a.jpg`)],
+  ['another bucket', studioUrl(studioPath, 'other-bucket')],
+  ['an outside address', 'https://example.test/photo.jpg'],
+  ['an internal address', 'http://169.254.169.254/latest/meta-data'],
+]) test(`${label} is never read as the Studio photo`, async () => {
+  const { exportMap, accesses } = await fixture({ url, mPerPx: 0.25 }, await quarters());
+  await assert.rejects(exportMap({ background: 'photo' }), { status: 409 });
+  assert.equal(accesses.downloads, 0);
+});
+
+test('a photo background says plainly when it cannot be used', async () => {
+  const none = await fixture();
+  await assert.rejects(none.exportMap({ background: 'photo' }), /no drone photo/);
+  await assert.rejects(none.exportMap({ format: 'svg', sheet: undefined, background: 'photo' }), /format map/);
+  const saved = await fixture({ url: studioUrl(), mPerPx: 0.25 }, Buffer.from('not an image'));
+  await assert.rejects(saved.exportMap({ background: 'photo', registrationId }), /not both/);
+  await assert.rejects(saved.exportMap({ background: 'photo', sheet: 'sector' }), /drawing only/);
+  await assert.rejects(saved.exportMap({ background: 'photo' }), /could not be read/);
 });

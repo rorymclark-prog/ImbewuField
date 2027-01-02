@@ -75,7 +75,7 @@ for (const action of ['handleChange', 'handleUndo', 'handleRedo']) {
       },
       setEditError: (value: string | null) => { message = value; },
       setSaveError: () => { writes.push('storage error'); }, setSaved: () => { writes.push('save status'); },
-      persistCanvasState: () => { writes.push('persist'); }, undoStack, redoStack, MAX_UNDO: 40,
+      persistEdit: () => { writes.push('persist'); }, undoStack, redoStack, MAX_UNDO: 40,
     };
     const callback = new Function('scope', `with(scope) { ${js}; return ${action}; }`)(scope);
     callback((prev: unknown) => prev);

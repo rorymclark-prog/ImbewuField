@@ -50,9 +50,9 @@ function ordered(value: unknown): unknown {
 
 /** The device hashes the synced canvas state, including the selected/calibrated base. */
 export function studioMapGeometryHash(state: Entry): string {
-  const { frame, items, lines, zones, baseMode, customBase, useCustomBase, scaleFactor, blankMPerPx } = state;
+  const { frame, items, lines, zones, baseMode, customBase, useCustomBase, scaleFactor, blankMPerPx, satelliteShift } = state;
   return hash(JSON.stringify(ordered([frame, items, lines, zones, {
-    baseMode, customBase, useCustomBase, scaleFactor, blankMPerPx,
+    baseMode, customBase, useCustomBase, scaleFactor, blankMPerPx, satelliteShift,
   }])));
 }
 

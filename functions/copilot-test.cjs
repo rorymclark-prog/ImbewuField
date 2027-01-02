@@ -88,8 +88,12 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   assert.equal(attachment.annotations.openWorldHint,true);
   const writers = {
     // Saving a test result persists a private record even when the tested action only reads a map.
-    'field:write':['update_site_notes','update_feature','import_chat_file','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes','log_workflow_test'],
+    'field:write':['update_site','update_site_notes','update_feature','import_chat_file','prepare_upload','finish_upload','prepare_photo_registration','upload_original_bytes','log_workflow_test'],
     'field:create':['create_site'], 'field:costs':['record_expense'], 'field:harvest':['record_harvest'],
+    // Reading single records and changing them is one decision, apart from the
+    // older permissions, so nobody who allowed new costs has allowed deletion.
+    'field:ledger':['update_record','delete_record','record_sale'],
+    'field:remove':['delete_site','delete_attachment'],
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
     // Both create expiring review requests. Neither is a read, even though no drawing changes.
@@ -98,15 +102,23 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // though saving a version leaves the working drawing untouched.
     // A quote persists a receipt. Submitting it can spend against the owner's
     // separate approval. Neither may be available with a read-only grant.
-    'field:design':['preview_map_batch','submit_map_batch','save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','rename_design_features','delete_design_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    'field:design':['preview_map_batch','submit_map_batch','save_design_version','restore_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','set_satellite_alignment','reshape_proposed_features','rename_design_features','delete_design_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
+    // Listing visits must never authorise changing one.
+    'field:visit-edit':['update_field_visit'],
     'field:survey':['save_survey_draft','submit_site_survey','discard_survey_draft'],
+    // Moving the owner's open screen changes no record with read access, but it is
+    // not a silent read either. The saved background switch is refused separately.
+    'field:read':['control_live_app'],
   };
+  assert.equal(list.find(action=>action.name==='control_live_app').annotations.destructiveHint,false);
   for(const name of ['find_visit_participant','prepare_field_visit']) {
     assert.deepEqual(list.find(action=>action.name===name)._meta.securitySchemes[0].scopes,['field:visit-write']);
   }
+  for(const [name,scope] of [['list_field_visits','field:visit-list'],['prepare_visit_update','field:visit-edit']])
+    assert.deepEqual(list.find(action=>action.name===name)._meta.securitySchemes[0].scopes,[scope]);
   assert.deepEqual(list.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name).sort(),Object.values(writers).flat().sort());
   for(const tool of list) {
     assert(!tool._meta.securitySchemes.some(x=>x.scopes.includes('field:operator')));

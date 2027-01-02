@@ -1,3 +1,4 @@
+import { savedShift, shiftedFrame } from '../lib/satellite-shift.ts';
 import { exactSheetLineLegendGroups } from '../lib/glossy-filters.ts';
 import { tracedLineLabelMidpoint } from '../lib/leader-labels.ts';
 import { basinSurface, swaleBankSide } from '@/lib/earthworks-relief';
@@ -572,7 +573,7 @@ test('plain-paper recovery uses the frozen aerial roof and excludes proposed hou
     boundaryPresentationContext:async(s:any,f:any,r:any)=>{
       calls.push(['presentation',s,f,r]);return {state:s,frame:{...f,imgW:400,imgH:200},refLayers:r};},
     buildHouseOverlay:async(...args:unknown[])=>{calls.push(['roof',...args]);return 'roof-pixels';},
-    basemapAttribution:()=> 'Imagery: licensed provider',
+    basemapAttribution:()=> 'Imagery: licensed provider',savedShift,shiftedFrame,
   });
   assert.deepEqual(await build(snapshot),{overlay:'roof-pixels',credit:'Roof reference from satellite imagery. Imagery: licensed provider'});
   assert.equal(calls.find(c=>c[0]==='fetch')![1],snapshot.frame,'use the immutable job frame, never the open design');
@@ -582,6 +583,13 @@ test('plain-paper recovery uses the frozen aerial roof and excludes proposed hou
   assert.deepEqual((roof[2] as any).zones,[],'proposed roofs cannot be replaced by old ground in satellite imagery');
   assert.deepEqual(roof.slice(4),[1200,600,'source'],'preserve real roof detail, without the charcoal veil');
   assert.equal(JSON.stringify(snapshot),frozen);
+  calls.length=0;
+  const lined={...saved,satelliteShift:{esri:{eastM:4,northM:0,checkedAt:'2027-01-02T10:00:00.000Z'}}};
+  const placed={...snapshot.frame,centerLng:31.95,centerLat:-27.66,zoom:18};
+  await build({...snapshot,frame:placed,state:lined});
+  const view=calls.find(c=>c[0]==='fetch')![1] as any;
+  assert.ok(view.centerLng<placed.centerLng,'the roof is cut from the picture as it was lined up');
+  assert.equal((calls.find(c=>c[0]==='url')!)[1],placed.centerLng,'a provider nobody lined up is left alone');
   calls.length=0;
   assert.equal(await build({...snapshot,frame:{...snapshot.frame,satDataUrl:'original-photo'}}),undefined);
   assert.deepEqual(calls,[],'an existing photo path keeps its original source contract');

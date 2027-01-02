@@ -20,6 +20,7 @@ import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/l
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 import { analysisView, type AnalysisView } from '@/lib/analysis-layers';
 import { useSearchParams } from 'next/navigation';
+import { useLiveStudio, type LiveCanvas } from '@/lib/use-live-studio';
 import type { Position } from 'geojson';
 import MapNotes from '@/components/design/MapNotes';
 import type { SketchCanvasControls } from '@/components/design/SketchOverlay';
@@ -43,6 +44,7 @@ import {
   type DesignLayer,
 } from '@/lib/design-studio';
 import { readLocalFarmShapes, MAP_STATE_EVENT } from '@/lib/map-sync';
+import { createVersionSaver, versionEditUrl, type VersionSaver, type VersionSaveStatus } from '@/lib/studio-version-edit';
 import { pickWinner, pushDesignCanvas, reconcileDesignCanvas, subscribeDesignCanvasLive } from '@/lib/design-canvas-sync';
 import { useAuth } from '@/lib/auth';
 import { registeredBaseId } from '@/lib/assistant-registration';
@@ -52,6 +54,8 @@ import { monthlyTemperatureStatus } from '@/lib/climate-temperature';
 import { withLocalRainfallSeason } from '@/lib/rainfall-season';
 import {
   computeCanvasFrame,
+  savedFrameSource,
+  buildSatelliteUrl,
   contentCountOf,
   fetchImageAsDataUrl,
   loadCanvasState,
@@ -142,7 +146,8 @@ import { loadSiteElements, type SiteElementType } from '@/lib/site-elements';
 import type { LineShape } from '@/lib/design-canvas';
 import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
-import { ESRI_PROVIDER, fetchStudioBasemap, satelliteProvider } from '@/lib/basemap-imagery';
+import { ESRI_PROVIDER, fetchStudioBasemap, providerOfCredit, satelliteProvider } from '@/lib/basemap-imagery';
+import { NO_SHIFT, SATELLITE_NAME, SATELLITE_SHIFT_STEP_M, clampShift, describeShift, savedShift, shiftChecked, shiftPixels, shiftedFrame, type SatelliteShifts } from '@/lib/satellite-shift';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
 import { datedBaseMap } from '@/lib/design-versions';
 import { historicalBaseView } from '@/lib/design-canvas';
@@ -658,6 +663,21 @@ function DesignStudioInner() {
   const versionsButton = useRef<HTMLButtonElement>(null);
   const [fullVersion, setFullVersion] = useState<{entry: import('@/lib/design-versions').VersionEntry; plan: DesignCanvasState; owner: string} | null>(null);
   const versionLink = params.get('versionId');
+  // Editing a saved version is fixed for the life of this page. The drawing in
+  // memory must never be able to move between a version and the working drawing.
+  const [editVersion] = useState(() => {
+    const id = params.get('editVersion');
+    return id ? { id, place: params.get('lat') + ',' + params.get('lon') } : null;
+  });
+  const versionSaver = useRef<VersionSaver | null>(null);
+  const [versionOpened, setVersionOpened] = useState<{ name: string } | null>(null);
+  const [versionProblem, setVersionProblem] = useState<string | null>(null);
+  const [versionStatus, setVersionStatus] = useState<VersionSaveStatus>({ kind: 'saved' });
+  const editParam = params.get('editVersion');
+  const editPlace = params.get('lat') + ',' + params.get('lon');
+  useEffect(() => {
+    if ((editVersion?.id ?? null) !== editParam || (editVersion && editVersion.place !== editPlace)) window.location.reload();
+  }, [editVersion, editParam, editPlace]);
   useEffect(() => {
     // Native history updates can arrive in a different render from the local
     // viewer state. Never reopen the previous link during that transition.
@@ -741,6 +761,11 @@ function DesignStudioInner() {
   // resolves — the bake is the peak allocation and it only starts after both downloads land.
   const [baseHeavyDone, setBaseHeavyDone] = useState(false);
   const [satelliteFailed, setSatelliteFailed] = useState(false);
+  // Where the satellite pixels now on screen were fetched, and where a held arrow wants them.
+  const [paintedShift, setPaintedShift] = useState<{ eastM: number; northM: number }>(NO_SHIFT);
+  const [holdShift, setHoldShift] = useState<{ eastM: number; northM: number } | null>(null);
+  const holdShiftRef = useRef<{ eastM: number; northM: number } | null>(null);
+  const [comparingSatellite, setComparingSatellite] = useState(false);
   const [imageRetry, setImageRetry] = useState(0);
   useEffect(() => {
     // THE PAGE SURVIVED. The streak is retired — which is also what lets safe mode switch itself
@@ -1475,21 +1500,63 @@ function DesignStudioInner() {
 
   // Auth and cloud reconciliation can restart the view while the same frame's
   // pixels are still downloading. Give all those readers the same request.
-  const pendingSatellite = useRef(new Map<string, ReturnType<typeof fetchStudioBasemap>>());
-  const readSatellite = useCallback((target: DesignCanvasState['frame'], mapboxUrl: string) => {
-    const key = JSON.stringify([target.centerLng, target.centerLat, target.zoom, target.imgW, target.imgH, mapboxUrl]);
+  // Every satellite picture arrives already moved by the shift saved for the provider that painted
+  // it, so the canvas, the sheets and the AI guides all read the same lined-up pixels.
+  type SatellitePicture = Awaited<ReturnType<typeof fetchStudioBasemap>> & { painted: { eastM: number; northM: number } };
+  const pendingSatellite = useRef(new Map<string, Promise<SatellitePicture>>());
+  const readSatellite = useCallback((target: DesignCanvasState['frame'], mapboxUrl: string, shifts: SatelliteShifts | undefined) => {
+    const esri = savedShift(shifts, 'esri'), mapbox = savedShift(shifts, 'mapbox');
+    const view = shiftedFrame(target, esri), other = shiftedFrame(target, mapbox);
+    const otherUrl = mapboxUrl && other !== target
+      ? buildSatelliteUrl(other.centerLng, other.centerLat, other.zoom, other.imgW, other.imgH, process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '')
+      : mapboxUrl;
+    const key = JSON.stringify([view.centerLng, view.centerLat, view.zoom, view.imgW, view.imgH, otherUrl]);
     const pending = pendingSatellite.current.get(key);
     if (pending) return pending;
-    const load = fetchStudioBasemap(target, mapboxUrl, fetchImageAsDataUrl);
+    const load = fetchStudioBasemap(view, otherUrl, fetchImageAsDataUrl).then((picture) => ({ ...picture,
+      painted: savedShift(shifts, providerOfCredit(picture.attribution)) ?? NO_SHIFT }));
     pendingSatellite.current.set(key, load);
     const settle = () => { if (pendingSatellite.current.get(key) === load) pendingSatellite.current.delete(key); };
     void load.then(settle, settle);
     return load;
   }, []);
 
+  useEffect(() => {
+    if (!editVersion || authLoading || !hasSite || versionSaver.current) return;
+    const uid = user?.uid;
+    if (!uid) { setVersionProblem('Sign in to edit this saved version.'); return; }
+    let live = true;
+    setVersionProblem(null);
+    void (async () => {
+      const { listStudioVersions, openStudioVersion, updateStudioVersion } = await import('@/lib/studio-version-store');
+      const entry = (await listStudioVersions(uid, siteId)).find(row => row.id === editVersion.id);
+      if (!entry) throw new Error('This saved version is not available for this garden.');
+      const plan = await openStudioVersion(uid, entry);
+      if (!live) return;
+      const saver = createVersionSaver(entry, plan, (held, state) => updateStudioVersion(uid, held, state));
+      saver.listen(setVersionStatus);
+      versionSaver.current = saver;
+      setVersionOpened({ name: entry.name });
+    })().catch(e => { if (live) setVersionProblem(e instanceof Error ? e.message : 'Could not open this version.'); });
+    return () => { live = false; };
+  }, [editVersion, authLoading, user?.uid, hasSite, siteId]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (versionSaver.current?.pending()) event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+  // The one place an edit is stored. A version session never reaches the working drawing.
+  const persistEdit = useCallback((state: DesignCanvasState): DesignCanvasState | null => {
+    if (!editVersion) return persistCanvasState(state);
+    return versionSaver.current?.save(state) ?? null;
+  }, [editVersion]);
+
   // Load traced layers + build the canvas frame.
   useEffect(() => {
     if (!hasSite) return;
+    const saver = versionSaver.current;
+    if (editVersion && !saver) return;
+    const readCanvas = () => saver ? saver.state() : loadCanvasState(siteId);
 
     // Tracks the frame centre/zoom the satellite was last fetched for, so a refresh only
     // clears/refetches the (large, flicker-prone) satellite image when the frame actually
@@ -1504,6 +1571,10 @@ function DesignStudioInner() {
       // re-deriving refLayers/frame and possibly refetching the satellite) is pure
       // self-inflicted flicker.
       if (evt?.type === DESIGN_CANVAS_CHANGED_EVENT && selfSaveInProgress) return;
+
+      // Deleted from an assistant while this page was open. The copy still in memory must go too,
+      // or the next tap would save the deleted drawing back as a new edit.
+      const gardenRemoved = (evt as CustomEvent<{ removedSiteId?: string }> | undefined)?.detail?.removedSiteId === siteId;
 
       const practiceBlankBase = getSampleWorkspace() === 'rivier-uitsig';
       const saved0 = loadDesignStudioState(siteId);
@@ -1539,7 +1610,9 @@ function DesignStudioInner() {
         merged.layers.find((l) => l.layerType === 'access' && l.approved) ??
         merged.layers.find((l) => l.layerType === 'access');
 
-      const { frame: frameNoImg, url, project } = computeCanvasFrame(merged.layers, lat, lon);
+      const { frame: frameNoImg, url, project } = saver
+        ? savedFrameSource(saver.state().frame)
+        : computeCanvasFrame(merged.layers, lat, lon);
 
       const boundaryRing = ringFromGeometry(boundaryLayer?.geometry).map((c) => project(c));
       const houseRing = ringFromGeometry(houseLayer?.geometry).map((c) => project(c));
@@ -1606,7 +1679,7 @@ function DesignStudioInner() {
       // tab/device's refresh) shows the farmer's own photo immediately instead of flashing the
       // satellite tile in first. A farmer who never uploads a photo gets undefined/null here and
       // every branch below behaves exactly as it did before this feature existed.
-      const savedForBase = loadCanvasState(siteId);
+      const savedForBase = readCanvas();
       const savedBaseMode = practiceBlankBase ? 'blank' : designBaseMode(savedForBase);
       const customBase = savedBaseMode === 'photo' ? (savedForBase?.customBase ?? null) : null;
       // The farmer's own scale correction rides on top of whichever base is in play, so it must be
@@ -1667,10 +1740,10 @@ function DesignStudioInner() {
       const loadUnderlay = (targetFrame: typeof frameNoImg) => {
         if (!customBase) return;
         const request = baseRequestRef.current;
-        const key = `${targetFrame.centerLng},${targetFrame.centerLat},${targetFrame.zoom}`;
+        const key = `${targetFrame.centerLng},${targetFrame.centerLat},${targetFrame.zoom},${JSON.stringify(savedForBase?.satelliteShift)}`;
         if (loadedUnderlayKeyRef.current === key) return;
         noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite backdrop');
-        readSatellite(targetFrame, url)
+        readSatellite(targetFrame, url, savedForBase?.satelliteShift)
           .then(({ dataUrl, attribution }) => {
             if (request !== baseRequestRef.current) return;
             loadedUnderlayKeyRef.current = key;
@@ -1756,9 +1829,11 @@ function DesignStudioInner() {
         } else {
           setFrame(withScale({ ...frameNoImg, satDataUrl: null }));
           noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite image');
-          readSatellite(frameNoImg, url)
-            .then(({ dataUrl, attribution }) => {
-              if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl, satAttribution: attribution }));
+          readSatellite(frameNoImg, url, savedForBase?.satelliteShift)
+            .then(({ dataUrl, attribution, painted }) => {
+              if (baseRequestRef.current !== generation) return;
+              setPaintedShift(painted);
+              setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl, satAttribution: attribution }));
             })
             .catch(() => { if (baseRequestRef.current === generation) setSatelliteFailed(true); })
             .finally(() => { if (baseRequestRef.current === generation) setBaseHeavyDone(true); });
@@ -1799,13 +1874,13 @@ function DesignStudioInner() {
       // real edit persists it (handleChange counts rev forward from the migrated state). A
       // migration is re-derived from the saved geometry on the next load anyway.
       const persistMigration = (s: DesignCanvasState): DesignCanvasState => {
-        if (contentCountOf(s) === 0 || !cloudSettled.current) return s;
+        if (editVersion || contentCountOf(s) === 0 || !cloudSettled.current) return s;
         return persistCanvasState(s) ?? s;
       };
 
       // Canvas state: load existing, or seed fresh from traced site elements on first visit.
       setCanvasState((prev) => {
-        const existing = loadCanvasState(siteId);
+        const existing = readCanvas();
         if (existing) {
           reconcileCanvasHistory(prev, existing, undoStack.current, redoStack.current);
           const base = practiceBase(existing);
@@ -1823,7 +1898,7 @@ function DesignStudioInner() {
           if (migrated !== base) return persistMigration(migrated);
           return migrated;
         }
-        if (prev && prev.siteId === siteId) {
+        if (prev && prev.siteId === siteId && !gardenRemoved) {
           const base = practiceBase(prev);
           const migratedPrev = migrateStateToFrame(base, frameNoImg, project);
           const resolved = resolveBaseLayers(migratedPrev, mapRefLayers);
@@ -1865,7 +1940,7 @@ function DesignStudioInner() {
       window.removeEventListener(DESIGN_CANVAS_CHANGED_EVENT, refresh);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasSite, lat, lon, siteId, readBackground, readSatellite, imageRetry]);
+  }, [hasSite, lat, lon, siteId, readBackground, readSatellite, imageRetry, versionOpened]);
 
   // Cloud sync for this site's canvas state — a SEPARATE effect (own deps, own lifecycle)
   // from the frame/refresh effect above, so a sync hiccup can never affect satellite fitting
@@ -1887,6 +1962,12 @@ function DesignStudioInner() {
       // Without this the gate would stay shut forever and local-only farmers would silently stop
       // getting their frame migrations saved.
       cloudSettled.current = true;
+      return;
+    }
+    // A saved version neither receives nor sends working-drawing sync.
+    if (editVersion) {
+      cloudSettled.current = true;
+      setReviewReady({uid, siteId});
       return;
     }
     cloudSettled.current = false;
@@ -1938,7 +2019,7 @@ function DesignStudioInner() {
       cancelled = true;
       unsubscribe();
     };
-  }, [authLoading, user?.uid, hasSite, siteId]);
+  }, [authLoading, user?.uid, hasSite, siteId, editVersion]);
 
   // Persist canvas state on change (with undo history), and re-run the advisor.
   const handleChange = useCallback(
@@ -1976,7 +2057,7 @@ function DesignStudioInner() {
         let stamped: DesignCanvasState | null;
         try {
           assertFieldBlockAllocationsCurrent(allocations);
-          stamped = persistCanvasState(next);
+          stamped = persistEdit(next);
         } catch (e) { setEditError((e as Error).message); rejected?.((e as Error).message); return prev; }
         undoStack.current = [...undoStack.current, prev].slice(-MAX_UNDO);
         redoStack.current = [];
@@ -1991,7 +2072,7 @@ function DesignStudioInner() {
         return result;
       });
     },
-    [t, fieldEditActor],
+    [t, fieldEditActor, persistEdit],
   );
 
   // "Import your own photo" (Base step) — apply the farmer's calibrated photo as the base image
@@ -2198,6 +2279,59 @@ function DesignStudioInner() {
     stepAlign((a) => ({ ...a, rotationDeg: (a.rotationDeg ?? 0) + ddeg }));
   }, [stepAlign]);
 
+  // LINING UP THE SATELLITE. The same gesture as the photo arrows, but it moves only the picture:
+  // no point, metre or area changes. While a button is held, and until the refetch lands, the
+  // canvas slides the picture it already has (satelliteOffset).
+  const satelliteSource = designBaseMode(canvasState) === 'satellite' ? providerOfCredit(frame?.satAttribution) : null;
+  const currentShift = savedShift(canvasState?.satelliteShift, satelliteSource);
+  const wantedShift = holdShift ?? currentShift ?? NO_SHIFT;
+  const pictureChecked = !holdShift && shiftChecked(canvasState?.satelliteShift, satelliteSource);
+  const pictureMoved = wantedShift.eastM !== 0 || wantedShift.northM !== 0;
+  const satelliteOffset = frame && satelliteSource ? shiftPixels(frame, paintedShift, wantedShift) : undefined;
+  // Only "Yes, it lines up" confirms. A half-finished move must not pass the check before an AI map.
+  const saveShift = useCallback((move: { eastM: number; northM: number }, confirmed = false) => {
+    if (!satelliteSource) return;
+    handleChange((prev) => ({ ...prev, satelliteShift: { ...prev.satelliteShift,
+      [satelliteSource]: { ...clampShift(move), ...(confirmed ? { checkedAt: new Date().toISOString() } : {}) } } }));
+  }, [handleChange, satelliteSource]);
+  const nudgeSatellite = useCallback((eastM: number, northM: number) => {
+    const from = holdShiftRef.current ?? currentShift ?? NO_SHIFT;
+    const next = clampShift({ eastM: from.eastM + eastM, northM: from.northM + northM });
+    holdShiftRef.current = next;
+    setHoldShift(next);
+  }, [currentShift]);
+  const commitShift = useCallback(() => {
+    const final = holdShiftRef.current;
+    if (!final) return;
+    holdShiftRef.current = null;
+    setHoldShift(null);
+    saveShift(final);
+  }, [saveShift]);
+  // Sheets and AI guides read the pixels themselves, so a moved picture is fetched again in its
+  // new place. This one rule also covers undo, redo and a change from an assistant or another device.
+  const savedEast = currentShift?.eastM ?? 0, savedNorth = currentShift?.northM ?? 0;
+  const hasSatellitePicture = !!frame?.satDataUrl;
+  useEffect(() => {
+    if (!frame || !canvasState || !satelliteSource || !hasSatellitePicture || holdShift) return;
+    if (savedEast === paintedShift.eastM && savedNorth === paintedShift.northM) return;
+    const token = baseRequestRef.current + 1;
+    baseRequestRef.current = token;
+    readSatellite(frame, savedFrameSource(frame).url, canvasState.satelliteShift)
+      .then(({ dataUrl, attribution, painted }) => {
+        if (baseRequestRef.current !== token) return;
+        setPaintedShift(painted);
+        setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: attribution } : prev));
+      })
+      // Keeping the old pixels would put a picture known to be out of place on every sheet.
+      .catch(() => {
+        if (baseRequestRef.current !== token) return;
+        setFrame((prev) => (prev ? { ...prev, satDataUrl: null } : prev));
+        setSatelliteFailed(true);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [satelliteSource, hasSatellitePicture, holdShift, savedEast, savedNorth, paintedShift, readSatellite,
+    frame?.centerLng, frame?.centerLat, frame?.zoom]);
+
   // PRESS AND HOLD. One tap is one step (the tick fires immediately); keeping the button down
   // starts repeating after a short delay and accelerates, so crossing the whole useful range is
   // a press rather than fifty clicks.
@@ -2208,7 +2342,8 @@ function DesignStudioInner() {
       holdTimerRef.current = null;
     }
     commitAlign();
-  }, [commitAlign]);
+    commitShift();
+  }, [commitAlign, commitShift]);
 
   const startHold = useCallback((tick: () => void) => {
     if (holdTimerRef.current !== null) clearTimeout(holdTimerRef.current);
@@ -2290,13 +2425,14 @@ function DesignStudioInner() {
     setFrame((prev) => (prev ? { ...prev, mPerPx: revertMPerPx, satDataUrl: null, underlayDataUrl: null,
       satAttribution: undefined, underlayAttribution: undefined } : prev));
     setSatelliteFailed(false);
-    readSatellite(freshFrame, satUrl)
-      .then(({ dataUrl, attribution }) => {
+    readSatellite(freshFrame, satUrl, canvasState?.satelliteShift)
+      .then(({ dataUrl, attribution, painted }) => {
         if (baseRequestRef.current !== token) return;
+        setPaintedShift(painted);
         setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: attribution, mPerPx: revertMPerPx } : prev));
       })
       .catch(() => { if (baseRequestRef.current === token) setSatelliteFailed(true); });
-  }, [handleChange, layers, lat, lon, canvasState?.scaleFactor, readSatellite]);
+  }, [handleChange, layers, lat, lon, canvasState?.scaleFactor, canvasState?.satelliteShift, readSatellite]);
 
   // Blank is not an empty canvas. It is the same design on the paper ground used by the printed
   // sheets, with no photograph beneath it. Save the live scale before removing the pixels: on a
@@ -2407,7 +2543,7 @@ function DesignStudioInner() {
       let stamped: DesignCanvasState | null;
       try {
         assertFieldBlockAllocationsCurrent(allocations);
-        stamped = persistCanvasState({ ...popped, rev: prev.rev });
+        stamped = persistEdit({ ...popped, rev: prev.rev });
       } catch (e) { setEditError((e as Error).message); return prev; }
       undoStack.current.pop();
       redoStack.current = [...redoStack.current, prev].slice(-MAX_UNDO);
@@ -2420,7 +2556,7 @@ function DesignStudioInner() {
       setSaveError(stamped ? null : t('designStorageFull'));
       return stamped ?? popped;
     });
-  }, [t, fieldEditActor]);
+  }, [t, fieldEditActor, persistEdit]);
 
   const handleRedo = useCallback(() => {
     const intent = readFieldBlockAllocations(fieldEditActor);
@@ -2444,7 +2580,7 @@ function DesignStudioInner() {
       let stamped: DesignCanvasState | null;
       try {
         assertFieldBlockAllocationsCurrent(allocations);
-        stamped = persistCanvasState({ ...popped, rev: prev.rev });
+        stamped = persistEdit({ ...popped, rev: prev.rev });
       } catch (e) { setEditError((e as Error).message); return prev; }
       redoStack.current.pop();
       undoStack.current = [...undoStack.current, prev].slice(-MAX_UNDO);
@@ -2454,7 +2590,7 @@ function DesignStudioInner() {
       setSaveError(stamped ? null : t('designStorageFull'));
       return stamped ?? popped;
     });
-  }, [t, fieldEditActor]);
+  }, [t, fieldEditActor, persistEdit]);
 
   // Delete whatever is selected (one or many items/zones/lines) — palette Delete + keyboard.
   const onDeleteSelected = selectedIds.length
@@ -3149,7 +3285,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       // click-test. Writing the step through verbatim leaves the counters saying exactly what
       // they said before the tap, which is the truth, and touches one call site.
       const next = { ...prev, step };
-      withSelfSaveFlag(() => saveCanvasNavigation(next));
+      if (editVersion) versionSaver.current?.keep(next);
+      else withSelfSaveFlag(() => saveCanvasNavigation(next));
       return next;
     });
   }, [handleSetTool]);
@@ -3267,7 +3404,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
   const versionOwner = !rivierPractice && !fieldEditSample && !authLoading && user &&
     reviewReady?.uid === user.uid && reviewReady.siteId === siteId && canvasState?.siteId === siteId
     ? user.uid : null;
-  const baseScope = versionOwner && terrainStep === 'base' && !versionLink && versions === null &&
+  const baseScope = versionOwner && !editVersion && terrainStep === 'base' && !versionLink && versions === null &&
     !fullVersion && !reviewToken && !areaFeature && params.get('reportStep') !== 'base'
     ? JSON.stringify([versionOwner,siteId]) : null;
   const [historyBase, setHistoryBase] = useState<{
@@ -3299,7 +3436,29 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
     });
     return () => { live = false; };
   },[baseScope,versionOwner,siteId]);
+  const liveCanvas = useRef<LiveCanvas>(null);
+  useLiveStudio({
+    siteId, state: canvasState?.siteId === siteId ? canvasState : null, frame, canvas: liveCanvas,
+    ready: !editVersion && !authLoading && !!user && reviewReady?.uid === user.uid && reviewReady.siteId === siteId,
+    background: canvasState ? designBaseMode(canvasState) : 'satellite',
+    hasPhoto: !!canvasState && basePhotoControls(canvasState).hasPhoto,
+    imageReady: () => !!frame?.satDataUrl && (!canvasState || designBaseMode(canvasState) !== 'photo'
+      || (loadedCustomBaseUrlRef.current === canvasState.customBase?.url && baseHeavyDone)),
+    layers: activeLayers, panels: bottomShow.tools, selected: selectedIds,
+    covered: reviewToken !== null || versions !== null || !!fullVersion || !!versionLink || printOpen || previewFilter !== null || showPhotoImport,
+    drawing: !!sketch, unsaved: !!saveError || !!editItemId,
+    setStep, setLayers: setActiveLayers, select: setSelectedIds, showWorkingDrawing: () => setEditBase(true),
+    setBackground: mode => mode === 'photo' ? restoreCustomBase() : mode === 'blank' ? useBlankBase() : revertToSatellite(),
+    setPanels: shown => changePanelStop(shown ? lastPanelStop.current : 'hidden'),
+  }, hasSite && !rivierPractice && !fieldEditSample);
   if (!hasSite) return <EmptyState />;
+  const leaveVersion = () => window.location.assign(versionEditUrl(window.location.href, null));
+  if (editVersion && !versionOpened) {
+    return <div role={versionProblem ? 'alert' : 'status'} style={{padding:16, display:'grid', gap:12, justifyItems:'start'}}>
+      {versionProblem ?? 'Opening the saved version…'}
+      <button type="button" style={{minHeight:44}} onClick={leaveVersion}>Open working drawing</button>
+    </div>;
+  }
 
   const siteName = placeName ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   const stepName = (step: WizardStep) => isZulu ? translatedDesignStepLabel(t, step) : step === 'glossy' ? 'Preview & Export' : STEP_LABELS[step];
@@ -3359,7 +3518,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         currentFrame={canvasState && designBaseMode(canvasState) === 'satellite' ? frame : null} flight="" baseYear={historical.year}
         site={glossySite} lat={lat} lon={lon} selected={() => {}} close={() => setStep('review')}
         navigation={<>
-          <strong>{siteName} · {historical.year} · Read only</strong>
+          <strong>{siteName} · {historical.year} base map</strong>
+          <button type="button" style={{minHeight:44,padding:'0 12px',borderRadius:10,color:'white',background:'#174b39'}}
+            onClick={() => window.location.assign(versionEditUrl(window.location.href, historical.selection!.entry.id))}>Edit this base map</button>
           <select aria-label="Choose a design view" value="base" style={{minHeight:44,maxWidth:'100%',color:DARK}}
             onChange={event => event.target.value === 'working' ? setEditBase(true) : setStep(event.target.value as WizardStep)}>
             {STEP_ORDER.map((step,index) => <option key={step} value={step}>{String(index+1).padStart(2,'0')} · {stepName(step)}{step === 'base' ? ' · ' + historical.year : ''}</option>)}
@@ -3376,7 +3537,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         minHeight: '100dvh',
         // The app shell locks body scrolling. On a phone the Water guide extends below the map,
         // so give this page its own scroll container to reach the tank calculator above the palette.
-        height: isPhone && canvasState?.step === 'water' ? '100dvh' : undefined,
+        height: isPhone && (canvasState?.step === 'water' || canvasState?.step === 'base') ? '100dvh' : undefined,
         overflowY: isPhone && canvasState?.step === 'water' ? 'auto' : undefined,
         width: '100%',
         maxWidth: '100vw',
@@ -3407,8 +3568,15 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         <SavedVersionCanvas key={JSON.stringify([versionOwner,siteId])} initial={fullVersion} user={user}
           flight={params.get('flight') ?? ''} currentFrame={canvasState && designBaseMode(canvasState) === 'satellite' ? frame : null}
           initialAnalysis={analysisView(analysisQuery)} site={glossySite} lat={lat} lon={lon}
-          selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion} />
+          selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion}
+          edit={id => window.location.assign(versionEditUrl(window.location.href, id))} />
       </Suspense>}
+      {versionOpened && <div role="status" style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, padding:'6px 14px', background:'#f4e4b0', color:DARK}}>
+        <strong>Editing saved version: {versionOpened.name}</strong>
+        <span>{versionStatus.kind === 'failed' ? 'Not saved. ' + versionStatus.message : versionStatus.kind === 'saving' ? 'Saving…' : 'Saved'}</span>
+        {versionStatus.kind === 'failed' && <button type="button" style={{minHeight:44}} onClick={() => void versionSaver.current?.retry()}>Try again</button>}
+        <button type="button" style={{minHeight:44}} disabled={versionStatus.kind === 'saving'} onClick={leaveVersion}>Back to working drawing</button>
+      </div>}
       {historical?.problem && <div role="alert">{historical.problem}</div>}
       {editBase && historical?.selection && <button type="button" style={{minHeight:44}} onClick={() => setEditBase(false)}>
         Editing working base · View {historical.year} base map
@@ -3506,7 +3674,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             </button>
           </div>
         )}
-        {versionOwner && <button ref={versionsButton} type="button" onClick={() => setVersions('')}
+        {versionOwner && !editVersion && <button ref={versionsButton} type="button" onClick={() => setVersions('')}
           style={{flexShrink:0, minHeight:isPhone ? 44 : 32, padding:'5px 12px', borderRadius:10,
             border:'1px solid var(--border)', background:PAPER, color:'var(--color-forest-800)', fontSize:13,
             cursor:'pointer', fontWeight:800}}>{tr('Versions', 'Izinguqulo')}</button>}
@@ -3868,7 +4036,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         style={{
           flex: 1,
           position: 'relative',
-          minHeight: canvasState?.step === 'glossy' ? 'calc(100dvh - 132px)' : '45dvh',
+          // Base on a phone also has to show the line-up question and its arrows above the tools.
+          minHeight: canvasState?.step === 'glossy' ? 'calc(100dvh - 132px)' : isPhone && canvasState?.step === 'base' ? '32dvh' : '45dvh',
           // Keep the map controls above the actual palette, including after a split resize.
           ...(isPhone && advisorVisibleRegion ? { '--map-bottom-inset': advisorVisibleRegion.bottomInset + 'px' } : {}),
           marginLeft: isPhone || canvasState?.step === 'glossy' ? 0 : elementsReservedPx,
@@ -3951,6 +4120,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             geometryLock={geometryLock}
             onGeometryLockChange={setGeometryLock}
             onImportPhoto={rivierPractice ? undefined : () => setShowPhotoImport(true)}
+            onLineUpPicture={() => { setStep('base'); setEditBase(true); }}
           />
         ) : canvasState && frame ? (
           <>
@@ -3970,6 +4140,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             )}
             {!penInHeader && penButton}
             <DesignCanvas
+              live={liveCanvas}
               sketch={sketch && versionOwner ? {...sketch, notes:readMapSketchNotes(canvasState.mapSketchNotes)} : undefined}
               historySession={!rivierPractice && !fieldEditSample && !authLoading && user && reviewReady?.uid === user.uid
                 && reviewReady.siteId === siteId && designBaseMode(canvasState) === 'satellite'
@@ -3992,6 +4163,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               mapTextScale={mapTextScale}
               areaFill={areaFill}
               baseAlign={designBaseMode(canvasState) === 'photo' ? (canvasState?.customBase ?? null) : null}
+              satelliteOffset={satelliteOffset}
+              onComparing={setComparingSatellite}
               bedBlock={bedBlockArmed ? { spec: bedBlockSpec, defId: BED_BLOCK_DEF_ID } : null}
               onPlaceBedBlock={onPlaceBedBlock}
               onToggleSiteReferences={() => setActiveLayers((a) => ({ ...a, references: !a.references }))}
@@ -4296,6 +4469,54 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                   )}
                 </>
               )}
+              {satelliteSource && (
+                <span role="group" aria-label="Line up the satellite picture" lang="en"
+                  style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                  {comparingSatellite ? (
+                    <span>To line up the picture, switch back to {SATELLITE_NAME[satelliteSource]} under Photos.</span>
+                  ) : (
+                    <>
+                      <span role="status">
+                        {pictureChecked
+                          ? simple ? 'The picture lines up with your drawing.' : `${SATELLITE_NAME[satelliteSource]} picture lined up (${describeShift(wantedShift)})`
+                          : pictureMoved
+                            ? `Picture moved ${describeShift(wantedShift)}. Does your drawing sit on the same roof now?`
+                            : 'Does your drawing sit on the same roof in the picture? If not, move the picture with the arrows. Your drawing stays as it is.'}
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                        {([
+                          ['◀', -SATELLITE_SHIFT_STEP_M, 0, 'Move satellite picture west'],
+                          ['▲', 0, SATELLITE_SHIFT_STEP_M, 'Move satellite picture north'],
+                          ['▼', 0, -SATELLITE_SHIFT_STEP_M, 'Move satellite picture south'],
+                          ['▶', SATELLITE_SHIFT_STEP_M, 0, 'Move satellite picture east'],
+                        ] as const).map(([glyph, east, north, label]) => (
+                          <button key={glyph} type="button" title={`${label}. Hold to keep going`} aria-label={label}
+                            {...holdProps(() => nudgeSatellite(east, north))}
+                            // A keyboard press has no pointer events, so it arrives here alone.
+                            onClick={(e) => { if (e.detail === 0) { nudgeSatellite(east, north); commitShift(); } }}
+                            style={{ ...STEP_BTN, width: 36, height: 36 }}
+                          >
+                            {glyph}
+                          </button>
+                        ))}
+                      </span>
+                      {!pictureChecked && (
+                        <button type="button" onClick={() => saveShift(wantedShift, true)}
+                          style={{ minHeight: 36, padding: '4px 14px', border: 0, borderRadius: 9,
+                            background: GREEN, color: '#FFFFFF', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
+                          Yes, it lines up
+                        </button>
+                      )}
+                      {pictureMoved && !holdShift && (
+                        <button type="button" onClick={() => saveShift(NO_SHIFT)}
+                          style={{ border: 'none', background: 'transparent', color: DARK, opacity: 0.65, fontWeight: 600, cursor: 'pointer', fontSize: 12, padding: '4px 4px' }}>
+                          Put picture back
+                        </button>
+                      )}
+                    </>
+                  )}
+                </span>
+              )}
               <span style={{ flex: 1, minWidth: 0 }} />
               {/* Adjusting used to mean living with whatever the first pass produced. This reopens
                   the aligner, where the photo can be moved, resized and faded against the
@@ -4420,9 +4641,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           ladder promised to fold and didn't. It is on the ladder now, and carries its own ×. */}
       {bottomShow.stepBar && canvasState && canvasState.step !== 'glossy' && canvasState.step !== 'review' && (
         <div style={isPhone ? {
-          // The fixed mobile palette covers the end of the Water guide. Leave room to scroll
-          // its tank calculator above the palette instead of hiding the prompt and source text.
-          marginBottom: canvasState.step === 'water' ? 260 : 0,
+          // The fixed mobile palette covers the end of these guides. Leave room to scroll Water's
+          // tank calculator and Base's photo controls above it instead of hiding them.
+          marginBottom: canvasState.step === 'water' ? 260 : canvasState.step === 'base' ? 220 : 0,
         } : {
           maxWidth: 560,
           margin: '0 auto 10px',
@@ -4659,6 +4880,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           selectedIdentity={selectedIdentity}
           areaFillControl={{ value: areaFill, onChange: changeAreaFill }}
           bedBlockControl={bedBlockControl}
+          fieldBlocksInUse={!!canvasState?.zones.some((zone) => zone.feature === 'staple_garden')}
           fieldBlocksPanel={frame && <div><FieldBlocksPanel
             state={canvasState}
             frame={frame}
@@ -5148,6 +5370,7 @@ function DesignGlossyLazy(props: {
   onGeometryLockChange?: Dispatch<SetStateAction<boolean>>;
   initialFilter?: GlossyLayerFilter;
   onImportPhoto?: () => void;
+  onLineUpPicture?: () => void;
 }) {
   const [Comp, setComp] = useState<React.ComponentType<typeof props> | null>(null);
   useEffect(() => {

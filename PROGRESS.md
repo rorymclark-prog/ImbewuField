@@ -4,9 +4,51 @@
 
 Two tests held the full run at about 1h12m (62 and 53 minutes). Older history checks
 re-ran the checks beneath them thousands of times. Each check now runs once per read-only
-pass (`oncePerReadScope` in `tests/slides-webp-history-checks.ts`).
+pass (`oncePerReadScope` in `tests/slides-webp-history-checks.ts`), and again as the pass
+ends if a later caller relied on it, so a file changed part-way through still fails.
 A failed check is never remembered and nothing carries into the next pass. No assertion
 changed. One-byte changes to stills, the size manifest and the service worker still fail.
+
+## 2 January 2027 — AI maps that passed the check and were wrong (not deployed)
+
+Nine AI sheets of one garden passed the pixel check with a roofed yard, built swales called
+proposed, an extra tank and made-up counts. Every sheet's list now names recorded paving as
+open ground, the phase sheet lists what stands with counts, the brief asks for no count a line
+does not give, only listed things may be drawn over a photo or paper, and new AI pages carry the plan's counts on the review page and in
+`get_finished_map`. Missed plant codes, beds and tree pits are the model's and are not fixed.
+No paid render was made, so the pictures are unverified.
+Record: `docs/audits/2027-01-02/ai-map-true-to-design.md`.
+
+## 2 January 2027 — one-tap map background in the Studio (not deployed)
+
+Rory could not quickly move between paper, Esri, satellite and a drone photo. A
+Background switch now sits beside Photos on the map, in the working drawing on a satellite
+base and in read-only saved versions: Paper, Esri, Satellite (Mapbox), Drone. It is a view
+only: the saved base, the drawing and exports are unchanged. Esri and Satellite appear only
+where their keys exist. Code: `components/design/PhotoHistory.tsx`.
+Checked: type check, tests, and Paper/Drone on the synthetic saved-version page at phone
+and desktop widths. Not checked in a browser: Esri and Satellite tiles, and a real garden.
+
+## 2 January 2027 — assistants can move the open app (not deployed)
+
+`control_live_app` and `get_live_app` let a connected assistant open a garden in the
+owner's open app, set the step, background, panels and layers, zoom, and take a picture.
+The owner allows it once on each device. It cannot change a drawing. A map export can
+now show the design over its saved drone photo with the app closed.
+Record: `docs/audits/2027-01-02/live-app-control.md`.
+Tests: `functions/live-app-test.cjs`, `functions/map-export-test.cjs`,
+`tests/live-assistant.test.ts`.
+
+## 2 January 2027 — mentors can read and close follow-ups through the connector (1.11.0)
+
+`list_field_visits` shows a mentor their own visits to currently assigned growers, with
+open, overdue and completed follow-ups. `prepare_visit_update` and `update_field_visit`
+correct a visit or close its action after a preview and approval. Two new opt-in
+permissions, `field:visit-list` and `field:visit-edit`. Names, notes, action wording and
+location are withheld. Rory decided on 2 January 2027 to keep them hidden: growers have
+not been told that text could reach an AI company. Officers read it in the app.
+Code: `functions/src/connector/manage-field-visit.ts`.
+Tests: `functions/connector-visit-manage-flow.cjs` (`connector-test.cjs --field-write`).
 
 ## 2 January 2027 — the connector's own tests run on every pull request
 
@@ -53,6 +95,22 @@ marked missing, never zero or estimated. Funders still get published indicators 
 Without `trend` the report is unchanged. Earlier targets are not returned.
 Code: `functions/src/connector/programme-trends.ts`. Tests:
 `functions/programme-trends-test.cjs`, `functions/connector-custom-reports-test.cjs`.
+
+## 2 January 2027 — farmers can correct and delete their own records from an assistant (not deployed)
+
+Connector 1.10.0 adds eight tools: list, correct and delete one harvest, cost or sale;
+record a sale; rename a garden or move its pin; delete a garden; delete an attachment;
+restore a saved drawing. Records use a new `field:ledger` permission and garden or file
+deletion a new `field:remove`, which full garden access does not carry. Every correction
+and deletion needs its own approved preview. Deleted gardens leave a marker in
+`deleted_sites` and deleted records one in `record_deletions`, so an old phone cannot
+bring them back. The record half of that is a change to `firestore.rules`.
+Limits: a garden with work filed under its pin moves about a metre at most. Main-map
+shapes, device crop plans and finished maps stay after a garden is deleted. Existing
+connections have to reconnect for the new permissions. Not tried on live records.
+Tests: `functions/own-records-test.cjs`, `functions/garden-changes-test.cjs`,
+`tests/deleted-sites.test.ts`, `tests/firestore-rules.test.ts` and
+`functions/connector-test.cjs --owner-records` on the emulators.
 
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 

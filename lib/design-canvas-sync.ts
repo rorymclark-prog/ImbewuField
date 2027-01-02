@@ -23,9 +23,11 @@ import {
   loadCanvasState,
   normaliseCanvasState,
   preserveCanvasNavigation,
+  removeCanvasState,
   revOf,
   type DesignCanvasState,
 } from './design-canvas';
+import { DELETED_SITES_DOC, deletedAfterEdit, readDeletedSites, type DeletedSites } from './deleted-sites';
 
 const COLL = 'user_map_data';
 const DOC = 'design_canvas';
@@ -110,13 +112,21 @@ export function mergeDesignCanvasStore(
   json: unknown,
   siteId: string,
   local: DesignCanvasState | null,
-): { winner: DesignCanvasState | null; designCanvasJson: string } {
+  deleted: DeletedSites = {},
+): { winner: DesignCanvasState | null; designCanvasJson: string; changed: boolean } {
   const remoteStore = parseDesignCanvasStore(json);
-  const remoteEntry = stateAt(remoteStore, siteId);
-  const localEntry = local ? stateAt({ [siteId]: local }, siteId) : null;
+  // `rev` cannot help here: a copy from before the garden was deleted may hold any count.
+  const live = (entry: DesignCanvasState | null) =>
+    entry && deletedAfterEdit(deleted, siteId, ts(entry)) ? null : entry;
+  const storedEntry = stateAt(remoteStore, siteId);
+  const remoteEntry = live(storedEntry);
+  // An older app version can have put the deleted copy back in the cloud.
+  if (storedEntry && !remoteEntry) delete remoteStore[siteId];
+  const localEntry = live(local ? stateAt({ [siteId]: local }, siteId) : null);
   const winner = !localEntry ? remoteEntry : !remoteEntry ? localEntry : pickWinner(localEntry, remoteEntry);
   const mergedStore = winner ? { ...remoteStore, [siteId]: winner } : remoteStore;
-  return { winner, designCanvasJson: stringifyDesignCanvasStore(mergedStore) };
+  return { winner, designCanvasJson: stringifyDesignCanvasStore(mergedStore),
+    changed: !!winner || remoteEntry !== storedEntry };
 }
 
 function currentUid(): string | null {
@@ -147,20 +157,23 @@ export async function reconcileDesignCanvas(siteId: string): Promise<DesignCanva
   if (!uid || !d) return local;
 
   const ref = doc(d, COLL, uid, 'data', DOC);
+  const deletedRef = doc(d, COLL, uid, 'data', DELETED_SITES_DOC);
   try {
     let winner: DesignCanvasState | null = local;
     await runTransaction(d, async (tx) => {
       const snap = await tx.get(ref);
+      const gone = await tx.get(deletedRef);
       const merged = mergeDesignCanvasStore(
         snap.exists() ? snap.data().designCanvasJson : '{}',
         siteId,
         local,
+        readDeletedSites(gone.exists() ? gone.data() : null),
       );
       winner = merged.winner;
 
       // Only ever touch OUR OWN siteId's slot — every other site's entry already in the
       // cloud store is left exactly as-is, so this can never wipe another site's design.
-      if (winner) {
+      if (merged.changed) {
         tx.set(ref, { designCanvasJson: merged.designCanvasJson, updatedAt: serverTimestamp() });
       }
     });
@@ -168,6 +181,8 @@ export async function reconcileDesignCanvas(siteId: string): Promise<DesignCanva
     // cache belong to the captured uid, but returning/applying that winner after A → B would
     // place A's canvas into B's open React tree.
     if (currentUid() !== uid) return null;
+    // Only a deletion leaves no winner while this device still holds a copy.
+    if (!winner && local) removeCanvasState(siteId, uid);
     const displayedWinner = winner && winner !== local
       ? preserveCanvasNavigation(winner, local)
       : winner;
@@ -191,13 +206,16 @@ export async function pushDesignCanvas(state: DesignCanvasState): Promise<void> 
   if (!uid || !d) return;
 
   const ref = doc(d, COLL, uid, 'data', DOC);
+  const deletedRef = doc(d, COLL, uid, 'data', DELETED_SITES_DOC);
   try {
     await runTransaction(d, async (tx) => {
       const snap = await tx.get(ref);
+      const gone = await tx.get(deletedRef);
       const merged = mergeDesignCanvasStore(
         snap.exists() ? snap.data().designCanvasJson : '{}',
         state.siteId,
         state,
+        readDeletedSites(gone.exists() ? gone.data() : null),
       );
       tx.set(ref, { designCanvasJson: merged.designCanvasJson, updatedAt: serverTimestamp() });
     });
@@ -215,8 +233,17 @@ export function subscribeDesignCanvasLive(siteId: string): () => void {
   const d = db();
   if (!uid || !d) return () => {};
 
+  // A garden deleted from an assistant while this Studio is open. Its drawing simply vanishes from
+  // the canvas document, which the listener below rightly ignores, so the deletion has to be heard.
+  const stopDeletions = onSnapshot(doc(d, COLL, uid, 'data', DELETED_SITES_DOC), (snap) => {
+    if (currentUid() !== uid) return;
+    const local = loadCanvasState(siteId, uid);
+    if (local && deletedAfterEdit(readDeletedSites(snap.exists() ? snap.data() : null), siteId, ts(local)))
+      removeCanvasState(siteId, uid);
+  }, (e) => console.error('[design-canvas-sync] deletions', e));
+
   const ref = doc(d, COLL, uid, 'data', DOC);
-  return onSnapshot(
+  const stopDrawing = onSnapshot(
     ref,
     (snap) => {
       // hasPendingWrites only skips this client's OPTIMISTIC local writes; our pushes go through
@@ -241,4 +268,5 @@ export function subscribeDesignCanvasLive(siteId: string): () => void {
     },
     (e) => console.error('[design-canvas-sync] listener', e),
   );
+  return () => { stopDeletions(); stopDrawing(); };
 }

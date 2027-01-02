@@ -175,3 +175,21 @@ test('provider rounding is fine and a changed page shape is marked for review', 
   assert.equal(pageShapeChanged(before,{width:1024,height:1024}),true);
   assert.throws(()=>pageShapeChanged(before,{width:0,height:512}));
 });
+
+test('the AI guide is shrunk with the exact map, so the two stay the same size', () => {
+  const source = readFileSync(new URL('../components/design/DesignGlossy.tsx', import.meta.url), 'utf8');
+  const start = source.indexOf('async function enqueueRenderJobCapped(');
+  const body = source.slice(start, source.indexOf('\n}', start));
+  assert.match(body, /compositeDataUrl: await capForAiInput\(sheet\.compositeDataUrl\)/);
+  assert.match(body, /guideDataUrl: await capForAiInput\(sheet\.guideDataUrl\)/);
+});
+
+test('a saved base map drawn alone uses only that drawing, on plain paper', () => {
+  const glossy = readFileSync(new URL('../components/design/DesignGlossy.tsx', import.meta.url), 'utf8');
+  const review = readFileSync(new URL('../components/design/AiPageReview.tsx', import.meta.url), 'utf8');
+  const prepare = glossy.slice(glossy.indexOf('async function prepareAiPages'), glossy.indexOf('const generateAllViaQueue ='));
+  assert.match(review, /prepare\(base\.drawing,\['01'\],true\)/);
+  assert.match(prepare, /const paper = savedAlone \? 'plain' as const : underlay;/);
+  assert.match(prepare, /savedAlone \? frameForUnderlay\(frameProp, 'plain'\) : frame;/);
+  assert.match(prepare, /state: drawing, frame: sheetFrame,.*underlay: paper,/);
+});

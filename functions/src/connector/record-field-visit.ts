@@ -8,11 +8,11 @@ import { assignedLearners } from './assigned-learners';
 import { fail, hash } from './policy';
 import type { ConnectorStorage, Context } from './storage';
 
-const reviewDurationMs = 10 * 60 * 1000;
-const reviewPattern = /^\d{13}\.[a-f0-9]{64}\.[a-f0-9]{64}$/;
+export const reviewDurationMs = 10 * 60 * 1000;
+export const reviewPattern = /^\d{13}\.[a-f0-9]{64}\.[a-f0-9]{64}$/;
 const refPattern = /^[a-f0-9]{64}$/;
 const optional = (maximum: number) => z.string().max(maximum).optional();
-const visitSchema = z.object({
+export const visitSchema = z.object({
   date: z.iso.date(),
   notes: optional(4000),
   supportRequested: optional(2000),
@@ -40,7 +40,7 @@ const reviewInput = {
 };
 const reviewed = z.object(reviewInput).strict();
 
-function proof(context: Context, purpose: string, values: readonly unknown[]) {
+export function proof(context: Context, purpose: string, values: readonly unknown[]) {
   // OAuth grant IDs are random secrets; hosts only receive the hash and bearer token.
   return createHmac('sha256', Buffer.from(context.grantId, 'base64url'))
     .update(JSON.stringify([purpose, context.grant.uid, context.grant.orgId, ...values])).digest('hex');
@@ -67,7 +67,7 @@ function visitFields(visit: VisitInput['visit']) {
   };
 }
 
-function timestampKey(value: { seconds: number; nanoseconds: number } | undefined) {
+export function timestampKey(value: { seconds: number; nanoseconds: number } | undefined) {
   return value ? `${value.seconds}:${value.nanoseconds}` : null;
 }
 

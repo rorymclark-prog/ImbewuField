@@ -114,7 +114,7 @@ export default function DesignAdvisor({ state, simple = false }: DesignAdvisorPr
     {context.reference ? 'South African sample reference' : 'Existing South African references · grower-confirmed country; local agronomy is unverified.'}
     {!context.snapshot && <div>Sign in and save this site’s country details to ask Lima.</div>}
   </div>;
-  const unavailable = 'Local design advice needs a supported saved site and current country details. Your drawing remains available.';
+  const unavailable = 'Design tips are not available for this drawing yet. They need a saved South African site with its country confirmed. You can keep drawing.';
   // These props previously had no source identity. A roof traced on this admitted
   // canvas is usable; the old fetched site and map-only roof props are unbound.
   const advice = useMemo(() => {
@@ -268,7 +268,12 @@ export default function DesignAdvisor({ state, simple = false }: DesignAdvisorPr
   const inner: CSSProperties = { pointerEvents: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 };
 
   if (!context.localReady) {
-    return <div ref={containerRef} style={shell}><div style={inner} lang="en"><ErrorPill message={unavailable} /></div></div>;
+    // Nothing is wrong with the drawing, so a farmer sees no box at all, and All tools says why quietly.
+    if (simple) return null;
+    return <div ref={containerRef} style={shell}><div style={inner} lang="en">
+      <small role="status" style={{ background: GLASS_SOFT, ...glassBlur, border: `1px solid ${GLASS_BORDER}`, borderRadius: 10,
+        padding: '5px 9px', color: '#FBF6EC', fontSize: 11 }}>{unavailable}</small>
+    </div></div>;
   }
 
   if (!top) {

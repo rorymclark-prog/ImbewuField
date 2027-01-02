@@ -61,6 +61,8 @@ type Props = PhotoSession & {
   comparison: ReturnType<typeof useStudioComparison>;
   iconTop: number;
   savedBase?: { hasPhoto: boolean; onSelect(mode: DesignBaseMode): void } | null;
+  // View only: what lies under the drawing on this screen. Never the saved base.
+  ground?: { paper: boolean; setPaper(value: boolean): void };
 };
 
 export default function PhotoHistory(props: Props) {
@@ -79,6 +81,10 @@ export default function PhotoHistory(props: Props) {
   }, [key, view, props.baseYear]);
   const change = (patch: Partial<typeof view>) => setView(prev => ({ ...prev, ...patch }));
   const toggleVisible = () => change({ visible: !visible, ...(!visible && !view.opacity ? {opacity:100} : {}) });
+  const { ground, comparison } = props;
+  const setPaper = ground?.setPaper;
+  // Any other way of showing a flight (panel, dated base) leaves paper too.
+  useEffect(() => { if (visible && id) setPaper?.(false); }, [visible, id, setPaper]);
   const visibilityLabel = visible ? 'Hide photo' : 'Show photo';
   const toggle = id && <button type="button" aria-pressed={visible}
     style={{color:'#173927', background:'#fffdf5', borderRadius:10, minHeight:44, padding:'0 10px',
@@ -88,11 +94,11 @@ export default function PhotoHistory(props: Props) {
   // The expanded panel can move above or below the drawing. Its shortcut
   // always belongs beside the satellite tool, clear of the Pen directly below.
   const compact = (status?: string) => status ? (
-    <button lang="en" type="button" style={{...edgeButton, top:props.iconTop, left:60, width:'auto',
+    <button lang="en" type="button" style={{...edgeButton, top:props.iconTop + (ground ? 50 : 0), left:ground ? 12 : 60, width:'auto',
       maxWidth:'calc(100% - 120px)', padding:'0 8px'}} onClick={() => change({open:true})}>
       <span role="status">{status}</span>
     </button>
-  ) : (
+  ) : ground ? null : (
     <button lang="en" type="button" aria-label={visibilityLabel} title={visibilityLabel}
       style={{...edgeButton, top:props.iconTop, left:60, ...(visible ? {background:'#fffdf5',color:'#173927'} : {})}}
       onClick={toggleVisible}>
@@ -100,7 +106,41 @@ export default function PhotoHistory(props: Props) {
       {visible ? 'Hide' : 'Show'}
     </button>
   );
+  function background() {
+    if (!ground) return null;
+    const drone = Boolean(id && visible);
+    const sources = comparison.sources ?? [];
+    // With no imagery loaded the drawing is already on white, so say so.
+    const paper = !drone && (ground.paper || !comparison.active);
+    const choices = [
+      { key: 'paper', label: 'Paper', title: 'Blank paper', on: paper, pick: () => {
+        change({visible:false}); ground.setPaper(true);
+      } },
+      ...sources.map(source => ({ key: source, label: source === 'esri' ? 'Esri' : 'Satellite',
+        title: source === 'esri' ? 'Esri satellite' : 'Mapbox satellite',
+        on: !drone && !paper && comparison.active === source, pick: async () => {
+          if (!await comparison.choose(source)) { change({open:true}); return; }
+          change({visible:false}); ground.setPaper(false);
+        } })),
+      { key: 'drone', label: 'Drone', title: 'Your drone photo. Tap again to choose another', on: drone, pick: () => {
+        ground.setPaper(false);
+        if (drone || !id) change({open:true});
+        else toggleVisible();
+      } },
+    ];
+    return <div lang="en" role="group" aria-label="Background" style={{position:'absolute', top:props.iconTop, left:60,
+      maxWidth:'calc(100% - 72px)', display:'flex', overflowX:'auto', borderRadius:14, border:'1px solid #ffffff99',
+      background:'#163e35', boxShadow:'0 2px 8px #0005'}}>
+      {choices.map(choice => <button key={choice.key} type="button" aria-pressed={choice.on} title={choice.title}
+        disabled={comparison.busy} onClick={() => void choice.pick()}
+        style={{minWidth:58, minHeight:42, padding:'0 9px', border:0, cursor:'pointer', fontSize:12, fontWeight:700,
+          background:choice.on ? '#ffdf9a' : 'transparent', color:choice.on ? '#173927' : '#fffdf5'}}>
+        {choice.label}
+      </button>)}
+    </div>;
+  }
   return <>
+    {background()}
     <button ref={launcher} lang="en" type="button" aria-expanded={open} aria-label="Satellite and drone photos"
       title="Satellite and drone photos" onClick={() => change({open: !open})}
       style={{...edgeButton, left:12, top:props.iconTop, ...(open ? {border:'2px solid #ffcf73'} : {})}}>
@@ -144,7 +184,7 @@ export function fitDisplay(row: HistoricalPhoto, view: StudioFrame): HistoricalP
 }
 
 type View = ReturnType<typeof readPhotoView>;
-function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, onFlightChange, registrationFrame, reader}: Props & {
+function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, comparison, compact, minimise, savedBase, ground, onFlightChange, registrationFrame, reader}: Props & {
   compact(status?: string): React.ReactNode;
   minimise(): void;
   view: View; change(patch: Partial<View>): void; toggle: React.ReactNode;
@@ -255,6 +295,7 @@ function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, com
   const displayed = list?.find(row => row.draft.id === photo?.id);
   const pick = (next: string) => {
     if (comparison.busy) return;
+    ground?.setPaper(false);
     if (!next) { change({visible:false}); onFlightChange?.(''); return; }
     setError('');
     change({id:next, visible:true, opacity:opacity || 100});
@@ -325,7 +366,7 @@ function Viewer({baseYear, user, siteId, layer, frame, view, change, toggle, com
           <p>The photo moves with the map. This view does not change the saved drawing or printed plans.</p>
         </details>
       </>}
-      {!reader && <ImageryChoice value={comparison} photoVisible={!!(displayed && visible)} onSatellite={() => change({visible:false})} />}
+      {!reader && <ImageryChoice value={comparison} photoVisible={!!(displayed && visible)} onSatellite={() => { change({visible:false}); ground?.setPaper(false); }} />}
       {savedBase && <details style={{marginTop:8}}>
         <summary style={{cursor:'pointer',color:'#ffdf9a'}}>Change saved base</summary>
         {savedBase.hasPhoto && <button type="button" style={{minHeight:44, marginRight:12}}

@@ -6,6 +6,7 @@ import { useRegisterBackControl } from '@/components/BackControl';
 import { numberLabel } from '@/lib/format-figures';
 import { useAuth } from '@/lib/auth';
 import DeviceOriginals from './DeviceOriginals';
+import { LiveAssistantSwitch } from '@/components/assistant/LiveAssistantSwitch';
 import { DeviceCopyHistory } from '@/components/assistant/DeviceCopyHistory';
 import { verifiedOriginal } from '@/lib/studio-photo-history';
 import { coordinateSiteIdParts } from '@/lib/site-id';
@@ -280,6 +281,7 @@ export default function ImbewuConnection() {
         <p className="text-sm">The connection expires after 90 days. It gives no access to your Gmail, Drive or computer.</p>
       </section> : <>
         <ConnectionPanel key={panel} account={account} busy={busy} disconnect={disconnect} save={saveAccess} error={error}/>
+        <LiveAssistantSwitch uid={user.uid} />
         <DeviceCopyHistory owner={user} />
         <section id="originals" className="space-y-3 rounded-2xl border p-5 scroll-mt-24"><h2 className="text-xl font-semibold">Site originals</h2><p>Save full-size photos and reports with a garden. Sign in with the same account to open them on another device.</p><label className="block">Site<select className="mt-1 block h-12 w-full max-w-full rounded-lg border bg-transparent px-3 text-base" value={site} onChange={e => setSite(e.target.value)}>{!site && <option value="">Choose a saved garden</option>}{account.sites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           {account.profile.id === user.uid && account.sites.filter(s => s.id === site).map(s =>

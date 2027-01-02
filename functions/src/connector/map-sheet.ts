@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { VersionEntry } from '../../../lib/design-versions';
-import { fitPhotoRegistration, photoFootprint } from '../../../lib/assistant-registration';
+import { fitPhotoRegistration, photoFootprint, registeredBaseId } from '../../../lib/assistant-registration';
+import { clampBaseScale } from '../../../lib/base-photo-align';
 import { revision } from './authoring';
 import { AttachmentPreview, attachmentPreview } from './attachment-preview';
 import { checkDrawingSize } from './design-drawing';
@@ -10,6 +11,7 @@ import { sectorDiagram } from './map-sectors';
 import { label, mapKeyRows } from './map-text';
 import type { ConnectorMedia } from './media';
 import { fail, hash } from './policy';
+import { compose, studioPhoto, studioPhotoMatrix, type StudioBase } from './studio-photo';
 import { sharedReport } from './shared-report';
 import { analyseSite, historicalMonthlyRain } from './site-analysis';
 import type { ConnectorStorage, Context } from './storage';
@@ -31,6 +33,8 @@ export const mapInput = {
   registrationId: revision
     .optional()
     .describe('Historical overlay only. Use an ID for this garden and the same map frame.'),
+  background: z.enum(['drawing', 'photo']).optional()
+    .describe('photo puts the drawing over the drone photo saved as its Studio background. Omit for drawing only.'),
   rainfall: z
     .object({
       monthlyMm: z.array(z.number().nonnegative().max(Number.MAX_SAFE_INTEGER)).length(12),
@@ -42,8 +46,9 @@ export const mapInput = {
       'Sector only. Optional sourced Jan to Dec totals in mm from a supplied document. Labelled separately from app data. Never invent or interpolate.',
     ),
 };
-type Drawing = Parameters<typeof checkDrawingSize>[0] & { siteId: string; rev?: number };
+type Drawing = Parameters<typeof checkDrawingSize>[0] & { siteId: string; rev?: number; customBase?: StudioBase | null };
 type Options = {
+  background?: 'drawing' | 'photo';
   sheet?: keyof typeof titles;
   registrationId?: string;
   expectedRevision: string;
@@ -132,12 +137,14 @@ export async function registeredPreview(
   }, data);
 }
 
-type Photo = Awaited<ReturnType<typeof registeredImage>>;
-async function viewport(state: Drawing, photo?: Photo) {
+type Photo = Pick<Awaited<ReturnType<typeof registeredImage>>, 'data' | 'w' | 'h' | 'matrix' | 'sha256'>;
+async function viewport(state: Drawing, photo?: Photo, fitDrawing = false) {
   const { imgW: w, imgH: h } = state.frame;
   const coords = state.items.map((r) => [r.x * w, r.y * h]);
   for (const r of [...state.lines, ...state.zones]) for (const [x, y] of r.points) coords.push([x * w, y * h]);
-  if (photo) {
+  // A Studio photo can cover far more ground than the garden. Fit the drawing and let the
+  // photo run past the frame, or the design ends up as a small patch on an empty sheet.
+  if (photo && !(fitDrawing && coords.length)) {
     const [a, b, c, d, e, f] = photo.matrix;
     for (const x of [0, photo.w]) for (const y of [0, photo.h]) coords.push([a * x + c * y + e, b * x + d * y + f]);
   }
@@ -215,20 +222,35 @@ export async function exportMap(
   options: Options,
   version?: Pick<VersionEntry, 'id' | 'name' | 'revision' | 'placeId' | 'siteId'>,
 ) {
-  const { sheet, registrationId, expectedRevision, rainfall } = options;
+  const { sheet, registrationId, expectedRevision, rainfall, background } = options;
   if (version && (version.siteId !== state.siteId || version.revision !== expectedRevision ||
       hash(JSON.stringify(state)) !== version.revision)) fail('Read the saved version again.', 409);
   if (!sheet || !Object.hasOwn(titles, sheet)) fail('Choose a map sheet.', 422);
   if (!northUp && (registrationId || sheet === 'sector'))
     fail('Sector directions and photo overlays require the original satellite frame.', 409);
   if (rainfall && sheet !== 'sector') fail('Rainfall belongs on a sector map.', 422);
+  const studioBase = background === 'photo' ? state.customBase : null;
+  if (background === 'photo' && registrationId) fail('Choose the Studio photo or a registered photo, not both.', 422);
+  if (background === 'photo' && sheet === 'sector') fail('Sector maps use the drawing only.', 422);
+  if (background === 'photo' && (!studioBase || typeof studioBase.url !== 'string' || !(studioBase.mPerPx > 0) || !Number.isFinite(studioBase.mPerPx)))
+    fail('This design has no drone photo saved in Studio. Add one there, or use background drawing.', 409);
   checkDrawingSize(state);
   if (![state.frame.imgW, state.frame.imgH].every((n) => Number.isSafeInteger(n) && n > 0 && n <= 30000))
     fail('Check this frame in Studio before exporting.', 409);
-  const photo = registrationId ? await registeredImage(store, media, c, state, registrationId) : undefined;
-  const { project, base } = await viewport(state, photo);
+  let photo: Photo | undefined = registrationId ? await registeredImage(store, media, c, state, registrationId) : undefined;
+  if (studioBase) {
+    const id = registeredBaseId(studioBase.url);
+    if (id) {
+      const registered = await registeredImage(store, media, c, state, id);
+      photo = { ...registered, matrix: compose(studioPhotoMatrix(studioBase, state.frame), registered.matrix) };
+    } else photo = await studioPhoto(store, c.grant.uid, studioBase, state.frame);
+  }
+  // The photo carries the scale its owner measured on it. Studio draws symbols at that size too.
+  const mPerPx = studioBase ? studioBase.mPerPx / clampBaseScale(studioBase.scale)
+    : northUp ? state.frame.mPerPx : undefined;
+  const { project, base } = await viewport(state, photo, Boolean(studioBase));
   const marks = mapMarks(
-    { ...state, frame: { ...state.frame, mPerPx: northUp ? state.frame.mPerPx : undefined } },
+    { ...state, frame: { ...state.frame, mPerPx } },
     sheet,
     project,
     siteName,
@@ -262,7 +284,9 @@ export async function exportMap(
   const recorded = legend.reduce((n, r) => n + r.recorded, 0),
     proposed = legend.reduce((n, r) => n + r.proposed, 0);
   const revisionText = Number.isSafeInteger(state.rev) ? String(state.rev) : expectedRevision.slice(0, 10);
-  const footer = photo
+  const footer = studioBase
+    ? 'Your Studio photo · placed and scaled as saved in Design Studio'
+    : photo
     ? 'Historical photograph · approximate alignment for review only'
     : 'Drawing only · no aerial photograph';
   // Branches can have identical revision numbers and similar names.
@@ -286,10 +310,13 @@ export async function exportMap(
     ${label(995, 892, 'Dotted · status unknown ' + (count - recorded - proposed), 17)}
     ${label(995, 928, 'Recorded features may be historical.', 17)}
     ${label(32, 979, footer, 18)}
-    ${label(1418, 979, northUp ? 'Indicative layout · check on site' : 'Drawing coordinates · symbols only', 17, '#143e33', false, 'end')}
+    ${label(1418, 979, northUp || studioBase ? 'Indicative layout · check on site' : 'Drawing coordinates · symbols only', 17, '#143e33', false, 'end')}
   </svg>`;
   const { default: sharp } = await import('sharp');
-  const bytes = await sharp(Buffer.from(svg), { limitInputPixels: 2_000_000 }).jpeg({ quality: 90 }).toBuffer();
+  const drawn = sharp(Buffer.from(svg), { limitInputPixels: 2_000_000 });
+  let bytes = await drawn.clone().jpeg({ quality: 90 }).toBuffer();
+  // Grass and tree canopy compress badly. Give up a little sharpness before giving up the map.
+  for (const quality of [80, 68]) if (bytes.length > 1024 * 1024) bytes = await drawn.clone().jpeg({ quality }).toBuffer();
   if (bytes.length > 1024 * 1024) fail('Map too large. Try a sheet without a photo.', 413);
   return new AttachmentPreview(
     {
@@ -304,6 +331,7 @@ export async function exportMap(
       proposed,
       unspecified: count - recorded - proposed,
       northUp,
+      background: studioBase ? 'studio-photo' : photo ? 'registered-photo' : 'drawing',
       registrationId: registrationId ?? null,
       sourceSha256: photo?.sha256 ?? null,
       rainfall: rain,
