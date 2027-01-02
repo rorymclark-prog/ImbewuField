@@ -5,9 +5,12 @@ import { projectorForFrame } from './studio-projection';
 // through the editor's ordinary allocation, undo and persistence checks.
 export function versionForEditing(current: DesignCanvasState, snapshot: DesignCanvasState) {
   const mode = designBaseMode(current);
+  // A photo kept on file while the satellite is showing places nothing, and each
+  // copy names its own photo, so it may differ. It travels with the copy.
+  const samePhoto = mode === 'satellite' ||
+    JSON.stringify(current.customBase ?? null) === JSON.stringify(snapshot.customBase ?? null);
   if (current.siteId !== snapshot.siteId || mode !== designBaseMode(snapshot) ||
-      (current.scaleFactor ?? 1) !== (snapshot.scaleFactor ?? 1) ||
-      JSON.stringify(current.customBase ?? null) !== JSON.stringify(snapshot.customBase ?? null) ||
+      (current.scaleFactor ?? 1) !== (snapshot.scaleFactor ?? 1) || !samePhoto ||
       current.blankMPerPx !== snapshot.blankMPerPx)
     throw Error('This copy uses a different garden, background or scale. Check the original map before editing.');
   const f = current.frame, old = snapshot.frame;
@@ -26,5 +29,6 @@ export function versionForEditing(current: DesignCanvasState, snapshot: DesignCa
     });
     if (fitted === snapshot) throw Error('The saved scale has changed. Check the original map.');
   }
-  return { ...fitted, rev: current.rev, step: current.step, updatedAt: current.updatedAt };
+  // Say "no photo" outright, as removing one does, so a merge cannot carry the old one over.
+  return { ...fitted, customBase: fitted.customBase ?? null, rev: current.rev, step: current.step, updatedAt: current.updatedAt };
 }
