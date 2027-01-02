@@ -93,3 +93,12 @@ test('Studio and the connector fingerprint the shift in the same place', () => {
   assert.match(studio, /blankMPerPx: s\.blankMPerPx, satelliteShift: s\.satelliteShift,/);
   assert.match(connector, /blankMPerPx, satelliteShift,\s/);
 });
+
+// Found on a real garden with a dated base map: the button opened the read-only 2019 map, which
+// has no arrows, so nobody could line anything up from there.
+test('"Move the picture" opens the working base, where the arrows are', () => {
+  const page = readFileSync('app/design/page.tsx', 'utf8');
+  assert.match(page, /onLineUpPicture=\{\(\) => \{ setStep\('base'\); setEditBase\(true\); \}\}/);
+  // The reset must only run off the Base step, or it would undo the line above.
+  assert.match(page, /if \(terrainStep !== 'base'\) setEditBase\(false\);/);
+});
