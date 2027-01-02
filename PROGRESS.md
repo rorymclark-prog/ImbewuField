@@ -16,6 +16,15 @@ Tests: `tests/connector-roles.test.ts`, `functions/connector-roles-test.cjs`,
 `functions/connector-portfolio-flow.cjs` (emulator).
 Record: `docs/audits/2027-01-01/connector-roles.md`.
 
+## 2 January 2027 — indicator trends in the connector's programme report (not deployed)
+
+`prepare_programme_report` takes an optional `trend` of month, quarter or year. It lists
+every dated reading with its unit, method and today's target. A period with no reading is
+marked missing, never zero or estimated. Funders still get published indicators only.
+Without `trend` the report is unchanged. Earlier targets are not returned.
+Code: `functions/src/connector/programme-trends.ts`. Tests:
+`functions/programme-trends-test.cjs`, `functions/connector-custom-reports-test.cjs`.
+
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 
 Eight of the nine sheets sent the finished technical map to the image model, which
