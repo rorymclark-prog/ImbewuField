@@ -388,8 +388,14 @@ A draft can guide a visit. Only the submitted survey supplies report facts.
 
 ## How to verify
 
+Every pull request runs all of this in the `connector` CI job. To run it yourself, build
+the Functions package, then use `npm run test:connector:unit` and `npm run test:connector`.
+The second needs the Firebase CLI and Java, starts the emulators, and draws its own test JPEG.
+For one flow, run `node scripts/connector-tests.mjs flows --maps` inside the emulators.
+The steps below say what each part covers.
+
 In separate isolated emulator sessions, use the connector probe with
-`--devices`, `--education` and `--field-write`. Check that withdrawing a
+`--devices`, `--education`, `--field-write`, `--network` and `--maps`. Check that withdrawing a
 copy removes future access, a change of assignment blocks a visit and
 a retry cannot create a duplicate. Compare the worksheet and map data
 against the app calculators, including incomplete historical records.

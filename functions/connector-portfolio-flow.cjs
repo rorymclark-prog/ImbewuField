@@ -84,3 +84,6 @@ module.exports = async function portfolioFlow({ seed, request, oauth, connect, t
     await Promise.all(clients.map(client => client.close()));
   }
 };
+
+// The actions only this flow calls. The full connector run checks that nothing else was missed.
+module.exports.PORTFOLIO_TOOLS = ['list_funded_organisations', 'get_portfolio_overview', 'export_portfolio', 'get_shared_training_evidence'];

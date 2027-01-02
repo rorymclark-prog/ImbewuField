@@ -1,5 +1,15 @@
 const assert = require('node:assert/strict');
 
+// Real Firestore refuses a list directly inside a list. Without this, map quotes
+// passed here while every one of them failed against the real database.
+function storable(value, inList = false) {
+  if (Array.isArray(value)) {
+    assert.ok(!inList, 'Firestore cannot store a list inside a list');
+    for (const entry of value) storable(entry, true);
+  } else if (value && typeof value === 'object') for (const entry of Object.values(value)) storable(entry);
+  return structuredClone(value);
+}
+
 class MemoryFirestore {
   constructor() {
     this.documents = new Map();
@@ -37,7 +47,7 @@ class MemoryFirestore {
       path,
       id,
       get: async () => this.snapshot(path),
-      set: async value => this.documents.set(path, structuredClone(value)),
+      set: async value => this.documents.set(path, storable(value)),
       delete: async () => { this.documents.delete(path); },
       update: async fields => this.update(path, fields),
     };
@@ -50,7 +60,7 @@ class MemoryFirestore {
 
   update(path, fields) {
     assert.ok(this.documents.has(path), `Missing document ${path}`);
-    this.documents.set(path, { ...this.documents.get(path), ...structuredClone(fields) });
+    this.documents.set(path, { ...this.documents.get(path), ...storable(fields) });
   }
 
   runTransaction(work) {
@@ -66,10 +76,10 @@ class MemoryFirestore {
         getAll: async (...refs) => refs.filter(ref => ref.path).map(read),
         create: (ref, fields) => commits.push(() => {
           assert.ok(!this.documents.has(ref.path), 'Duplicate document ' + ref.path);
-          this.documents.set(ref.path, structuredClone(fields));
+          this.documents.set(ref.path, storable(fields));
         }),
         set: (ref, fields, options) => commits.push(() => this.documents.set(ref.path,
-          structuredClone(options?.merge ? { ...this.documents.get(ref.path), ...fields } : fields))),
+          storable(options?.merge ? { ...this.documents.get(ref.path), ...fields } : fields))),
         delete: ref => commits.push(() => this.documents.delete(ref.path)),
         update: (ref, fields) => commits.push(() => this.update(ref.path, fields)),
       });
