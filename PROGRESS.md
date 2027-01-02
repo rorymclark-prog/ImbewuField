@@ -1,5 +1,15 @@
 # ImbewuField — Build Progress
 
+## 2 January 2027 — one-tap map background in the Studio (not deployed)
+
+Rory could not quickly move between paper, Esri, satellite and a drone photo. A
+Background switch now sits beside Photos on the map, in the working drawing on a satellite
+base and in read-only saved versions: Paper, Esri, Satellite (Mapbox), Drone. It is a view
+only: the saved base, the drawing and exports are unchanged. Esri and Satellite appear only
+where their keys exist. Code: `components/design/PhotoHistory.tsx`.
+Checked: type check, tests, and Paper/Drone on the synthetic saved-version page at phone
+and desktop widths. Not checked in a browser: Esri and Satellite tiles, and a real garden.
+
 ## 2 January 2027 — the connector's own tests run on every pull request
 
 The tests in `functions/` were in no workflow, and three were failing on main. A new

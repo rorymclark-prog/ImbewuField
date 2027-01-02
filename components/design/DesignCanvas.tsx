@@ -640,9 +640,12 @@ export default function DesignCanvas({
     ? historySession : undefined;
   // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
   const comparison = useStudioComparison(history?.reader ? undefined : history, frame);
-  const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : comparison.image?.data ?? frame.satDataUrl;
-  const underlayDataUrl = rivierView ? null : frame.underlayDataUrl ?? null;
-  const imageryAttribution = rivierView?.image?.credit ?? comparison.credit
+  // The Background switch hides imagery on this screen only; the saved base and exports keep theirs.
+  const [paperChosen, setPaperChosen] = useState(false);
+  const paperView = !!history && paperChosen;
+  const satDataUrl = rivierView ? (onPaper ? null : rivierView.image?.data) : paperView ? null : comparison.image?.data ?? frame.satDataUrl;
+  const underlayDataUrl = rivierView || paperView ? null : frame.underlayDataUrl ?? null;
+  const imageryAttribution = paperView ? undefined : rivierView?.image?.credit ?? comparison.credit
     ?? (underlayDataUrl ? frame.underlayAttribution : satDataUrl ? frame.satAttribution : undefined);
   // The sheet renderer has the established paper convention for buildings. A map-sourced house
   // can exist only in refLayers (before it is adopted as a Studio zone), so ask the shared
@@ -4552,6 +4555,7 @@ export default function DesignCanvas({
       {history && <PhotoHistory {...history} frame={frame} layer={historyLayer} comparison={comparison}
         iconTop={(onToggleAdditive && tool === 'select' ? 156 : 108) + 48}
         savedBase={basePhoto}
+        ground={{paper: paperChosen, setPaper: setPaperChosen}}
         key={JSON.stringify([history.user.uid, history.siteId, history.requested, frameKey(frame),
           history.registrationFrame ? frameKey(history.registrationFrame) : null])} />}
       {/* Zoom controls — floating column bottom-right, above the scale bar. Bottom offset adds

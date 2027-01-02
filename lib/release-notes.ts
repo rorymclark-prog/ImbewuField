@@ -41,6 +41,9 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '2 January 2027', sha: 'd6a163fbf', changes: [
+    'Design Studio: one tap on the map switches between Paper, Esri, Satellite and your drone photo. It changes only what you see.',
+  ] },
   { when: '2 January 2027', sha: 'f51666cf0', changes: [
     'Yards, paving and cleared ground have a thin dark edge, so you can find them on pale soil.',
     'Ask your assistant to correct the name of a yard, building or fence on a saved base map.',
