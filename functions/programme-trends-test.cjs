@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { programmeProductionCoverage } = require('./lib/functions/src/connector/programme-trends.js');
+const { indicatorTrend, programmeProductionCoverage } = require('./lib/functions/src/connector/programme-trends.js');
 
 const today = '2026-07-12';
 const periods = {
@@ -65,4 +65,39 @@ test('impossible, reversed, overlapping and future windows do not produce covera
   assert.throws(() => run({ ...periods, later: { ...periods.later, from: periods.earlier.through } }), { status: 400 });
   assert.throws(() => run({ ...periods, later: { ...periods.later, through: '2026-07-13' } }), { status: 400 });
   assert.doesNotThrow(() => run({ ...periods, later: { ...periods.later, from: '2026-04-01' } }));
+});
+
+test('a quarter nobody measured stays visible as missing instead of joining its neighbours', () => {
+  const readings = [
+    { date: '2026-07-01', actual: 0, evidence: 'SYNTHETIC_NOTE' },
+    { date: '2025-12-31', actual: 4, evidence: 'SYNTHETIC_NOTE' },
+    { date: '2025-11-02', actual: 9, evidence: 'SYNTHETIC_NOTE' },
+    { date: '2026-07-13', actual: 50, evidence: 'SYNTHETIC_NOTE' },
+  ];
+  assert.deepEqual(indicatorTrend(readings, 'quarter', today), [
+    { period: '2025-Q4', from: '2025-10-01', through: '2025-12-31', partial: false, missing: false,
+      readings: [{ date: '2025-11-02', actual: 9 }, { date: '2025-12-31', actual: 4 }] },
+    { period: '2026-Q1', from: '2026-01-01', through: '2026-03-31', partial: false, missing: true, readings: [] },
+    { period: '2026-Q2', from: '2026-04-01', through: '2026-06-30', partial: false, missing: true, readings: [] },
+    { period: '2026-Q3', from: '2026-07-01', through: today, partial: true, missing: false,
+      readings: [{ date: '2026-07-01', actual: 0 }] },
+  ]);
+});
+
+test('calendar months keep leap days and a start date cuts only the first period short', () => {
+  const trend = indicatorTrend([{ date: '2024-02-10', actual: 1 }, { date: '2024-02-29', actual: 2 }],
+    'month', '2024-03-31', '2024-02-15');
+  assert.deepEqual(trend.map(({ period, from, through, partial, missing }) => [period, from, through, partial, missing]), [
+    ['2024-02', '2024-02-15', '2024-02-29', true, false],
+    ['2024-03', '2024-03-01', '2024-03-31', false, true],
+  ]);
+  assert.deepEqual(trend[0].readings, [{ date: '2024-02-29', actual: 2 }]);
+  assert.deepEqual(indicatorTrend([], 'year', '2026-12-31', '2025-01-01').map(row => [row.period, row.missing, row.partial]),
+    [['2025', true, false], ['2026', true, false]]);
+});
+
+test('no reading and no start date gives no periods, and an unbounded list is refused', () => {
+  assert.deepEqual(indicatorTrend([], 'month', today), []);
+  assert.throws(() => indicatorTrend([{ date: '1990-01-01', actual: 1 }], 'month', today), { status: 422 });
+  assert.equal(indicatorTrend([{ date: '1990-01-01', actual: 1 }], 'year', today).length, 37);
 });

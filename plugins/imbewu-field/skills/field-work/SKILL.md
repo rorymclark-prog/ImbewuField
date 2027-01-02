@@ -1057,6 +1057,13 @@ CSV is a private draft. Attendance can include repeat visits.
 Use current targets and the latest observation by the cutoff. An empty
 actual is unknown. A mentor's own sessions may have narrower coverage than
 the organisation's milestones. Funders can only see published evidence.
+For change over time, include the indicators section and set trend to month,
+quarter or year. Each period lists its dated readings. Report a period marked
+missing as missing. Never fill, average or carry a figure into it. A partial
+period may still receive a reading. Quote the unit and the method, and ask
+whether readings are cumulative if the method does not say. The target is
+today's target, so do not claim it applied to earlier readings. On an older
+host that lacks trend, say dated readings are only available in the app.
 
 For field:assessments use `get_assessment_summary`. List available assessments
 first. Select the current assessmentId and, for compatible measures, the

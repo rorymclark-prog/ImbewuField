@@ -11,6 +11,15 @@ not been told that text could reach an AI company. Officers read it in the app.
 Code: `functions/src/connector/manage-field-visit.ts`.
 Tests: `functions/connector-visit-manage-flow.cjs` (`connector-test.cjs --field-write`).
 
+## 2 January 2027 — indicator trends in the connector's programme report (not deployed)
+
+`prepare_programme_report` takes an optional `trend` of month, quarter or year. It lists
+every dated reading with its unit, method and today's target. A period with no reading is
+marked missing, never zero or estimated. Funders still get published indicators only.
+Without `trend` the report is unchanged. Earlier targets are not returned.
+Code: `functions/src/connector/programme-trends.ts`. Tests:
+`functions/programme-trends-test.cjs`, `functions/connector-custom-reports-test.cjs`.
+
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 
 Eight of the nine sheets sent the finished technical map to the image model, which
