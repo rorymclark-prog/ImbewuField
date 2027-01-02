@@ -1,6 +1,6 @@
 import type { Transaction } from 'firebase-admin/firestore';
 import { z } from 'zod';
-import { fail, GARDEN_SCOPES, identifier, secret } from './policy';
+import { fail, GARDEN_SCOPES, identifier, PAUSED_SCOPES, secret } from './policy';
 import type { ConnectorStorage, Grant } from './storage';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
@@ -182,7 +182,7 @@ export async function changeGardens(store: ConnectorStorage, uid: string, body: 
 // obtain credentials for permissions the grower has never consented to.
 export function activeScopes(grant: Pick<Grant, 'scopes' | 'gardenEditingPaused'>) {
   return grant.gardenEditingPaused
-    ? grant.scopes.filter((s) => s === 'field:read' || !GARDEN_SCOPES.includes(s))
+    ? grant.scopes.filter((s) => !PAUSED_SCOPES.includes(s))
     : grant.scopes;
 }
 

@@ -10,6 +10,68 @@ Record: `docs/audits/2027-01-02/live-app-control.md`.
 Tests: `functions/live-app-test.cjs`, `functions/map-export-test.cjs`,
 `tests/live-assistant.test.ts`.
 
+## 2 January 2027 — the connector's own tests run on every pull request
+
+The tests in `functions/` were in no workflow, and three were failing on main. A new
+`connector` job builds the connector, runs its in-memory tests, then signs in and calls
+the real tools on local emulators. It is one of the quick checks a merge needs. Two of the three faults
+are fixed in #1534; the third was a test comparing timestamps with a copy that had lost
+their class. Code: `scripts/connector-tests.mjs`.
+
+## 2 January 2027 — rename areas on a saved base map, and a yard outline you can see (not deployed)
+
+Mzomoyethu's 2019 base map called the yard "Level classroom platform", and no connector
+tool could correct a label on a saved version. `rename_design_features` now does it as a
+new named copy, for buildings, paving, driveways, boundaries, banks and lines only. The
+source version, the working drawing and every shape stay as they were. It shares one
+naming rule with `update_feature` (`functions/src/connector/feature-names.ts`), so planted
+areas are still refused. Paving and cleared ground also get a thin dark edge under their
+solid outline on aerial photos. This changes the Studio picture, not paper sheets or
+PLAN_VERSION. Checked on the synthetic saved-version page with pale ground.
+Not done: the rename on the real 2019 map, which needs this live first.
+Tests: `tests/connector-rename.test.ts`, `functions/design-rename-test.cjs`.
+
+## 1 January 2027 — assistant tools by role, and four funder tools (not deployed)
+
+Each assistant connection is offered only the tools for its account's role: farmer and
+student 87, extension officer 95, organisation 93, funder 11, instead of all 102. The role
+is checked again on every call. The approval screen offers one set of permissions for the
+role, with every permission written out and a way to choose them one by one. Funders gain
+`list_funded_organisations`, `get_portfolio_overview`, `export_portfolio` and
+`get_shared_training_evidence`, all read-only, and `get_funder_report` now gives names.
+Portfolio figures cover only growers who agreed, and groups under five are withheld.
+Not done: new tools for the other roles, grower names for anyone, and a real funder account
+trying it. Connections made before this keep their permissions. Code:
+`functions/src/connector/role-tools.ts`, `portfolio.ts`, `shared-training.ts`.
+Tests: `tests/connector-roles.test.ts`, `functions/connector-roles-test.cjs`,
+`functions/connector-portfolio-flow.cjs` (emulator).
+Record: `docs/audits/2027-01-01/connector-roles.md`.
+
+## 2 January 2027 — indicator trends in the connector's programme report (not deployed)
+
+`prepare_programme_report` takes an optional `trend` of month, quarter or year. It lists
+every dated reading with its unit, method and today's target. A period with no reading is
+marked missing, never zero or estimated. Funders still get published indicators only.
+Without `trend` the report is unchanged. Earlier targets are not returned.
+Code: `functions/src/connector/programme-trends.ts`. Tests:
+`functions/programme-trends-test.cjs`, `functions/connector-custom-reports-test.cjs`.
+
+## 2 January 2027 — farmers can correct and delete their own records from an assistant (not deployed)
+
+Connector 1.10.0 adds eight tools: list, correct and delete one harvest, cost or sale;
+record a sale; rename a garden or move its pin; delete a garden; delete an attachment;
+restore a saved drawing. Records use a new `field:ledger` permission and garden or file
+deletion a new `field:remove`, which full garden access does not carry. Every correction
+and deletion needs its own approved preview. Deleted gardens leave a marker in
+`deleted_sites` and deleted records one in `record_deletions`, so an old phone cannot
+bring them back. The record half of that is a change to `firestore.rules`.
+Limits: a garden with work filed under its pin moves about a metre at most. Main-map
+shapes, device crop plans and finished maps stay after a garden is deleted. Existing
+connections have to reconnect for the new permissions. Not tried on live records.
+Tests: `functions/own-records-test.cjs`, `functions/garden-changes-test.cjs`,
+`tests/deleted-sites.test.ts`, `tests/firestore-rules.test.ts` and
+`functions/connector-test.cjs --owner-records` on the emulators.
+
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 
 Eight of the nine sheets sent the finished technical map to the image model, which

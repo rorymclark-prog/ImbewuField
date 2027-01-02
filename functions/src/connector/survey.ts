@@ -99,13 +99,13 @@ function mergeAnswers(base: Fields, patch: Fields) {
   return next;
 }
 
-function draftRef(store: ConnectorStorage, uid: string, id: string) {
+export function surveyDraftRef(store: ConnectorStorage, uid: string, id: string) {
   return store.ref('survey_drafts', JSON.stringify([uid, id]));
 }
 
 // Drafts can guide a visit without becoming submitted facts or leaking to a read-only assistant.
 export async function surveyReview(store: ConnectorStorage, uid: string, id: string, survey: Fields | null) {
-  const draft = (await draftRef(store, uid, id).get()).data();
+  const draft = (await surveyDraftRef(store, uid, id).get()).data();
   return draftState(survey, draft);
 }
 function draftState(survey: Fields | null, draft?: Fields | null) {
@@ -116,7 +116,7 @@ function draftState(survey: Fields | null, draft?: Fields | null) {
 }
 
 export function registerSurvey(tool: Tool, store: ConnectorStorage) {
-  const ref = (uid: string, id: string) => draftRef(store, uid, id);
+  const ref = (uid: string, id: string) => surveyDraftRef(store, uid, id);
   tool(
     'get_site_survey',
     'Read the current survey, revision and unanswered fields. Separate assistant drafts require survey consent. Never treat a draft as a submitted survey.',

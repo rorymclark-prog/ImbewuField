@@ -1,11 +1,11 @@
+import { CYCLE_HARVEST_LINK_KIND } from './cycle-harvest-key';
 import { produceEntryOption } from './crop-entry';
 import { isJournalDate, type GrowerJournalLink } from './field-journal';
 import { recordQuantity, recordUnit, type RecordUnit } from './farm-records';
 import { growerPlanningScopeKey } from './international/grower-planning';
 import type { ProductionLog } from './db/types';
 
-export const CYCLE_HARVEST_LINK_KIND = 'cycle-harvest-link';
-export const cycleHarvestDocumentId = (recordId: string) => `${CYCLE_HARVEST_LINK_KIND}-${recordId}`;
+export { CYCLE_HARVEST_LINK_KIND, cycleHarvestDocumentId } from './cycle-harvest-key';
 
 export interface CycleHarvestOption {
   readonly recordId: string;

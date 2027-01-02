@@ -1506,6 +1506,10 @@ function DesignStudioInner() {
       // self-inflicted flicker.
       if (evt?.type === DESIGN_CANVAS_CHANGED_EVENT && selfSaveInProgress) return;
 
+      // Deleted from an assistant while this page was open. The copy still in memory must go too,
+      // or the next tap would save the deleted drawing back as a new edit.
+      const gardenRemoved = (evt as CustomEvent<{ removedSiteId?: string }> | undefined)?.detail?.removedSiteId === siteId;
+
       const practiceBlankBase = getSampleWorkspace() === 'rivier-uitsig';
       const saved0 = loadDesignStudioState(siteId);
       const mergedAll = mergeFarmShapesIntoDesignState(readLocalFarmShapes(), saved0, siteId);
@@ -1824,7 +1828,7 @@ function DesignStudioInner() {
           if (migrated !== base) return persistMigration(migrated);
           return migrated;
         }
-        if (prev && prev.siteId === siteId) {
+        if (prev && prev.siteId === siteId && !gardenRemoved) {
           const base = practiceBase(prev);
           const migratedPrev = migrateStateToFrame(base, frameNoImg, project);
           const resolved = resolveBaseLayers(migratedPrev, mapRefLayers);

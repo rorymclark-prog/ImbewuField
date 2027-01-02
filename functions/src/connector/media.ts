@@ -1,5 +1,6 @@
 import { getAuth } from 'firebase-admin/auth';
 import { savedMap, galleryPath, exactPath } from './map-library';
+import type { Transaction } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { readChatFile } from './chat-file';
 import { ConnectorStorage, type Context } from './storage';
@@ -11,6 +12,39 @@ function validateOriginal(input: {name:string;mime:string;size:number;sha256:str
 
 export class ConnectorMedia {
   constructor(readonly store: ConnectorStorage, readonly transferOrigin: string) {}
+  // A deletion queues its stored bytes in the same transaction that removes the
+  // record, and erases them afterwards. If that step fails the queue keeps the
+  // address, so no private original is left behind without a way to find it.
+  queueErasure(tx: Transaction, asset: { id: string; uid: string; path: string }) {
+    tx.set(this.store.ref('erasures', asset.id), { uid: asset.uid, assetId: asset.id, path: asset.path, done: false, at: Date.now() });
+  }
+  async eraseQueued(uid: string): Promise<boolean> {
+    const waiting = await this.store.db.collection('assistant_erasures').where('uid', '==', uid).where('done', '==', false).limit(200).get();
+    let complete = true;
+    for (const entry of waiting.docs) {
+      const { path } = entry.data();
+      if (typeof path !== 'string' || !path.startsWith(`assistant/originals/${uid}/`)) { complete = false; continue; }
+      try {
+        await this.store.bucket().file(path).delete({ ignoreNotFound: true });
+        await entry.ref.update({ done: true, at: Date.now() });
+      } catch { complete = false; }
+    }
+    return complete;
+  }
+  // The same photograph has the same address, so a fresh upload could pass its
+  // byte check and then lose those bytes to an erasure already on its way.
+  private async checkErasure(tx: Transaction, assetId: string) {
+    const erasure = (await tx.get(this.store.ref('erasures', assetId))).data();
+    if (erasure && (!erasure.done || Date.now() - erasure.at < 120_000))
+      fail('This file was just deleted. Wait two minutes, then attach it again with a new retry key.', 409);
+  }
+  private async readStored(path: string) {
+    try { return (await this.store.bucket().file(path).download())[0]; }
+    catch (e) {
+      if ((e as { code?: number }).code === 404) fail('The stored original is gone. Start a new upload with a new retry key.', 409);
+      throw e;
+    }
+  }
   async prepare(c: Context, input: { siteId: string; retryKey: string; name: string; mime: string; size: number; sha256: string; source: unknown }) {
     await this.store.requireSite(c, input.siteId);
     const source = provenance(input.source);
@@ -20,6 +54,7 @@ export class ConnectorMedia {
     return this.store.once(c, input.retryKey, 'prepare_upload', { ...input, source }, async tx => {
       await this.store.checkSiteWrite(c,tx,input.siteId);
       const existing = await tx.get(this.store.ref('assets', assetId));
+      await this.checkErasure(tx, assetId);
       if (existing.exists) return { status: 'complete', assetId, deduplicated: true, sha256: input.sha256 };
       const expiresAt = Date.now() + 30 * 60_000;
       tx.set(this.store.ref('uploads', cap), { uid: c.grant.uid, grantId: c.grantId, assetId, siteId: input.siteId, name: input.name, mime: input.mime, size: input.size, sha256: input.sha256, source, expiresAt, status: 'awaiting_bytes' });
@@ -81,8 +116,9 @@ export class ConnectorMedia {
     if (!owner || !(await this.store.sites(uid)).some(s => s.id === siteId))
       fail('This garden is not saved in this account.', 404);
     const assetId = hash(`${uid}:${siteId}:${sha256}`);
+    await this.store.db.runTransaction(tx => this.checkErasure(tx, assetId));
     const path = await this.storeBytes(uid, {assetId,mime,size,sha256}, bytes);
-    const [stored] = await this.store.bucket().file(path).download();
+    const stored = await this.readStored(path);
     if (stored.length !== size || hash(stored) !== sha256) fail('Stored original failed verification.', 422);
     const source = provenance({kind:'local_file',reference:name,authorisation:'Selected by the signed-in garden owner in ImbewuField.'});
     return this.store.db.runTransaction(async tx => {
@@ -90,6 +126,7 @@ export class ConnectorMedia {
       if (!current || (current.org_id ?? null) !== (owner.org_id ?? null) ||
         !(await this.store.sites(uid,tx)).some(s => s.id === siteId))
         fail('The garden or account changed. Select your garden again.',409);
+      await this.checkErasure(tx, assetId);
       const ref = this.store.ref('assets',assetId);
       const existing = (await tx.get(ref)).data();
       if (existing && (existing.uid !== uid || existing.siteId !== siteId || existing.sha256 !== sha256 || existing.size !== size))
@@ -115,10 +152,11 @@ export class ConnectorMedia {
     if (!u || u.uid !== c.grant.uid || u.grantId !== c.grantId) fail('Upload not found for this connection.', 404);
     await this.store.requireSite(c, u.siteId);
     if (!u.path || !['bytes_received', 'complete'].includes(u.status)) fail('Original bytes have not arrived. Do not report the file as imported.', 409);
-    const [bytes] = await this.store.bucket().file(u.path).download();
+    const bytes = await this.readStored(u.path);
     if (bytes.length !== u.size || hash(bytes) !== u.sha256) fail('Stored original failed verification.', 422);
     const result = await this.store.once(c, uploadId, 'finish_upload', { assetId: u.assetId }, async tx => {
       await this.store.checkSiteWrite(c,tx,u.siteId);
+      await this.checkErasure(tx, u.assetId);
       const asset = await tx.get(this.store.ref('assets', u.assetId));
       if (!asset.exists) tx.set(this.store.ref('assets', u.assetId), { id: u.assetId, uid: u.uid, siteId: u.siteId, name: u.name, mime: u.mime, size: u.size, sha256: u.sha256, path: u.path, source: u.source, importedAt: new Date().toISOString() });
       tx.update(this.store.ref('uploads', uploadId), { status: 'complete' });

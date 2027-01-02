@@ -4,6 +4,7 @@ import { doc, getDoc, setDoc, onSnapshot, runTransaction, serverTimestamp } from
 import { getFirebase } from './firebase/init';
 import { isSampleMode } from './sample-mode';
 import { readTombstones, LOCAL_TOMBSTONE_TTL_MS } from './local-tombstones';
+import { DELETED_SITES_DOC, deletedAfterEdit, readDeletedSites, withoutDeletedSites, type DeletedSites } from './deleted-sites';
 import {
   accountLocalStorageKey,
   accountLocalStorageKeyMatchesPrefix,
@@ -85,6 +86,22 @@ function writeLocalSurveys(surveys: SurveyMap, uid: string): void {
       localStorage.setItem(accountLocalStorageKey(SURVEY_PREFIX + pid, uid), JSON.stringify(s));
     } catch {}
   }
+}
+
+// Drop this device's copies for gardens deleted after their last edit, so the
+// union below cannot push them back. Other accounts' keys are never matched.
+function removeDeletedLocalSurveys(deleted: DeletedSites, uid: string): void {
+  if (!Object.keys(deleted).length) return;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || !accountLocalStorageKeyMatchesPrefix(k, SURVEY_PREFIX, uid)) continue;
+      try {
+        const s = JSON.parse(localStorage.getItem(k) ?? 'null');
+        if (s && deletedAfterEdit(deleted, s.siteId ?? s.placeId, surveyTs(s))) localStorage.removeItem(k);
+      } catch {}
+    }
+  } catch {}
 }
 
 // Union by placeId, newest survey wins.
@@ -397,6 +414,7 @@ export function subscribeUserMapData(uid: string, handlers: SyncHandlers): () =>
   const waterRef   = doc(d, COLL, uid, 'data', 'water');
   const surveysRef = doc(d, COLL, uid, 'data', 'surveys');
   const designRef  = doc(d, COLL, uid, 'data', 'design');
+  const deletedSitesRef = doc(d, COLL, uid, 'data', DELETED_SITES_DOC);
 
   const unsubs: Array<() => void> = [];
   let disposed = false;
@@ -464,8 +482,11 @@ export function subscribeUserMapData(uid: string, handlers: SyncHandlers): () =>
       // Site surveys: per-site survey objects collected in one doc keyed by siteId.
       await runTransaction(d, async (tx) => {
         const snap = await tx.get(surveysRef);
+        const gone = await tx.get(deletedSitesRef);
         if (!isCurrentSubscription()) return;
-        const remote: SurveyMap = (snap.exists() ? snap.data().surveys : {}) ?? {};
+        const deleted = readDeletedSites(gone.exists() ? gone.data() : null);
+        removeDeletedLocalSurveys(deleted, uid);
+        const remote: SurveyMap = withoutDeletedSites<SurveyLike>((snap.exists() ? snap.data().surveys : {}) ?? {}, deleted, surveyTs);
         const merged = mergeSurveys(remote, readLocalSurveys(uid));
         writeLocalSurveys(merged, uid);
         tx.set(surveysRef, { surveys: merged, updatedAt: serverTimestamp() });
@@ -476,9 +497,11 @@ export function subscribeUserMapData(uid: string, handlers: SyncHandlers): () =>
       // Design studio: one blob (per-site states) stored as a JSON string (nested geometry).
       await runTransaction(d, async (tx) => {
         const snap = await tx.get(designRef);
+        const gone = await tx.get(deletedSitesRef);
         if (!isCurrentSubscription()) return;
+        const deleted = readDeletedSites(gone.exists() ? gone.data() : null);
         const remote = parseDesign(snap.exists() ? snap.data().designJson : '{}');
-        const merged = mergeDesign(remote, readLocalDesign(designKey));
+        const merged = withoutDeletedSites(mergeDesign(remote, readLocalDesign(designKey)), deleted, designTs);
         writeLocalDesign(designKey, merged);
         tx.set(designRef, { designJson: JSON.stringify(merged), updatedAt: serverTimestamp() });
       });

@@ -46,6 +46,23 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     'Turn that on for each device under Assistant connections.',
     'Ask your assistant for a map of your design over your own drone photo.',
   ] },
+  { when: '2 January 2027', sha: 'd6a163fbf', changes: [
+    'Ask your assistant to list, correct or delete one harvest, cost or sale, or add a sale.',
+    'Ask it to rename a garden, or to bring back a saved drawing.',
+    'It can delete a garden or a photo only if you allow that and approve each one.',
+    'Gardens deleted this way stay deleted when an old phone syncs.',
+    'Reconnect your assistant to give it these new permissions.',
+  ] },
+  { when: '2 January 2027', sha: 'f51666cf0', changes: [
+    'Yards, paving and cleared ground have a thin dark edge, so you can find them on pale soil.',
+    'Ask your assistant to correct the name of a yard, building or fence on a saved base map.',
+  ] },
+  { when: '1 January 2027', sha: 'a56552fe4', changes: [
+    'Connecting an assistant now shows one clear set of permissions for your role.',
+    'Assistants are offered only the tools that fit your role.',
+    'Funders can ask an assistant who they fund, and for combined figures or a spreadsheet.',
+    'Those figures cover only growers who agreed to share, and small groups stay hidden.',
+  ] },
   { when: '1 January 2027', sha: '3c4c33a7', changes: [
     'Preview & Export is shorter. Pick a map, pick a style, then make it.',
     'Backgrounds, print quality, plant labels and ChatGPT tools are under More options.',

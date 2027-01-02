@@ -18,6 +18,7 @@ import { ConnectorMedia } from './media';
 import { ConnectorRegistrations } from './registrations';
 import { connectorTools } from './tools';
 import { CONNECTOR_VERSION,GARDEN_SCOPES,SCOPES, CUSTOMER_SCOPES, OPTIONAL_SCOPES, fail, identifier, hash } from './policy';
+import { describeScope, roleAllowsScope, roleHasGardens, roleBundle, roleLabel } from './role-tools';
 
 const asyncRoute = (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => { void fn(req, res).catch(next); };
 export function createConnectorApp(options: { issuer: string; appOrigin: string; transferOrigin: string; store?: ConnectorStorage }) {
@@ -89,7 +90,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
       upgradeKind:d.data().upgradeKind??null,
       accessMode:d.data().accessMode??'selected', projectId:d.data().projectId??null,accessRevision:d.data().accessRevision??0, expiresAt: d.data().expiresAt, revoked: d.data().revoked }));
     res.json({ profile: { id: user.uid, name: profile.full_name ?? null, role: profile.role, organizationId: profile.org_id ?? null }, sites: await store.sites(user.uid), connections,
-      projects:await listProjects(store,{uid:user.uid,orgId:profile.org_id??null}),gardenScopes:GARDEN_SCOPES });
+      projects:await listProjects(store,{uid:user.uid,orgId:profile.org_id??null}),gardenScopes:roleHasGardens(profile.role)?GARDEN_SCOPES:[] });
   }));
   app.post('/device-share',asyncRoute(async(req,res)=>{
     const user=await signedIn(req);
@@ -112,8 +113,14 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
     const user = await signedIn(req);
     const r = await store.get('requests', identifier(req.query.request));
     if (!r || r.used || r.expiresAt <= Date.now()) fail('This request expired. Start connecting again.', 410);
-    const surveyRenewals = await listSurveyRenewals(store, user.uid, r.clientId, r.scopes);
-    res.json({ clientName: r.clientName, callbackHost: new URL(r.redirectUri).host, scopes: r.scopes.map((id: keyof typeof SCOPES) => ({ id, description: SCOPES[id], optional: OPTIONAL_SCOPES.includes(id) })), expiresAt: r.expiresAt, surveyRenewals });
+    const [surveyRenewals, profile] = await Promise.all([
+      listSurveyRenewals(store, user.uid, r.clientId, r.scopes), store.db.doc('profiles/' + user.uid).get()]);
+    const role = profile.data()?.role;
+    // A host often asks for everything. Show the person what their role can use and
+    // say how many were left out, rather than listing permissions that do nothing.
+    const offered = r.scopes.filter((id: string) => id === 'field:operator' || roleAllowsScope(role, id));
+    res.json({ clientName: r.clientName, callbackHost: new URL(r.redirectUri).host, scopes: offered.map((id: keyof typeof SCOPES) => ({ id, description: describeScope(role, id), optional: OPTIONAL_SCOPES.includes(id) })), expiresAt: r.expiresAt, surveyRenewals,
+      roleName: roleLabel(role), gardens: roleHasGardens(role), bundle: roleBundle(role, r.scopes), notForRole: r.scopes.length - offered.length });
   }));
   app.post('/consent', asyncRoute(async (req, res) => {
     const user = await signedIn(req);
@@ -197,7 +204,7 @@ export function createConnectorApp(options: { issuer: string; appOrigin: string;
         const header = challenge('insufficient_scope', survey ? [...new Set([...c.grant.scopes, 'field:survey'])] : GARDEN_SCOPES);
         const message = survey
           ? 'Survey access requested. Reconnect, review your selected gardens and approve survey access.'
-          : 'Full garden access requested. Reconnect and choose Allow full garden access.';
+          : 'Full garden access requested. Reconnect and approve the access that includes all your gardens.';
         res.set('WWW-Authenticate',header);
         res.status(403).json({ jsonrpc:'2.0', id:req.body.id??null, error:{
           code:-32003, message, data:{ _meta:{ 'mcp/www_authenticate':[header] } }

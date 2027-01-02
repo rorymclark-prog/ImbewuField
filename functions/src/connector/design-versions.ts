@@ -9,16 +9,16 @@ import type { ConnectorStorage, Context } from './storage';
 
 // A Studio link opens a preview. An assistant can still work from that snapshot
 // without asking the owner to swap the drawing used by the crop planner.
-export const copyAdvice = 'Keep the working drawing and crop plan unchanged. Use get_design with versionId, then preview a new named copy. Studio Restore replaces the working drawing. Never use it as a workaround.';
+export const copyAdvice = 'Keep the working drawing and crop plan unchanged. Use get_design with versionId, then preview a new named copy. Studio Restore replaces the working drawing, and so does restore_design_version. Use either only when the owner asks for that version back, never as a workaround.';
 
 export function nextCopyEdit(versionId: string, revision: string, allowed: boolean) {
   if (!allowed) return { available: false, guidance: 'This connection cannot edit designs. Review the saved version without restoring it.' };
   return {
     available: true,
-    tools: ['add_design_features', 'move_proposed_items', 'reshape_proposed_features'],
+    tools: ['add_design_features', 'move_proposed_items', 'reshape_proposed_features', 'rename_design_features', 'delete_design_features'],
     expectedRevision: revision,
     fromVersionId: versionId,
-    guidance: 'Use alternative: {name, fromVersionId} on preview, approval and retry. Each approved save creates a new version. Continue from its returned versionId and revision. Only eligible proposals can be moved or reshaped. For removal, relabelling or a historical reconstruction, explain the limit and offer a review without changing the working drawing.',
+    guidance: 'Use alternative: {name, fromVersionId} on preview, approval and retry. Each approved save creates a new version. Continue from its returned versionId and revision. Only eligible proposals can be moved or reshaped. Use rename_design_features to correct the label of an existing or proposed building, paved area, driveway, boundary, bank or line. Use delete_design_features to remove any feature from the copy. For a historical reconstruction, explain the limit and offer a review without changing the working drawing.',
   };
 }
 

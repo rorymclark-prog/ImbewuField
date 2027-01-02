@@ -6,6 +6,7 @@
 // Web-Mercator projection the Mapbox Static Images API uses) so the Design Studio's
 // satellite fit can never drift from the rest of the app.
 
+import { designBaseMode, type DesignBaseMode } from './design-reframe';
 import { readMapSketchNotes, type MapSketchNote } from '../functions/src/connector/map-sketch-notes';
 import type { Geometry, Position } from 'geojson';
 import type { DesignLayer } from '@/lib/design-studio';
@@ -27,8 +28,10 @@ import {
 
 // ── Shared types (verbatim contract) ──────────────────────────────────────────
 
-import { DEFAULT_IMG_W, DEFAULT_IMG_H, projectorForFrame, makeMercatorUnprojector, studioFrame, type StudioFrame } from './studio-projection';
+import { DEFAULT_IMG_W, DEFAULT_IMG_H, projectorForFrame, studioFrame, type StudioFrame } from './studio-projection';
 export { DEFAULT_IMG_W, DEFAULT_IMG_H, lngLatToWorld, fitZoom, makeMercatorProjector, makeMercatorUnprojector, projectorForFrame } from './studio-projection';
+// Shared with the connector, which restores saved versions without a browser.
+export { designBaseMode, migrateStateToFrame } from './design-reframe';
 
 export interface CanvasFrame extends StudioFrame {
   satDataUrl: string | null; // inlined base image — the SATELLITE, or the farmer's photo when one
@@ -333,7 +336,7 @@ export function customBaseMPerPx(base: Pick<CustomBaseImage, 'mPerPx' | 'scale'>
 
 /** The three visual grounds a farmer can draw over. `useCustomBase` remains below solely so
  * designs saved before the third choice existed keep opening on the base they had selected. */
-export type DesignBaseMode = 'satellite' | 'photo' | 'blank';
+export type { DesignBaseMode } from './design-reframe';
 
 /** Opacity for painting the custom base over the satellite. Undefined/!finite = fully opaque. */
 export function clampBaseOpacity(v: unknown): number {
@@ -348,21 +351,6 @@ export interface BasePhotoControls {
   hasPhoto: boolean;
   /** The farmer's photo is the base being drawn on right now. */
   showingPhoto: boolean;
-}
-
-/**
- * The single back-compatible answer to which ground is showing.
- *
- * `useCustomBase` was the old two-state storage contract. Do not let each caller interpret it
- * while also adding blank: old saved farms must still resolve exactly as they did before mode was
- * introduced, or a reload turns a farmer's chosen photo into a different map without asking.
- */
-export function designBaseMode(
-  state: Pick<DesignCanvasState, 'baseMode' | 'useCustomBase' | 'customBase'> | null | undefined,
-): DesignBaseMode {
-  if (state?.baseMode === 'satellite' || state?.baseMode === 'blank') return state.baseMode;
-  if (state?.baseMode === 'photo') return state.customBase ? 'photo' : 'satellite';
-  return state?.useCustomBase === true && state.customBase ? 'photo' : 'satellite';
 }
 
 /**
@@ -607,53 +595,6 @@ export function buildSatelliteUrl(
     `${centerLng.toFixed(6)},${centerLat.toFixed(6)},${zoom.toFixed(4)},0,0/` +
     `${w}x${h}${ratio}?access_token=${encodeURIComponent(token)}&attribution=false&logo=false`
   );
-}
-
-// Re-normalises saved geometry into a freshly-recomputed frame. If the new frame is
-// (within tolerance) the same as the one the state was saved with, returns state
-// unchanged — this is the common case and must stay a cheap no-op.
-export function migrateStateToFrame(
-  state: DesignCanvasState,
-  newFrame: Omit<CanvasFrame, 'satDataUrl'>,
-  project: (lngLat: [number, number]) => [number, number],
-): DesignCanvasState {
-  const f = state.frame;
-  const sameFrame =
-    Math.abs(f.centerLng - newFrame.centerLng) < 1e-7 &&
-    Math.abs(f.centerLat - newFrame.centerLat) < 1e-7 &&
-    Math.abs(f.zoom - newFrame.zoom) < 1e-6 &&
-    f.imgW === newFrame.imgW &&
-    f.imgH === newFrame.imgH;
-  if (sameFrame) return state;
-
-  // ON A CUSTOM BASE, GEOMETRY IS ANCHORED TO THE PHOTO, NOT TO THE EARTH. The farmer placed
-  // every bed against pixels of their own drone shot, which carries no georeferencing at all —
-  // so re-projecting those points through Web-Mercator because the SATELLITE frame recomputed
-  // (a re-traced boundary is enough to trigger that) would slide the whole design off the
-  // photo it was drawn on. The frame stamp still updates so the no-op fast path above works on
-  // the next call; the points stay exactly where the farmer put them.
-  if ((designBaseMode(state) === 'photo' && state.customBase) || designBaseMode(state) === 'blank') {
-    return { ...state, frame: newFrame };
-  }
-
-  const unprojectOld = makeMercatorUnprojector(f.centerLng, f.centerLat, f.zoom, f.imgW, f.imgH);
-  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-  const remap = (pt: [number, number]): [number, number] => {
-    const lngLat = unprojectOld(pt);
-    const [x, y] = project(lngLat);
-    return [clamp01(x), clamp01(y)];
-  };
-
-  const items = state.items.map((item) => {
-    const [x, y] = remap([item.x, item.y]);
-    return { ...item, x, y };
-  });
-  const zones = state.zones.map((z) => ({ ...z, points: z.points.map(remap) }));
-  const lines = state.lines.map((l) => ({ ...l, points: l.points.map(remap) }));
-
-  const notes = readMapSketchNotes(state.mapSketchNotes);
-  return { ...state, frame: newFrame, items, zones, lines,
-    ...(notes.length ? { mapSketchNotes: notes.map(n => ({ ...n, points: n.points.map(remap) })) } : {}) };
 }
 
 /**
@@ -1337,6 +1278,17 @@ export function applyRemoteCanvasState(
   ownerUid?: string | null,
 ): void {
   writeCanvasStateVerbatim(normalizeZoneNumbers(state), ownerUid);
+}
+
+/** Forget this device's copy of a garden that was deleted elsewhere. The event names the garden so
+ *  an open Studio drops the drawing it still holds in memory; keeping it would let the next tap
+ *  save the deleted drawing back as a brand new edit. */
+export function removeCanvasState(siteId: string, ownerUid: string): void {
+  if (typeof window === 'undefined') return;
+  try { localStorage.removeItem(keyFor(siteId, ownerUid)); } catch { /* storage unavailable */ }
+  if (activeAccountUid() === ownerUid) {
+    window.dispatchEvent(new CustomEvent(DESIGN_CANVAS_CHANGED_EVENT, { detail: { removedSiteId: siteId } }));
+  }
 }
 
 /** Persists a NAVIGATION-ONLY change — today that means `step`, where the farmer is in the wizard

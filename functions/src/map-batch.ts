@@ -56,6 +56,14 @@ export function guideFor(pack: Pick<MapPack, 'guide' | 'guides'>, key: string): 
     ?? (key === 'all' && pack.guide ? { key, ...pack.guide } : undefined);
 }
 
+/** Which sheets each render job draws, in the order the jobs are created. */
+export function renderJobs(sheets: MapInput[]): MapInput[][] {
+  const jobs: MapInput[][] = [];
+  for (let i = 0; i < sheets.length; i += MAX_RENDER_SHEETS_PER_JOB)
+    jobs.push(sheets.slice(i, i + MAX_RENDER_SHEETS_PER_JOB));
+  return jobs;
+}
+
 export function quoteMaps(
   pack: MapPack,
   keys: string[],
@@ -75,9 +83,7 @@ export function quoteMaps(
       fail('Sheet unavailable in this set.', 422);
     return { key, sha256: sheet.sha256 };
   });
-  const jobs: MapInput[][] = [];
-  for (let i = 0; i < sheets.length; i += MAX_RENDER_SHEETS_PER_JOB)
-    jobs.push(sheets.slice(i, i + MAX_RENDER_SHEETS_PER_JOB));
+  const jobs = renderJobs(sheets);
   // A Water-only request must never send the whole design inventory, or buy a
   // near-copy of the technical drawing because its own guide is missing.
   const guides = keys.map((key) => guideFor(pack, key) ??
@@ -100,6 +106,8 @@ export function quoteMaps(
   };
 }
 export type Quote = ReturnType<typeof quoteMaps>;
+/** Firestore refuses a list inside a list, so a receipt keeps the sheets and the jobs are worked out again. */
+export type StoredQuote = Omit<Quote, 'jobs'>;
 export function approvalDigest(uid: string, grantId: string, quote: Quote, expiresAt: number) {
   // Firestore map keys may come back in a different order.
   return hash(

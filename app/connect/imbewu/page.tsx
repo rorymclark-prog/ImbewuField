@@ -20,7 +20,14 @@ type Consent = {
   callbackHost: string;
   scopes: { id: string; description: string; optional?: boolean }[];
   surveyRenewals?: SurveyRenewal[];
+  roleName?: string;
+  /** False for a role with no garden pages, so there is no garden to choose. */
+  gardens?: boolean;
+  /** One tap for this role. Null when the assistant asked for too little to need one. */
+  bundle?: RoleBundle | null;
+  notForRole?: number;
 };
+type RoleBundle = { name: string; summary: string; gardens: boolean; scopes: string[] };
 type Attachment = { id: string; name: string; mime: string; size: number; sha256: string; importedAt: string; source: { reference: string; authorisation: string } };
 
 function ReviewSurveyAccess({ account, consent, busy, approve }: {
@@ -51,6 +58,35 @@ function ReviewSurveyAccess({ account, consent, busy, approve }: {
       </div>
     );
   });
+}
+
+/** One approval for a whole role, with every permission in it spelled out above the
+ * button. Anything the assistant also asked for is named as left out. */
+function RoleAccess({ consent, bundle, busy, approve }: {
+  consent: Consent;
+  bundle: RoleBundle;
+  busy: boolean;
+  approve: () => void;
+}) {
+  const left = consent.scopes.filter(scope => !bundle.scopes.includes(scope.id));
+  return (
+    <div className="space-y-3 rounded-xl border border-[#8da47e] bg-[var(--bg-2)] p-4">
+      <h2 className="text-lg font-semibold">{bundle.name} access</h2>
+      <p>{bundle.summary}</p>
+      <p className="font-semibold">This allows the assistant to</p>
+      <ul className="list-disc space-y-1 pl-5">
+        {consent.scopes.filter(scope => bundle.scopes.includes(scope.id))
+          .map(scope => <li key={scope.id}>{scope.description}</li>)}
+      </ul>
+      {left.length > 0 && <>
+        <p className="font-semibold">Left out unless you add it yourself</p>
+        <ul className="list-disc space-y-1 pl-5 text-sm">{left.map(scope => <li key={scope.id}>{scope.description}</li>)}</ul>
+      </>}
+      <button type="button" disabled={busy} className={primary+' w-full'} onClick={approve}>
+        Allow {bundle.name.toLowerCase()} access
+      </button>
+    </div>
+  );
 }
 
 export default function ImbewuConnection() {
@@ -145,18 +181,18 @@ export default function ImbewuConnection() {
     }
   }
   const gardenPin = coordinateSiteIdParts(site);
-  const gardenScopes=account?.gardenScopes??[];
   const surveyAvailable=!!consent?.surveyRenewals?.length;
-  const available=!!consent && !surveyAvailable && gardenScopes.length>0 && gardenScopes.every(scope=>consent.scopes.some(s=>s.id===scope))
-    && !consent.scopes.some(s=>!s.optional&&s.id!=='field:read');
-  const chosen=account&&accessData(pick,account);
+  // The server works out the bundle from the signed-in role and this request.
+  const bundle=surveyAvailable?null:consent?.bundle??null;
+  const noGardens=consent?.gardens===false;
+  const chosen=noGardens?{siteIds:[]}:account&&accessData(pick,account);
   async function decision(approved:boolean,full=false,surveyRenewal?:SurveyRenewal) {
-    if(!consent||!account||busy||(full&&!available))return;
+    if(!consent||!account||busy||(full&&!bundle))return;
     const selection=surveyRenewal
       ? {siteIds:[],surveyRenewal:{id:surveyRenewal.id,expectedRevision:surveyRenewal.expectedRevision}}
-      : full?{access:{mode:'all'},siteIds:[]}:approved?chosen:{siteIds:[]};
+      : full&&bundle?{...(bundle.gardens?{access:{mode:'all'}}:{}),siteIds:[]}:approved?chosen:{siteIds:[]};
     if(!selection)return;
-    const extras=surveyRenewal?undefined:full?gardenScopes.filter(s=>s!=='field:read'):approved?optionalScopes:[];
+    const extras=surveyRenewal?undefined:full&&bundle?bundle.scopes.filter(s=>s!=='field:read'):approved?optionalScopes:[];
     setBusy(true);setError('');setMessage('');
     try {
       const r=await api('consent',{request:requestId,...selection,approved,optionalScopes:extras});
@@ -219,23 +255,19 @@ export default function ImbewuConnection() {
           <button type="button" className={button} disabled={busy} onClick={()=>setCustom(true)}>
             Choose different gardens or permissions
           </button>
-        </div>:available&&!custom?<div className="space-y-4">
-          <div className="space-y-2 rounded-xl border border-[#8da47e] bg-[var(--bg-2)] p-4">
-            <h3 className="text-lg font-semibold">All my gardens</h3>
-            <p>Include my current and future gardens. Let this assistant create sites, edit plans and notes, attach files and save surveys.</p>
-            <p className="text-sm">This leaves out financial records, harvests, learning and organisation data.</p>
-            <button disabled={busy} className={primary+' w-full'} onClick={()=>void decision(true,true)}>Allow full garden access</button>
-          </div>
-          <button className={button+' w-full'} disabled={busy} onClick={()=>setCustom(true)}>Choose sites or limit permissions</button>
+        </div>:bundle&&!custom?<div className="space-y-4">
+          <RoleAccess consent={consent} bundle={bundle} busy={busy} approve={()=>void decision(true,true)}/>
+          <button className={button+' w-full'} disabled={busy} onClick={()=>setCustom(true)}>{noGardens?'Choose permissions one by one':'Choose sites or limit permissions'}</button>
         </div>:<>
           {surveyAvailable?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to survey approval</button>:
-            available?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to full garden access</button>:
+            bundle?<button className="min-h-11 underline" onClick={()=>setCustom(false)} disabled={busy}>Back to {bundle.name.toLowerCase()} access</button>:
             consent.scopes.every(s=>s.id==='field:read')&&<p className="rounded-xl bg-[var(--bg-1)] p-3">This assistant requested read-only access. For editing, start a new connection from the assistant with the garden permissions enabled.</p>}
-          <GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={saveAccess} error={error}/>
+          {!noGardens&&<GardenChoice account={account} pick={pick} setPick={setPick} busy={busy} save={saveAccess} error={error}/>}
           <ul className="list-disc space-y-2 pl-5">{consent.scopes.filter(s=>!s.optional).map(s=><li key={s.id}>{s.description}</li>)}</ul>
           {consent.scopes.some(s=>s.optional)&&<fieldset className="space-y-3" disabled={busy}>
             <legend className="mb-2 text-lg font-semibold">Optional permissions</legend>
-            <p>{!consent.scopes.some(s=>s.id==='field:operator') && 'Leave these off for read-only garden access. '}Financial, harvest and learning permissions apply across your account.</p>
+            {!noGardens&&<p>{!consent.scopes.some(s=>s.id==='field:operator') && 'Leave these off for read-only garden access. '}Financial, harvest and learning permissions apply across your account.</p>}
+            {bundle&&<button type="button" className={button} onClick={()=>setOptionalScopes(bundle.scopes.filter(id=>id!=='field:read'))}>Tick everything in {bundle.name.toLowerCase()} access</button>}
             {consent.scopes.filter(s=>s.optional).map(s=><label key={s.id} className="flex min-h-12 items-center gap-3 rounded-xl border border-[#bcae91] p-3">
               <input className="h-5 w-5 shrink-0 accent-[#1f4d2b]" type="checkbox" checked={optionalScopes.includes(s.id)}
                 onChange={e=>setOptionalScopes(v=>e.target.checked?[...v,s.id]:v.filter(id=>id!==s.id))}/>
@@ -244,6 +276,7 @@ export default function ImbewuConnection() {
           </fieldset>}
           <button className={primary} disabled={busy||!chosen} onClick={()=>void decision(true)}>Allow selected access</button>
         </>}
+        {!!consent.notForRole&&<p className="text-sm">{consent.notForRole===1?'1 other permission it asked for is':`${consent.notForRole} other permissions it asked for are`} not used by {(consent.roleName??'these').toLowerCase()} accounts and will not be given.</p>}
         <button className={button} disabled={busy} onClick={()=>void decision(false)}>Cancel connection</button>
         <p className="text-sm">The connection expires after 90 days. It gives no access to your Gmail, Drive or computer.</p>
       </section> : <>

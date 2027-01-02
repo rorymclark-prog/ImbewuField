@@ -12,8 +12,8 @@ import { surveyGaps, surveyReview } from './survey';
 import { revision, type Tool } from './authoring';
 import { budgetSummary, personalSpending, siteReport, type SiteBrief, type CostBrief } from '../../../lib/assistant-brief';
 import { quantityTotals, recordQuantity, recordUnit } from '../../../lib/farm-records';
-import { productionAreaAccess, productionAreaSummary } from '../../../lib/production-sites';
-import { decideNetworkAccess } from '../../../lib/network-access';
+import { productionAreaSummary } from '../../../lib/production-sites';
+import { fundedOrganisations } from './funded-organisations';
 import { type Context, type ConnectorStorage } from './storage';
 import { type ConnectorMedia } from './media';
 import { fail, hash, identifier, parseStore } from './policy';
@@ -293,30 +293,16 @@ export function registerCopilot(tool:Tool,store:ConnectorStorage,media:Connector
     const completed = [...new Set(progress.filter(r=>r.done===true && typeof r.module==='string').map(r=>r.module))];
     return {completed,assigned:assignments.filter(r=>typeof r.module==='string').map(r=>({module:r.module,due:typeof r.due_at==='string'?r.due_at:null}))};
   });
-  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants. Choose sections for a focused draft with evidence sources and gaps. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{
+  tool('get_funder_report','Prepare an unpublished draft covering published production areas for the connected funder’s active grants, by organisation name. Choose sections for a focused draft with evidence sources and gaps. Choose html for a printable, private aggregate draft without IDs or names.', 'field:org',{
     format:z.enum(['summary','html']).default('summary'), sections:funderReportSections,
   },false,async({format,sections},c)=>{
-    if (c.profile.role!=='funder' || !c.grant.orgId) fail('A connected funder organisation is required.',403);
-    const funderId = c.grant.orgId;
     const programmes = await store.db.runTransaction(async tx => {
-      const live = await store.reportProfile(tx, c, 'field:org');
-      if (live.role !== 'funder') fail('A current funder role is required.',403);
-      const grants = await tx.get(store.db.collection('grants').where('funder_org_id','==',funderId).limit(51));
-      if (grants.size>50) fail('Use a single organisation for this large portfolio.',422);
-      const ids = grants.docs.flatMap(doc => {
-        const row = doc.data();
-        const id = row.ngo_org_id;
-        return typeof id === 'string' && id && row.funder_org_id === funderId && doc.id === funderId + '_' + id ? [id] : [];
-      });
-      const access = decideNetworkAccess({id:c.grant.uid,role:'funder',org_id:funderId,fundedOrgIds:ids});
-      if (!access.ok) fail('No current funder view.',403);
+      const {organisations} = await fundedOrganisations(store, tx, c, 'field:org');
       const permitted = [];
-      for (const id of ids) {
-        identifier(id);
-        const controls = (await tx.get(store.db.doc('organization_controls/'+id))).data();
-        if (!productionAreaAccess(access,id,null,controls?.funderAccess!==false,true)?.publishedOnly) continue;
-        const published = await productionRows(store, tx, id, true);
-        permitted.push({organizationId:id,summary:productionAreaSummary(published,true)});
+      for (const {organizationId,name,open} of organisations) {
+        if (!open) continue;
+        const published = await productionRows(store, tx, organizationId, true);
+        permitted.push({organizationId,name,summary:productionAreaSummary(published,true)});
       }
       return permitted;
     }, { readOnly: true });

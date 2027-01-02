@@ -48,10 +48,12 @@ module.exports = async function accessTests({
     assert.match(first, /list_sites for garden work only/);
     assert.match(viewerAccess.fieldGuide.audience, /published-only/);
     assert.match(viewerAccess.fieldGuide.research, /without private details/);
-    for (const [task, guard] of [['visit-report', /never infer who/i],
-      ['organisation', /distinct people/], ['funder', /publishedOnly/]]) {
-      assert.match(guide.workflows.find(row => row.task === task).limit, guard);
-    }
+    // Guidance follows the role. A grower is never sent to another role's reports.
+    const visits = guide.workflows.find(row => row.task === 'visit-report');
+    if (actor === 'connector-mentor') assert.match(visits.limit, /never infer who/i);
+    else assert.equal(visits, undefined);
+    for (const task of ['organisation', 'funder'])
+      assert.ok(!guide.workflows.some(row => row.task === task), task);
     assert.ok(viewerAccess.fieldGuide.workflows.includes('whole-site-plan'));
     for (const key of viewerAccess.fieldGuide.workflows)
       assert.ok(guide.workflows.some(row => row.task === key));
@@ -60,7 +62,7 @@ module.exports = async function accessTests({
     for (const name of whole.fieldGuide.evidence)
       assert.ok(whole.steps.some(step => step.name === name && step.scope === 'field:read'));
     assert.equal(whole.steps.find(step => step.name === 'get_site_conditions').state, 'missing-from-host');
-    assert.equal(guide.workflows.find(row => row.task === 'funder').fieldGuide, undefined);
+    assert.equal(guide.workflows.find(row => row.task === 'design').fieldGuide, undefined);
     // A guide that omits an app-only step could suggest bypassing the device.
     const manual = require('node:fs').readFileSync(require('node:path').join(__dirname,
       '../plugins/imbewu-field/skills/field-work/references/decisions.md'), 'utf8');

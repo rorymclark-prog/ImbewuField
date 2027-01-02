@@ -21,7 +21,8 @@ on:
     branches: ['**']
   pull_request:
   schedule:
-    # A complete regression run even on days when nobody opens a PR.
+    # The complete regression run. Since 2 January 2027 this is where the full
+    # suite runs by default: pull requests and main pushes get the quick lanes.
     - cron: '17 2 * * *'
   workflow_dispatch: {}
 
@@ -76,12 +77,12 @@ jobs:
       # chasing that failure has already cost real time. Build coverage comes from
       # deploy-preview.yml, which runs on the same push.
 
-  # Non-main pushes get fast checks. The pull_request run tests the combined
-  # tree; repeating the entire suite in the push run used to double runner
-  # usage without giving the grower earlier feedback. Main, nightly and manual
-  # runs still exercise the complete canonical npm test manifest.
+  # Nightly and manual runs only, as Rory chose on 2 January 2027 while he is the
+  # sole developer. It took over an hour and ran on every PR and again on main.
+  # For a change AGENTS.md section 1 sends through the full suite before merging,
+  # start it by hand: gh workflow run Tests --ref <branch>
   full-suite:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: checks
     name: full-suite (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
@@ -195,12 +196,55 @@ jobs:
       - name: Org provisioning
         run: npm run test:provisioning
 
-  # Preserve the stable release check name. A skipped push-only full suite
-  # must not be reported as a successful full run; on release runs a missing,
-  # failed or cancelled dependency is a hard failure, including rules.
+  # THE CONNECTOR'S TESTS HAD NEVER RUN IN CI EITHER. They live in functions/, outside the
+  # `npm test` manifest, so three of them were failing on main and nobody was told, one of
+  # them a real fault that stopped every AI map quote being saved.
+  #
+  # The flows sign in and call the real connector, so they need the Auth, Firestore and
+  # Storage emulators. It takes about three minutes, waits for nothing, and runs on
+  # every pull request, unlike the nightly full suite. No production credentials are used.
+  connector:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'  # as in the rules job
+
+      # The Studio round trip reads the app's own lib/, so both packages are needed.
+      - name: Install
+        run: npm ci && npm --prefix functions ci
+
+      - name: Install Firebase CLI
+        run: npm i -g firebase-tools@15
+
+      - name: Build connector
+        run: npm --prefix functions run build
+
+      - name: Connector tests
+        run: npm run test:connector:unit
+
+      - name: Connector flows
+        run: npm run test:connector
+
+  # The result of a FULL run. It is skipped with the full suite, so a quick run
+  # is never reported as a successful full one; on full runs a missing, failed
+  # or cancelled dependency is a hard failure, including rules.
   test:
-    if: ${{ always() && (github.event_name != 'push' || github.ref == 'refs/heads/main') }}
-    needs: [checks, full-suite, focused-render, rules]
+    if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    needs: [checks, full-suite, focused-render, rules, connector]
     runs-on: ubuntu-latest
     steps:
       - name: Require every verification lane
@@ -209,9 +253,10 @@ jobs:
           FULL_SUITE: ${{ needs.full-suite.result }}
           RENDER: ${{ needs.focused-render.result }}
           RULES: ${{ needs.rules.result }}
+          CONNECTOR: ${{ needs.connector.result }}
         run: |
-          printf 'checks=%s full-suite=%s focused-render=%s rules=%s\n' "$CHECKS" "$FULL_SUITE" "$RENDER" "$RULES"
-          for result in "$CHECKS" "$FULL_SUITE" "$RENDER" "$RULES"; do
+          printf 'checks=%s full-suite=%s focused-render=%s rules=%s connector=%s\n' "$CHECKS" "$FULL_SUITE" "$RENDER" "$RULES" "$CONNECTOR"
+          for result in "$CHECKS" "$FULL_SUITE" "$RENDER" "$RULES" "$CONNECTOR"; do
             if [ "$result" != success ]; then
               echo '::error::Release verification is incomplete or failed.'
               exit 1
