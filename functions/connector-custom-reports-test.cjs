@@ -226,3 +226,92 @@ test('invalid periods cannot fall back to a cumulative report',async()=>{
   for (const from of ['2026-02-29','2026-03-06','']) await assert.rejects(programme({from}));
   assert.deepEqual(reads,[]);
 });
+
+function trendFixture(role) {
+  const built = fixture();
+  const {context,docs} = built;
+  const milestone = docs.get(programmePath+'/milestones/public');
+  Object.assign(milestone, {target:20, method:'Count signed <session> sheets', owner:'PRIVATE_OWNER', observations:[
+    {date:'2026-03-06',actual:9,evidence:'PRIVATE_OBSERVATION'},
+    {date:'2026-02-10',actual:0,evidence:'PRIVATE_OBSERVATION'},
+    {date:'2025-12-31',actual:7,evidence:'PRIVATE_OBSERVATION'},
+  ]});
+  docs.set(programmePath+'/milestones/private', {...milestone,id:'private',title:'INTERNAL_INDICATOR',published:false,
+    method:undefined, observations:[]});
+  if (role !== 'funder') {
+    context.profile.role = role;
+    context.profile.org_id = context.grant.orgId = organizationId;
+    docs.set('org_permissions/'+context.grant.uid, {analyse:true});
+  }
+  return built;
+}
+const trendRequest = {sections:['indicators'],trend:'month'};
+
+test('a funder sees the dated readings of published indicators only, with missing months marked', async () => {
+  const {programme,reads} = trendFixture('funder');
+  for (const publishedOnly of [true,false]) {
+    const report = await programme({...trendRequest,publishedOnly});
+    assert.equal(report.scope,'Published evidence');
+    assert.equal(report.trendPeriod,'month');
+    assert.equal(report.indicators.length,1);
+    const [indicator] = report.indicators;
+    assert.deepEqual([indicator.unit,indicator.target,indicator.method],['sessions',20,'Count signed <session> sheets']);
+    assert.deepEqual(indicator.trend.map(({period,missing,partial,readings}) => [period,missing,partial,readings]), [
+      ['2025-12',false,false,[{date:'2025-12-31',actual:7}]],
+      ['2026-01',true,false,[]],
+      ['2026-02',false,false,[{date:'2026-02-10',actual:0}]],
+      ['2026-03',true,true,[]],
+    ]);
+    assert.match(report.evidence.indicators.gaps.join(' '),/no reading for 1 of 1/);
+    assert.match(report.basis,/not zero and nothing was estimated/);
+    assert.doesNotMatch(JSON.stringify(report),/PRIVATE_|INTERNAL_|2026-03-06/);
+  }
+  assert.ok(reads.every(read => read.filters.some(([field,value]) => field==='published' && value===true)));
+});
+
+test('organisation staff and mentors see internal indicator trends until they ask for the published view', async () => {
+  for (const role of ['ngo','mentor']) {
+    const {programme} = trendFixture(role);
+    const report = await programme(trendRequest);
+    assert.equal(report.scope,'Internal evidence');
+    const internal = report.indicators.find(row => row.title==='INTERNAL_INDICATOR');
+    assert.equal(internal.method,null);
+    assert.deepEqual(internal.trend,[]);
+    assert.match(report.evidence.indicators.gaps.join(' '),/No recorded method for 1 of 2/);
+    assert.doesNotMatch(JSON.stringify(report),/PRIVATE_|2026-03-06/);
+    const published = await programme({...trendRequest,publishedOnly:true});
+    assert.deepEqual(published, await trendFixture('funder').programme(trendRequest));
+  }
+});
+
+test('a trend cannot be read by farmers, students, unpermitted mentors or an unshared funder', async () => {
+  for (const role of ['farmer','student','mentor']) {
+    const {programme,docs,context,reads} = trendFixture(role);
+    if (role==='mentor') docs.set('org_permissions/'+context.grant.uid,{analyse:false,training:false});
+    await assert.rejects(programme(trendRequest),{status:403});
+    assert.deepEqual(reads,[]);
+  }
+  const {programme,docs} = trendFixture('funder');
+  await assert.rejects(programme({...trendRequest,organizationId:withdrawnOrg}),{status:403});
+  docs.delete(orgGrant(organizationId));
+  await assert.rejects(programme(trendRequest),{status:403});
+});
+
+test('trend exports name the method and missing periods, and standard reports stay unchanged', async () => {
+  const {programme,reads} = trendFixture('funder');
+  const {csv} = await programme({...trendRequest,format:'csv'});
+  assert.match(csv,/"2026-01","2026-01-01","2026-01-31","Missing","",""/);
+  assert.match(csv,/"2026-02","2026-02-01","2026-02-28","Recorded","2026-02-10","0"/);
+  assert.match(csv,/"Missing \(part period\)"/);
+  const {html} = await programme({...trendRequest,format:'html'});
+  assert.match(html,/Count signed &lt;session&gt; sheets/);
+  assert.match(html,/<th scope="row">2026-01<\/th><td colspan="2">Missing<\/td>/);
+  for (const body of [csv,html]) assert.doesNotMatch(body,/PRIVATE_|INTERNAL_|2026-03-06/);
+  reads.length = 0;
+  const standard = await programme({sections:['indicators']});
+  assert.equal('trendPeriod' in standard,false);
+  assert.equal('trend' in standard.indicators[0] || 'method' in standard.indicators[0],false);
+  assert.equal(reads[0].fields.includes('method'),false);
+  await assert.rejects(programme({sections:['training'],trend:'month'}),{status:400});
+  await assert.rejects(programme({trend:'week'}),{status:400});
+});
