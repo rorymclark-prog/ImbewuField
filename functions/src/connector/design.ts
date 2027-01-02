@@ -10,6 +10,7 @@ import { landscape } from './landscape';
 import { exportMap, mapInput, registeredPreview } from './map-sheet';
 import { exportDrawing } from './design-drawing';
 import { positionPicker } from './position-picker';
+import { bedGrid, placeBedGrid } from './bed-grid';
 import { backupName, growingGround, removable, removeFeatures } from './design-removal';
 import { versionForEditing, type Restorable } from '../../../lib/studio-version-restore';
 import { alignSketch } from './sketch-alignment';
@@ -682,7 +683,8 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         (state.rev ?? 0) >= Number.MAX_SAFE_INTEGER
       )
         fail('Invalid Studio revision.', 409);
-      const original: Canvas | undefined = a.features && !a.alternative ? structuredClone(state) : undefined;
+      // Beds lined up from a chat can be recorded ground. Keep the drawing as it was, as a deletion does.
+      const original: Canvas | undefined = (a.features || a.grid?.lineUpItemIds) && !a.alternative ? structuredClone(state) : undefined;
       const changed: Row[] = [];
       const ids = new Set(rows(state).map((row) => row.id));
       const add = (target: Row[], fields: Row) => {
@@ -765,6 +767,13 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         // A move changes the centre, never the tree identity or original evidence.
         Object.assign(row, isMoveableTree(row) ? { x, y } : { x, y, sourceNote: a.source });
       }
+      const block = a.grid ? placeBedGrid(state, a.grid, convert(state, a.grid.at)) : undefined;
+      if (block) {
+        for (const fields of block.items) add(state.items, fields);
+        for (const fields of block.lines) add(state.lines, fields);
+        // The bed keeps its identity, status and original evidence. Only its place and size change.
+        changed.push(...block.moved.map(row => ({ ...row, reason: a.source })));
+      }
       for (const edit of a.traces ?? []) {
         const closed = edit.section === 'zones';
         const row = (closed ? state.zones : state.lines).find(feature => feature.id === edit.featureId);
@@ -808,9 +817,10 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         created: !old,
         existingGeometryMoved: !!alignment,
         ...(a.background?.mode === 'registered_photo' ? { reviewUrl: studioUrl + '&flight=' + a.background.registrationId } : {}),
-        ...((a.traces || a.features) && a.includeDrawing && !a.apply ? { drawing: exportDrawing(state).svg } : {}),
+        ...((a.traces || a.features || a.grid) && a.includeDrawing && !a.apply ? { drawing: exportDrawing(state).svg } : {}),
         ...(alignment ? { alignment } : {}),
         ...(removal ? { ...removal.summary, reason: a.source } : {}),
+        ...(block ? block.summary : {}),
         studioBoundaryOnly: true,
       };
       const previous = Date.parse(state.updatedAt);
@@ -819,15 +829,15 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       if (a.alternative) {
         const saved = await saveDesignVersion(store, tx, uid, place, origin,
           { ...a, name: a.alternative.name }, state);
-        return a.apply ? { ...saved, changed: changed.map(row => row.id) } : { ...preview, ...saved, fromVersionId };
+        return a.apply ? { ...saved, changed: changed.map(row => row.id), ...(block ? block.summary : {}) } : { ...preview, ...saved, fromVersionId };
       }
       all[a.siteId] = state;
       const json = JSON.stringify(all);
       if (Buffer.byteLength(json) > 900_000) fail('Design storage is full. Nothing was saved.', 413);
       // Undo lives in the Studio tab, so a chat deletion has none. Keep the exact
       // drawing as it was, in the same transaction, or delete nothing at all.
-      const backup: { name: string; versionId?: string; studioUrl?: string } | undefined = removal && original ? await saveDesignVersion(store, tx, uid, place, origin,
-        { siteId: a.siteId, name: backupName(removal.changes), expectedRevision: a.expectedRevision, apply: a.apply }, original) : undefined;
+      const backup: { name: string; versionId?: string; studioUrl?: string } | undefined = original ? await saveDesignVersion(store, tx, uid, place, origin,
+        { siteId: a.siteId, name: removal ? backupName(removal.changes) : 'Before lining up beds', expectedRevision: a.expectedRevision, apply: a.apply }, original) : undefined;
       const safetyCopy = backup && { name: backup.name,
         ...(backup.versionId ? { versionId: backup.versionId, studioUrl: backup.studioUrl } : {}) };
       if (!a.apply) return { ...preview, ...(safetyCopy ? { safetyCopy } : {}) };
@@ -838,7 +848,9 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         revision: content(state),
         rev: state.rev,
         changed: changed.map((r) => r.id),
-        ...(removal ? { ...removal.summary, safetyCopy } : {}),
+        ...(removal ? removal.summary : {}),
+        ...(block ? block.summary : {}),
+        ...(safetyCopy ? { safetyCopy } : {}),
       };
     }, canFork ? {
       previewBinding: async (a, c, tx) => a.alternative ? (await savedPlace(store, tx, c.grant.uid, a.siteId)).id : undefined,
@@ -921,6 +933,11 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     'Delete any chosen symbols, plants, areas, lines, Pen notes or water records from a saved drawing, whether existing or proposed. Use exact IDs from get_design. Deleting a field also removes its generated beds and paths. The preview names everything that will go, with warnings to read out. Saving to the working drawing first keeps a named copy of it.',
     { ...invariant, alternative, includeDrawing:z.boolean().default(false),
       features:z.array(z.object({ section:z.enum(removable), featureId:z.string().min(1).max(160) }).strict()).min(1).max(50) }, true
+  );
+  change(
+    'place_bed_grid',
+    'Lay out straight, parallel beds as one even block, the same as the Studio bed block. Either add new beds with the paths between them, or line up beds already drawn by passing lineUpItemIds. Beds that are lined up keep their IDs, status and notes, and get the same size, direction and spacing. Ask for the bed length, width, path width and number. Never guess them. Use includeDrawing to check the layout by eye.',
+    { ...invariant, alternative, includeDrawing:z.boolean().default(false), grid: bedGrid(point) }, true
   );
   change(
     'move_proposed_items',

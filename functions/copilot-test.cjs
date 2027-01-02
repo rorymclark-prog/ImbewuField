@@ -102,7 +102,7 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // though saving a version leaves the working drawing untouched.
     // A quote persists a receipt. Submitting it can spend against the owner's
     // separate approval. Neither may be available with a read-only grant.
-    'field:design':['preview_map_batch','submit_map_batch','save_design_version','restore_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','set_satellite_alignment','reshape_proposed_features','rename_design_features','delete_design_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    'field:design':['preview_map_batch','submit_map_batch','save_design_version','restore_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','set_satellite_alignment','reshape_proposed_features','rename_design_features','delete_design_features','create_design','draw_boundary','add_design_features','place_bed_grid','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],

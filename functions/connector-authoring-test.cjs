@@ -422,7 +422,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.deepEqual(copyEdit, originalVersion.nextCopyEdit);
       assert.deepEqual(copyEdit, savedReview.nextCopyEdit);
       assert.equal(copyEdit.available, true);
-      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features', 'rename_design_features', 'delete_design_features']);
+      assert.deepEqual(copyEdit.tools, ['add_design_features', 'place_bed_grid', 'move_proposed_items', 'reshape_proposed_features', 'rename_design_features', 'delete_design_features']);
       assert.equal(copyEdit.expectedRevision, originalVersion.revision);
       const viewer = await connect(readonly);
       try {
@@ -459,6 +459,15 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.equal((await call('get_design', { siteId, versionId: addition.versionId })).items, current.items + 1);
       assert.deepEqual((await call('get_design', { siteId, versionId: reroute.versionId, section: 'lines' })).features.find(row => row.id === pipeId).points,
         [[0.3, 0.3], [0.5, 0.3]]);
+      // A block of beds goes onto a copy as one save, then its beds line up at a new angle.
+      const block = { at: { x: 0.5, y: 0.5 }, angleDeg: 90, bedLengthM: 4, bedWidthM: 1, pathWidthM: 0.5 };
+      const laid = await save('place_bed_grid', { siteId, source, expectedRevision: fork.revision, retryKey: 'block-on-a-copy',
+        alternative: { name: 'Three new beds', fromVersionId: fork.versionId }, grid: { ...block, count: 3 } });
+      assert.deepEqual(laid.block, { beds: 3, lengthM: 4, acrossM: 4, paths: 2 });
+      const turned = await save('place_bed_grid', { siteId, source, expectedRevision: laid.revision, retryKey: 'turn-the-block',
+        alternative: { name: 'Three beds turned', fromVersionId: laid.versionId }, grid: { ...block, angleDeg: 65, lineUpItemIds: laid.changed.slice(0, 3) } });
+      const turnedBeds = (await call('get_design', { siteId, versionId: turned.versionId, section: 'positions' })).features.filter(row => laid.changed.includes(row.itemId));
+      assert.deepEqual(turnedBeds.map(row => [row.defId, row.status]), Array(3).fill(['veg_bed', 'proposed']));
       const svg = await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision });
       assert.match(svg.svg, /<svg/);
       assert.ok(!svg.svg.includes(sketch.text));
