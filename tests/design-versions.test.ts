@@ -57,6 +57,15 @@ test('switches reject other sites, calibration changes and projections clipping 
   assert.equal(fitted.frame.imgW,1920);
 });
 
+test('a copy restores when only the photo kept behind the satellite differs', () => {
+  const customBase = { url:'https://example.test/drone.jpg', mPerPx:0.4 } as NonNullable<DesignCanvasState['customBase']>;
+  const kept: DesignCanvasState = {...plan, baseMode:'satellite', customBase};
+  assert.equal(versionForEditing(kept,plan).customBase, null);
+  assert.deepEqual(versionForEditing(plan,kept).customBase, customBase);
+  const shown: DesignCanvasState = {...kept, baseMode:'photo'};
+  assert.throws(() => versionForEditing(shown,{...shown, customBase:{...customBase, url:'other'}}));
+});
+
 test('pencil notes follow the same ground as the plan when reopening a wider view', () => {
   const note: MapSketchNote = {id:'n', text:'Swale?', points:[[.2,.3],[.6,.7]]};
   const marked = changeMapNote(plan, plan, 'n', note);
