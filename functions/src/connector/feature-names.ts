@@ -1,8 +1,8 @@
-import { z } from 'zod';
 import { fail } from './policy';
 
 type Row = Record<string, any>;
 type Drawing = { zones: Row[]; lines: Row[] };
+export type FeatureName = { section: 'zones' | 'lines'; featureId: string; label: string };
 
 // Traced orchards and cultivated areas can have crop/species names. Only built
 // fabric is renameable from a chat, on the working drawing and on a saved copy.
@@ -12,15 +12,8 @@ export function checkRenameable(section: string, row: Row) {
   if (section === 'zones' && !builtAreas.includes(row.feature)) fail('Rename planted areas in the app after checking their species.');
 }
 
-export const featureNames = z.array(z.object({
-  section: z.enum(['zones', 'lines']),
-  featureId: z.string().min(1).max(160),
-  label: z.string().refine(value => !/[\u0000-\u001f\u007f-\u009f]/u.test(value), 'Use a label without control characters.')
-    .trim().min(1).max(160),
-}).strict()).min(1).max(12);
-
 /** Changes names only. Shape, status, measurements and evidence stay as recorded. */
-export function renameFeatures(state: Drawing, names: z.infer<typeof featureNames>) {
+export function renameFeatures(state: Drawing, names: FeatureName[]) {
   const seen = new Set<string>();
   return names.map(({ section, featureId, label }) => {
     const matches = state[section].filter(row => row.id === featureId);

@@ -5,6 +5,7 @@ import { milestoneAt, trainingTotals } from '../../../lib/programme-totals';
 import type { ConnectorStorage, Context } from './storage';
 import { csvCell } from './production-report';
 import { fail } from './policy';
+import { indicatorPeriods, indicatorTrend, type IndicatorTrendPeriod } from './programme-trends';
 
 const id = z.string().regex(/^[\w-]{1,128}$/);
 const date = z.iso.date();
@@ -19,6 +20,7 @@ export const programmeInput = {
   sections: z.array(z.enum(programmeSections)).min(1).max(programmeSections.length)
     .refine(sections => new Set(sections).size === sections.length, 'Choose each section once.')
     .optional().describe('Choose training, indicators or both for a focused draft with evidence sources and gaps. Omit for the standard report.'),
+  trend: z.enum(indicatorPeriods).optional().describe('List every dated indicator reading by calendar month, quarter or year, with its method. Starts at from, or at each first reading. Periods without a reading are marked missing, never zero or estimated.'),
 };
 const input = z.object(programmeInput).strict();
 // Project fields before any aggregation. Text, signatures and photographs from
@@ -27,6 +29,7 @@ const indicator = z.object({
   id, project: z.string().trim().min(1).max(120), title: z.string().trim().min(1).max(160),
   unit: z.string().trim().min(1).max(40), due: date, published: z.boolean(),
   baseline: z.number().nonnegative().nullable(), target: z.number().positive().nullable(),
+  method: z.string().trim().max(1000).optional(),
   observations: z.array(z.object({date, actual:z.number().nonnegative()})).max(100),
 });
 const training = z.object({
@@ -36,15 +39,17 @@ const training = z.object({
 const limit = 224 * 1024;
 const trainingBasis = 'Each attendance counts one person at one session, so someone who attends several sessions is counted several times.';
 const indicatorBasis = 'Indicators use current targets and the latest recorded observation up to the selected date. Missing figures are unknown.';
+const trendBasis = 'Each indicator lists its dated readings, as currently recorded, against today’s target. A missing period has no reading. It is not zero and nothing was estimated. Check the method before comparing readings.';
 
 export async function programmeReport(store:ConnectorStorage, c:Context, request:unknown) {
   const validated = input.safeParse(request);
   if (!validated.success) fail('Choose a valid programme, date, and report sections.');
   const today = southAfricanTodayISODate();
-  const {organizationId:org, from, asOf=today, format, publishedOnly, sections} = validated.data;
+  const {organizationId:org, from, asOf=today, format, publishedOnly, sections, trend} = validated.data;
   if (asOf>today) fail('Choose a reporting date up to today.');
   if (from && from > asOf) fail('Choose a start date on or before the reporting date.');
   const selected = sections ?? programmeSections;
+  if (trend && !selected.includes('indicators')) fail('Include the indicators section to see a trend.');
   const {uid,orgId} = c.grant;
   const db = store.db;
   // Read access controls and source data at a single point in time. A staff
@@ -75,7 +80,7 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
       selected.includes('training') ? tx.get((published ? trainingQuery.where('published','==',true) : trainingQuery)
         .select('date','presentCount','published','ownerId',...(published ? [] : ['attendance'])).limit(501)) : undefined,
       selected.includes('indicators') ? tx.get((published ? milestones.where('published','==',true) : milestones)
-        .select('id','project','title','unit','baseline','target','published','due','observations').limit(201)) : undefined,
+        .select('id','project','title','unit','baseline','target','published','due','observations',...(trend ? ['method'] : [])).limit(201)) : undefined,
     ]);
     if ((courses?.size ?? 0)>500 || (measures?.size ?? 0)>200) fail('This programme is too large to report in one request. No partial totals returned.',422);
     const records = courses?.docs.map(doc=>{
@@ -100,8 +105,9 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
       // A milestone is a snapshot. Filtering out older observations would erase
       // earlier progress, while displaying them unmarked implies a fresh visit.
       const snapshot = {project,title,unit,baseline,target,due,actual,observedOn,status,remaining,percent};
-      return from ? {...snapshot, observationPeriod: !observedOn ? 'No observation'
-        : observedOn < from ? 'Before period' : 'In period'} : snapshot;
+      return {...snapshot, ...(from ? {observationPeriod: !observedOn ? 'No observation'
+        : observedOn < from ? 'Before period' : 'In period'} : {}),
+        ...(trend ? {method: row.data.method || null, trend: indicatorTrend(row.data.observations,trend,asOf,from)} : {})};
     });
     // Count distinct participants after filtering. Subtracting two cumulative
     // headcounts loses people who returned during the selected period.
@@ -112,9 +118,10 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
       ...(indicators ? {indicators} : {}),
       basis: [
         totals && (from ? 'Training includes both dates. A person attending twice counts as two attendances.' : trainingBasis),
-        indicators && (from ? 'Indicators show the latest reading by the end date against today’s target. Earlier readings do not establish change during this period.' : indicatorBasis),
+        indicators && (trend ? trendBasis : from ? 'Indicators show the latest reading by the end date against today’s target. Earlier readings do not establish change during this period.' : indicatorBasis),
       ].filter(Boolean).join(' '),
-      ...(sections || from ? {
+      ...(trend ? {trendPeriod:trend} : {}),
+      ...(sections || from || trend ? {
         sections: programmeSections.filter(section => selected.includes(section)),
         evidence: programmeEvidence(totals, indicators, published, from),
       } : {})};
@@ -145,13 +152,23 @@ export async function programmeReport(store:ConnectorStorage, c:Context, request
       ...report.indicators.map(m=>[m.project,m.title,m.unit,m.baseline,m.target,m.due,m.actual,m.observedOn,
         ...(from ? [m.observationPeriod ?? ''] : []),m.status,m.remaining,m.percent]),
     ] : []),
+    ...(report.trendPeriod && report.indicators ? [
+      [], ['Project','Indicator','Unit','Method','Baseline','Current target','Due','Period','Period from','Period through','Reading','Observed on','Recorded value'],
+      ...report.indicators.flatMap(m => {
+        const about = [m.project,m.title,m.unit,m.method ?? 'Not recorded',m.baseline,m.target,m.due];
+        if (!m.trend?.length) return [[...about,'','','','No readings','','']];
+        return m.trend.flatMap(p => p.missing
+          ? [[...about,p.period,p.from,p.through,missingReading(p),'','']]
+          : p.readings.map(reading => [...about,p.period,p.from,p.through,'Recorded',reading.date,reading.actual]));
+      }),
+    ] : []),
   ].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
   if (Buffer.byteLength(csv)>limit) fail('This programme export is too large. Open the full report in the app.',422);
   return {status:'draft',filename:filename+'.csv',mimeType:'text/csv;charset=utf-8',csv};
 }
 
 type IndicatorRow = Pick<z.infer<typeof indicator>, 'project' | 'title' | 'unit' | 'baseline' | 'target' | 'due'> &
-  Omit<ReturnType<typeof milestoneAt>, 'evidence'> & { observationPeriod?: string };
+  Omit<ReturnType<typeof milestoneAt>, 'evidence'> & { observationPeriod?: string; method?: string | null; trend?: IndicatorTrendPeriod[] };
 type EvidenceNote = { source: string; gaps: string[] };
 type ProgrammeDraft = {
   from?: string;
@@ -160,6 +177,7 @@ type ProgrammeDraft = {
   trainingScope?: string;
   training?: ReturnType<typeof trainingTotals>;
   indicators?: IndicatorRow[];
+  trendPeriod?: typeof indicatorPeriods[number];
   basis: string;
   sections?: ProgrammeSection[];
   evidence?: Partial<Record<ProgrammeSection, EvidenceNote>>;
@@ -177,6 +195,8 @@ function programmeEvidence(training: ProgrammeDraft['training'], indicators: Pro
   if (indicators) {
     const missing = indicators.filter(indicator => indicator.actual === null).length;
     const carried = indicators.filter(indicator => indicator.observationPeriod === 'Before period').length;
+    const gapped = indicators.filter(indicator => indicator.trend?.some(period => period.missing)).length;
+    const withoutMethod = indicators.filter(indicator => indicator.method === null).length;
     const withoutTarget = indicators.filter(indicator => indicator.target === null).length;
     evidence.indicators = {
       source: published ? 'Published programme indicators and their dated observations.' : 'Saved programme indicators and their dated observations.',
@@ -185,6 +205,8 @@ function programmeEvidence(training: ProgrammeDraft['training'], indicators: Pro
         ...(missing > 0 ? [`No recorded observation through the selected date for ${missing} of ${indicators.length} indicators.`] : []),
         ...(carried > 0 ? [indicators.length === 1 ? 'The latest observation predates this period.' :
           `The latest observation predates this period for ${carried} of ${indicators.length} indicators.`] : []),
+        ...(gapped > 0 ? [`At least one period has no reading for ${gapped} of ${indicators.length} indicators.`] : []),
+        ...(withoutMethod > 0 ? [`No recorded method for ${withoutMethod} of ${indicators.length} indicators.`] : []),
         ...(withoutTarget > 0 ? [`No current target for ${withoutTarget} of ${indicators.length} indicators.`] : []),
       ],
     };
@@ -219,6 +241,20 @@ function evidenceNote(note: EvidenceNote | undefined) {
     ? `<ul>${note.gaps.map(gap => `<li>${escapeHtml(gap)}</li>`).join('')}</ul>` : ''}` : '';
 }
 
+function missingReading(period: IndicatorTrendPeriod) {
+  return period.partial ? 'Missing (part period)' : 'Missing';
+}
+
+function trendTable({ title, unit, method, trend }: IndicatorRow) {
+  if (!trend) return '';
+  const rows = trend.flatMap(period => period.missing
+    ? [`<tr><th scope="row">${period.period}</th><td colspan="2">${missingReading(period)}</td></tr>`]
+    : period.readings.map(reading => `<tr><th scope="row">${period.period}</th><td>${reportDate(reading.date)}</td><td>${measure(reading.actual, unit)}</td></tr>`));
+  return `<p class="method"><strong>Method:</strong> ${escapeHtml(method ?? 'Not recorded')}</p>${rows.length
+    ? `<table><caption>Dated readings for ${escapeHtml(title)}</caption><thead><tr><th scope="col">Period</th><th scope="col">Observed on</th><th scope="col">Recorded value</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+    : '<p>No readings recorded.</p>'}`;
+}
+
 function programmeReportHtml(report: ProgrammeDraft) {
   const { training } = report;
   const indicators = report.indicators?.map(indicator => {
@@ -231,7 +267,7 @@ function programmeReportHtml(report: ProgrammeDraft) {
       metric('Status', escapeHtml(status)), metric('Baseline', measure(baseline, unit)),
       metric('Current target', measure(target, unit)), metric('Due', reportDate(due)),
       metric('Remaining to target', measure(remaining, unit)), metric('Progress towards target', percent === null ? 'Unknown' : displayPercent.format(percent) + '%'),
-    ].join('')}</dl></article>`;
+    ].join('')}</dl>${trendTable(indicator)}</article>`;
   }).join('');
   const trainingSection = training ? `<section aria-labelledby="training-heading"><h2 id="training-heading">Training delivery</h2><div class="card">
 <p class="project">${escapeHtml(report.trainingScope ?? '')}</p><dl class="measures">${[
@@ -255,6 +291,8 @@ time{white-space:nowrap}header.card{border-top:5px solid #376449}header p{max-wi
 .measures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr));gap:.5rem}
 .measures div{background:#f1f5ef;border-radius:6px;padding:.5rem .65rem;min-width:0}dt{font-weight:500;font-size:.85rem}
 dd{margin:0;font-size:1rem;font-weight:650;font-variant-numeric:tabular-nums}small{font-size:.875em}
+.method{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}caption{text-align:left;font-weight:600;padding:.4rem 0;overflow-wrap:anywhere}
+th,td{text-align:left;vertical-align:top;padding:.35rem .5rem .35rem 0;border-top:1px solid #d5ded2;overflow-wrap:anywhere}tbody th{white-space:nowrap}thead th{font-size:.85rem;font-weight:500}
 @page{margin:14mm}@media print{:root{background:#fff;font-size:12px}body{padding:0}.card{border-radius:0;break-inside:avoid}
 .measures{grid-template-columns:repeat(4,1fr)}.measures div{background:#fff;border:1px solid #d5ded2}h2,h3{break-after:avoid}}
 </style></head>

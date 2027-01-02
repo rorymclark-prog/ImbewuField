@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { featureNames, renameFeatures } from '../functions/src/connector/feature-names.ts';
+import { renameFeatures } from '../functions/src/connector/feature-names.ts';
 
 const ring = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]];
 const base = () => ({
@@ -33,8 +33,6 @@ test('a rename cannot relabel planted ground, guess at a feature or save nothing
   assert.throws(attempt({ ...yard, section: 'lines' }), /section and ID/);
   assert.throws(attempt(yard, { ...yard, label: 'Parking' }), /once/);
   assert.throws(attempt({ ...yard, label: 'Level platform' }), /unchanged/);
-  for (const bad of [[], [{ ...yard, label: '  ' }], [{ ...yard, label: 'a\nb' }], [{ ...yard, section: 'items' }], [{ ...yard, points: ring }]])
-    assert.equal(featureNames.safeParse(bad).success, false);
 });
 
 test('pale paving keeps a slim solid outline with a dark edge on an aerial photo', () => {

@@ -66,6 +66,9 @@ test('a rename needs a named copy, its own preview, the current source and desig
   const { previewId } = await f.call();
   const before = f.books();
   await assert.rejects(async () => f.call({ alternative: undefined }), z.ZodError);
+  const yard = { section: 'zones', featureId: 'yard', label: 'Yard' };
+  for (const names of [[], [{ ...yard, label: '  ' }], [{ ...yard, label: 'a\nb' }], [{ ...yard, section: 'items' }], [{ ...yard, points: ring }]])
+    await assert.rejects(async () => f.call({ names }), z.ZodError);
   await assert.rejects(f.call({ apply: true }), { status: 409 });
   await assert.rejects(f.call({ apply: true, previewId, names: [{ section: 'zones', featureId: 'yard', label: 'Other' }] }), { status: 409 });
   await assert.rejects(f.call({ expectedRevision: '0'.repeat(64) }), { status: 409 });
