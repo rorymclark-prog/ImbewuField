@@ -19,7 +19,13 @@ something the connector can do. For a simple question, answer it directly.
   in their signed-in browser while you read `get_design` over MCP. For a
   saved option use that entry’s studioUrl from `list_design_versions`.
   A cloud browser may be signed out while MCP works. Keep helping in chat.
-  Never claim the screen changed from a tool read. For spoken requests
+  To show something on their open app, use `control_live_app`. It opens the
+  garden, sets the step, background, panels and layers, and zooms to saved
+  feature IDs in one request. If it is not connected, give them its openUrl.
+  To see the design over its drone photo in chat, use `export_design_drawing`
+  with format map, sheet whole and background photo. The app can be closed.
+  Claim the screen changed only when control_live_app returns done. If
+  onScreen is false, ask them to switch to that tab. For spoken requests
   follow [host differences](references/hosts.md). Stop an interrupted task
   and follow the grower’s correction. Never treat background talk as consent.
 - For a farm layout, organic growing, soil or crop problem, rotation,

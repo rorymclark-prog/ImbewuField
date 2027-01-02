@@ -521,14 +521,14 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
 
   tool(
     'export_design_drawing',
-    'Export a saved design. For a named version, pass its versionId and expectedRevision for SVG or JPEG maps. Default SVG uses drawing coordinates without imagery. Picker is only for the working design and marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, optionally registrationId from list_photo_registrations for a historical overlay. Saved-version map exports return a Studio link retaining the validated registration. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
+    'Export a saved design. For a named version, pass its versionId and expectedRevision for SVG or JPEG maps. Default SVG uses drawing coordinates without imagery. Picker is only for the working design and marks a destination in private HTML without saving. For a free private JPEG map use format map with sheet, and background photo to see the design over the drone photo saved in Studio. Works with the app closed. Or pass registrationId from list_photo_registrations for a historical overlay. Saved-version map exports return a Studio link retaining the validated registration. Sector uses Studio sun and wind estimates. No paid rendering or changes.',
     'field:read',
     { ...selected, expectedRevision: revision, versionId: revision.optional(), format: z.enum(['svg', 'picker', 'map']).default('svg'), ...mapInput },
     false,
     async (a, c) => {
       if (a.versionId) {
         if (a.format === 'picker') fail('The position picker requires the working design.', 422);
-        if (a.format !== 'map' && (a.sheet || a.registrationId || a.rainfall))
+        if (a.format !== 'map' && (a.sheet || a.registrationId || a.rainfall || a.background))
           fail('Choose format map for map options.', 422);
         // Keep image downloads and rasterisation outside the retriable transaction.
         // Never substitute the working drawing for an unavailable snapshot.
@@ -553,7 +553,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       if (!state || content(state) !== a.expectedRevision)
         fail('Read the current Studio design before exporting.', 409);
       if (a.format === 'map') return exportMap(store, media, c, site.name, state, satellite(state), a);
-      if (a.sheet || a.registrationId || a.rainfall) fail('Choose format map for map options.', 422);
+      if (a.sheet || a.registrationId || a.rainfall || a.background) fail('Choose format map for map options.', 422);
       const drawing = exportDrawing(state, site.name);
       const common = { revision: a.expectedRevision, coordinateSpace: 'drawing', counts: drawing.counts };
       if (a.format === 'picker') {

@@ -8,6 +8,7 @@ import BackControlProvider from '@/components/BackControl';
 import AppConfirmProvider from '@/components/AppConfirm';
 import ChatWidget from '@/components/ChatWidget';
 import FieldSyncRunner from '@/components/FieldSyncRunner';
+import LiveAssistant from '@/components/LiveAssistant';
 import PWAUpdateNotifier from '@/components/PWAUpdateNotifier';
 import UpdateGuide from '@/components/UpdateGuide';
 import SampleModeBanner from '@/components/SampleModeBanner';
@@ -136,6 +137,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <ProductTourProvider>
                 <AccountOnboardingGates />
                 <FieldSyncRunner />
+                <LiveAssistant />
                 <BackControlProvider>{children}</BackControlProvider>
                 <ChatWidget />
                 <PWAUpdateNotifier initialBuildSha={loadedBuildSha} />

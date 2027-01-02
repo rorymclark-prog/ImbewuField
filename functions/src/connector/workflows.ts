@@ -17,6 +17,8 @@ const workflows = {
     'Choose the saved garden and review its evidence. A checklist does not book an appointment.'),
   design: task('/design', 'get_design get_design_inventory create_design project_site_points draw_boundary add_design_features update_feature',
     'Use a reviewed position in the saved drawing. A sidebar cannot see a pointer on the map. For a saved Pen mark, use get_design section positions. Match mapSketchNotes and mapSketchContext by note ID and verify the referenced features.'),
+  'live-app': task('/connect/imbewu', 'get_design get_live_app control_live_app export_design_drawing',
+    'Needs the app open and signed in, with screen control allowed on that device. It moves the view, never the drawing. With the app closed, export a map with background photo.'),
   'design-versions': task('/design', 'list_design_versions get_design save_design_version add_design_features move_proposed_items reshape_proposed_features export_design_drawing',
     'Preview and approve a named version. For changes from a saved version, use its nextCopyEdit tools with alternative {name, fromVersionId} and expectedRevision. Do not restore or swap the working drawing. For a private JPEG of an alternative use export_design_drawing with its versionId, expectedRevision, format map and a sheet. Compare the same registrationId if the frames match. Open saved versions in Studio.'),
   imagery: task('/design', 'project_site_points list_photo_registrations get_site_imagery inspect_site_photo',
