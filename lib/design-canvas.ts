@@ -888,6 +888,18 @@ export function computeCanvasFrame(
   return { frame, url, project };
 }
 
+/** The frame a saved drawing was made in, so opening it moves nothing. */
+export function savedFrameSource(saved: StudioFrame): {
+  frame: Omit<CanvasFrame, 'satDataUrl'>;
+  url: string;
+  project: (lngLat: Position) => [number, number];
+} {
+  const { centerLat, centerLng, zoom, imgW, imgH, mPerPx } = saved;
+  const frame = { centerLat, centerLng, zoom, imgW, imgH, mPerPx };
+  const url = MAPBOX_TOKEN ? buildSatelliteUrl(centerLng, centerLat, zoom, imgW, imgH, MAPBOX_TOKEN) : '';
+  return { frame, url, project: projectorForFrame(frame) };
+}
+
 // ── Storage (mirrors lib/site-elements.ts conventions) ────────────────────────
 
 export const DESIGN_CANVAS_CHANGED_EVENT = 'imbewu-design-canvas-changed';
