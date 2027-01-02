@@ -18,6 +18,7 @@ interface Props {
   /** Provider of a satellite picture nobody has compared with this drawing yet. */
   uncheckedSatellite?: string;
   usePlainPaper(): void;
+  lineUpPicture?(): void;
   close(): void;
   prepare(drawing: DesignCanvasState, sheets: string[], savedAlone?: boolean): Promise<{
     pages: { image: string; exact: string; label: string }[];
@@ -28,7 +29,7 @@ interface Props {
 const action = { padding: '10px 14px', borderRadius: 12, border: '1px solid #708575', fontWeight: 700 };
 const name = (id: string) => ELEMENTS_BY_ID[id]?.name ?? id;
 
-export default function AiPageReview({uid, state, choices, details, aloneDetails, uncheckedSatellite, usePlainPaper, close, prepare}: Props) {
+export default function AiPageReview({uid, state, choices, details, aloneDetails, uncheckedSatellite, usePlainPaper, lineUpPicture, close, prepare}: Props) {
   // The root zoom scales viewport units too. Keep both ends of a tall dialog reachable.
   const { textScale } = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -132,10 +133,14 @@ export default function AiPageReview({uid, state, choices, details, aloneDetails
         <label style={{display:'block',padding:'8px 0',fontWeight:700}}>
           <input type="checkbox" checked={linedUp} onChange={()=>setLinedUp(!linedUp)}/> The outlines sit on the picture
         </label>
-        <p>If they do not, close this, go to the Base step and move the picture with the arrows. Or leave the picture out.</p>
-        <button type="button" style={action} onClick={usePlainPaper}>Use plain paper instead</button>
+        <p>If they do not, move the picture first, or leave it out.</p>
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+          {lineUpPicture && <button type="button" style={action} onClick={lineUpPicture}>Move the picture</button>}
+          <button type="button" style={action} onClick={usePlainPaper}>Use plain paper instead</button>
+        </div>
       </fieldset>}
       <p>Check the crop, placements and landmarks. The selected provider will receive each guide with a list of its features, and paint the complete page. AI can change text, counts and positions.</p>
+      {needsLook && <p style={{fontWeight:700}}>Tick “The outlines sit on the picture” above before you generate.</p>}
       <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
         <button type="button" style={action} disabled={!!busy || submitting.current} onClick={()=>{setPreview(undefined);setError('');}}>Edit selection</button>
         <button type="button" style={{...action,background:'#17452f',color:'white'}} disabled={!!busy || submitting.current || needsLook} onClick={()=>void run('Submitting…',async()=>{

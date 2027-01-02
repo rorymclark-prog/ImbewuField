@@ -2288,7 +2288,7 @@ function DesignStudioInner() {
   const pictureChecked = !holdShift && shiftChecked(canvasState?.satelliteShift, satelliteSource);
   const pictureMoved = wantedShift.eastM !== 0 || wantedShift.northM !== 0;
   const satelliteOffset = frame && satelliteSource ? shiftPixels(frame, paintedShift, wantedShift) : undefined;
-  // Only "It lines up" confirms. A half-finished move must not pass the check before an AI map.
+  // Only "Yes, it lines up" confirms. A half-finished move must not pass the check before an AI map.
   const saveShift = useCallback((move: { eastM: number; northM: number }, confirmed = false) => {
     if (!satelliteSource) return;
     handleChange((prev) => ({ ...prev, satelliteShift: { ...prev.satelliteShift,
@@ -3537,7 +3537,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         minHeight: '100dvh',
         // The app shell locks body scrolling. On a phone the Water guide extends below the map,
         // so give this page its own scroll container to reach the tank calculator above the palette.
-        height: isPhone && canvasState?.step === 'water' ? '100dvh' : undefined,
+        height: isPhone && (canvasState?.step === 'water' || canvasState?.step === 'base') ? '100dvh' : undefined,
         overflowY: isPhone && canvasState?.step === 'water' ? 'auto' : undefined,
         width: '100%',
         maxWidth: '100vw',
@@ -4036,7 +4036,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         style={{
           flex: 1,
           position: 'relative',
-          minHeight: canvasState?.step === 'glossy' ? 'calc(100dvh - 132px)' : '45dvh',
+          // Base on a phone also has to show the line-up question and its arrows above the tools.
+          minHeight: canvasState?.step === 'glossy' ? 'calc(100dvh - 132px)' : isPhone && canvasState?.step === 'base' ? '32dvh' : '45dvh',
           // Keep the map controls above the actual palette, including after a split resize.
           ...(isPhone && advisorVisibleRegion ? { '--map-bottom-inset': advisorVisibleRegion.bottomInset + 'px' } : {}),
           marginLeft: isPhone || canvasState?.step === 'glossy' ? 0 : elementsReservedPx,
@@ -4119,6 +4120,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             geometryLock={geometryLock}
             onGeometryLockChange={setGeometryLock}
             onImportPhoto={rivierPractice ? undefined : () => setShowPhotoImport(true)}
+            onLineUpPicture={() => setStep('base')}
           />
         ) : canvasState && frame ? (
           <>
@@ -4474,6 +4476,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                     <span>To line up the picture, switch back to {SATELLITE_NAME[satelliteSource]} under Photos.</span>
                   ) : (
                     <>
+                      <span role="status">
+                        {pictureChecked
+                          ? simple ? 'The picture lines up with your drawing.' : `${SATELLITE_NAME[satelliteSource]} picture lined up (${describeShift(wantedShift)})`
+                          : pictureMoved
+                            ? `Picture moved ${describeShift(wantedShift)}. Does your drawing sit on the same roof now?`
+                            : 'Does your drawing sit on the same roof in the picture? If not, move the picture with the arrows. Your drawing stays as it is.'}
+                      </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
                         {([
                           ['◀', -SATELLITE_SHIFT_STEP_M, 0, 'Move satellite picture west'],
@@ -4493,18 +4502,11 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                       </span>
                       {!pictureChecked && (
                         <button type="button" onClick={() => saveShift(wantedShift, true)}
-                          style={{ minHeight: 30, padding: '4px 11px', border: `1px solid ${OCHRE}`, borderRadius: 9,
-                            background: PAPER, color: OCHRE, cursor: 'pointer', fontSize: 12.5, fontWeight: 700 }}>
-                          It lines up
+                          style={{ minHeight: 36, padding: '4px 14px', border: 0, borderRadius: 9,
+                            background: GREEN, color: '#FFFFFF', cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
+                          Yes, it lines up
                         </button>
                       )}
-                      <span role="status">
-                        {pictureChecked
-                          ? `${SATELLITE_NAME[satelliteSource]} picture lined up (${describeShift(wantedShift)})`
-                          : pictureMoved
-                            ? `Picture moved ${describeShift(wantedShift)}. Press "It lines up" when your drawing sits on the same roof.`
-                            : 'Does your drawing sit on the same roof in the picture? If not, move the picture with the arrows. Your drawing stays as it is.'}
-                      </span>
                       {pictureMoved && !holdShift && (
                         <button type="button" onClick={() => saveShift(NO_SHIFT)}
                           style={{ border: 'none', background: 'transparent', color: DARK, opacity: 0.65, fontWeight: 600, cursor: 'pointer', fontSize: 12, padding: '4px 4px' }}>
@@ -4639,9 +4641,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           ladder promised to fold and didn't. It is on the ladder now, and carries its own ×. */}
       {bottomShow.stepBar && canvasState && canvasState.step !== 'glossy' && canvasState.step !== 'review' && (
         <div style={isPhone ? {
-          // The fixed mobile palette covers the end of the Water guide. Leave room to scroll
-          // its tank calculator above the palette instead of hiding the prompt and source text.
-          marginBottom: canvasState.step === 'water' ? 260 : 0,
+          // The fixed mobile palette covers the end of these guides. Leave room to scroll Water's
+          // tank calculator and Base's photo controls above it instead of hiding them.
+          marginBottom: canvasState.step === 'water' ? 260 : canvasState.step === 'base' ? 220 : 0,
         } : {
           maxWidth: 560,
           margin: '0 auto 10px',
@@ -4878,6 +4880,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
           selectedIdentity={selectedIdentity}
           areaFillControl={{ value: areaFill, onChange: changeAreaFill }}
           bedBlockControl={bedBlockControl}
+          fieldBlocksInUse={!!canvasState?.zones.some((zone) => zone.feature === 'staple_garden')}
           fieldBlocksPanel={frame && <div><FieldBlocksPanel
             state={canvasState}
             frame={frame}
@@ -5367,6 +5370,7 @@ function DesignGlossyLazy(props: {
   onGeometryLockChange?: Dispatch<SetStateAction<boolean>>;
   initialFilter?: GlossyLayerFilter;
   onImportPhoto?: () => void;
+  onLineUpPicture?: () => void;
 }) {
   const [Comp, setComp] = useState<React.ComponentType<typeof props> | null>(null);
   useEffect(() => {

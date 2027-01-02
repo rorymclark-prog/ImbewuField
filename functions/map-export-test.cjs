@@ -403,6 +403,13 @@ test('the drone photo saved in Studio appears under the drawing without the app 
   assert.equal(accesses.downloads, 1, 'a plain map must not read the photo');
 });
 
+test('a Studio photo wider than the garden never shrinks the drawing', async () => {
+  const { exportMap } = await fixture({ url: studioUrl(), mPerPx: 0.25, scale: 3 }, await quarters());
+  const photo = Object.values(await colourCounts(await exportMap({ background: 'photo' }))).reduce((sum, n) => sum + n, 0);
+  // The map window holds 772 800 pixels. Fitting the whole photo instead would fill under 520 000.
+  assert.ok(photo > 650_000, `photo pixels ${photo}`);
+});
+
 test('the connector places a Studio photo exactly where the app bakes it', () => {
   const { studioPhotoMatrix } = require('./lib/functions/src/connector/studio-photo.js');
   const { resolveBaseAlign } = require('./lib/lib/base-photo-align.js');

@@ -203,7 +203,7 @@ export function studioContours(state:DesignCanvasState,boundary:Pair[],slope:num
   const northUp=designBaseMode(state)==='satellite';
   const data=computeContourLines(slope ?? NaN, aspect ?? NaN, northUp ? ring : [],mPerPx,w,h);
   const note=!northUp ? 'Use a north-up satellite base for contour guides.'
-    : !ring.length ? 'Contours need a boundary or one closed recorded fence.'
+    : !ring.length ? 'Draw your boundary to see the slope lines.'
     : data.status==='unavailable' ? 'Contours need site elevation, direction and map scale.'
     : data.tooFlat ? 'Slope estimate too flat for contour guides. Check levels on site.'
     : 'Modelled contours · '+data.intervalM+' m vertical interval · verify levels on site';

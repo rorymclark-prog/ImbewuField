@@ -699,6 +699,8 @@ export interface DesignGlossyProps {
   // Opens the base-photo importer. The Underlay control offers the farmer's own aerial on every
   // site; where none has been imported yet, that pill calls this instead of selecting.
   onImportPhoto?: () => void;
+  /** Opens the Base step, where the satellite picture can be moved under the drawing. */
+  onLineUpPicture?: () => void;
 }
 
 /**
@@ -12767,6 +12769,7 @@ export default function DesignGlossy({
   onGeometryLockChange,
   initialFilter,
   onImportPhoto,
+  onLineUpPicture,
 }: DesignGlossyProps) {
   const { t } = useLanguage();
   const simple = useAppLevel() === 'simple';
@@ -16031,7 +16034,7 @@ export default function DesignGlossy({
     setLoading('exact');
     try {
       if (!flight && underlay !== 'plain' && !frame.satDataUrl) throw Error('Wait for the selected background.');
-      if (!flight && uncheckedSatellite) throw Error('Check the satellite picture first. On the Base step, line it up with your drawing or press "It lines up". Or choose plain paper.');
+      if (!flight && uncheckedSatellite) throw Error('Check the satellite picture first. On the Base step, line it up with your drawing or press "Yes, it lines up". Or choose plain paper.');
       const scene = await captureCurrentRenderScene();
       const sameScene = mapPackSceneCheck(scene);
       const current = () => studioMounted.current && activeStudio.current.uid === owner &&
@@ -16962,7 +16965,7 @@ export default function DesignGlossy({
         }} />
         {selectedSheet && 'filter' in selectedSheet && supportsExactCanopies(selectedSheet.filter) && (
           <label style={{ display: 'grid', gap: 6, margin: '12px 0 4px', fontSize: 12.5, fontWeight: 800 }}>
-            Exact map finish
+            Drawing style
             <select
               value={exactFinishes[`${state.siteId}:${selectedSheet.filter}`] ?? 'detailed'}
               disabled={loading !== null || lockedPolishStage !== null}
@@ -17212,10 +17215,12 @@ export default function DesignGlossy({
             ) : <p>{t('designGlossyPreviewHelp')}</p>}
           </div>
           <div className={styles.headerActions}>
+            {gallery.length === 0 && <small lang="en" id="export-needs-map">Save a map first, then you can share it.</small>}
             <button
               type="button"
               className={styles.primaryButton}
               disabled={gallery.length === 0}
+              aria-describedby={gallery.length === 0 ? 'export-needs-map' : undefined}
               onClick={() => {
                 setGalleryViewId(null);
                 setExportMode(true);
@@ -17383,6 +17388,7 @@ export default function DesignGlossy({
           details={`${pageReview === 'one' ? selectedSheet.label + ' · ' : ''}${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL[underlay]} · ${pageStyleLabel}`}
           aloneDetails={`01 · Site · ${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL.plain} · ${pageStyleLabel}`}
           uncheckedSatellite={uncheckedSatellite}
+          lineUpPicture={onLineUpPicture}
           usePlainPaper={() => { manualUnderlaysRef.current.add(`${state.siteId}:${selectedNo}`); setUnderlay('plain'); }}
           prepare={prepareAiPages}/>
       )}

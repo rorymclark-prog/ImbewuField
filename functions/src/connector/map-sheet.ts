@@ -138,11 +138,13 @@ export async function registeredPreview(
 }
 
 type Photo = Pick<Awaited<ReturnType<typeof registeredImage>>, 'data' | 'w' | 'h' | 'matrix' | 'sha256'>;
-async function viewport(state: Drawing, photo?: Photo) {
+async function viewport(state: Drawing, photo?: Photo, fitDrawing = false) {
   const { imgW: w, imgH: h } = state.frame;
   const coords = state.items.map((r) => [r.x * w, r.y * h]);
   for (const r of [...state.lines, ...state.zones]) for (const [x, y] of r.points) coords.push([x * w, y * h]);
-  if (photo) {
+  // A Studio photo can cover far more ground than the garden. Fit the drawing and let the
+  // photo run past the frame, or the design ends up as a small patch on an empty sheet.
+  if (photo && !(fitDrawing && coords.length)) {
     const [a, b, c, d, e, f] = photo.matrix;
     for (const x of [0, photo.w]) for (const y of [0, photo.h]) coords.push([a * x + c * y + e, b * x + d * y + f]);
   }
@@ -246,7 +248,7 @@ export async function exportMap(
   // The photo carries the scale its owner measured on it. Studio draws symbols at that size too.
   const mPerPx = studioBase ? studioBase.mPerPx / clampBaseScale(studioBase.scale)
     : northUp ? state.frame.mPerPx : undefined;
-  const { project, base } = await viewport(state, photo);
+  const { project, base } = await viewport(state, photo, Boolean(studioBase));
   const marks = mapMarks(
     { ...state, frame: { ...state.frame, mPerPx } },
     sheet,

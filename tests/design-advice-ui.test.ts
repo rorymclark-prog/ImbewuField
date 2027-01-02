@@ -97,10 +97,10 @@ test('the actual advisor never runs inherited regional rules for an unsupported 
   probe.allowed = false;
   const screen = mount();
   try {
-    assert.equal(probe.evaluated.length, 0); assert.match(screen.text(), /Local design advice needs a supported saved site/);
+    assert.equal(probe.evaluated.length, 0); assert.match(screen.text(), /Design tips are not available for this drawing yet/);
     assert.equal(screen.renderer.root.findAllByType('button').length, 0);
     probe.allowed = true; probe.raw = canvas(); probe.raw.items.push({ ...probe.raw.items[0] }); screen.update();
-    assert.equal(probe.evaluated.length, 0); assert.match(screen.text(), /Your drawing remains available/);
+    assert.equal(probe.evaluated.length, 0); assert.match(screen.text(), /You can keep drawing/);
   } finally { screen.dispose(); }
 });
 
