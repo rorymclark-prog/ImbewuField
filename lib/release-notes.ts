@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '2 January 2027', sha: 'fe7ca4c15', changes: [
+  { when: '2 January 2027', sha: 'd568c5740', changes: [
     'New AI maps come with the counts from your design, so you can check the picture.',
     'The AI is now told which ground is open, and what is already built.',
     'It is told to draw only what is in your design, not what a photo seems to show.',
