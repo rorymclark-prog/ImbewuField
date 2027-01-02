@@ -1,3 +1,4 @@
+import { halfOpenGate } from '@/lib/boundary-geometry';
 import type { DesignElementDef, ElementCategory } from '@/lib/design-elements';
 import { normaliseLookupKey } from '@/lib/key-normalisation';
 
@@ -93,6 +94,31 @@ function hash(seed: number, n: number): number {
   let x = (seed ^ Math.imul(n + 1, 0x45d9f3b)) | 0;
   x = Math.imul(x ^ (x >>> 16), 0x27d4eb2d);
   return ((x ^ (x >>> 15)) >>> 0) / 4294967296;
+}
+
+/** A gate at its own width, standing half open. Draw it with the origin at the gate's centre and
+ *  the x axis along the closed gate, so its posts meet the cut ends of the fence. */
+export function drawHalfOpenGate(ctx: CanvasRenderingContext2D, widthM: number, pxPerM: number, s: number) {
+  const { posts, leaves, swings } = halfOpenGate(widthM, 9 * s / pxPerM);
+  const at = (points: Array<[number, number]>) => points.map(([x, y]): [number, number] => [x * pxPerM, y * pxPerM]);
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const swing of swings) line(ctx, at(swing), 'rgba(70,58,44,0.75)', s * 0.8, [s * 2, s * 1.6]);
+  for (const leaf of leaves) {
+    line(ctx, at(leaf), '#FFFEFA', s * 5);
+    line(ctx, at(leaf), '#4A3B2C', s * 3.4);
+    line(ctx, at(leaf), '#E0A84A', s * 1.6);
+  }
+  for (const [x, y] of at(posts)) {
+    ctx.beginPath();
+    ctx.arc(x, y, s * 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#4A3B2C';
+    ctx.fill();
+    ctx.strokeStyle = '#FFFEFA';
+    ctx.lineWidth = s * 0.5;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function rect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, stroke: string, line: number) {

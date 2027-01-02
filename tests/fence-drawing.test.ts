@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { planGuide } from '../lib/ai-render/illustration-guide';
+import { reviewDesignLayout } from '../lib/design-layout-review';
+import { canTurn, ELEMENTS_BY_ID } from '../lib/design-elements';
+import { miniPlanFromCanvas } from '../lib/mini-plan';
+import { calculateBoundaryPresentationLayout } from '../lib/reference-presentation';
+import { calculateStyleSheetSize } from '../lib/reference-presentation.ts';
 import { fenceDrawing, fenceJoins, fenceSegmentsWithGates, halfOpenGate, type NormPoint } from '../lib/boundary-geometry';
 
 // The crèche's own saved fence: two outer lines, an inner branch and a pond ring.
@@ -62,4 +68,47 @@ test('gates stand half open, wide ones with two leaves', () => {
   assert.deepEqual(wide.posts, [[-1.75, 0], [1.75, 0]]);
   assert.equal(wide.leaves.length, 2);
   for (const [hinge, tip] of wide.leaves) assert.ok(Math.abs(Math.hypot(tip[0]-hinge[0], tip[1]-hinge[1]) - 1.75) < 1e-9 && tip[1] < 0);
+});
+
+test('the layout review names a gate-sized gap and goes quiet once the gate is placed', () => {
+  const lines = existing.map((l, i) => ({ id: `f${i}`, kind: 'fence', ...l }));
+  const open = reviewDesignLayout({ frame, items: [], lines, zones: [] });
+  assert.ok('fenceGaps' in open);
+  assert.deepEqual(open.fenceGaps?.map(g => g.widthM), [4.7]);
+  const shut = reviewDesignLayout({ frame, zones: [], lines, items: [{ id: 'g', defId: 'gate', x: 0.54573, y: 0.46141, wM: 3.5, rot: 75, status: 'existing' }] });
+  assert.ok('fenceGaps' in shut);
+  assert.deepEqual(shut.fenceGaps, []);
+});
+
+test('ponds turn and keep their own length and width, trees and tanks stay round', () => {
+  for (const id of ['pond_small', 'dam', 'duck_pond', 'raised_bed']) assert.equal(canTurn(ELEMENTS_BY_ID[id]), true, id);
+  for (const id of ['jojo_5000', 'tree_orange', 'banana_circle']) assert.equal(canTurn(ELEMENTS_BY_ID[id]), false, id);
+  const plan = miniPlanFromCanvas({ frame, zones: [], lines: [], items: [
+    { id: 'pond', defId: 'pond_small', x: 0.46, y: 0.75, wM: 7, hM: 3.4, rot: 64, status: 'existing' },
+    { id: 'bed', defId: 'raised_bed', x: 0.5, y: 0.6, wM: 1, hM: 11, rot: 30, status: 'existing' },
+  ] } as never);
+  const pondShape = plan?.shapes.find(s => s.kind === 'ellipse') as { rot: number; w: number; h: number } | undefined;
+  assert.equal(pondShape?.rot, 64);
+  assert.ok(pondShape && Math.abs(pondShape.w / pondShape.h - 7 / 3.4) < 0.01);
+});
+
+test('the painter is told of one closed fence, its gate and the downhill bank', () => {
+  const boundary: NormPoint[] = [[0.3, 0.35], [0.7, 0.35], [0.7, 0.85], [0.3, 0.85]];
+  const geo = { ...frame, centerLat: -27.6, centerLng: 31.9, zoom: 19, satDataUrl: null };
+  const crop = calculateBoundaryPresentationLayout(boundary, geo, 2)!;
+  const size = calculateStyleSheetSize(crop.imgW * 2, crop.imgH * 2);
+  const guide = (items: object[], aspectDeg: number) => planGuide({
+    frame: geo, outputScale: 2, placeName: 'Test', refLayers: { boundary, house: [], driveway: [] },
+    site: { elevation: { aspectDeg, slopeDeg: 4 } },
+    state: { zones: [], items, lines: [...existing.map((l, i) => ({ id: `f${i}`, kind: 'fence', ...l })),
+      { id: 's', kind: 'swale', status: 'existing', points: [[0.45, 0.5], [0.45, 0.6]] }] },
+  } as never, size.W - size.gutter, size.H);
+  const gate = { id: 'g', defId: 'gate', x: 0.54573, y: 0.46141, wM: 3.5, rot: 75, status: 'existing' };
+  const open = guide([], 90).features.join('\n'), placed = guide([gate], 270).features.join('\n');
+  assert.match(open, /Gate, check on site[^\n]*two leaves standing half open/);
+  assert.match(open, /Existing swale[^\n]*bank on its east side/);
+  assert.match(placed, /Existing swale[^\n]*bank on its west side/);
+  assert.doesNotMatch(placed, /check on site/);
+  assert.match(placed, /Gate[^\n]*two leaves standing half open/);
+  assert.match(placed, /Existing fence[^\n]* \/ /, 'the closed runs are listed together');
 });

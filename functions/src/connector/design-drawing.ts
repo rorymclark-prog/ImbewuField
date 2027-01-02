@@ -1,4 +1,5 @@
-import { buildingMapLabel, ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS } from '../../../lib/design-elements';
+import { fenceJoins } from '../../../lib/boundary-geometry';
+import { buildingMapLabel, canBeOval, ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS } from '../../../lib/design-elements';
 import type { StudioFrame } from '../../../lib/studio-projection';
 import { fail } from './policy';
 
@@ -106,6 +107,9 @@ export function exportDrawing(state: Drawing, siteName?: string) {
     const style = lookup<(typeof routeStyles)[keyof typeof routeStyles]>(routeStyles, line.kind);
     drawPath(line.points, label(line.name, style?.name ?? 'Route'), statusOf(line.status), style?.color ?? '#635848', false);
   }
+  // A fence traced in pieces is closed here as it is on the finished maps. Saved lines stay as they are.
+  for (const join of fenceJoins(state.lines.filter(line => line.kind === 'fence') as { points: Point[]; status?: string }[], state.frame))
+    geometry.push(`<polyline points="${join.points.map(point => project(point).join(',')).join(' ')}" fill="none" stroke="${routeStyles.fence.color}" stroke-width="3"${statusStyles[statusOf(join.status)].dash}><title>Fence joined between two saved lines</title></polyline>`);
   for (const item of state.items) {
     const def = lookup<(typeof ELEMENTS_BY_ID)[string]>(ELEMENTS_BY_ID, item.defId);
     const name = label(item.label, def?.name ?? 'Uncatalogued item');
@@ -113,6 +117,12 @@ export function exportDrawing(state: Drawing, siteName?: string) {
     const key = keyFor('I', name, status);
     const [x, y] = project([item.x, item.y]);
     const style = statusStyles[status];
+    if (def && canBeOval(def)) {
+      const perM = w / (state.frame.imgW * state.frame.mPerPx);
+      const rx = Math.max(4, (item.wM ?? def.wM) * perM / 2), ry = Math.max(4, (item.hM ?? def.hM) * perM / 2);
+      if (Number.isFinite(rx) && Number.isFinite(ry))
+        geometry.push(`<ellipse cx="${x}" cy="${y}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${Number(item.rot) || 0} ${x} ${y})" fill="#9fc9d8" stroke="${style.color}"${style.dash}/>`);
+    }
     geometry.push(`<g fill="#f8fbf6" stroke="${style.color}" stroke-width="2"${style.dash}><title>${key} · ${escapeXml(name)} · ${style.label}</title>${itemMark(def?.shape, def?.category, x, y)}</g>`);
     badges.push({ key, x, y, status });
   }

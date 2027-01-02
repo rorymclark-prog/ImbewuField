@@ -21,7 +21,7 @@
 
 import type { DesignCanvasState, GroundFeatureKind } from '@/lib/design-canvas';
 import type { FacilitatorDesignState, FacItem } from '@/lib/facilitator-design';
-import { ELEMENTS_BY_ID } from '@/lib/design-elements';
+import { canTurn, ELEMENTS_BY_ID } from '@/lib/design-elements';
 import { BED_DEF_IDS, canvasMetreExtent } from '@/lib/design-beds-bridge';
 
 /** Output box, in px. A 8:5 plate — wide enough for a strip of beds to read as a strip. */
@@ -241,7 +241,7 @@ export function miniPlanFromCanvas(state: DesignCanvasState | null): MiniPlan | 
       h: hM,
       // Circles are rotation-invariant and their stored rot is noise; beds keep theirs,
       // which is the whole reason a row of angled beds reads as angled on the plate.
-      rot: def.shape === 'circle' ? 0 : (finite(item.rot) ? item.rot : 0),
+      rot: !canTurn(def) ? 0 : (finite(item.rot) ? item.rot : 0),
     });
   }
 

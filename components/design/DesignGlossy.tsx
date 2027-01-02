@@ -35,7 +35,7 @@ import { clampBaseNudge, clampBaseRotation, clampBaseScale, designBaseMode, grou
 import { resolveBaseAlign } from '@/lib/base-photo-align';
 import type { RenderSheetSpec } from '@/lib/render-jobs';
 import type { DesignElementDef } from '@/lib/design-elements';
-import { ELEMENT_CATALOG, ELEMENTS_BY_ID } from '@/lib/design-elements';
+import { ELEMENT_CATALOG, ELEMENTS_BY_ID, canTurn } from '@/lib/design-elements';
 import { buildingMapLabel, GROUND_FEATURES, ZONE_DEFS } from '@/lib/design-elements';
 import { requestRender, stripDataUrl, pollFalRender } from '@/lib/ai-render-client';
 import { aiRenderEnabled } from '@/lib/ai-render/flag';
@@ -53,7 +53,8 @@ import { terrainGridSpacingM } from '@/lib/terrain-raster';
 import {
   gateBoundaryBreaks,
   boundarySegmentsWithBreaks,
-  fenceSegmentsWithGates,
+  fenceDrawing,
+  type FenceGate,
   polygonAreaCentroid,
   type GateLike as GateLikeGeom,
   type FrameLike as BoundaryFrameGeom,
@@ -182,7 +183,7 @@ import {
 import { overlayElementsText } from '@/lib/overlay-elements';
 import { deriveWaterSystem, waterTerrainFlowArrows, WATER_REFERENCE_NOTES } from '@/lib/water-system';
 import { drawCartographicWaterSymbol } from '@/lib/cartographic-water-symbols';
-import { drawCartographicStructureSymbol } from '@/lib/cartographic-structure-symbols';
+import { drawCartographicStructureSymbol, drawHalfOpenGate } from '@/lib/cartographic-structure-symbols';
 import {
   fullTreatmentProtectPolicy,
   lockedPolishAction,
@@ -440,6 +441,52 @@ function drawFencePosts(
     ctx.lineWidth = 1.2 * scale;
     ctx.stroke();
   }
+}
+
+/** Every fence on a sheet, drawn as it stands: one closed run where it was traced in pieces, cut at
+ *  each gate, with the gate half open. A gate-sized gap nobody placed a gate in is drawn as one to
+ *  check. Solid wire, because dashes read as underground or proposed; the round posts mark it. */
+function paintFences(
+  ctx: CanvasRenderingContext2D,
+  state: DesignCanvasState,
+  px: (n: number) => number,
+  py: (n: number) => number,
+  scale: number,
+  options: { casing?: boolean; width?: number; dash?: readonly number[]; placedGates?: boolean } = {},
+): void {
+  const fences = state.lines.filter((l) => l.kind === 'fence' && l.points.length >= 2)
+    .map((l) => ({ points: l.points, status: statusOf(l) }));
+  if (!fences.length) return;
+  const { runs, gates } = fenceDrawing(fences, gatesNearBoundary(state), state.frame);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([...(options.dash ?? [])]);
+  for (const [color, width] of [...(options.casing ? [['rgba(255,255,255,0.6)', 6]] : []), [LINE_COLORS.fence, options.width ?? 3]] as Array<[string, number]>) {
+    ctx.beginPath();
+    for (const run of runs) polishedRenderPoints(run.points.map(([x, y]) => [px(x), py(y)] as RenderPoint))
+      .forEach(([x, y], i) => (i === 0 ? ctx.moveTo : ctx.lineTo).call(ctx, x, y));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (const run of runs) drawFencePosts(ctx, run.points, px, py, scale, run.status as ElementStatus);
+  const pxPerM = px(1) / (state.frame.imgW * state.frame.mPerPx);
+  for (const gate of gates) if (gate.inferred || options.placedGates) paintGate(ctx, gate, px, py, pxPerM);
+  ctx.restore();
+}
+
+function paintGate(
+  ctx: CanvasRenderingContext2D, gate: Pick<FenceGate, 'x' | 'y' | 'widthM' | 'rot'>,
+  px: (n: number) => number, py: (n: number) => number, pxPerM: number,
+): void {
+  if (!(pxPerM > 0) || !Number.isFinite(pxPerM)) return;
+  ctx.save();
+  ctx.translate(px(gate.x), py(gate.y));
+  if (gate.rot) ctx.rotate(gate.rot * Math.PI / 180);
+  drawHalfOpenGate(ctx, gate.widthM, pxPerM, Math.max(1.2, ctx.canvas.width * 0.0009));
+  ctx.restore();
 }
 
 /** Boundary fence bone. Deliberately NOT in the green family: every planting fill, the windbreak
@@ -1140,23 +1187,21 @@ export function drawMarks(
   }
 
   // Lines
+  if (drawDesign && showDesignLines && lineInFilter('fence', filter)) paintFences(ctx, state, px, py, SCALE);
   for (const line of drawDesign && showDesignLines ? state.lines : []) {
-    if (line.points.length < 2 || !lineInFilter(line.kind, filter)) continue;
+    if (line.kind === 'fence' || line.points.length < 2 || !lineInFilter(line.kind, filter)) continue;
     if (line.kind === 'swale' && options.fall) {
       drawFilteredLines(ctx, { ...state, lines: [line] }, 'earthworks', px, py, pxPerM, 'illustrated', options.fall);
       continue;
     }
     ctx.beginPath();
-    const runs = line.kind === 'fence' ? fenceSegmentsWithGates(line.points, gatesNearBoundary(state), frame) : [line.points];
-    for (const run of runs) run.forEach(([x, y], i) => (i === 0 ? ctx.moveTo : ctx.lineTo).call(ctx, px(x), py(y)));
+    line.points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo : ctx.lineTo).call(ctx, px(x), py(y)));
     ctx.strokeStyle = LINE_COLORS[line.kind] ?? '#8C8577';
-    ctx.lineWidth = line.kind === 'fence' ? 3 : 4;
+    ctx.lineWidth = 4;
     if (line.kind === 'swale' || line.kind === 'path' || line.kind === 'bedpath') ctx.setLineDash([6, 4]);
-    else ctx.setLineDash([]); // fence is SOLID (dashed reads as underground/proposed) — posts mark it
+    else ctx.setLineDash([]);
     ctx.stroke();
     ctx.setLineDash([]);
-    // Post-and-wire fence: round posts along the line (violet), never the boundary's ticks.
-    if (line.kind === 'fence') for (const run of runs) drawFencePosts(ctx, run, px, py, SCALE, statusOf(line));
   }
 
   // Items — footprint + emoji label. NB: this canvas may be SCALE× the logical frame
@@ -1197,7 +1242,7 @@ export function drawMarks(
       ctx.lineWidth = 1.5;
       if (def.shape === 'circle') {
         ctx.beginPath();
-        ctx.arc(cx, cy, wLogical / 2, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, wLogical / 2, hLogical / 2, canTurn(def) ? ((item.rot ?? 0) * Math.PI) / 180 : 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else {
@@ -1244,7 +1289,7 @@ export function drawMarks(
     ctx.lineWidth = 2 * SCALE;
     if (def.shape === 'circle') {
       ctx.beginPath();
-      ctx.arc(cx, cy, wLogical / 2, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, wLogical / 2, hLogical / 2, canTurn(def) ? ((item.rot ?? 0) * Math.PI) / 180 : 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else {
@@ -1592,7 +1637,7 @@ async function buildProtectMask(
       if (item.rot) ctx.rotate((item.rot * Math.PI) / 180);
       ctx.beginPath();
       if (def.shape === 'circle') {
-        ctx.arc(0, 0, Math.max(w, h) / 2, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
       } else {
         ctx.rect(-w / 2, -h / 2, w, h);
       }
@@ -1729,7 +1774,7 @@ async function buildProtectMask(
     const cy = py(item.y);
     if (def.shape === 'circle') {
       ctx.beginPath();
-      ctx.arc(cx, cy, wLogical / 2, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, wLogical / 2, hLogical / 2, canTurn(def) ? ((item.rot ?? 0) * Math.PI) / 180 : 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
       // Match the rotated footprint so the protect-mask covers exactly what's drawn.
@@ -2688,7 +2733,7 @@ function drawWaterFeature(
 
   ctx.save();
   ctx.translate(cx, cy);
-  if (def.shape === 'rect' && item.rot) ctx.rotate((item.rot * Math.PI) / 180);
+  if (canTurn(def) && item.rot) ctx.rotate((item.rot * Math.PI) / 180);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
@@ -5616,7 +5661,7 @@ function drawPaintedReferenceFeature(
 
   ctx.save();
   ctx.translate(cx, cy);
-  if (def.shape === 'rect' && it.rot) ctx.rotate((it.rot * Math.PI) / 180);
+  if (canTurn(def) && it.rot) ctx.rotate((it.rot * Math.PI) / 180);
   ctx.lineJoin = 'round';
   const isMatureCanopy = def.category === 'growing' && def.shape === 'circle';
   const inheritedAlpha = ctx.globalAlpha;
@@ -5859,7 +5904,7 @@ function drawEarthworksFeatures(
       ctx.restore();
       continue;
     }
-    if (def.shape === 'rect' && item.rot) ctx.rotate((item.rot * Math.PI) / 180);
+    if (canTurn(def) && item.rot) ctx.rotate((item.rot * Math.PI) / 180);
     const trace = () => {
       if (def.shape === 'circle') {
         ctx.beginPath();
@@ -6176,12 +6221,7 @@ function drawTrueFootprint(
   // A gate is a measured opening, not a point symbol or a stretched stock illustration.
   // Draw it before artwork/minimum-size scaling so its posts meet the actual fence gap.
   if (def.id === 'gate') {
-    ctx.save();
-    ctx.translate(px(it.x), py(it.y));
-    if (it.rot) ctx.rotate(it.rot * Math.PI / 180);
-    drawCartographicStructureSymbol(ctx, def, Math.max(1, (it.wM ?? def.wM) * pxPerM),
-      Math.max(1, pxPerM * 0.2), Math.max(1.2, ctx.canvas.width * 0.0009));
-    ctx.restore();
+    paintGate(ctx, { x: it.x, y: it.y, widthM: it.wM ?? def.wM, rot: it.rot ?? 0 }, px, py, pxPerM);
     return;
   }
   const waterArtwork = def.category === 'water' || [
@@ -6270,7 +6310,7 @@ function drawTrueFootprint(
 
   ctx.save();
   ctx.translate(cx, cy);
-  if (def.shape === 'rect' && it.rot) ctx.rotate((it.rot * Math.PI) / 180);
+  if (canTurn(def) && it.rot) ctx.rotate((it.rot * Math.PI) / 180);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   // Shade cloth stays see-through on the vector fallback too. Without this a farm whose artwork
@@ -6525,7 +6565,7 @@ function drawTrueFootprint(
     const animal = def.category === 'animal';
     if (def.shape === 'circle') {
       ctx.beginPath();
-      ctx.arc(0, 0, wPx / 2, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, wPx / 2, hPx / 2, 0, 0, Math.PI * 2);
     } else {
       roundRectPath(ctx, -wPx / 2, -hPx / 2, wPx, hPx, Math.min(4, shortPx * 0.14));
     }
@@ -6808,23 +6848,25 @@ function drawFilteredLines(
   pxPerM?: number,
   swaleAppearance: 'setting-out' | 'illustrated' = 'setting-out',
   fall?: FallVector | null,
+  placedGates = false,
 ): void {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  if (lineInFilter('fence', filter)) {
+    const visual = filter === 'structures' ? structuresRouteVisualFor('fence') : null;
+    paintFences(ctx, state, px, py, 1, { casing: true, width: visual?.width ?? 3.5, dash: visual?.dash, placedGates });
+  }
   for (const l of state.lines) {
     const color = LINE_COLORS[l.kind];
-    if (!color || l.points.length < 2 || !lineInFilter(l.kind, filter)) continue;
+    if (!color || l.kind === 'fence' || l.points.length < 2 || !lineInFilter(l.kind, filter)) continue;
     const earthworksStyle = filter === 'earthworks' && l.kind === 'swale'
       ? EARTHWORKS_ROUTE_STYLE.swale
       : undefined;
-    const runs = l.kind === 'fence' ? fenceSegmentsWithGates(l.points, gatesNearBoundary(state), state.frame) : [l.points];
     const trace = () => {
       ctx.beginPath();
-      for (const run of runs) {
-        const drawPoints = polishedRenderPoints(run.map(([x, y]) => [px(x), py(y)] as RenderPoint));
-        drawPoints.forEach(([x, y], i) => (i === 0 ? ctx.moveTo : ctx.lineTo).call(ctx, x, y));
-      }
+      polishedRenderPoints(l.points.map(([x, y]) => [px(x), py(y)] as RenderPoint))
+        .forEach(([x, y], i) => (i === 0 ? ctx.moveTo : ctx.lineTo).call(ctx, x, y));
     };
     // A bed path prints with planting-cartography's own tight-dash hairline wherever it is
     // admitted (planting + all) — the declared style, not the generic 3.5px route stroke.
@@ -6857,8 +6899,6 @@ function drawFilteredLines(
     ctx.strokeStyle = color;
     ctx.lineWidth = routeVisual?.width ?? 3.5;
     ctx.stroke();
-    // Post-and-wire: round posts along the run, matching the composite exactly.
-    if (l.kind === 'fence') for (const run of runs) drawFencePosts(ctx, run, px, py, 1, statusOf(l));
   }
   ctx.restore();
 }
@@ -7341,12 +7381,22 @@ function drawRecordedFences(
   px: (n: number) => number, py: (n: number) => number,
 ) {
   const lines = recordedFences(state);
-  if (lines.length) drawFilteredLines(ctx, { ...state, lines }, 'structures', px, py);
+  // These sheets do not draw gate items, so their gates come with the fence.
+  if (lines.length) drawFilteredLines(ctx, { ...state, lines }, 'structures', px, py, undefined, undefined, undefined, true);
+}
+
+/** Explains a gate drawn in a gap nobody placed one in. It is a question for the next visit. */
+function addGateToCheckKey(rows: StyleLegendRow[], state: DesignCanvasState, section?: StyleLegendRow['section']) {
+  const fences = state.lines.filter((l) => l.kind === 'fence' && l.points.length >= 2)
+    .map((l) => ({ points: l.points, status: statusOf(l) }));
+  if (fenceDrawing(fences, gatesNearBoundary(state), state.frame).gates.some((g) => g.inferred))
+    rows.push({ swatch: LINE_COLORS.fence, text: 'Gate — check on site', defId: 'gate', ...(section ? { section } : {}) });
 }
 
 function addRecordedFenceKey(rows: StyleLegendRow[], state: DesignCanvasState) {
   if (recordedFences(state).length) {
     rows.push({ swatch: LINE_COLORS.fence, text: 'Existing fence', lineKind: 'fence' });
+    addGateToCheckKey(rows, { ...state, lines: recordedFences(state) });
   }
 }
 
@@ -11018,6 +11068,7 @@ export function sheetLegendRows(
         section: 'SITE EDGE',
       });
     }
+    addGateToCheckKey(siteRows, state, 'SITE EDGE');
 
     const contentRows: StyleLegendRow[] = [];
     for (const group of exactSheetElementLegendGroups(state, filter)) {
@@ -11118,6 +11169,7 @@ export function sheetLegendRows(
         : plantingStyle ? 'PRODUCTION PLANTING' : undefined,
     });
   }
+  if (filter === 'structures') addGateToCheckKey(rows, state);
   if (filter === 'water' || filter === 'planting' || filter === 'structures') {
     const contextRows = rows.filter((row) => !row.section);
     const sectionOrder: readonly string[] = filter === 'water' ? WATER_LEGEND_SECTION_ORDER

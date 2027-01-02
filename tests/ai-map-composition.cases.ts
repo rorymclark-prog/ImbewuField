@@ -141,7 +141,7 @@ test('a duplicate closed driveway guide stays editable while genuine paths remai
   assert.match(text,/DRIVEWAY GUIDE OMITTED:/);
   assert.match(text,/3× walking path/,'the real open path and separate walking loops stay in the register');
   assert.doesNotMatch(brief(saved,{...refs,driveway:[]},'Fictional',null),/DRIVEWAY GUIDE OMITTED:/);
-  const draw=helper('drawMarks',{glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,TAR:'#12140F',SCALE:3,
+  const draw=helper('drawMarks',{paintFences:()=>{},glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,TAR:'#12140F',SCALE:3,
     authoritativeHouseFootprints,zoneBadgePositions:()=>new Map(),lineInFilter,LINE_COLORS:{path:'#C4A74E'}});
   for(const line of [lines[0],lines[1]]) {
     const canvas=probeCanvas([[100,100]]),ctx:any=canvas.getContext(),dashes:unknown[]=[];
@@ -294,7 +294,7 @@ test('Only Water borrows a bed as a destination. Faint beds became new crops on 
   const saved={items:[{id:'bed',defId:'veg_bed',x:.4,y:.5,wM:12,hM:2,rot:17}],zones:[],lines:[]};
   const refs={boundary:[],house:[],driveway:[]};
   const frozen=JSON.stringify(saved);
-  const draw=helper('drawMarks',{glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,SCALE:2,authoritativeHouseFootprints,
+  const draw=helper('drawMarks',{paintFences:()=>{},glossyArtworkState,RENDERED_DRIVEWAY_EDGE:false,SCALE:2,authoritativeHouseFootprints,
     zoneBadgePositions:()=>new Map(),ELEMENTS_BY_ID,itemInFilter,lineInFilter});
   for(const filter of ['water','zones','structures'] as const) {
     const ctx:any=probeCanvas([]).getContext(),marks:unknown[]=[];

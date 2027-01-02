@@ -17,7 +17,8 @@ import { layoutBedBlock, bedBlockPaths, bedBlockFootprintM, type BedBlockPlaceme
 import { layoutCanvasLabels, estimatePillWidth, groupSameLabelPills, type CanvasLabelInput, type PillGroupInput } from '@/lib/canvas-labels';
 import { ownedByCurrentStep } from '@/lib/glossy-filters';
 import { rectFromCorners, anyVertexInRect, itemCenterInRect, clampGroupDelta, type Rect } from '@/lib/marquee';
-import { ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS, type DesignLayerState } from '@/lib/design-elements';
+import { fenceJoins } from '@/lib/boundary-geometry';
+import { ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS, canBeOval, canTurn, type DesignLayerState } from '@/lib/design-elements';
 import {
   itemLayerKeys,
   layerElementKeyForItem,
@@ -541,7 +542,8 @@ function adoptTracedLayer(
   const addItem = (defId: string): DesignCanvasState | null => {
     if (layer.points.length < 3) return null;
     const { cx, cy, wM, hM } = normBboxM(layer.points, frame);
-    const isCircle = ELEMENTS_BY_ID[defId]?.shape === 'circle';
+    const itemDef = ELEMENTS_BY_ID[defId];
+    const isCircle = itemDef?.shape === 'circle' && !canBeOval(itemDef);
     const item: WithSource<PlacedItem> = {
       id: newId(),
       defId,
@@ -1842,12 +1844,12 @@ export default function DesignCanvas({
     const dx = pointerWorld[0] - centreWorld[0];
     const dy = pointerWorld[1] - centreWorld[1];
     const mode = dragResizeMode.current;
-    if (def.shape === 'circle' || mode === 'both') {
+    if ((def.shape === 'circle' && !canBeOval(def)) || mode === 'both') {
       // Uniform (corner / circle) — radial distance drives an aspect-locked scale.
       const distM = Math.hypot(dx, dy) * mPerPx;
       const newWM = clamp(2 * distM, 0.3, 40);
       const newHM = hM * (newWM / wM);
-      setResizePreview({ wM: newWM, hM: def.shape === 'circle' ? newWM : newHM });
+      setResizePreview({ wM: newWM, hM: def.shape === 'circle' && !canBeOval(def) ? newWM : newHM });
       return;
     }
     // Per-axis (edge handle): project the pointer onto the item's LOCAL axes so breadth/length
@@ -2347,6 +2349,8 @@ export default function DesignCanvas({
     const mid = points[Math.floor(points.length / 2)] ?? points[0];
     return [{ line, points, mid, water, offset: labelOffset(line, 'line') }];
   });
+  const fenceGaps = fenceJoins(visibleLines.filter(({ line }) => line.kind === 'fence')
+    .map(({ line, points }) => ({ points, status: line.status })), { imgW, imgH, mPerPx });
   const visibleItems = state.items.flatMap((item) => {
     const def = ELEMENTS_BY_ID[item.defId];
     const water = waterPresentation(waterInfrastructureForElement(item.defId));
@@ -3158,6 +3162,13 @@ export default function DesignCanvas({
             Selected renders last, as in the zones loop above. Lines are the worse case: they paint
             after EVERY zone unconditionally, so a fence or a path laid over a bed put its whole
             cased stroke on top of that bed's editing chrome. */}
+        {/* A fence traced in pieces is still one fence. These light dashes show where the finished
+            maps will join it. Nothing is added to the saved drawing. */}
+        {fenceGaps.map((gap, i) => (
+          <polyline key={`fence-gap-${i}`} data-fence-gap="" points={polylinePoints(gap.points, imgW, imgH)} fill="none"
+            stroke={lineStroke('fence').stroke} strokeWidth={chrome(lineStroke('fence').width)} strokeDasharray={chromeDash('3 5')}
+            opacity={0.7} pointerEvents="none" />
+        ))}
         {visibleLines
           .sort((a, b) => Number(a.line.id === selectedId) - Number(b.line.id === selectedId))
           .map(({ line, points: effectivePoints, mid, water, offset }) => {
@@ -3681,9 +3692,9 @@ export default function DesignCanvas({
           const labelFull = item.note ? `${labelText} · ${item.note}` : labelText;
           // Rotation applies to rect strips/beds/rows only (circles are rotation-invariant).
           const isRotatingThis = item.id === dragRotateId.current && rotPreview !== null;
-          const rot = def.shape === 'rect' ? (isRotatingThis ? rotPreview! : item.rot ?? 0) : 0;
+          const rot = canTurn(def) ? (isRotatingThis ? rotPreview! : item.rot ?? 0) : 0;
           const rotXf = rot ? `rotate(${rot})` : undefined;
-          const canRotate = def.shape === 'rect';
+          const canRotate = canTurn(def);
           const actionX = Math.max(wPx / 2 + itemActionR + itemActionGap, isGate ? chrome(54) : 0);
           const footprintOpacity = earthworksOnly && def.category === 'earthworks'
             ? Math.max(areaFill.plantOpacity, 0.68)
@@ -3717,7 +3728,7 @@ export default function DesignCanvas({
                 {isHighlighted && (
                   <>
                     {def.shape === 'circle' ? (
-                      <circle r={Math.max(wPx, hPx) / 2 + chrome(4)} fill="none" stroke={GOLD} strokeWidth={chrome(2.5)} strokeDasharray={chromeDash('4 3')} />
+                      <ellipse rx={wPx / 2 + chrome(4)} ry={hPx / 2 + chrome(4)} fill="none" stroke={GOLD} strokeWidth={chrome(2.5)} strokeDasharray={chromeDash('4 3')} />
                     ) : (
                       <rect
                         x={-wPx / 2 - chrome(4)}
@@ -3737,7 +3748,7 @@ export default function DesignCanvas({
                 {/* Its own strength, not the areas' — a canopy is a thing you count, a zone tint is
                     a wash you want out of the way. See DEFAULT_AREA_FILL in lib/design-canvas.ts. */}
                 {def.shape === 'circle' ? (
-                  <circle r={wPx / 2} fill={def.color} fillOpacity={footprintOpacity} stroke={def.color} strokeWidth={chrome(1.5)} />
+                  <ellipse rx={wPx / 2} ry={hPx / 2} fill={def.color} fillOpacity={footprintOpacity} stroke={def.color} strokeWidth={chrome(1.5)} />
                 ) : (
                   <rect x={-wPx / 2} y={-hPx / 2} width={wPx} height={hPx} fill={def.color} fillOpacity={footprintOpacity} stroke={def.color} strokeWidth={chrome(1.5)} />
                 )}
@@ -3826,9 +3837,9 @@ export default function DesignCanvas({
                   />
                   </>}
                   {/* Edge handles for rectangles — breadth (side) and length (bottom) resize
-                      ONE dimension each, so a bed's width and length are independent. Circles
-                      only get the uniform corner handle above. */}
-                  {def.shape === 'rect' && (
+                      ONE dimension each, so a bed's width and length are independent. Ponds get them
+                      too, since few are dug round. Other circles only get the corner handle above. */}
+                  {canTurn(def) && (
                     <>
                       {/* Breadth — mid-right edge */}
                       <rect x={wPx / 2 - itemGripHit} y={-itemGripHit} width={itemGripHit * 2} height={itemGripHit * 2} fill="transparent" style={{ cursor: 'ew-resize', touchAction: 'none' }} onPointerDown={(e) => startDragResize(e, item.id, 'w')}><title>{isGate ? 'Adjust gate length' : 'Adjust width'}</title></rect>
@@ -3866,7 +3877,7 @@ export default function DesignCanvas({
                     {isRotatingThis
                       ? `${Math.round(rot)}°`
                       : isGate ? `${wM.toFixed(1)} m long`
-                      : def.shape === 'circle'
+                      : def.shape === 'circle' && Math.abs(wM - hM) < 0.05
                         ? `⌀ ${wM.toFixed(1)} m`
                         : `${wM.toFixed(1)} × ${hM.toFixed(1)} m`}
                   </text>
@@ -4158,14 +4169,15 @@ export default function DesignCanvas({
               const hPx = hM / mPerPx;
               const cx = aligned.x * imgW;
               const cy = aligned.y * imgH;
-              const rot = def.shape === 'rect' ? aligned.rot ?? 0 : 0;
+              const rot = canTurn(def) ? aligned.rot ?? 0 : 0;
               const rotXf = rot ? `rotate(${rot})` : undefined;
               return (
                 <g key={aligned.id} transform={`translate(${cx.toFixed(1)},${cy.toFixed(1)})`}>
                   <g transform={rotXf}>
                     {def.shape === 'circle' ? (
-                      <circle
-                        r={wPx / 2}
+                      <ellipse
+                        rx={wPx / 2}
+                        ry={hPx / 2}
                         fill="none"
                         stroke={CLEANUP_PREVIEW}
                         strokeWidth={worldPx(2.5)}

@@ -167,7 +167,7 @@ test('specialist pages do not request the whole garden when selecting one layer'
     assert.equal(studio.compositeDataUrl, 'reference');
     assert.equal(studio.guideDataUrl, 'guide');
     assert.ok(batch.prompt.includes(detail), key);
-    assert.match(batch.prompt, /open ends and gaps/);
+    assert.match(batch.prompt, /one continuous fence: paint them joined/);
     assert.doesNotMatch(batch.prompt, /Reillustrate the ground, roofs, planting, paths and water system/);
     if (key !== 'zones') assert.doesNotMatch(batch.prompt, /effort zones/);
     if (key !== 'planting') assert.doesNotMatch(batch.prompt, /species codes/);
@@ -227,7 +227,9 @@ test('the approved drawing guide cannot be exchanged or leaked to a different sh
   const plan=wholePageSettings('Whole design','photo plan','photo',guide.features,'overhead');
   assert.match(plan.prompt,/Existing swale/);
   assert.match(plan.prompt,/empty paper at right/);
-  assert.match(plan.prompt,/open ends and gaps/);
+  assert.match(plan.prompt,/one continuous fence: paint them joined/);
+  assert.match(plan.prompt,/gate standing half open/);
+  assert.match(plan.prompt,/downhill side/);
   assert.doesNotMatch(plan.prompt,/garden fill the available map panel/);
   assert.doesNotMatch(plan.prompt,/supplied exact plan/);
   assert.equal(plan.geometryLock,false);

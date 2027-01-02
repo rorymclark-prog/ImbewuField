@@ -26,7 +26,7 @@ import type { DesignCanvasState, LineShape, GroundFeatureKind } from './design-c
 import { designBaseMode, statusOf } from './design-canvas';
 import type { MapRefLayers } from './base-layers';
 import { BED_DEF_IDS, canvasMetreExtent } from './design-beds-bridge';
-import { ELEMENTS_BY_ID, type ElementCategory } from './design-elements';
+import { canTurn, ELEMENTS_BY_ID, type ElementCategory } from './design-elements';
 import { plantCodesForSheet } from './plant-codes';
 import type { LocationData } from './types';
 import { designChangedSince, type FactDesign, type ReportSiteFacts } from './report-site-facts';
@@ -177,7 +177,7 @@ export function sitePlanFigure(canvas: DesignCanvasState | null | undefined, lan
     if (isBed && custom && !numbered) bedNames.push(`${bedNumber} = ${clip(custom, 22)}`);
     items.push({
       paint: isBed ? 'bed' : CATEGORY_PAINT[def.category] ?? 'structure', round: def.shape === 'circle', cx: item.x * wMetres, cy: item.y * hMetres, w, h,
-      rot: def.shape === 'circle' ? 0 : finite(item.rot) ? item.rot : 0, planned: statusOf(item) === 'proposed',
+      rot: !canTurn(def) ? 0 : finite(item.rot) ? item.rot : 0, planned: statusOf(item) === 'proposed',
       inside: isBed ? (numbered ? numbered[1] : `${bedNumber}`) : codes.get(item.defId) ?? '',
       label: isBed || codes.has(item.defId) ? '' : clip(custom || reportVisualText(def.name, language), 24),
     });

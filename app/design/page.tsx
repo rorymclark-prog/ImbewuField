@@ -124,7 +124,7 @@ import {
   type AlignInputItem,
   type AlignItemsResult,
 } from '@/lib/align-items';
-import { DESIGN_LAYER_KEYS, ELEMENT_CATALOG, ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS, plantingColdMinimum, type DesignLayerKey, type DesignLayerState, type ElementCategory } from '@/lib/design-elements';
+import { DESIGN_LAYER_KEYS, ELEMENT_CATALOG, ELEMENTS_BY_ID, GROUND_FEATURES, ZONE_DEFS, canBeOval, canTurn, plantingColdMinimum, type DesignLayerKey, type DesignLayerState, type ElementCategory } from '@/lib/design-elements';
 import {
   layerElementChildren,
   layerElementKeyForItem,
@@ -2808,7 +2808,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
 
   const selectedRectItems = canvasState
     ? canvasState.items.filter(
-        (it) => (selectedIds.includes(it.id) || it.id === selectedId) && ELEMENTS_BY_ID[it.defId]?.shape === 'rect',
+        (it) => (selectedIds.includes(it.id) || it.id === selectedId) && !!ELEMENTS_BY_ID[it.defId] && canTurn(ELEMENTS_BY_ID[it.defId]),
       )
     : [];
   const angleControl = selectedRectItems.length
@@ -2868,7 +2868,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         // Exact W/H in metres for the whole selection (Rory, after ± landed: "it rezises one way
         // how do we do the width now? … with beds we need to be specific" → "perhaps we can have
         // a group angle and a group width/height?"). A circle has one size, so either field sets
-        // its diameter; rects take the dimension typed. Same bounds and undo funnel as ±.
+        // its diameter; rects and ponds take the dimension typed. Same bounds and undo funnel as ±.
         onSetDim: (dim: 'wM' | 'hM', value: number) => {
           if (!Number.isFinite(value)) return;
           const v = Math.min(40, Math.max(0.3, value));
@@ -2878,7 +2878,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               if (!selectedItemIdSet.has(it.id)) return it;
               const def = ELEMENTS_BY_ID[it.defId];
               if (it.defId === 'gate' && dim === 'hM') return it;
-              if (def?.shape === 'circle') return { ...it, wM: v, hM: v };
+              if (def?.shape === 'circle' && !canBeOval(def)) return { ...it, wM: v, hM: v };
+              // A pond with only its catalogue size keeps the side that was not typed.
+              if (def && canBeOval(def)) return { ...it, wM: it.wM ?? def.wM, hM: it.hM ?? def.hM, [dim]: v };
               return { ...it, [dim]: v };
             }),
             updatedAt: new Date().toISOString(),
@@ -5077,7 +5079,8 @@ function ItemEditSheet({
 }) {
   const { t } = useLanguage();
   const def = ELEMENTS_BY_ID[item.defId];
-  const isRect = def?.shape === 'rect';
+  // Width, length and angle apart: straight-sided things, and ponds, which are rarely dug round.
+  const isRect = !!def && canTurn(def);
   const isGate = item.defId === 'gate';
   const [label, setLabel] = useState(item.label ?? '');
   const [note, setNote] = useState(item.note ?? '');

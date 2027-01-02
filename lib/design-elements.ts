@@ -1465,6 +1465,11 @@ export function canBeOval(def: Pick<DesignElementDef, 'id'>): boolean {
   return def.id === 'pond_small' || def.id === 'dam' || def.id === 'duck_pond';
 }
 
+/** Whether a saved angle means anything: straight-sided things, and ponds that can be oval. */
+export function canTurn(def: Pick<DesignElementDef, 'id' | 'shape'>): boolean {
+  return def.shape === 'rect' || canBeOval(def);
+}
+
 export const ELEMENTS_BY_ID: Record<string, DesignElementDef> = ELEMENT_CATALOG.reduce(
   (acc, def) => {
     acc[def.id] = def;
