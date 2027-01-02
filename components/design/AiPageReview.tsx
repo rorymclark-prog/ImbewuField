@@ -19,6 +19,8 @@ interface Props {
   uncheckedSatellite?: string;
   usePlainPaper(): void;
   lineUpPicture?(): void;
+  /** Given when the drawing sits on the farmer's own photo. */
+  useOwnPhoto?(): void;
   close(): void;
   prepare(drawing: DesignCanvasState, sheets: string[], savedAlone?: boolean): Promise<{
     pages: { image: string; exact: string; label: string }[];
@@ -29,7 +31,7 @@ interface Props {
 const action = { padding: '10px 14px', borderRadius: 12, border: '1px solid #708575', fontWeight: 700 };
 const name = (id: string) => ELEMENTS_BY_ID[id]?.name ?? id;
 
-export default function AiPageReview({uid, state, choices, details, aloneDetails, uncheckedSatellite, usePlainPaper, lineUpPicture, close, prepare}: Props) {
+export default function AiPageReview({uid, state, choices, details, aloneDetails, uncheckedSatellite, usePlainPaper, lineUpPicture, useOwnPhoto, close, prepare}: Props) {
   // The root zoom scales viewport units too. Keep both ends of a tall dialog reachable.
   const { textScale } = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -133,9 +135,10 @@ export default function AiPageReview({uid, state, choices, details, aloneDetails
         <label style={{display:'block',padding:'8px 0',fontWeight:700}}>
           <input type="checkbox" checked={linedUp} onChange={()=>setLinedUp(!linedUp)}/> The outlines sit on the picture
         </label>
-        <p>If they do not, move the picture first, or leave it out.</p>
+        <p>{useOwnPhoto ? 'If they do not, use your own photo, or plain paper.' : 'If they do not, move the picture first, or leave it out.'}</p>
         <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
           {lineUpPicture && <button type="button" style={action} onClick={lineUpPicture}>Move the picture</button>}
+          {useOwnPhoto && <button type="button" style={action} onClick={useOwnPhoto}>Use my photo instead</button>}
           <button type="button" style={action} onClick={usePlainPaper}>Use plain paper instead</button>
         </div>
       </fieldset>}
