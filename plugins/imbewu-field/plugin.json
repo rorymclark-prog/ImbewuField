@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "imbewu-field",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Plan gardens, discuss shared crop records, record mentoring visits and prepare authorised farm and programme reports.",
   "author": {
     "name": "Rory Clark"
@@ -12,7 +12,7 @@
       "interface": {
         "displayName": "ImbewuField",
         "shortDescription": "Your sites, maps and evidence",
-        "longDescription": "Ask by text or voice where supported. Use local observations, shared report figures and photo previews to compare designs, plan a windbreak or move a proposed tree. Choose your gardens and whether the assistant can save requested design changes directly. Attach original photos, prepare surveys and export a drawing. Discuss selected crop plans and journal entries. Mentors can review and save a new field visit. With separate permissions, prepare a field visit summary, an NGO production report or a personal records export. Review planting windows and dated price references. Request training totals for a date range, dated milestones and eligible assessment summaries. Funder views respect publication limits. Paid maps stay in ImbewuField.",
+        "longDescription": "Ask by text or voice where supported. Use local observations, shared report figures and photo previews to compare designs, plan a windbreak or move a proposed tree. Choose your gardens and whether the assistant can save requested design changes directly. Attach original photos, prepare surveys and export a drawing. Discuss selected crop plans and journal entries. Mentors can review and save a new field visit, list their own visits and close follow-up actions. With separate permissions, prepare a field visit summary, an NGO production report or a personal records export. Review planting windows and dated price references. Request training totals for a date range, dated milestones and eligible assessment summaries. Funder views respect publication limits. Paid maps stay in ImbewuField.",
         "developerName": "Rory Clark",
         "category": "Business & Operations",
         "capabilities": [],
