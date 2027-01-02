@@ -175,3 +175,11 @@ test('provider rounding is fine and a changed page shape is marked for review', 
   assert.equal(pageShapeChanged(before,{width:1024,height:1024}),true);
   assert.throws(()=>pageShapeChanged(before,{width:0,height:512}));
 });
+
+test('the AI guide is shrunk with the exact map, so the two stay the same size', () => {
+  const source = readFileSync(new URL('../components/design/DesignGlossy.tsx', import.meta.url), 'utf8');
+  const start = source.indexOf('async function enqueueRenderJobCapped(');
+  const body = source.slice(start, source.indexOf('\n}', start));
+  assert.match(body, /compositeDataUrl: await capForAiInput\(sheet\.compositeDataUrl\)/);
+  assert.match(body, /guideDataUrl: await capForAiInput\(sheet\.guideDataUrl\)/);
+});

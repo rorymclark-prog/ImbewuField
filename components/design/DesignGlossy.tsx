@@ -2127,6 +2127,8 @@ async function enqueueRenderJobCapped(opts: Parameters<typeof enqueueRenderJob>[
   const sheets = await mapSerially(opts.sheets, async (sheet) => ({
     ...sheet,
     compositeDataUrl: await capForAiInput(sheet.compositeDataUrl),
+    // The AI's guide must stay the same size as the exact map, or the worker refuses the sheet.
+    ...(sheet.guideDataUrl ? { guideDataUrl: await capForAiInput(sheet.guideDataUrl) } : {}),
     ...(sheet.protectMaskDataUrl ? { protectMaskDataUrl: await capForAiInput(sheet.protectMaskDataUrl) } : {}),
   }));
   return enqueueRenderJob({ ...opts, sheets });
