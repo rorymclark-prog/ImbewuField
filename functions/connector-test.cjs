@@ -10,6 +10,7 @@ const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 const { MAP_TOOLS } = require('./connector-map-batch-flow.cjs');
 const { PORTFOLIO_TOOLS } = require('./connector-portfolio-flow.cjs');
+const { OWNER_TOOLS } = require('./connector-owner-records-flow.cjs');
 const db = getFirestore(), auth = getAuth();
 const base = 'http://127.0.0.1:5101', resource = 'http://127.0.0.1:4246/api/assistant/mcp';
 const digest = b => createHash('sha256').update(b).digest('hex');
@@ -100,6 +101,12 @@ async function tool(client, name, args = {}, expectError = false) {
   if (process.argv.includes('--field-write')) {
     await require('./connector-field-write-flow.cjs')({ seed, oauth, connect, tool, db });
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated mentor visits', outcome:'passed'}));
+    return;
+  }
+  if (process.argv.includes('--owner-records')) {
+    await require('./connector-owner-records-flow.cjs')({ seed, oauth, connect, tool, db, digest, fixture });
+    assert.deepEqual(OWNER_TOOLS.filter(name=>!exercised.has(name)),[],'every record and garden action needs at least one successful call');
+    console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated own records and gardens', outcome:'passed'}));
     return;
   }
   if (process.argv.includes('--education')) {
@@ -467,7 +474,7 @@ async function tool(client, name, args = {}, expectError = false) {
     const doc = fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
     for (const action of advertised) assert.ok(doc.includes('`'+action+'`'), name+' must cover '+action);
   }
-  assert.deepEqual([...advertised].filter(name=>!exercised.has(name)).sort(),[...MAP_TOOLS,...PORTFOLIO_TOOLS].filter(name=>advertised.has(name)).sort(),'every advertised MCP tool needs at least one successful call, here or in the --maps or --network run');
+  assert.deepEqual([...advertised].filter(name=>!exercised.has(name)).sort(),[...MAP_TOOLS,...PORTFOLIO_TOOLS,...OWNER_TOOLS].filter(name=>advertised.has(name)).sort(),'every advertised MCP tool needs at least one successful call, here or in the --maps, --network or --owner-records run');
   for (const [name,n] of [...exercised.entries()].sort()) console.log(['TOOL',name,n,'sign-in required','unknown argument rejected'].join(' | '));
   fs.writeFileSync('/tmp/imbewu-connector-test-browser.json', JSON.stringify({ user: users['connector-a'], consentUrl: fresh.consentUrl, resource, fixture }), { mode: 0o600 });
   console.log(JSON.stringify({ checks, tools:exercised.size, outcome: 'passed', fixture: 'isolated Firebase auth/firestore/storage emulators', original: 'bounded authorised JPG, exact bytes verified', productionWrites: 0 }));

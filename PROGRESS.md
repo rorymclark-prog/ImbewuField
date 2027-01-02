@@ -46,6 +46,22 @@ Without `trend` the report is unchanged. Earlier targets are not returned.
 Code: `functions/src/connector/programme-trends.ts`. Tests:
 `functions/programme-trends-test.cjs`, `functions/connector-custom-reports-test.cjs`.
 
+## 2 January 2027 — farmers can correct and delete their own records from an assistant (not deployed)
+
+Connector 1.10.0 adds eight tools: list, correct and delete one harvest, cost or sale;
+record a sale; rename a garden or move its pin; delete a garden; delete an attachment;
+restore a saved drawing. Records use a new `field:ledger` permission and garden or file
+deletion a new `field:remove`, which full garden access does not carry. Every correction
+and deletion needs its own approved preview. Deleted gardens leave a marker in
+`deleted_sites` and deleted records one in `record_deletions`, so an old phone cannot
+bring them back. The record half of that is a change to `firestore.rules`.
+Limits: a garden with work filed under its pin moves about a metre at most. Main-map
+shapes, device crop plans and finished maps stay after a garden is deleted. Existing
+connections have to reconnect for the new permissions. Not tried on live records.
+Tests: `functions/own-records-test.cjs`, `functions/garden-changes-test.cjs`,
+`tests/deleted-sites.test.ts`, `tests/firestore-rules.test.ts` and
+`functions/connector-test.cjs --owner-records` on the emulators.
+
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 
 Eight of the nine sheets sent the finished technical map to the image model, which
