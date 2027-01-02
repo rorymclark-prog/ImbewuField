@@ -46,7 +46,7 @@ Without `trend` the report is unchanged. Earlier targets are not returned.
 Code: `functions/src/connector/programme-trends.ts`. Tests:
 `functions/programme-trends-test.cjs`, `functions/connector-custom-reports-test.cjs`.
 
-## 1 January 2027 — farmers can correct and delete their own records from an assistant (not deployed)
+## 2 January 2027 — farmers can correct and delete their own records from an assistant (not deployed)
 
 Connector 1.10.0 adds eight tools: list, correct and delete one harvest, cost or sale;
 record a sale; rename a garden or move its pin; delete a garden; delete an attachment;

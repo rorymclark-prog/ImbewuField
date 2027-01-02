@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '2 January 2027', sha: 'b6d28cb2f', changes: [
+  { when: '2 January 2027', sha: 'd6a163fbf', changes: [
     'Ask your assistant to list, correct or delete one harvest, cost or sale, or add a sale.',
     'Ask it to rename a garden, or to bring back a saved drawing.',
     'It can delete a garden or a photo only if you allow that and approve each one.',
