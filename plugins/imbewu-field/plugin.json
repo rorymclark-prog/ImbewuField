@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "imbewu-field",
-  "version": "1.9.0",
+  "version": "1.11.0",
   "description": "Plan gardens, discuss shared crop records, record mentoring visits and prepare authorised farm and programme reports.",
   "author": {
     "name": "Rory Clark"

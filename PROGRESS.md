@@ -1,6 +1,6 @@
 # ImbewuField — Build Progress
 
-## 2 January 2027 — mentors can read and close follow-ups through the connector (draft, not deployed)
+## 2 January 2027 — mentors can read and close follow-ups through the connector (1.11.0)
 
 `list_field_visits` shows a mentor their own visits to currently assigned growers, with
 open, overdue and completed follow-ups. `prepare_visit_update` and `update_field_visit`
@@ -10,6 +10,14 @@ location are withheld. Rory decided on 2 January 2027 to keep them hidden: growe
 not been told that text could reach an AI company. Officers read it in the app.
 Code: `functions/src/connector/manage-field-visit.ts`.
 Tests: `functions/connector-visit-manage-flow.cjs` (`connector-test.cjs --field-write`).
+
+## 2 January 2027 — the connector's own tests run on every pull request
+
+The tests in `functions/` were in no workflow, and three were failing on main. A new
+`connector` job builds the connector, runs its in-memory tests, then signs in and calls
+the real tools on local emulators. It is one of the quick checks a merge needs. Two of the three faults
+are fixed in #1534; the third was a test comparing timestamps with a copy that had lost
+their class. Code: `scripts/connector-tests.mjs`.
 
 ## 2 January 2027 — rename areas on a saved base map, and a yard outline you can see (not deployed)
 
@@ -48,6 +56,22 @@ marked missing, never zero or estimated. Funders still get published indicators 
 Without `trend` the report is unchanged. Earlier targets are not returned.
 Code: `functions/src/connector/programme-trends.ts`. Tests:
 `functions/programme-trends-test.cjs`, `functions/connector-custom-reports-test.cjs`.
+
+## 2 January 2027 — farmers can correct and delete their own records from an assistant (not deployed)
+
+Connector 1.10.0 adds eight tools: list, correct and delete one harvest, cost or sale;
+record a sale; rename a garden or move its pin; delete a garden; delete an attachment;
+restore a saved drawing. Records use a new `field:ledger` permission and garden or file
+deletion a new `field:remove`, which full garden access does not carry. Every correction
+and deletion needs its own approved preview. Deleted gardens leave a marker in
+`deleted_sites` and deleted records one in `record_deletions`, so an old phone cannot
+bring them back. The record half of that is a change to `firestore.rules`.
+Limits: a garden with work filed under its pin moves about a metre at most. Main-map
+shapes, device crop plans and finished maps stay after a garden is deleted. Existing
+connections have to reconnect for the new permissions. Not tried on live records.
+Tests: `functions/own-records-test.cjs`, `functions/garden-changes-test.cjs`,
+`tests/deleted-sites.test.ts`, `tests/firestore-rules.test.ts` and
+`functions/connector-test.cjs --owner-records` on the emulators.
 
 ## 1 January 2027 — a guide for every AI sheet, and a shorter Export page (not deployed)
 

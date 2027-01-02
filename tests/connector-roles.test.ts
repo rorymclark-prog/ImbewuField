@@ -6,7 +6,7 @@ import { fieldGuideFor, workflowGuide } from '../functions/src/connector/workflo
 import { countBand, shownGroups } from '../functions/src/connector/group-privacy.ts';
 import { sharedTrainingPhotos } from '../lib/training-photo-sharing.ts';
 
-const own = [...GARDEN_SCOPES, 'field:harvest', 'field:records', 'field:costs', 'field:learning'];
+const own = [...GARDEN_SCOPES, 'field:harvest', 'field:records', 'field:costs', 'field:learning', 'field:ledger', 'field:remove'];
 const allowed = (role: unknown) => Object.keys(SCOPES).filter(scope => roleAllowsScope(role, scope)).sort();
 const only = (...extra: string[]) => [...own, ...extra].sort();
 
@@ -58,7 +58,7 @@ test('one tap never approves more than the assistant asked for or the role can u
     assert.ok(bundle.scopes.every(scope => roleAllowsScope(role, scope)), role);
     assert.ok(bundle.scopes.every(scope => scope === 'field:read' || OPTIONAL_SCOPES.includes(scope)), role);
     // Money, harvests and account-wide records are ticked one by one.
-    for (const scope of ['field:records', 'field:costs', 'field:harvest', 'field:operator']) assert.ok(!bundle.scopes.includes(scope), role + ' ' + scope);
+    for (const scope of ['field:records', 'field:costs', 'field:harvest', 'field:ledger', 'field:remove', 'field:operator']) assert.ok(!bundle.scopes.includes(scope), role + ' ' + scope);
     assert.equal(bundle.gardens, role !== 'funder', role);
     const narrow = roleBundle(role, ['field:read', 'field:programme']);
     assert.ok(!narrow || narrow.scopes.every(scope => ['field:read', 'field:programme'].includes(scope)), role);

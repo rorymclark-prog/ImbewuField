@@ -7,7 +7,7 @@ import { fail } from './policy';
 // Everything a grower can put on a drawing has to be removable from a chat too.
 // Otherwise one stale proposal stays in every sheet until somebody opens Studio.
 export const removable = ['items', 'zones', 'lines', 'notes', 'water_records'] as const;
-type Section = typeof removable[number];
+export type Section = typeof removable[number];
 type Row = Record<string, any>;
 type Drawing = { items: Row[]; zones: Row[]; lines: Row[]; mapSketchNotes?: unknown; roofDrainage?: unknown };
 export type Removal = { section: Section; featureId: string };
@@ -25,7 +25,7 @@ function label(section: Section, row: Row) {
 }
 
 // The same features the crop planner offers as growing ground.
-const growingGround = (section: Section, row: Row) => section === 'zones'
+export const growingGround = (section: Section, row: Row) => section === 'zones'
   ? row.feature === 'staple_garden' || row.fieldBlock !== undefined
   : section === 'items' && (row.fieldBlockId !== undefined || (BED_DEF_IDS as readonly unknown[]).includes(row.defId));
 

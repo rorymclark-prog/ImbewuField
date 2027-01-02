@@ -1,15 +1,17 @@
 import { createHash, randomBytes } from 'crypto';
 
-export const CONNECTOR_VERSION = '1.9.0';
+export const CONNECTOR_VERSION = '1.11.0';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence, requested test results and render progress',
-  'field:write': 'Edit site notes and existing feature labels/status, attach original files and log requested test results',
+  'field:write': 'Edit garden names, pins and notes, and existing feature labels/status, attach original files and log requested test results',
   'field:design': 'Create editable designs, draw boundaries and features, move proposed trees and infrastructure, and delete features on selected sites',
   'field:survey': 'Prepare, discard and submit surveys on selected sites',
   'field:harvest': 'Add confirmed personal harvests to My records across your account',
   'field:create': 'Create private gardens. Your choice of garden access determines which ones the assistant can use.',
   'field:records': 'Read your synced expense, sales and harvest summaries across ALL sites and any financial copy you share with this connection',
   'field:costs': 'Add confirmed costs to your personal records. This does not make payments.',
+  'field:ledger': 'See, add sales to, correct and delete your own single harvest, cost and sale records across ALL sites, including buyer and supplier names. Each change needs your approval.',
+  'field:remove': 'Delete a garden or an attached file you select. Each deletion needs your approval.',
   'field:learning': 'Read your own learning progress and assignments',
   'field:network': 'Read consent and record coverage for my NGO portfolio in grouped counts, without grower details',
   'field:org': 'Read permitted organisation production observations and summaries',
@@ -29,6 +31,9 @@ export type Scope = keyof typeof SCOPES;
 // Hosts can request every advertised permission. In particular, selecting a
 // garden does not by itself give a client access to the owner's whole ledger.
 export const GARDEN_SCOPES = ['field:read','field:create','field:write','field:design','field:survey'];
+// Full garden access must never carry the power to delete a whole garden, so
+// removal is consented to by itself. The owner's pause still has to stop it.
+export const PAUSED_SCOPES = [...GARDEN_SCOPES.filter(s => s !== 'field:read'), 'field:remove'];
 export const OPTIONAL_SCOPES = Object.keys(SCOPES).filter(s=>s!=='field:read' && s!=='field:operator');
 export function consentScopes(requested: string[], selected: unknown = []): string[] {
   if (!Array.isArray(selected) || selected.some(s => !OPTIONAL_SCOPES.includes(s) || !requested.includes(s))) {

@@ -13,8 +13,9 @@ people act on. That single fact drives most of the rules below.
 
 **Rory approved parallel, tiered verification on 30 December 2026.** This section
 is the verification and merge authority; older queue wording must not override it.
-The full suite is retained, but a development push no longer repeats the PR's
-complete suite. Every production release still requires full verification.
+**On 2 January 2027 he moved the full suite to once a night** while he is the only
+developer. Merges go ahead on the quick lanes, except for the changes listed below.
+Ask him about returning to a full run before every merge once others rely on the app.
 
 Always verify in this order:
 
@@ -48,28 +49,33 @@ its own affected-feature tests; passing map tests cannot validate unrelated work
 
 | Event | Required CI lanes |
 | --- | --- |
-| Non-main development push | `checks` (typecheck and release-note advisory), `focused-render` (map/export and whitespace), independent `rules` |
-| Pull request (including draft) | All of the above plus all eight `full-suite` shards and the final `test` aggregate; use the PR's tested combined tree |
-| Main push, nightly run, manual Tests dispatch | The same full verification as a pull request |
+| Branch push, pull request (including draft), main push | `checks` (typecheck and release notes, blocking on main), `focused-render` (map/export and whitespace), independent `rules`; on pull requests and main also `connector` (the tests in `functions/`, on local emulators) |
+| Nightly run on main, manual Tests dispatch | All of the above plus all eight `full-suite` shards and the final `test` aggregate |
 
 `scripts/test-shard.mjs` partitions the same `npm test` file list without changing
 its flags, omitting a file or running a file twice. CI runs eight isolated shards,
 each with the canonical per-runner concurrency. `test` succeeds only if all shards,
-`checks`, `focused-render` and `rules` succeed. A skipped `test` on a development
-push is expected, **not** a passed full suite. Emulator-backed security tests are
+`checks`, `focused-render`, `rules` and `connector` succeed. A skipped `test` on a push or pull
+request is expected, **not** a passed full suite. Emulator-backed security tests are
 separate and always run; no path filter or test selection can suppress them.
 
-Since merging to `main` triggers production deployment, **do not merge a PR into
-main until the exact current PR head and combined base have a successful full
-`test` aggregate**, all applicable reviews and preview/visual checks pass, and
-the release-note check has been verified. Re-run when the head or tested base
-changes. No direct pushes to main. Main's full run is a post-merge regression
-check as well as nightly verification. This policy does not change production
-deployment workflows or repository branch-protection settings. Previously
-started release tasks on the old workflow retain their own required checks.
+Merging to `main` triggers production deployment. **Before merging a PR, the exact
+current head must have passing `checks`, `focused-render`, `rules`, `connector` and
+preview build**, its affected tests must pass (the list above), all applicable reviews and
+visual checks must pass, and the release-note check must be verified. Re-run when
+the head or base changes. No direct pushes to main.
 
-The full suite is especially important during development (not just at the PR
-gate) for:
+**Get a passing full run on the exact head before merging** a change to:
+
+- logins, roles, organisation/tenant permissions or security and privacy rules;
+- how designs and other records are saved, synced or migrated.
+
+Start it with `gh workflow run Tests --ref <branch>` and wait for `test` to pass.
+
+Look at the latest nightly run before merging. If it failed, say so and find out
+why; do not merge work that could be related until it is understood.
+
+Consider running the full suite during development for:
 
 - authentication, roles, organisation/tenant permissions or security rules;
 - billing, provider dispatch, spending controls or worker/job execution changes;
@@ -339,8 +345,8 @@ Every push to a non-main branch gets its own stable preview hostname —
 `imbewufield-<slug>.vercel.app` — via `deploy-preview.yml`, so a cloud-only
 contributor can ship something Rory can open on his phone without a laptop.
 
-Every non-main push runs the fast `test.yml` lanes on Node 24. Open a PR (draft is
-fine) to run the parallel full suite on its combined tree; main, nightly and manual
-runs are full too. **If you cannot run the tests in your sandbox, open a PR and read
+Every push and PR runs the fast `test.yml` lanes on Node 24; a PR runs them on its
+combined tree. The parallel full suite runs nightly and on request. **If you cannot
+run the tests in your sandbox, run `gh workflow run Tests --ref <branch>` and read
 the CI result** — that is the supported workflow, not a workaround. See §1 for
 the release gate.

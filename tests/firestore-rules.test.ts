@@ -37,12 +37,13 @@ const {
 // needs an emulator) and no workflow ran `test:rules`, so the suite reported green while these
 // seven tests could not even construct a document reference.
 const {
-  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, query, where,
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, query, where, writeBatch,
 } = require('@firebase/firestore') as {
   collection: (...args: unknown[]) => unknown;
   doc: (...args: unknown[]) => never;
   getDoc: (...args: unknown[]) => Promise<unknown>;
   getDocs: (...args: unknown[]) => Promise<unknown>;
+  writeBatch: (...args: unknown[]) => { set: (...args: unknown[]) => void; commit: () => Promise<unknown> };
   setDoc: (...args: unknown[]) => Promise<unknown>;
   updateDoc: (...args: unknown[]) => Promise<unknown>;
   deleteDoc: (...args: unknown[]) => Promise<unknown>;
@@ -553,6 +554,31 @@ test('a farmer can read and write their own production, sales, and expense logs'
       logData(FARMER_WITH_LINK, 'org-1', collectionName),
     ));
   }
+});
+
+test('a record deleted from an assistant cannot be sent again by a phone that still holds it', async () => {
+  const db = env.authenticatedContext(FARMER_WITH_LINK).firestore();
+  for (const collectionName of LOG_COLLECTIONS) {
+    const id = `phone-copy-${collectionName}`;
+    const row = logData(FARMER_WITH_LINK, 'org-1', collectionName);
+    await env.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), 'record_deletions', `${collectionName}_${id}`), { uid: FARMER_WITH_LINK, deletedAt: 1 });
+    });
+    await assertFails(setDoc(doc(db, collectionName, id), row));
+    await assertSucceeds(setDoc(doc(db, collectionName, `${id}-another`), row));
+    // The marker is the server's. Nobody can read, forge or clear one.
+    const marker = doc(db, 'record_deletions', `${collectionName}_${id}`);
+    await assertFails(getDoc(marker));
+    await assertFails(deleteDoc(marker));
+    await assertFails(setDoc(doc(db, 'record_deletions', `${collectionName}_forged`), { uid: FARMER_WITH_LINK, deletedAt: 1 }));
+  }
+});
+
+test('a long invoice still saves all its sales rows together', async () => {
+  const db = env.authenticatedContext(FARMER_WITH_LINK).firestore();
+  const batch = writeBatch(db);
+  for (let line = 0; line < 40; line++) batch.set(doc(db, 'sales_logs', `long-invoice-${line}`), { ...logData(FARMER_WITH_LINK, 'org-1', 'sales_logs'), invoice_id: 'long', invoice_line: line });
+  await assertSucceeds(batch.commit());
 });
 
 test('private harvest associations stay owner-only even when a mentor can read the underlying harvest', async () => {

@@ -13,7 +13,10 @@ export type ConnectorRole = 'farmer' | 'student' | 'mentor' | 'ngo' | 'funder' |
 
 // A person's own gardens and own books. Extension officers and organisation staff
 // keep these because the app gives them the same garden pages (lib/role-navigation.ts).
-const OWN = [...GARDEN_SCOPES, 'field:harvest', 'field:records', 'field:costs', 'field:learning'];
+const OWN = [...GARDEN_SCOPES, 'field:harvest', 'field:records', 'field:costs', 'field:learning',
+  // Reading, correcting and deleting one's own records or gardens. Each is ticked by
+  // itself, so neither may join a bundle below.
+  'field:ledger', 'field:remove'];
 type RolePolicy = { label: string; scopes: string[]; bundle: string[]; summary: string };
 
 const POLICY: Record<ConnectorRole, RolePolicy> = {
