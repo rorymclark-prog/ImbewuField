@@ -4120,7 +4120,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             geometryLock={geometryLock}
             onGeometryLockChange={setGeometryLock}
             onImportPhoto={rivierPractice ? undefined : () => setShowPhotoImport(true)}
-            onLineUpPicture={() => setStep('base')}
+            onLineUpPicture={() => { setStep('base'); setEditBase(true); }}
           />
         ) : canvasState && frame ? (
           <>
