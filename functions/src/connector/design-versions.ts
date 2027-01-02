@@ -15,10 +15,10 @@ export function nextCopyEdit(versionId: string, revision: string, allowed: boole
   if (!allowed) return { available: false, guidance: 'This connection cannot edit designs. Review the saved version without restoring it.' };
   return {
     available: true,
-    tools: ['add_design_features', 'move_proposed_items', 'reshape_proposed_features'],
+    tools: ['add_design_features', 'move_proposed_items', 'reshape_proposed_features', 'delete_design_features'],
     expectedRevision: revision,
     fromVersionId: versionId,
-    guidance: 'Use alternative: {name, fromVersionId} on preview, approval and retry. Each approved save creates a new version. Continue from its returned versionId and revision. Only eligible proposals can be moved or reshaped. For removal, relabelling or a historical reconstruction, explain the limit and offer a review without changing the working drawing.',
+    guidance: 'Use alternative: {name, fromVersionId} on preview, approval and retry. Each approved save creates a new version. Continue from its returned versionId and revision. Only eligible proposals can be moved or reshaped. Use delete_design_features to remove any feature from the copy. For relabelling or a historical reconstruction, explain the limit and offer a review without changing the working drawing.',
   };
 }
 

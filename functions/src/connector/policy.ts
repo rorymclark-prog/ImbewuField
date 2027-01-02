@@ -4,7 +4,7 @@ export const CONNECTOR_VERSION = '1.8.0';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence, requested test results and render progress',
   'field:write': 'Edit site notes and existing feature labels/status, attach original files and log requested test results',
-  'field:design': 'Create editable designs, draw boundaries and features, and move proposed trees and infrastructure on selected sites',
+  'field:design': 'Create editable designs, draw boundaries and features, move proposed trees and infrastructure, and delete features on selected sites',
   'field:survey': 'Prepare, discard and submit surveys on selected sites',
   'field:harvest': 'Add confirmed personal harvests to My records across your account',
   'field:create': 'Create private gardens. Your choice of garden access determines which ones the assistant can use.',

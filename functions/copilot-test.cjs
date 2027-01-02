@@ -93,11 +93,12 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
     // Both create expiring review requests. Neither is a read, even though no drawing changes.
+    // Deleting needs the same permission as drawing, and always a write prompt.
     // A named snapshot also persists the grower's private Pen marks, even
     // though saving a version leaves the working drawing untouched.
     // A quote persists a receipt. Submitting it can spend against the owner's
     // separate approval. Neither may be available with a read-only grant.
-    'field:design':['preview_map_batch','submit_map_batch','save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    'field:design':['preview_map_batch','submit_map_batch','save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','delete_design_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
