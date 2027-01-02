@@ -41,6 +41,16 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    when: '2 January 2027',
+    sha: '861f8f474',
+    changes: [
+      'AI maps work again: High quality sheets were being refused before they were drawn.',
+      'Design Studio: switch the map background with one tap.',
+      'A connected assistant can move your open app and show a design over its drone photo.',
+      'A connected assistant can help you see, correct and delete your own records.',
+    ],
+  },
   { when: '2 January 2027', sha: 'd6a163fbf', changes: [
     'Tap once on the Studio map to switch paper, Esri, satellite or your drone photo.',
   ] },
