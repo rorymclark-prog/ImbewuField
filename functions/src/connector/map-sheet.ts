@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { VersionEntry } from '../../../lib/design-versions';
 import { fitPhotoRegistration, photoFootprint, registeredBaseId } from '../../../lib/assistant-registration';
 import { clampBaseScale } from '../../../lib/base-photo-align';
+import { terrainFallVector } from '../../../lib/overland-flow';
 import { revision } from './authoring';
 import { AttachmentPreview, attachmentPreview } from './attachment-preview';
 import { checkDrawingSize } from './design-drawing';
@@ -13,7 +14,7 @@ import type { ConnectorMedia } from './media';
 import { fail, hash } from './policy';
 import { compose, studioPhoto, studioPhotoMatrix, type StudioBase } from './studio-photo';
 import { sharedReport } from './shared-report';
-import { analyseSite, historicalMonthlyRain } from './site-analysis';
+import { analyseSite, historicalMonthlyRain, sectorElevation } from './site-analysis';
 import type { ConnectorStorage, Context } from './storage';
 
 const titles = {
@@ -249,11 +250,17 @@ export async function exportMap(
   const mPerPx = studioBase ? studioBase.mPerPx / clampBaseScale(studioBase.scale)
     : northUp ? state.frame.mPerPx : undefined;
   const { project, base } = await viewport(state, photo, Boolean(studioBase));
+  // Only a swale needs to know downhill. No shared slope means a plain band, never a guess.
+  const fall = northUp && state.lines.some((line) => line.kind === 'swale')
+    ? await siteData(store, c, state.siteId).then(({ current }) => sharedReport(store, c, current))
+        .then((report) => terrainFallVector(sectorElevation(report)), () => null)
+    : null;
   const marks = mapMarks(
     { ...state, frame: { ...state.frame, mPerPx } },
     sheet,
     project,
     siteName,
+    fall,
   );
   if (/NaN|Infinity/.test(marks.svg)) fail('Check the saved sizes in Studio before exporting.', 409);
   let panel = keyPanel(marks, sheet),

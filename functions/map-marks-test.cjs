@@ -120,3 +120,43 @@ test('two roof outlines keep their geometry and a crèche key, while named rooms
   }
   assert.equal(JSON.stringify(drawing), before);
 });
+
+const ground = { imgW: 400, imgH: 400, mPerPx: 0.25 }; // 100 m square, four pixels a metre
+const flat = (x, y) => [x * 400, y * 400];
+const yard = [
+  { kind: 'fence', status: 'existing', points: [[0.2, 0.2], [0.8, 0.2], [0.8, 0.47]] },
+  { kind: 'fence', status: 'existing', points: [[0.8, 0.505], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]] },
+];
+
+test('a fence with a gate-sized gap shows a half-open gate to check, without adding a feature', () => {
+  for (const sheet of ['site', 'sector', 'zones', 'water', 'earthworks', 'planting', 'structures', 'whole', 'phasing', 'opportunities']) {
+    const map = mapMarks({ frame: ground, items: [], zones: [], lines: yard }, sheet, flat);
+    assert.equal(map.count, 2, sheet);
+    assert.deepEqual(map.legend.map((row) => [row.label, row.count]), [['Fence', 2], ['Gate, check on site', 0]], sheet);
+    assert.equal((map.svg.match(/<circle/g) || []).length, 2, 'two gate posts');
+    assert.equal((map.svg.match(/stroke-width="2.4"/g) || []).length, 2, 'two half-open leaves');
+  }
+  const known = mapMarks({ frame: ground, zones: [], lines: yard,
+    items: [{ defId: 'gate', status: 'existing', x: 0.8, y: 0.4875, wM: 3.5, hM: 0.3, rot: 90 }] }, 'water', flat);
+  assert.deepEqual(known.legend.map((row) => [row.label, row.count]), [['Fence', 2], ['Gate', 1]]);
+  assert.match(known.svg, /<circle cx="320" cy="188"/);
+  assert.match(known.svg, /<circle cx="320" cy="202"/);
+});
+
+test('swale banks follow the slope and stay neutral without one', () => {
+  const state = { frame: ground, items: [], zones: [], lines: [{ kind: 'swale', status: 'existing', widthM: 2, points: [[0.5, 0.2], [0.5, 0.8]] }] };
+  const side = (fall) => mapMarks(state, 'earthworks', flat, undefined, fall).svg;
+  const east = side([1, 0]);
+  assert.match(east, /points="198,80 198,320"[^>]+stroke="#4d3a2b" stroke-width="4"/, 'trench uphill');
+  assert.match(east, /points="202,80 202,320"[^>]+stroke="#8a512c" stroke-width="4"/, 'bank downhill');
+  assert.match(side([-1, 0]), /points="198,80 198,320"[^>]+stroke="#8a512c"/);
+  for (const unknown of [undefined, null, [0, 1]]) assert.equal((side(unknown).match(/<polyline/g) || []).length, 1);
+  assert.equal(mapMarks(state, 'earthworks', flat, undefined, [1, 0]).legend[0].label, 'Swale, bank downhill');
+});
+
+test('a pond takes its real length, width and turn while round things stay round', () => {
+  const at = (defId, extra) => mapMarks({ frame: ground, zones: [], lines: [], items: [{ defId, status: 'existing', x: 0.5, y: 0.5, ...extra }] }, 'whole', flat).svg;
+  assert.match(at('pond_small', { wM: 7, hM: 3.4, rot: 90 }), /<ellipse rx="14" ry="6.8" transform="matrix\(\S+ 1 -1 \S+ 200 200\)"/);
+  assert.match(at('pond_small', { wM: 4, hM: 4 }), /<circle r="8"/);
+  assert.match(at('jojo_5000', { wM: 2, hM: 3, rot: 40 }), /<circle r="4" transform="matrix\(1 0 0 1 200 200\)"/);
+});

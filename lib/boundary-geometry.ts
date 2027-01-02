@@ -98,7 +98,16 @@ export function gateBoundaryBreak(
   const widthM = Number.isFinite(gate.wM) && gate.wM! > 0 ? gate.wM! : 3;
   const projection = Number.isFinite(gate.rot) ? Math.abs(Math.cos(gate.rot! * Math.PI / 180 - angle)) : 1;
   if (widthM * projection < 0.05) return null;
-  const halfWidth = Math.min(widthM * projection / 2, totalLength * (closed ? 0.2 : 0.5));
+  let halfWidth = Math.min(widthM * projection / 2, totalLength * (closed ? 0.2 : 0.5));
+  if (!closed && (arc < 1e-6 || arc > totalLength - 1e-6)) {
+    // The gate stands past the last post. Cut only what it covers, or the run loses a second
+    // half-gate and the opening is drawn wider than the gate.
+    const [end, before] = arc < 1e-6 ? [boundaryM[0], boundaryM[1]] : [boundaryM.at(-1)!, boundaryM.at(-2)!];
+    const length = Math.hypot(end[0] - before[0], end[1] - before[1]);
+    const past = length ? ((gateM[0] - end[0]) * (end[0] - before[0]) + (gateM[1] - end[1]) * (end[1] - before[1])) / length : 0;
+    halfWidth -= Math.max(0, past);
+    if (halfWidth < 0.025) return null;
+  }
   return { startArc: arc - halfWidth, endArc: arc + halfWidth };
 }
 
@@ -208,6 +217,122 @@ export function fenceSegmentsWithGates(points: NormPoint[], gates: GateLike[], f
   const breaks = gates.map((gate) => gateBoundaryBreak(points, gate, frame, 3, false))
     .filter((cut): cut is BoundaryBreak => cut !== null);
   return boundarySegmentsWithBreaks(points, frame, breaks, false);
+}
+
+export interface FenceLike { points: NormPoint[]; status?: string }
+export interface FenceGate { x: number; y: number; widthM: number; rot: number; status?: string; inferred: boolean }
+export interface FenceRun { points: NormPoint[]; status?: string }
+
+/** Past this much missing fence, the drawing shows separate fences, not one with gaps in it. */
+const MAX_GAP_SHARE = 0.25;
+/** Long thin results are the two sides of a lane. Real enclosures are rounder than this. */
+const MIN_ROUNDNESS = 0.25;
+const TEE_M = 1.5;
+const WIDEST_GATE_M = 6;
+const NARROWEST_GATE_M = 0.8;
+
+/**
+ * A fence traced in two or three pieces is still one fence on the ground. Returns only the missing
+ * pieces that close the ring, and never changes a saved line. Inner fences that meet another fence
+ * part-way along are branches: they get a short join there and never take part in closing a ring.
+ */
+export function fenceJoins(lines: FenceLike[], frame: FrameLike): Array<FenceRun & { gapM: number }> {
+  if (!(frame.mPerPx > 0) || !(frame.imgW > 0) || !(frame.imgH > 0)) return [];
+  const fences = lines.filter((l) => l.points.length >= 2 && l.points.every((p) => p.every(Number.isFinite)))
+    .map((line) => {
+      const m = toMetersPoints(line.points, frame);
+      const length = segmentLengths(m, false).reduce((a, b) => a + b, 0);
+      return { line, m, length, closed: Math.hypot(m[0][0] - m.at(-1)![0], m[0][1] - m.at(-1)![1]) < 0.05 };
+    }).filter((f) => f.length > 0);
+  const joined = (a: string | undefined, b: string | undefined) => a === 'proposed' || b === 'proposed' ? 'proposed' : a ?? b;
+  const out: Array<FenceRun & { gapM: number }> = [];
+  const branches = new Set<number>();
+  fences.forEach((f, i) => {
+    if (f.closed) return;
+    for (const end of [0, f.m.length - 1]) {
+      let best: { at: NormPoint; d: number; j: number } | undefined;
+      fences.forEach((g, j) => {
+        if (i === j) return;
+        const near = nearestArcPosition(g.m, f.m[end], false);
+        const atAnEnd = !g.closed && (near.arc < TEE_M || near.arc > g.length - TEE_M);
+        if (atAnEnd || near.distanceM > TEE_M || (best && best.d <= near.distanceM)) return;
+        let left = near.arc, k = 0;
+        const parts = segmentLengths(g.m, false);
+        while (k < parts.length - 1 && left > parts[k]) left -= parts[k++];
+        const t = parts[k] ? left / parts[k] : 0, a = g.line.points[k], b = g.line.points[k + 1];
+        best = { at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d: near.distanceM, j };
+      });
+      if (!best) continue;
+      branches.add(i);
+      if (best.d > 0.05) out.push({ points: [f.line.points[end], best.at], gapM: best.d, status: joined(f.line.status, fences[best.j].line.status) });
+    }
+  });
+  type End = { f: number; last: boolean };
+  const ends: End[] = fences.flatMap((f, i) => f.closed || branches.has(i) ? [] : [{ f: i, last: false }, { f: i, last: true }]);
+  const spot = (e: End) => e.last ? fences[e.f].m.at(-1)! : fences[e.f].m[0];
+  const saved = (e: End) => e.last ? fences[e.f].line.points.at(-1)! : fences[e.f].line.points[0];
+  const pairs = ends.flatMap((a, i) => ends.slice(i + 1).map((b) => ({ a, b, d: Math.hypot(spot(a)[0] - spot(b)[0], spot(a)[1] - spot(b)[1]) })))
+    .sort((p, q) => p.d - q.d);
+  const mate = new Map<End, { to: End; d: number }>();
+  for (const { a, b, d } of pairs) if (!mate.has(a) && !mate.has(b)) { mate.set(a, { to: b, d }); mate.set(b, { to: a, d }); }
+  const other = (e: End) => ends.find((x) => x.f === e.f && x.last !== e.last)!;
+  const seen = new Set<number>();
+  for (const start of ends) {
+    if (start.last || seen.has(start.f)) continue;
+    const ring: NormPoint[] = [], joins: Array<FenceRun & { gapM: number }> = [];
+    let drawn = 0, gaps = 0, at = start;
+    do {
+      const f = fences[at.f], far = other(at), next = mate.get(far)!;
+      seen.add(at.f);
+      ring.push(...(at.last ? f.m.slice().reverse() : f.m));
+      drawn += f.length; gaps += next.d;
+      if (next.d > 0.05) joins.push({ points: [saved(far), saved(next.to)], gapM: next.d, status: joined(f.line.status, fences[next.to.f].line.status) });
+      at = next.to;
+    } while (at !== start);
+    const area = Math.abs(ring.reduce((n, p, i) => { const q = ring[(i + 1) % ring.length]; return n + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    if (gaps <= drawn * MAX_GAP_SHARE && 4 * Math.PI * area >= MIN_ROUNDNESS * (drawn + gaps) ** 2) out.push(...joins);
+  }
+  return out;
+}
+
+/** Every stroke and gate needed to draw a set of fences as they stand: closed, cut at each gate. */
+export function fenceDrawing(lines: FenceLike[], gates: Array<GateLike & { status?: string }>, frame: FrameLike): { runs: FenceRun[]; gates: FenceGate[] } {
+  const runs: FenceRun[] = [], found: FenceGate[] = [], placed = new Set<GateLike>();
+  const width = (g: GateLike) => Number.isFinite(g.wM) && g.wM! > 0 ? g.wM! : 3;
+  const trace = (points: NormPoint[], status: string | undefined) => {
+    for (const run of fenceSegmentsWithGates(points, gates, frame)) runs.push({ points: run, status });
+    if (!(frame.mPerPx > 0)) return;
+    const m = toMetersPoints(points, frame);
+    for (const gate of gates) {
+      if (placed.has(gate)) continue;
+      const near = nearestArcPosition(m, [gate.x * frame.imgW * frame.mPerPx, gate.y * frame.imgH * frame.mPerPx], false);
+      if (near.distanceM > 3) continue;
+      placed.add(gate);
+      found.push({ x: gate.x, y: gate.y, widthM: width(gate), rot: Number.isFinite(gate.rot) ? gate.rot! : near.angle * 180 / Math.PI,
+        status: gate.status ?? status, inferred: false });
+    }
+  };
+  for (const line of lines) if (line.points.length >= 2) trace(line.points, line.status);
+  for (const join of fenceJoins(lines, frame)) {
+    const [a, b] = toMetersPoints(join.points, frame);
+    const has = gates.some((g) => nearestArcPosition([a, b], [g.x * frame.imgW * frame.mPerPx, g.y * frame.imgH * frame.mPerPx], false).distanceM <= 3);
+    if (has || join.gapM < NARROWEST_GATE_M || join.gapM > WIDEST_GATE_M) { trace(join.points, join.status); continue; }
+    found.push({ x: (join.points[0][0] + join.points[1][0]) / 2, y: (join.points[0][1] + join.points[1][1]) / 2, widthM: join.gapM,
+      rot: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI, status: join.status, inferred: true });
+  }
+  return { runs, gates: found };
+}
+
+/** Plan symbol for a gate standing half open, in metres about its centre and along its closed line.
+ *  `minLeafM` keeps the leaf of a small gate readable; its posts always stand at the true width. */
+export function halfOpenGate(widthM: number, minLeafM = 0): { posts: NormPoint[]; leaves: Array<[NormPoint, NormPoint]>; swings: NormPoint[][] } {
+  const half = widthM / 2, pair = widthM >= 3, leaf = Math.max(pair ? half : widthM, minLeafM), open = Math.PI / 4;
+  const side = (hinge: number, way: 1 | -1) => {
+    const at = (a: number): NormPoint => [hinge + way * leaf * Math.cos(a), -leaf * Math.sin(a)];
+    return { leaf: [[hinge, 0], at(open)] as [NormPoint, NormPoint], swing: Array.from({ length: 7 }, (_, i) => at(open * i / 6)) };
+  };
+  const sides = pair ? [side(-half, 1), side(half, -1)] : [side(-half, 1)];
+  return { posts: [[-half, 0], [half, 0]], leaves: sides.map((s) => s.leaf), swings: sides.map((s) => s.swing) };
 }
 
 /**

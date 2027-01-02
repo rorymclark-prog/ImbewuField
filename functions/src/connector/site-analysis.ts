@@ -54,7 +54,7 @@ export function historicalMonthlyRain(report: Report) {
   return rain && completeMonthlyRainfallMm(rain.value) ? rain : null;
 }
 
-function sectorElevation(report: Report): SectorSite['elevation'] {
+export function sectorElevation(report: Report): SectorSite['elevation'] {
   const terrain = report?.evidence.terrain;
   if (!terrain || terrain.directionConfidence?.value !== 'site-local-indicative') return undefined;
   const { slopeDeg, slopePct, aspectDeg, sampleBaselineM } = terrain;

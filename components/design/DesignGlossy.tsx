@@ -33,6 +33,7 @@ import polygonClipping from 'polygon-clipping';
 import type { CanvasFrame, DesignCanvasState, ElementStatus, GroundFeatureKind, LineShape, PlacedItem, ZoneShape } from '@/lib/design-canvas';
 import { clampBaseNudge, clampBaseRotation, clampBaseScale, designBaseMode, groundFeatureLayer, statusOf, buildSatelliteUrl, fetchImageAsDataUrl, pointInRing } from '@/lib/design-canvas';
 import { resolveBaseAlign } from '@/lib/base-photo-align';
+import type { RenderSheetSpec } from '@/lib/render-jobs';
 import type { DesignElementDef } from '@/lib/design-elements';
 import { ELEMENT_CATALOG, ELEMENTS_BY_ID } from '@/lib/design-elements';
 import { buildingMapLabel, GROUND_FEATURES, ZONE_DEFS } from '@/lib/design-elements';
@@ -59,7 +60,7 @@ import {
 } from '@/lib/boundary-geometry';
 import { structureRegisterText } from '@/lib/structure-register';
 import { HISTORICAL_BASELINE_MARKER, historicalBaselineForSite, historicalBaselineFromPrompt, historicalBaselinePrompt, historicalPhotoPoint, historicalPhotoTransform, historicalPhotoExtent, UBHEJANE_BEFORE_WORKS, type HistoricalBaseline } from '@/lib/historical-map-baseline';
-import { bedFootprintRegister, buildFinishedSheetPolishPrompt, WATER_POLISH_ROUTE_GUIDE, buildLockedIllustrationPrompt, buildPhasingRestylePrompt, PHASING_ARTWORK_PROMPT_MARKER, buildSatelliteOverlayPrompt, buildSectorRestylePrompt, buildSectorSheetPolishPrompt, isModelChromeStyle, buildProducerPrompt, buildProducerPromptLegacy, buildShowcasePrompt, buildShowcasePromptLegacy, SHEET_NO, type StylePreset } from '@/lib/producer-prompt';
+import { artworkGuards, bedFootprintRegister, buildFinishedSheetPolishPrompt, WATER_POLISH_ROUTE_GUIDE, buildLockedIllustrationPrompt, buildPhasingRestylePrompt, PHASING_ARTWORK_PROMPT_MARKER, buildSatelliteOverlayPrompt, buildSectorRestylePrompt, buildSectorSheetPolishPrompt, isModelChromeStyle, buildProducerPrompt, buildProducerPromptLegacy, buildShowcasePrompt, buildShowcasePromptLegacy, SHEET_NO, type StylePreset } from '@/lib/producer-prompt';
 import { zoneBadgePositions } from '@/lib/canvas-labels';
 import {
   DEFAULT_GEMINI_IMAGE_MODEL, GEMINI_IMAGE_MODELS, geminiImageSize, geminiMapModelLabel,
@@ -602,7 +603,7 @@ const STYLE_TITLE: Record<AnalysisStyle, string> = {
 const PRODUCER_STYLES: Array<{ key: StylePreset; label: string; blurb: string; labelStyle: LabelStyle; recommended?: boolean }> = [
   // Rory is building two companion looks. Keep both visible before the older optional packs;
   // adding the editorial choice must never silently replace the accepted illustrated default.
-  { key: 'precision_atlas', label: 'Reference Blueprint', blurb: 'illustrated site · AI labels and key', labelStyle: 'reference', recommended: true },
+  { key: 'precision_atlas', label: 'Reference Blueprint', blurb: 'illustrated site · your exact lines, labels and key', labelStyle: 'reference', recommended: true },
   { key: 'editorial_atlas', label: 'Editorial Atlas', blurb: 'clean illustrated atlas · circular Sector diagram', labelStyle: 'reference' },
   // labelStyle is required by the type but unused here: this style always takes the showcase path,
   // which passes labels: [] because the MODEL letters the sheet itself.
@@ -1141,6 +1142,10 @@ export function drawMarks(
   // Lines
   for (const line of drawDesign && showDesignLines ? state.lines : []) {
     if (line.points.length < 2 || !lineInFilter(line.kind, filter)) continue;
+    if (line.kind === 'swale' && options.fall) {
+      drawFilteredLines(ctx, { ...state, lines: [line] }, 'earthworks', px, py, pxPerM, 'illustrated', options.fall);
+      continue;
+    }
     ctx.beginPath();
     const runs = line.kind === 'fence' ? fenceSegmentsWithGates(line.points, gatesNearBoundary(state), frame) : [line.points];
     for (const run of runs) run.forEach(([x, y], i) => (i === 0 ? ctx.moveTo : ctx.lineTo).call(ctx, px(x), py(y)));
@@ -1332,12 +1337,82 @@ export async function buildComposite(
     paintPlainPaperGround(ctx, imgW, imgH);
   }
 
-  drawMarks(ctx, state, frame, refLayers, imgW, imgH, filter, drawDesign, filter === 'earthworks'
-    ? { ...options, fall: terrainFallVector(site?.elevation) } : options);
+  // Every guide shows which side of a swale the bank is on. Only Earthworks did, so on Water and
+  // Planting the model saw a plain dashed line and grew plants along both edges.
+  drawMarks(ctx, state, frame, refLayers, imgW, imgH, filter, drawDesign,
+    { ...options, fall: terrainFallVector(site?.elevation) });
 
   // PNG (not JPEG): the render must key on the thin drawn geometry lines, and JPEG ringing
   // softens them. The route wraps this as image/png — keep the formats in lockstep.
   return drainCanvasToDataUrl(canvas, 'image/png');
+}
+
+/** What is on the ground today: no proposals, no effort zones. */
+function existingSiteState(state: DesignCanvasState, refs: DesignGlossyProps['refLayers']): DesignCanvasState {
+  return {
+    ...state,
+    items: existingSiteItems(state),
+    lines: state.lines.filter(line => line.status === 'existing'),
+    zones: existingSiteGroundRings(state, refs),
+  };
+}
+
+/**
+ * One paid pass per sheet. The model paints ground, plants and materials from the real site
+ * picture. The app then puts its own boundary, fences, swales, labels, counts and key back on top.
+ */
+async function buildArtworkSheetSpec(
+  key: GlossyLayerFilter | 'base' | 'sector' | 'implementation',
+  label: string,
+  style: StylePreset,
+  scene: Pick<RenderSceneSnapshot, 'state' | 'frame' | 'refLayers' | 'site' | 'placeName'>,
+): Promise<RenderSheetSpec> {
+  const { state, frame, refLayers, site, placeName } = scene;
+  const source = frame.satDataUrl ? 'photo' as const : 'paper' as const;
+  const shared = { key, label, ...renderAuthorityFlagsForStyle(style), resultKind: 'hybrid' as const };
+  const guards = (plan: DesignCanvasState, refs: DesignGlossyProps['refLayers']) =>
+    artworkGuards(structureRegisterText(plan, refs), plan, Boolean(terrainFallVector(site?.elevation)), source);
+
+  if (key === 'implementation') {
+    // The schedule never reaches the model, only the map beside it.
+    const size = phasingSheetSize(state, frame, refLayers);
+    const page = await buildPhasingHybridInput(state, frame, refLayers, site, placeName);
+    const facts = [buildDesignBrief(state, refLayers, placeName, site), producerElementsText(state, refLayers, 'all', false),
+      bedFootprintRegister(state.items, frame, 'all')].join('\n');
+    return {
+      ...shared,
+      compositeDataUrl: await cropSheetRegion(page, size.W, size.H,
+        { x: phasingPanelRect(size).mapX, y: 0, w: size.mapW, h: size.H }),
+      prompt: `${buildPhasingRestylePrompt(style, placeName, facts, source)}\n\n${guards(state, refLayers)}`,
+    };
+  }
+
+  const view = await boundaryPresentationContext(state, frame, refLayers);
+  if (key === 'sector' && view.frame.satDataUrl) {
+    return {
+      ...shared,
+      compositeDataUrl: view.frame.satDataUrl,
+      protectMaskDataUrl: await buildProtectMask(view.state, view.frame, view.refLayers, 'all', sectorProtectMaskOptions()),
+      useProtectMaskForEdit: false,
+      prompt: `${buildSectorRestylePrompt(style, placeName)}\n\n${guards(existingSiteState(view.state, view.refLayers), view.refLayers)}`,
+    };
+  }
+  // Base and a paper Sector show today's garden, so they paint the recorded things and no proposals.
+  const today = key === 'base' || key === 'sector';
+  const plan = today ? existingSiteState(view.state, view.refLayers) : view.state;
+  const filter: GlossyLayerFilter = today ? 'all' : key as GlossyLayerFilter;
+  const layer = today ? 'Existing site' : filter === 'all' ? 'Full design'
+    : GLOSSY_FILTERS.find(x => x.key === filter)?.label ?? 'Full design';
+  return {
+    ...shared,
+    compositeDataUrl: await buildComposite(plan, view.frame, view.refLayers, filter, filter !== 'zones', polishModelInputMarks(filter), site),
+    protectMaskDataUrl: await buildProtectMask(plan, view.frame, view.refLayers, filter,
+      lockedProtectMaskOptions(filter, style, source === 'photo')),
+    useProtectMaskForEdit: false,
+    prompt: `${buildLockedIllustrationPrompt(layer, style, producerElementsText(plan, view.refLayers, filter, false),
+      buildDesignBrief(plan, view.refLayers, placeName, site), source,
+      bedFootprintRegister(plan.items, view.frame, filter))}\n\n${guards(plan, view.refLayers)}`,
+  };
 }
 
 /** Saved centres and dimensions bound a presentation halo, not an enlarged property. The
@@ -15385,6 +15460,7 @@ export default function DesignGlossy({
       );
       if (structureOverlay) ctx.drawImage(await loadImage(structureOverlay), 0, 0, W, H);
       drawBlueprintBoundary(ctx, renderRefLayers.boundary, px, py, W, renderState, renderFrame);
+      drawRecordedFences(ctx, renderState, px, py);
       if (composition.useExactGroundOverlay) drawExistingSiteItems(ctx, renderState, px, py, pxPerM);
       // Ground-feature label pills (patio, lawn, veg garden, ...) — same call buildBlueprintBaseMap
       // makes on the exact sheet. Without this the Hybrid result had no labels at all (adversarial
@@ -16881,7 +16957,9 @@ export default function DesignGlossy({
     });
     const scene = await decodeRenderSceneSnapshot(sceneSnapshot.sceneJson, sceneSnapshot.designRevision, sceneSnapshot.sourceDataUrl);
     const { state: plan, frame: ground, refLayers: layers } = scene;
-    const specs: ReturnType<typeof aiPageSpec>[] = [];
+    // Satellite Overlay letters its own page. Every other style gets the app's lines, labels and key.
+    const ownPage = isModelChromeStyle(pageStyle);
+    const specs: RenderSheetSpec[] = [], exacts: string[] = [];
     for (const no of selected) {
       check();
       const entry = DESIGN_SHEETS.find(s => s.no === no);
@@ -16895,6 +16973,11 @@ export default function DesignGlossy({
         : await buildReferenceBlueprintMap(plan, ground, layers, key, scene.placeName, scene.site, labelMode,
           exactFinishes[`${plan.siteId}:${key}`] ?? 'detailed');
       const label = entry.no + ' · ' + (key === 'all' ? 'Whole design' : entry.label);
+      exacts.push(image);
+      if (!ownPage) {
+        specs.push(await buildArtworkSheetSpec(key, label, pageStyle, scene));
+        continue;
+      }
       const size = await loadImage(image);
       const { naturalWidth, naturalHeight } = size;
       releaseImageSource(size);
@@ -16909,26 +16992,29 @@ export default function DesignGlossy({
     check();
     const sheets = specs;
     return {
-      pages: sheets.map(s => ({label:s.label, image:s.guideDataUrl!, exact:s.compositeDataUrl})),
+      ownPage,
+      pages: sheets.map((s, i) => ({label:s.label, image:s.guideDataUrl ?? s.compositeDataUrl, exact:exacts[i]})),
       submit: async () => {
         check();
         if (preparingPage.current) throw Error('A submission is already in progress.');
         preparingPage.current = true;
         try {
           const writes: Promise<boolean>[] = [];
-          for (const sheet of sheets) pushGallery(sheet.label + ' · Exact reference', sheet.compositeDataUrl,
+          for (const [i, sheet] of sheets.entries()) pushGallery(sheet.label + ' · Exact reference', exacts[i],
             { resultKind:'exact', provider:'exact', geometryLock:true, designRevision:sceneSnapshot.designRevision }, undefined, writes);
           if (!(await Promise.all(writes)).every(Boolean)) throw Error('Could not save your exact reference. No AI job started.');
           check();
           setLoading('falgpt'); setError(null); setPolishNoChange(null);
           const jobId = await enqueueRenderJobCapped({
             siteId: plan.siteId, style: pageStyle, engine: queueEngine, quality,
-            sceneSnapshot, attemptId: crypto.randomUUID(), sheets,
+            sceneSnapshot, attemptId: crypto.randomUUID(), sheets, ...(ownPage ? {} : { outputMode: 'hybrid' as const }),
           });
           persistJobId(plan.siteId, jobId);
           if (activeStudio.current.state.siteId === plan.siteId && activeAccountUid() === owner) {
             setQueueJobId(jobId);
-            setNotice('AI is drawing the complete page including the legend. The exact reference is saved separately.');
+            setNotice(ownPage
+              ? 'AI is drawing the complete page including the legend. The exact reference is saved separately.'
+              : 'AI is painting the ground and plants. Your exact fences, lines, labels and key go back on top. You can close this page.');
           }
         } catch (e) {
           setLoading(null);

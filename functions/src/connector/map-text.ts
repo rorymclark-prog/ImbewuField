@@ -42,7 +42,7 @@ export function mapKeyRows(legend: { label: string; color: string; count: number
     svg += `<rect x="995" y="${y - swatch + 1}" width="${swatch}" height="${swatch}" rx="3" fill="${row.color}"/>` +
       label(1020, y, name, size);
     if (known) svg += label(1325, y, String(row.recorded || '–'), size, '#143e33', true, 'end');
-    svg += label(1418, y, String(known ? row.proposed || '–' : row.count), size, '#143e33', true, 'end');
+    svg += label(1418, y, String((known ? row.proposed : row.count) || '–'), size, '#143e33', true, 'end');
   });
   if (overflow) svg += label(995, last, `+${legend.length - visible} categories in the full key`, 15);
   return svg;

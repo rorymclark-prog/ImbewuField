@@ -1460,6 +1460,11 @@ export const ELEMENT_CATALOG: DesignElementDef[] = [
   },
 ];
 
+/** Open water dug to the shape of the ground. Trees, tanks and basins stay round. */
+export function canBeOval(def: Pick<DesignElementDef, 'id'>): boolean {
+  return def.id === 'pond_small' || def.id === 'dam' || def.id === 'duck_pond';
+}
+
 export const ELEMENTS_BY_ID: Record<string, DesignElementDef> = ELEMENT_CATALOG.reduce(
   (acc, def) => {
     acc[def.id] = def;

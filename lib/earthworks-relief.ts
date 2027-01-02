@@ -1,16 +1,7 @@
 // These are paint profiles in a unit footprint. They describe the light on bare soil, never
 // excavation depths or construction dimensions. The saved width and length own the footprint.
 export type BasinKind = 'banana_circle' | 'tree_basin';
-export type FallVector = readonly [number, number];
-
-export function swaleBankSide(ax: number, ay: number, bx: number, by: number, fall?: FallVector | null): -1 | 0 | 1 {
-  if (!fall) return 0;
-  const length = Math.hypot(bx - ax, by - ay);
-  if (!length) return 0;
-  const across = (-(by - ay) * fall[0] + (bx - ax) * fall[1]) / length;
-  // If the line runs along the fall, neither shoulder is meaningfully downhill of the other.
-  return Math.abs(across) < 0.05 ? 0 : across > 0 ? 1 : -1;
-}
+export { offsetPolyline, swaleBankSide, type FallVector } from '@/lib/swale-sides';
 
 function basinRadius(x: number, y: number) {
   const a = Math.atan2(y, x);
