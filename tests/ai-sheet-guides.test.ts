@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import ts from 'typescript';
-import { drawGuideMarks, fitPlanGuide, planGuide } from '../lib/ai-render/illustration-guide.ts';
+import { drawGuideMarks, drawPlainGround, fitPlanGuide, planGuide } from '../lib/ai-render/illustration-guide.ts';
 import { ALREADY_THERE, OPEN_GROUND, SHADE_NET, planFacts, wholePageSettings } from '../lib/ai-render/whole-page.ts';
 import { pageExtent } from '../lib/ai-page.ts';
 import { zoneBadgePositions } from '../lib/canvas-labels.ts';
@@ -434,4 +434,37 @@ test('the review checklist carries the guide’s counts and none of its drawing 
       assert.ok(facts.some((fact) => fact.startsWith(line.slice(5).split(' | ')[0])), line);
   }
   assert.deepEqual(planFacts('no inventory here'), []);
+});
+
+// 2 January 2027: words forbade invented buildings and a grey patch in the satellite picture still
+// came back with a metal roof. The picture itself has to stop carrying it.
+test('the painter gets plain soil colour, and the satellite picture only inside recorded roofs', () => {
+  const scene = illustratedGarden();
+  const { width, height } = page(scene, 'base');
+  const plan = planGuide(scene, width, height, 'base');
+  assert.equal(plan.roofs.length, 2);
+
+  const source = { satellite: true };
+  const sharp: boolean[] = [];
+  const clips: boolean[] = [false];
+  const ctx = {
+    fillStyle: '', fillRect: () => {},
+    save: () => { clips.push(clips[clips.length - 1]); }, restore: () => { clips.pop(); },
+    beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {},
+    clip: () => { clips[clips.length - 1] = true; },
+    drawImage: (image: unknown) => { assert.equal(image, source); sharp.push(clips[clips.length - 1]); },
+  };
+  // Mostly red soil, with a third of the picture a grey roof.
+  const pixels = Uint8ClampedArray.from({ length: 48 * 48 * 4 }, (_, i) =>
+    (i < 48 * 48 * 4 / 3 ? [150, 150, 150, 255] : [140, 100, 70, 255])[i % 4]);
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => ({ width: 0, height: 0,
+    getContext: () => ({ drawImage: () => {}, getImageData: () => ({ data: pixels }) }) }) } as never;
+  try {
+    drawPlainGround(ctx as never, source as never, [0, 0, 1280, 960], plan.mapW, plan.mapH, plan.roofs);
+  } finally {
+    globalThis.document = before;
+  }
+  assert.equal(ctx.fillStyle, 'rgb(140,100,70)');
+  assert.deepEqual(sharp, [true, true], 'real picture only inside a recorded roof');
 });

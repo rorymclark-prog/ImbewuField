@@ -50,3 +50,18 @@ not suit plain paper. That check is unchanged.
   (`docs/MCP-AI-MAP-RENDERING.md`).
 - Have a vision model read each finished page against `planFacts`. This would flag wrong counts by
   itself, and costs money on every render.
+
+## After the first paid render: words were not enough
+
+One high-quality satellite Site page on the merged wording (map `c433e20e…`, 2 January 2027) still drew
+the grey patch beside the crèche as a metal-roofed building, and added trees and a hut the design does
+not record. Tanks (4), raised beds (9), pond and tunnel were right.
+
+Cause: the model is sent the sharp satellite picture with thin outlines on it. It copies what it sees.
+
+Change: on satellite pages the guide now has one flat soil colour (the median of the picture) with the
+real pixels only inside recorded roofs. Softening at 8 m per sample was tried first on the real guide and
+left a grey blob and dark blobs. Drone-photo and plain-paper pages are unchanged. Tracks and wild trees
+no longer reach the model unless drawn in the design.
+
+Not verified: no paid render has been made with the new picture.
