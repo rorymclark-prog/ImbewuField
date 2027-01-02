@@ -22,6 +22,8 @@ export const SCOPES = {
   'field:questionnaires': 'Read questionnaire titles and submission counts for my organisation, without responses or participant details',
   'field:assessments': 'Read permitted programme assessment summaries without individual answers or participant details',
   'field:visit-write': 'Match a participant by name in my assigned team and record a new visit with my supplied observations and follow-up. No roster or photos',
+  'field:visit-list': 'List my own visits to growers in my assigned team with dates, focus areas and follow-up status, without names, notes or action wording',
+  'field:visit-edit': 'Correct my own visits to growers in my assigned team and close follow-up actions after I approve each change. Saved wording is never shown',
   'field:visits': 'Read visit and follow-up totals for my assigned team or the organisation I manage, without names, notes or photos',
   'field:operator': 'Read platform health and manage the AI map kill switch (platform owner only)',
 } as const;

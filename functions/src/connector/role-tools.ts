@@ -30,9 +30,9 @@ const POLICY: Record<ConnectorRole, RolePolicy> = {
   },
   mentor: {
     label: 'Extension officer',
-    scopes: [...OWN, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visits'],
-    bundle: [...GARDEN_SCOPES, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visits'],
-    summary: 'Record visits and read totals for the people assigned to me.',
+    scopes: [...OWN, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visit-list', 'field:visit-edit', 'field:visits'],
+    bundle: [...GARDEN_SCOPES, 'field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visit-list', 'field:visit-edit', 'field:visits'],
+    summary: 'Record visits, review and correct my own visits, close their follow-up actions, and read totals for the people assigned to me.',
   },
   ngo: {
     label: 'Organisation',

@@ -106,6 +106,8 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
+    // Listing visits must never authorise changing one.
+    'field:visit-edit':['update_field_visit'],
     'field:survey':['save_survey_draft','submit_site_survey','discard_survey_draft'],
     // Moving the owner's open screen changes no record with read access, but it is
     // not a silent read either. The saved background switch is refused separately.
@@ -115,6 +117,8 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
   for(const name of ['find_visit_participant','prepare_field_visit']) {
     assert.deepEqual(list.find(action=>action.name===name)._meta.securitySchemes[0].scopes,['field:visit-write']);
   }
+  for(const [name,scope] of [['list_field_visits','field:visit-list'],['prepare_visit_update','field:visit-edit']])
+    assert.deepEqual(list.find(action=>action.name===name)._meta.securitySchemes[0].scopes,[scope]);
   assert.deepEqual(list.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name).sort(),Object.values(writers).flat().sort());
   for(const tool of list) {
     assert(!tool._meta.securitySchemes.some(x=>x.scopes.includes('field:operator')));

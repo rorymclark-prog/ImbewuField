@@ -16,7 +16,7 @@ test('a farmer or student is offered their own gardens and records, and nothing 
 });
 
 test('an extension officer keeps their own gardens and gains only the people assigned to them', () => {
-  assert.deepEqual(allowed('mentor'), only('field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visits'));
+  assert.deepEqual(allowed('mentor'), only('field:programme', 'field:cohort', 'field:questionnaires', 'field:assessments', 'field:visit-write', 'field:visit-list', 'field:visit-edit', 'field:visits'));
   assert.equal(roleLabel('mentor'), 'Extension officer');
 });
 

@@ -7,9 +7,10 @@ import type { ConnectorStorage, Context, Grant } from './storage';
 const teamLimit = 250;
 
 // Never hand the participant directory to an assistant. Cohort calculations
-// need only member IDs. A visit lookup also needs the exact name to match.
+// need only member IDs. A visit lookup matches the exact name, and a visit
+// list derives the same private reference from it. Neither returns the name.
 export async function assignedLearners(store: ConnectorStorage, context: Context, tx: Transaction,
-  scope: 'field:cohort' | 'field:visit-write') {
+  scope: 'field:cohort' | 'field:visit-write' | 'field:visit-list' | 'field:visit-edit') {
   const {uid, orgId} = context.grant;
   if (!validFieldId(orgId) || !context.grant.scopes.includes(scope))
     fail('The connected mentor needs an authorised team.', 403);
@@ -32,7 +33,7 @@ export async function assignedLearners(store: ConnectorStorage, context: Context
   // current same-organisation farmer and student directory.
   const candidates = [...new Set(members)];
   const learnerDocs = candidates.length ? await tx.getAll(...candidates.map(id => db.collection('profiles').doc(id)),
-    { fieldMask: scope === 'field:visit-write' ? ['role','org_id','full_name'] : ['role','org_id'] }) : [];
+    { fieldMask: scope === 'field:visit-write' || scope === 'field:visit-list' ? ['role','org_id','full_name'] : ['role','org_id'] }) : [];
   const assigned = learnerDocs.filter(doc => doc.data()?.org_id === orgId &&
     ['farmer','student'].includes(doc.data()!.role));
   return {assigned,permission,grant,profile,team};
