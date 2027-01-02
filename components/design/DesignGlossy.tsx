@@ -16034,7 +16034,7 @@ export default function DesignGlossy({
     setLoading('exact');
     try {
       if (!flight && underlay !== 'plain' && !frame.satDataUrl) throw Error('Wait for the selected background.');
-      if (!flight && uncheckedSatellite) throw Error('Check the satellite picture first. On the Base step, line it up with your drawing or press "Yes, it lines up". Or choose plain paper.');
+      if (!flight && uncheckedSatellite) throw Error('Check the satellite picture first. On the Base step, line it up with your drawing or press "Yes, it lines up". Or choose plain paper or your own photo.');
       const scene = await captureCurrentRenderScene();
       const sameScene = mapPackSceneCheck(scene);
       const current = () => studioMounted.current && activeStudio.current.uid === owner &&
@@ -17388,7 +17388,9 @@ export default function DesignGlossy({
           details={`${pageReview === 'one' ? selectedSheet.label + ' · ' : ''}${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL[underlay]} · ${pageStyleLabel}`}
           aloneDetails={`01 · Site · ${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL.plain} · ${pageStyleLabel}`}
           uncheckedSatellite={uncheckedSatellite}
-          lineUpPicture={onLineUpPicture}
+          // The arrows move the base picture. Here that is the farmer's own photo, so offer the photo.
+          lineUpPicture={hasFarmerPhoto(frameProp) ? undefined : onLineUpPicture}
+          useOwnPhoto={hasFarmerPhoto(frameProp) ? () => { manualUnderlaysRef.current.add(`${state.siteId}:${selectedNo}`); setUnderlay('photo'); } : undefined}
           usePlainPaper={() => { manualUnderlaysRef.current.add(`${state.siteId}:${selectedNo}`); setUnderlay('plain'); }}
           prepare={prepareAiPages}/>
       )}

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -9,6 +10,7 @@ import {
   sheetUnderlayOptions,
   underlayCacheSuffix,
 } from '@/lib/sheet-underlay';
+import { ESRI_ATTRIBUTION, providerOfCredit } from '@/lib/basemap-imagery';
 import type { CanvasFrame } from '@/lib/design-canvas';
 
 const frame = (satDataUrl: string | null, underlayDataUrl?: string | null): CanvasFrame => ({
@@ -47,6 +49,19 @@ test('choosing the satellite swaps it into the one field every sheet reads', () 
   assert.equal(rendered.underlayDataUrl, 'data:satellite');
   // And the source frame was not mutated — rendering never edits the design.
   assert.equal(withPhoto.satDataUrl, 'data:photo');
+});
+
+// Found live on Ubhejane: its satellite map opened ready to pay for, with no line-up question.
+test('the satellite keeps its own credit, so the line-up check knows whose picture it is', () => {
+  const withPhoto = { ...frame('data:photo', 'data:satellite'), satAttribution: '', underlayAttribution: ESRI_ATTRIBUTION };
+  assert.equal(providerOfCredit(frameForUnderlay(withPhoto, 'satellite').satAttribution), 'esri');
+  assert.equal(frameForUnderlay(withPhoto, 'photo').satAttribution, '');
+});
+
+test('a garden on its own photo is offered that photo, not arrows that would move it', () => {
+  const glossy = readFileSync('components/design/DesignGlossy.tsx', 'utf8');
+  assert.match(glossy, /lineUpPicture=\{hasFarmerPhoto\(frameProp\) \? undefined : onLineUpPicture\}/);
+  assert.match(glossy, /useOwnPhoto=\{hasFarmerPhoto\(frameProp\) \? /);
 });
 
 test('the default returns the very same frame, so nothing re-renders for asking', () => {
