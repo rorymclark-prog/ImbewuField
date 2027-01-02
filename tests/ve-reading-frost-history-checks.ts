@@ -1,4 +1,4 @@
-import { oncePerReadScope } from './read-scope-memo.ts';
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedNativeBefore, blindReviewedPairBefore } from './blind-reviewed-study-corrections-history-checks.ts';

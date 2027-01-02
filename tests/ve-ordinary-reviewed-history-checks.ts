@@ -1,4 +1,4 @@
-import { oncePerReadScope } from './read-scope-memo.ts';
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { ordinaryFramingPairBefore, ordinaryFramingPairBeforeHistory, ordinaryFramingPairBytesBefore, ordinaryFramingManifestBefore, ordinaryFramingAssetBefore, ordinaryFramingAssets } from './ordinary-framing-history-checks.ts';
 import { veReadingFrostPairBefore, veReadingFrostAssetBefore, frostAssets } from './ve-reading-frost-history-checks.ts';

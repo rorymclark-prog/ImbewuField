@@ -103,9 +103,23 @@ export function ensureSlidesWebpCurrent(): void {
 // layer when the scope opens and closes. Nested projections share that observation;
 // outside a scope every projection checks the live layer itself.
 let scopedDepth = 0;
+// Older layers each re-run the layer beneath several times, so the same complete
+// validation repeated thousands of times inside one read-only observation.
+const observedInScope = new Map<string, unknown>();
 export function withSlidesWebpCheckedScope<T>(readOnly: () => T): T {
   scopedDepth++;
-  try { return readOnly(); } finally { scopedDepth--; }
+  try { return readOnly(); }
+  finally { if (--scopedDepth === 0) observedInScope.clear(); }
+}
+/** Share one disk-only check or reading across the current outermost checked scope.
+ * Outside a scope it always runs. A failure is never remembered, and nothing
+ * survives the scope. */
+export function oncePerReadScope<T>(key: string, observe: () => T): T {
+  if (scopedDepth === 0) return observe();
+  if (observedInScope.has(key)) return observedInScope.get(key) as T;
+  const result = observe();
+  observedInScope.set(key, result);
+  return result;
 }
 const ensureOutsideScope = () => { if (scopedDepth === 0) ensureSlidesWebpCurrent(); };
 

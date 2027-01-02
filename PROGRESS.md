@@ -4,7 +4,7 @@
 
 Two tests held the full run at about 1h12m (62 and 53 minutes). Older history checks
 re-ran the checks beneath them thousands of times. Each check now runs once per read-only
-pass (`oncePerReadScope` in `tests/read-scope-memo.ts`).
+pass (`oncePerReadScope` in `tests/slides-webp-history-checks.ts`).
 A failed check is never remembered and nothing carries into the next pass. No assertion
 changed. One-byte changes to stills, the size manifest and the service worker still fail.
 

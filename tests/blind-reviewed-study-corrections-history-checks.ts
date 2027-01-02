@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { enterReadMemo, leaveReadMemo } from './read-scope-memo.ts';
 import { wave16OwnsSource, wave16SourceBefore } from './wave-16-history-checks.ts';
 import { ensureSlidesWebpCurrent, withSlidesWebpCheckedScope, slidesWebpListingBefore, slidesWebpOwnsSource, slidesWebpRetiredBefore, slidesWebpSourceBefore, slidesWebpHistoryReadFileSync } from './slides-webp-history-checks.ts';
 
@@ -139,11 +138,9 @@ export function withBlindReviewedCorrectionReadScope<T>(readOnly: () => T): T {
   const outer = historicalReadDepth === 0;
   if (outer) ensureBlindReviewedCorrectionsCurrent();
   historicalReadDepth++;
-  enterReadMemo();
   try { return withSlidesWebpCheckedScope(readOnly); }
   finally {
     historicalReadDepth--;
-    leaveReadMemo();
     if (outer) ensureBlindReviewedCorrectionsCurrent();
   }
 }
