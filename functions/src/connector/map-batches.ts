@@ -14,8 +14,9 @@ import {
   checkApproval,
   guideFor,
   quoteMaps,
+  renderJobs,
   type MapPack,
-  type Quote,
+  type StoredQuote,
   type MapInput,
 } from '../map-batch';
 import { checkGarden, activeScopes } from './garden-access';
@@ -62,7 +63,7 @@ type Receipt = {
   uid: string;
   grantId: string;
   digest: string;
-  quote: Quote;
+  quote: StoredQuote;
   expiresAt: number;
   limitMicros?: number;
   jobIds?: string[];
@@ -201,7 +202,7 @@ async function permit(
   return { mapRates: context.mapRates };
 }
 
-async function capacity(store: ConnectorStorage, tx: Transaction, uid: string, q: Quote) {
+async function capacity(store: ConnectorStorage, tx: Transaction, uid: string, q: StoredQuote) {
   const day = new Date().toISOString().slice(0, 10);
   const usage = await tx.get(store.db.doc('render_usage/' + uid + '_' + day));
   const global = await tx.get(store.db.doc('render_usage/GLOBAL_' + day));
@@ -209,7 +210,7 @@ async function capacity(store: ConnectorStorage, tx: Transaction, uid: string, q
   assertBatchCapacity(
     uid,
     q.count,
-    q.jobs.length,
+    renderJobs(q.sheets).length,
     usage.data() ?? {},
     global.data()?.sheets ?? 0,
     config.data()?.dailySheetBudget,
@@ -266,7 +267,7 @@ export async function reviewBatch(store: ConnectorStorage, uid: string, raw: unk
 }
 
 // The approved guide for one quoted sheet. Older sets stored the only one they had as guide.png.
-async function quotedGuide(store: ConnectorStorage, uid: string, q: Quote, key: string, exact: Buffer) {
+async function quotedGuide(store: ConnectorStorage, uid: string, q: StoredQuote, key: string, exact: Buffer) {
   const guide = guideFor(q, key) ?? fail('Illustration guide unavailable. No provider request.', 409);
   const pack = (await register(store, uid, q.siteId).doc(q.packId).get()).data() as MapPack | undefined;
   const file = pack?.guides?.some((g) => g.key === key) ? 'guide-' + sheet.parse(key) : 'guide';
@@ -286,7 +287,7 @@ export async function sheetProof(store: ConnectorStorage, uid: string, raw: unkn
   return { image:preview(bytes), guide:preview(guide) };
 }
 
-function mapSheet(q: Quote, key: string) {
+function mapSheet(q: StoredQuote, key: string) {
   const { features } = guideFor(q, key) ?? fail('Illustration guide unavailable. No provider request.', 409);
   return {
     key, status: 'queued',
@@ -307,14 +308,15 @@ async function submit(store: ConnectorStorage, c: Context, id: string, digest: s
       fail('The account owner must approve this exact batch in ImbewuField.', 403);
     const q = r.quote;
     await capacity(store, tx, r.uid, q);
-    const jobIds = q.jobs.map(() => store.db.collection('render_jobs').doc().id);
+    const jobs = renderJobs(q.sheets);
+    const jobIds = jobs.map(() => store.db.collection('render_jobs').doc().id);
     // Different assistant retry keys must not buy the same sheet twice.
     for (const item of q.sheets)
       tx.create(
         store.ref('map_intents', JSON.stringify([r.uid, q.siteId, q.packId, q.engine, q.quality, item.key])),
         { batchId: id },
       );
-    q.jobs.forEach((items, i) => {
+    jobs.forEach((items, i) => {
       const job = store.db.collection('render_jobs').doc(jobIds[i]);
       tx.create(job, {
         uid: r.uid,
@@ -346,7 +348,7 @@ export async function authorisedInput(
   const ref = store.ref('map_batches', revision.parse(id));
   const r = (await ref.get()).data() as Receipt | undefined;
   const index = r?.jobIds?.indexOf(jobId) ?? -1;
-  const item = r?.quote.jobs[index]?.find((s) => s.key === key);
+  const item = r && renderJobs(r.quote.sheets)[index]?.find((s) => s.key === key);
   if (!r || r.uid !== uid || !item || !r.approvedAt || !r.limitMicros) fail('Unapproved sheet.', 403);
   const bytes = await preparedPng(store, uid, r.quote.packId, item);
   const guide = await quotedGuide(store, uid, r.quote, key, bytes);
@@ -414,7 +416,8 @@ export function registerMapBatches(tool: Tool, store: ConnectorStorage, origin: 
         if (old && (old.digest !== digest || old.expiresAt <= Date.now()))
           fail('Retry key expired or used for another quote.', 409);
         if (!old) await capacity(store, tx, uid, quote);
-        if (!old) tx.create(ref, { uid, grantId: c.grantId, digest, quote, expiresAt });
+        const { jobs: _jobs, ...stored } = quote;
+        if (!old) tx.create(ref, { uid, grantId: c.grantId, digest, quote: stored, expiresAt });
         return {
           batchId: id,
           digest,

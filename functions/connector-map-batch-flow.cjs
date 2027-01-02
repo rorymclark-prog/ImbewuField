@@ -153,3 +153,7 @@ module.exports = async function run({ db, seed, fixture, request, oauth, connect
     else await cfg.delete();
   }
 };
+
+// The actions only this flow calls. The full connector run checks that nothing else was missed.
+module.exports.MAP_TOOLS = ['list_map_packs', 'preview_map_batch', 'submit_map_batch', 'list_finished_maps',
+  'get_finished_map', 'inspect_render_artwork'];

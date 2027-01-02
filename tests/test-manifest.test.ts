@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { testShard } from '../scripts/test-shard.mjs';
+import { flowFlags, unitFiles } from '../scripts/connector-tests.mjs';
 
 // Emulator-backed suites have their own command because running them here would make the
 // canonical no-services test lane fail on every developer checkout. They are still explicit
@@ -61,6 +62,25 @@ test('the configured CI shard jobs together execute the entire canonical test ma
     assert.equal(shard.total, canonical.length);
     assert.deepEqual(shard.args, [...pkg.scripts.test.split(/\s+/).slice(1, 5), ...shard.files]);
   }
+});
+
+test('a release cannot pass without the connector tests that live outside npm test', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const workflow = readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8');
+  for (const script of ['test:connector:unit', 'test:connector']) {
+    assert.ok(pkg.scripts[script], `package.json must define ${script}`);
+    assert.match(workflow, new RegExp(`^\\s+run: npm run ${script}$`, 'm'));
+  }
+  assert.match(workflow, /^\s+needs: \[.*\bconnector\b.*\]$/m, 'the final check must wait for the connector job');
+
+  const unit = new Set(unitFiles());
+  for (const name of readdirSync(new URL('../functions/', import.meta.url)).filter((file) => file.endsWith('-test.cjs'))) {
+    if (unit.has(`functions/${name}`) || name === 'connector-test.cjs') continue;
+    const callers = ['connector-test.cjs', 'connector-access-test.cjs']
+      .map((file) => readFileSync(new URL(`../functions/${file}`, import.meta.url), 'utf8')).join('\n');
+    assert.ok(callers.includes(`./${name}`), `${name} exports a flow that no connector run calls`);
+  }
+  assert.ok(flowFlags().includes('--maps') && flowFlags().includes(''), 'flows are read from the probe itself');
 });
 
 test('shard selection refuses incomplete, duplicate, or changed manifest syntax rather than passing fewer tests', () => {

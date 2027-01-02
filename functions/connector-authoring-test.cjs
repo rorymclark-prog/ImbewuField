@@ -422,7 +422,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.deepEqual(copyEdit, originalVersion.nextCopyEdit);
       assert.deepEqual(copyEdit, savedReview.nextCopyEdit);
       assert.equal(copyEdit.available, true);
-      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features', 'delete_design_features']);
+      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features', 'rename_design_features', 'delete_design_features']);
       assert.equal(copyEdit.expectedRevision, originalVersion.revision);
       const viewer = await connect(readonly);
       try {
@@ -485,6 +485,13 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
         features: [{ section: 'items', featureId: movedBed.itemId }] });
       assert.equal((await call('get_design', { siteId, versionId: pruned.versionId })).items, current.items - 1);
       assert.equal((await ref.get()).data().designCanvasJson, liveJson, 'a copy never touches the working drawing');
+      // Correct a name on the copy. It makes another copy and keeps the drawn route.
+      const renamed = await save('rename_design_features', { siteId, source, expectedRevision: pruned.revision, retryKey: 'rename-on-the-copy',
+        alternative: { name: 'With the pipe renamed', fromVersionId: pruned.versionId },
+        names: [{ section: 'lines', featureId: pipeId, label: 'Main pipe' }] });
+      const pipeIn = async versionId => (await call('get_design', { siteId, versionId, section: 'lines' })).features.find(row => row.id === pipeId);
+      assert.deepEqual(await pipeIn(renamed.versionId), { ...await pipeIn(pruned.versionId), name: 'Main pipe' });
+      assert.equal((await ref.get()).data().designCanvasJson, liveJson, 'a rename on a copy never touches the working drawing');
       const versionsBefore = (await call('list_design_versions', { siteId })).versions.length;
       const deletion = { siteId, source, expectedRevision: current.revision, retryKey: 'delete-the-pipe', includeDrawing: true,
         features: [{ section: 'lines', featureId: pipeId }, { section: 'notes', featureId: sketch.id }] };
