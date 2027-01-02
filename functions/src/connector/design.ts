@@ -1,5 +1,6 @@
 import { conditions, destinations, periods, drainageTargets, readDrainage, putDrainage, linkWarning } from './roof-drainage';
 import { selectRegisteredBase } from './registered-base';
+import { featureNames, renameFeatures } from './feature-names';
 import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
@@ -707,6 +708,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         // Preserve the original feature identity, measurements, name and evidence.
         row.points = replacement;
       }
+      if (a.names) changed.push(...renameFeatures(state, a.names).map(row => ({ ...row, reason: a.source })));
       if (a.background) {
         const selected = await selectRegisteredBase(store,tx,uid,state,a.background);
         changed.push({...selected,geometryChanged:false,metresPerPixel:frame.mPerPx});
@@ -809,6 +811,11 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     { ...invariant, alternative, includeDrawing:z.boolean().default(false),
       traces:z.array(z.object({ section:z.enum(['lines','zones']), featureId:z.string().min(1).max(160),
         points:z.array(point).min(2).max(200) }).strict()).min(1).max(12) }, true
+  );
+  change(
+    'rename_design_features',
+    'Correct the labels of buildings, paved areas, driveways, boundaries, banks or lines on a saved version, as a new named copy. Use the IDs from get_design with that versionId. Works on existing and proposed features. Never changes a shape, status, measurement, planted area, species or the working drawing. For a label on the working drawing use update_feature.',
+    { ...invariant, alternative: alternative.unwrap(), names: featureNames }, true
   );
   change(
     'move_proposed_items',

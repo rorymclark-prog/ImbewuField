@@ -41,6 +41,10 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '2 January 2027', sha: 'de88cc1ed', changes: [
+    'Yards, paving and cleared ground have a thin dark edge, so you can find them on pale soil.',
+    'Ask your assistant to correct the name of a yard, building or fence on a saved base map.',
+  ] },
   { when: '1 January 2027', sha: '3c4c33a7', changes: [
     'Preview & Export is shorter. Pick a map, pick a style, then make it.',
     'Backgrounds, print quality, plant labels and ChatGPT tools are under More options.',

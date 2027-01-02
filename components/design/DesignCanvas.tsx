@@ -2839,6 +2839,21 @@ export default function DesignCanvas({
                   onPointerDown={onZonePointerDown}
                 />
                 )}
+                {/* Paving and cleared ground are drawn in pale greys, and bare soil in an aerial photo
+                    is just as pale, so Mzomoyethu's yard had an outline nobody could find. A thin dark
+                    edge under the same slim line keeps it findable without a heavier or dashed mark. */}
+                {!onPaper && (z.feature === 'patio' || z.feature === 'cleared') && (
+                  <polygon
+                    data-ground-casing={z.id}
+                    points={ringToPx(effectivePoints, imgW, imgH)}
+                    fill="none"
+                    stroke={CONTOUR_CASING}
+                    strokeOpacity={0.7}
+                    strokeWidth={chrome(4)}
+                    strokeLinejoin="round"
+                    pointerEvents="none"
+                  />
+                )}
                 <polygon
                   points={ringToPx(effectivePoints, imgW, imgH)}
                   fill="none"

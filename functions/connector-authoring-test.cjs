@@ -422,7 +422,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.deepEqual(copyEdit, originalVersion.nextCopyEdit);
       assert.deepEqual(copyEdit, savedReview.nextCopyEdit);
       assert.equal(copyEdit.available, true);
-      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features']);
+      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features', 'rename_design_features']);
       assert.equal(copyEdit.expectedRevision, originalVersion.revision);
       const viewer = await connect(readonly);
       try {

@@ -639,7 +639,11 @@ permission to save. For an explicitly requested checkpoint, preview
 use `add_design_features`, `move_proposed_items` or `reshape_proposed_features`
 with alternative {name, fromVersionId}. Omit fromVersionId only to start from
 the working design. Use the exact source revision and keep alternative on
-every preview, save and retry. Each save creates a new copy. Group compatible
+every preview, save and retry. Each save creates a new copy. To correct the
+label of a building, paved area, driveway, boundary, bank or line on a saved
+map, use `rename_design_features`. It always saves a new named copy and never
+changes a shape. Keep the year and "Base Map" at the start of the new name
+when the original is a dated base map, so Studio still opens it. Group compatible
 changes together, preview before applying, and use the new versionId and
 revision for the next change. Direct edits do not apply to named copies.
 Never substitute an edit to the working design if the host lacks these tools.
