@@ -386,7 +386,7 @@ A draft can guide a visit. Only the submitted survey supplies report facts.
 ## How to verify
 
 In separate isolated emulator sessions, use the connector probe with
-`--devices`, `--education` and `--field-write`. Check that withdrawing a
+`--devices`, `--education`, `--field-write`, `--network` and `--maps`. Check that withdrawing a
 copy removes future access, a change of assignment blocks a visit and
 a retry cannot create a duplicate. Compare the worksheet and map data
 against the app calculators, including incomplete historical records.
