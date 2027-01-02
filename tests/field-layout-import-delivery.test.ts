@@ -324,10 +324,11 @@ for (const change of ['parent', 'raw-source', 'crop-book', 'sample-ABA', 'frame'
 
 const page = ts.createSourceFile('page.tsx', readFileSync(new URL('../app/design/page.tsx', import.meta.url), 'utf8'),
   ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-let persist = '', handleChange = '', onRead = '', onAppend = '';
+let persist = '', persistEdit = '', handleChange = '', onRead = '', onAppend = '';
 function inspectParent(node: ts.Node) {
   if (ts.isFunctionDeclaration(node) && node.name?.text === 'persistCanvasState') persist = node.getText(page);
   if (ts.isVariableDeclaration(node) && node.name.getText(page) === 'handleChange' && node.initializer) handleChange = node.initializer.getText(page);
+  if (ts.isVariableDeclaration(node) && node.name.getText(page) === 'persistEdit' && node.initializer) persistEdit = node.initializer.getText(page);
   if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(page) === 'FieldLayoutImportPanel') {
     for (const property of node.attributes.properties) {
       if (!ts.isJsxAttribute(property) || !property.initializer || !ts.isJsxExpression(property.initializer)) continue;
@@ -337,8 +338,8 @@ function inspectParent(node: ts.Node) {
   }
   ts.forEachChild(node, inspectParent);
 }
-inspectParent(page); assert.ok(persist); assert.ok(handleChange); assert.ok(onRead); assert.ok(onAppend);
-const parentExecutable = ts.transpileModule(`${persist}\nconst handleChange=${handleChange};\nconst onRead=${onRead};\nconst onAppend=${onAppend};`,
+inspectParent(page); assert.ok(persist); assert.ok(persistEdit); assert.ok(handleChange); assert.ok(onRead); assert.ok(onAppend);
+const parentExecutable = ts.transpileModule(`${persist}\nconst persistEdit=${persistEdit};\nconst handleChange=${handleChange};\nconst onRead=${onRead};\nconst onAppend=${onAppend};`,
   { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
 
 /** Runs the actual parent callbacks and reducer, not React's scheduler or a UI
@@ -351,7 +352,7 @@ function parent(initial: DesignCanvasState) {
   const context = { ...allocations, ...delivery, reconcileFieldBlockEdit, canvasState: initial, frame, fieldEditActor: actor,
     fieldExportView: { current: { state: initial, frame, actor } }, fieldExportMounted: { current: true },
     fieldFrameRef: { current: frame }, undoStack: { current: [] as DesignCanvasState[] }, redoStack: { current: [initial] }, MAX_UNDO: 20,
-    useCallback: <T>(fn: T) => fn, t: (value: string) => value,
+    useCallback: <T>(fn: T) => fn, t: (value: string) => value, editVersion: null,
     setCanvasState(fn: (state: DesignCanvasState) => DesignCanvasState) { queue.push(fn); },
     setSaved(value: boolean) { h.saved = value; }, setEditError(value: string | null) { h.error = value; },
     setSaveError(value: string | null) { h.saveError = value; },
