@@ -1,0 +1,35 @@
+{
+  "name": "imbewufield-native",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts records/*.test.ts learn/*.test.mjs",
+    "bundle": "expo export --platform all --max-workers 1",
+    "course:check": "node learn/generate-course.mjs --check"
+  },
+  "dependencies": {
+    "expo": "~58.1.5",
+    "expo-crypto": "~58.0.9",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
+    "expo-location": "~58.0.24",
+    "expo-secure-store": "~58.0.4",
+    "expo-sqlite": "~58.0.20",
+    "firebase": "^12.15.0",
+    "lucide-react-native": "^1.98.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "^15.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "id": "intro-permaculture",
+  "durationMins": 20,
+  "en": {
+    "title": "Introduction to Permaculture",
+    "description": "Ethics, principles and patterns — the foundation for everything else you will build."
+  },
+  "zu": {
+    "title": "Isingeniso se-Permaculture",
+    "description": "Funda izimiso zokuziphatha, izimiso zokuklama namaphethini azokusiza ukuhlela ipulazi lakho.",
+    "status": "draft"
+  },
+  "lessons": [
+    {
+      "id": "intro-permaculture-l1",
+      "en": {
+        "title": "The Three Ethics: Earth Care, People Care, Fair Share",
+        "body": "Permaculture rests on three ethics. Earth Care means treating soil, water, plants and animals as living systems to protect, not resources to use up. People Care means your family's needs come first, then your community's. Fair Share means taking only what you need and returning the surplus — seeds, food, water, knowledge — back into the system.\n\nThese aren't abstract ideas. A farmer who sells every egg and vegetable but keeps nothing back for the family table is skipping People Care. A community that fences off a shared spring is breaking Fair Share.\n\nEthics matter because they help you decide when there's no rulebook — a neighbour asking to graze cattle after a drought, a flood damaging your swales. Build these three into how you think before you build anything on the ground.",
+        "keyPoints": [
+          "Earth Care: protect soil, water, and biodiversity",
+          "People Care: your family's needs come before market production",
+          "Fair Share: return surplus to the system — seeds, water, food, knowledge",
+          "Ethics guide decisions when there's no rulebook"
+        ],
+        "quiz": [
+          {
+            "q": "A farmer sells all his surplus maize but keeps nothing for composting or seed saving. Which ethic is he most failing?",
+            "options": [
+              "Earth Care only",
+              "People Care only",
+              "Fair Share — he returns nothing to the system",
+              "All three equally"
+            ],
+            "correct": 2,
+            "rationale": "Fair Share means returning some of what you take — as seed, compost, or food for others. Selling everything and keeping nothing back breaks that cycle."
+          },
+          {
+            "q": "Your borehole serves your household. Neighbours ask for water too. Which action best reflects all three ethics?",
+            "options": [
+              "Sell access to the highest bidder",
+              "Keep all the borehole water for a larger irrigation area",
+              "Find out if sharing is allowed and if the borehole can serve all users. Only then agree how to share fairly and keep watching the water level.",
+              "Cap the borehole to preserve groundwater only"
+            ],
+            "correct": 2,
+            "rationale": "First find out what water use is allowed and whether the source can serve all users without taking too much. If sharing is allowed and there is enough water, agree how to share fairly. Monitoring helps you notice change; it does not give permission to take more water."
+          }
+        ]
+      },
+      "zu": {
+        "status": "draft",
+        "content": {
+          "title": "Izimiso Ezintathu Zokuziphatha: Ukunakekela Umhlaba, Abantu Nokubuyisela Okusele",
+          "body": "I-Permaculture isekelwe kuma-ethics amathathu. I-Earth Care isho ukuphatha inhlabathi, amanzi, izitshalo nezilwane njengezinhlelo eziphilayo okufanele zivikelwe, hhayi njengezinsiza okufanele zisetshenziswe zize ziphele. I-People Care isho ukuthi izidingo zomndeni wakho ziza kuqala, bese kulandela izidingo zomphakathi wakho. I-Fair Share isho ukuthatha lokho okudingayo kuphela, bese ubuyisela okusele ohlelweni — imbewu, ukudla, amanzi nolwazi.\n\nLa ma-ethics akuwona nje amazwi angenamsebenzi. Umlimi othengisa wonke amaqanda nayo yonke imifino, angashiyi lutho etafuleni lomndeni, uyeqa i-People Care. Umphakathi ovalela indawo yomthombo osetshenziswa ngokuhlanganyela wephula i-Fair Share.\n\nAma-ethics abalulekile ngoba akusiza wenze izinqumo lapho kungekho mithetho ecacile — njengalapho umakhelwane ecela ukwelusela izinkomo ngemva kwesomiso, noma lapho isikhukhula silimaza ama-swale akho. Faka la ma-ethics amathathu endleleni ocabanga ngayo ngaphambi kokwakha noma yini emhlabeni.",
+          "keyPoints": [
+            "I-Earth Care: vikela inhlabathi, amanzi nokwehlukahlukana kwezinto eziphilayo.",
+            "I-People Care: izidingo zomndeni wakho ziza ngaphambi kokukhiqizela imakethe.",
+            "I-Fair Share: buyisela okusele ohlelweni — imbewu, amanzi, ukudla nolwazi.",
+            "Ama-ethics aqondisa izinqumo lapho kungekho mithetho ecacile."
+          ],
+          "quiz": [
+            {
+              "q": "Umlimi uthengisa wonke ama-mielies akhe asele, kodwa akashiyi lutho lokwenza i-compost noma lokugcina imbewu. Yiphi i-ethic angayilandeli kakhulu?",
+              "options": [
+                "I-Earth Care kuphela",
+                "I-People Care kuphela",
+                "I-Fair Share — akabuyiseli lutho ohlelweni",
+                "Womathathu ngokulinganayo"
+              ],
+              "correct": 2,
+              "rationale": "I-Fair Share isho ukubuyisela okunye kwalokho okuthathayo — kube imbewu, i-compost, noma ukudla kwabanye. Ukuthengisa konke ungashiyi lutho kuphula lowo mjikelezo."
+            },
+            {
+              "q": "I-borehole inikeza umndeni wakho amanzi. Omakhelwane nabo bacela amanzi. Iyiphi indlela ebonisa kangcono womathathu ama-ethics?",
+              "options": [
+                "Thengisa ilungelo lokuthola amanzi kumuntu okhokha kakhulu.",
+                "Gcina wonke amanzi e-borehole ukuze wandise indawo yokunisela.",
+                "Thola ukuthi ukwabelana ngamanzi kuvumelekile yini nokuthi i-borehole ingakwazi yini ukusiza bonke abasebenzisi. Yilapho kuphela eningavumelana khona ngokwabelana ngendlela enobulungiswa bese niqhubeka nibheka izinga lamanzi.",
+                "Vala i-borehole ukuze uvikele amanzi angaphansi komhlaba kuphela."
+              ],
+              "correct": 2,
+              "rationale": "Qala uthole ukuthi yikuphi ukusetshenziswa kwamanzi okuvumelekile nokuthi umthombo ungakwazi yini ukusiza bonke abasebenzisi ngaphandle kokusebenzisa amanzi amaningi kakhulu. Uma ukwabelana kuvumelekile futhi kunamanzi anele, vumelanani ngendlela enobulungiswa yokwabelana. Ukuqapha izinga lamanzi kukusiza ubone ushintsho; akukuniki imvume yokusebenzisa amanzi engeziwe."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "intro-permaculture-l2",
+      "en": {
+        "title": "Twelve Principles: Designing with Nature",
+        "body": "David Holmgren set out twelve design principles in Essence of Permaculture. Bill Mollison and David Holmgren co-originated the permaculture concept. Three useful starting points for this lesson are: observe and interact — watch your land through a full season before major earthworks; catch and store energy — notice rain, sun and biomass before they leave your property; and use edges and value the marginal — a fence line or strip beside a path can be a useful place to observe.\n\nOthers worth knowing: produce no waste (scraps become compost, compost becomes soil), use small and slow solutions (a bucket can irrigate a bed without electricity), and use and value diversity. Hail injury to maize depends on the storm and the crop’s growth stage.\n\nPick two or three principles that speak to your biggest problem and apply them hard. The rest become obvious as you go.",
+        "keyPoints": [
+          "Observe your land for a full season before major earthworks",
+          "Catch and store rain, sun, and biomass before they leave your property",
+          "Edges and margins can be useful places to observe what grows well",
+          "Hail injury to maize depends on the storm and the crop’s growth stage"
+        ],
+        "quiz": [
+          {
+            "q": "A farmer wants to dig swales to harvest rainwater. What should she do first, following 'observe and interact'?",
+            "options": [
+              "Dig immediately after the first good rain",
+              "Watch where water flows and pools across at least one wet season",
+              "Copy a neighbour's swale layout",
+              "Assume the same swale design fits every site"
+            ],
+            "correct": 1,
+            "rationale": "A wet season shows more than one storm, but observation is only a first step. Check the soil, slope, drainage and safe overflow route with a trained local adviser before digging."
+          },
+          {
+            "q": "Which layout best applies 'integrate rather than segregate'?",
+            "options": [
+              "Chickens penned far from the garden",
+              "Garden, fruit trees and a chicken run arranged so chickens use an empty bed after harvest, then the farmer checks safe management before edible crops return",
+              "Separate paddocks for each crop",
+              "All animals kept off the cultivated zone"
+            ],
+            "correct": 1,
+            "rationale": "Integration puts each element to work for its neighbours — here, chickens clean up pests and add fertility instead of sitting idle in a fixed pen. Fresh manure can carry germs, so check safe management before edible crops return."
+          }
+        ]
+      },
+      "zu": {
+        "status": "draft",
+        "content": {
+          "title": "Izimiso Eziyishumi Nambili: Ukuklama Ngokusebenzisana Nemvelo",
+          "body": "UDavid Holmgren wabeka izimiso eziyishumi nambili zokuklama encwadini ethi *Essence of Permaculture*. UBill Mollison noDavid Holmgren basungula ndawonye umqondo we-permaculture. Kulesi sifundo, singaqala ngamaphuzu amathathu awusizo: bheka futhi ufunde ngokusebenzelana nomhlaba wakho — uwubheke isizini yonke ngaphambi kokwenza umsebenzi omkhulu wokumba noma wokushintsha umhlaba; bamba ugcine amandla — qaphela imvula, ilanga nezinto eziphilayo ezivela emhlabeni wakho ngaphambi kokuba zihambe; futhi sebenzisa imiphetho, wazise nezindawo eziseceleni — ulayini wocingo noma indawo eseceleni kwendlela kungaba indawo ewusizo yokubuka.\n\nKukhona nezinye izimiso okufanele uzazi: ungachithi lutho (izinsalela ziba umquba, umquba ube umhlabathi); khetha izixazululo ezincane nezihamba kancane (ibhakede linganisela amanzi embhedeni ngaphandle kukagesi); futhi sebenzisa ukwehlukahlukana kwezinto eziphilayo. Ukulimala kommbila yisichotho kuncike ekutheni isiphepho sinjani nokuthi ummbila ukhule kangakanani.\n\nKhetha izimiso ezimbili noma ezintathu ezihambisana nenkinga yakho enkulu, apply them hard. Ezinye uzoziqonda njengoba uqhubeka.",
+          "keyPoints": [
+            "Bheka umhlaba wakho isizini yonke ngaphambi komsebenzi omkhulu wokumba noma wokushintsha umhlaba.",
+            "Bamba ugcine imvula, ilanga nezinto eziphilayo ngaphambi kokuba zihambe emhlabeni wakho.",
+            "Imiphetho nezindawo eziseceleni kungaba izindawo eziwusizo zokubuka ukuthi yini ekhula kahle.",
+            "Ukulimala kommbila yisichotho kuncike esiphephweni nasezingeni lokukhula kommbila."
+          ],
+          "quiz": [
+            {
+              "q": "Umlimi ufuna ukumba ama-swale ukuze abambe amanzi emvula. Yini okufanele ayenze kuqala, elandela isimiso esithi “bheka futhi ufunde ngokusebenzelana nomhlaba”?",
+              "options": [
+                "Yimba masinyane ngemva kwemvula yokuqala enhle",
+                "Bheka lapho amanzi egeleza futhi ehlala khona okungenani kuyo yonke isizini yemvula",
+                "Kopisha indlela umakhelwane ahlele ngayo ama-swale akhe",
+                "Cabanga ukuthi uhlelo olulodwa lwama-swale lufanele yonke indawo"
+              ],
+              "correct": 1,
+              "rationale": "Isizini yemvula ikukhombisa iziphepho ezingaphezu kwesisodwa, kodwa ukubuka kuyisinyathelo sokuqala kuphela. Ngaphambi kokumba, cela umeluleki wendawo oqeqeshiwe ahlole umhlabathi, umthambeka, ukugeleza kwamanzi nendlela ephephile amanzi angaphuma ngayo."
+            },
+            {
+              "q": "Yikuphi ukuhlelwa okusebenzisa kangcono isimiso esithi “hlanganisa kunokuhlukanisa”?",
+              "options": [
+                "Izinkukhu zivalelwe kude nengadi",
+                "Ingadi, izihlahla zezithelo nendawo yezinkukhu kuhlelwe ukuze izinkukhu zingene embhedeni ongenalutho ngemva kokuvuna; umlimi ahlole indlela ephephile yokuphatha umbhede ngaphambi kokuba izitshalo ezidliwayo zibuyele kuwo",
+                "Isitshalo ngasinye sibekwe endaweni yaso ehlukile",
+                "Zonke izilwane zigcinwa zingangeni endaweni elinywayo"
+              ],
+              "correct": 1,
+              "rationale": "Ukuhlanganisa kubeka into ngayinye lapho isiza khona ezinye izinto eziseduze nayo. Lapha, izinkukhu zingadla ezinye izinambuzane futhi zengeze umquba, esikhundleni sokuhlala zinganyakazi esibayeni esisodwa. Umquba omusha ungaba namagciwane; ngakho hlola indlela ephephile yokuphatha umbhede ngaphambi kokuba kutshalwe futhi ukudla okuzodliwa."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "intro-permaculture-l3",
+      "en": {
+        "title": "Zones and Sectors: Organising Your Farm by Energy",
+        "body": "Zones and sectors help you cut wasted labour. Zones run 0 to 5 by how often you visit. Zone 0 is the house. In this example, Zone 1 is near the house and holds what you pick often — herbs, salad greens. Zone 2 is the main garden and chicken run, visited once or twice a day. Zone 3 is the main field, visited weekly. Zone 4 is semi-wild — fruit trees and fodder needing occasional attention. Zone 5 is left wild.\n\nSectors are the energies arriving from outside — sun, wind, rain, flood, fire. Watch where strong wind comes from on your farm. Nearby weather-station records can help you check wind direction. Watch where rainwater enters and flows across your land. Draw arrows for what you observe.\n\nSketch zones and sectors on paper and you have the skeleton of your design.",
+        "keyPoints": [
+          "In this example, Zone 1 near the house holds often-picked herbs",
+          "Zones organise labour by how often you need to visit",
+          "Sectors map incoming sun, wind, rainwater, flood and fire",
+          "A simple sketch of zones and sectors is enough to start designing"
+        ],
+        "quiz": [
+          {
+            "q": "You plant herbs in Zone 3, the main field far from the house. What problem does this create?",
+            "options": [
+              "Herbs grow too large",
+              "The extra walk may mean you pick or check them less often",
+              "Herbs cross-pollinate with main crops",
+              "Zone 3 gets too much sun for herbs"
+            ],
+            "correct": 1,
+            "rationale": "Put a crop you pick often near a daily path. A distant bed adds walking and may be checked less often."
+          },
+          {
+            "q": "You observe damaging wind coming from the north-west on a Highveld farm. Where should a windbreak go?",
+            "options": [
+              "South-east boundary",
+              "North-west boundary, between the wind and the crops",
+              "Centre of the property",
+              "Windbreaks aren't needed since winds are seasonal"
+            ],
+            "correct": 1,
+            "rationale": "A windbreak works by standing between the wind source and what it would damage — so it belongs on the side the wind actually comes from."
+          }
+        ]
+      },
+      "zu": {
+        "status": "draft",
+        "content": {
+          "title": "Ama-Zone Nama-Sector: Ukuhlela Ipulazi by Energy",
+          "body": "Ama-zone nama-sector angakusiza unciphise ukuhamba nomsebenzi ongadingekile. Ama-zone asuka ku-0 aye ku-5, ngokuthi uvakashela indawo kangaki. I-Zone 0 yindlu. Kulesi sibonelo, i-Zone 1 iseduze kwendlu futhi inezinto ozikha kaningi, njengamakhambi nemifino yesaladi. I-Zone 2 yingadi enkulu nendawo yezinkukhu, evakashelwa kanye noma kabili ngosuku. I-Zone 3 yinsimu enkulu, evakashelwa masonto onke. I-Zone 4 i-semi-wild: izihlahla zezithelo nokudla kwezilwane okudinga ukunakekelwa ngezikhathi ezithile. I-Zone 5 ishiywa isesimweni semvelo.\n\nAma-sector akhombisa amandla afika evela ngaphandle kwendawo yakho: ilanga, umoya, imvula, izikhukhula nomlilo. Bheka ukuthi umoya onamandla uvame ukuvela ngakuphi epulazini lakho. Amarekhodi esiteshi sezulu esiseduze angakusiza uhlole uhlangothi lomoya. Bheka lapho amanzi emvula engena khona nalapho egeleza khona emhlabeni wakho. Dweba imicibisholo yalokho okubone ngempela.\n\nDweba ama-zone nama-sector ephepheni. Lokho kungaba isisekelo sokuqala sohlelo lwakho.",
+          "keyPoints": [
+            "Kulesi sibonelo, i-Zone 1 iseduze kwendlu futhi inamakhambi akhiwa kaningi.",
+            "Ama-zone ahlela umsebenzi ngokuthi kudingeka uvakashele indawo kangaki.",
+            "Ama-sector akhombisa amandla afika evela ngaphandle: ilanga, umoya, amanzi emvula, izikhukhula nomlilo.",
+            "Umdwebo olula wama-zone nama-sector uyisiqalo sokuhlela."
+          ],
+          "quiz": [
+            {
+              "q": "Utshala amakhambi ku-Zone 3, insimu enkulu ekude nendlu. Iyiphi inkinga engavela?",
+              "options": [
+                "Amakhambi azokhula abe makhulu kakhulu.",
+                "Ukuhamba ibanga elide kungasho ukuthi uwakha noma uwahlola kancane.",
+                "Amakhambi azoxubana ngempova nezitshalo eziyinhloko.",
+                "I-Zone 3 inelanga eliningi kakhulu kumakhambi."
+              ],
+              "correct": 1,
+              "rationale": "Beka isitshalo osikha kaningi eduze kwendlela oyihamba nsuku zonke. Umbhede okude wengeza ukuhamba futhi ungahlolwa kancane."
+            },
+            {
+              "q": "Ubonile ukuthi umoya olimazayo uvela enyakatho-ntshonalanga epulazini lase-Highveld. I-windbreak kufanele ibe kuphi?",
+              "options": [
+                "Emngceleni oseningizimu-mpumalanga.",
+                "Emngceleni osenyakatho-ntshonalanga, phakathi komoya nezitshalo.",
+                "Maphakathi nendawo yakho.",
+                "Ama-windbreak awadingeki ngoba umoya uyashintsha ngesizini."
+              ],
+              "correct": 1,
+              "rationale": "I-windbreak isebenza ngokuma phakathi komoya nendawo ongayifuni ilimale. Ibekwa ohlangothini umoya obonwe ngempela ukuthi uvela kulo. Lesi sibonelo asisho ukuthi wonke amapulazi ase-Highveld anomoya osuka enyakatho-ntshonalanga."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
