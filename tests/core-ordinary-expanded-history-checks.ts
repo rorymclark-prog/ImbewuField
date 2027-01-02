@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { blindReviewedPresentationBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedAssetBefore, blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -31,6 +32,7 @@ export const expandedAssets = load('render-proof.json', 'a3d8470bd2e4e4249a07540
 let signature = '';
 export function ensureExpandedCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureExpandedCurrent', () => {
   const paths = [...Object.keys(expandedProof.files), ...expandedAssets.map((r: any) => 'public' + r.url)];
   const next = paths.map(file => { const s = statSync(repositoryPath(file), { bigint: true }); return [file, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':'); }).join('|');
   if (next === signature) return;
@@ -50,6 +52,7 @@ export function ensureExpandedCurrent() {
     assert.equal(bytes.byteLength, r.afterBytes); assert.equal(sha(bytes), r.afterSha256);
   }
   signature = next;
+  });
   });
 }
 /** Older owners still reject caller corruption against their complete snapshots.

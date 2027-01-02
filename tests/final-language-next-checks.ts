@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { blindReviewedSourceBefore, blindReviewedNativeBefore, blindReviewedPairBefore, withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedPresentationBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { mapNativeBefore, mapPresentationBefore } from './reading-map-comparisons-history-checks.ts';
@@ -116,11 +117,13 @@ export function validateFinalLanguageNextText(input = readFinalLanguageNextInput
 let lastSignature = '';
 export function ensureFinalLanguageNextCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureFinalLanguageNextCurrent', () => {
   ensureCoreHeldOrdinaryText();
   const files = [...Object.keys(expectedPairs), ...Object.keys(expectedNative), 'lib/course-modules.ts', ...plan.protectedInventory.map((item: any) => item.path)];
   const signature = files.map(file => { const s = statSync(file, { bigint: true }); return [file, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':'); }).join('|');
   if (signature !== lastSignature) { validateFinalLanguageNextText(); lastSignature = signature; }
 
+  });
   });
 }
 export function finalLanguageNextNativeBefore<T>(actual: T): T {

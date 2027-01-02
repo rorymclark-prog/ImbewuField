@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { blindReviewedPresentationBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedAssetBefore, blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -45,6 +46,7 @@ let signature = '';
 let currentBatchSignature = '';
 export function ensureFollowupCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureFollowupCurrent', () => {
   ensureCurrentBatch();
   const next = Object.keys(followupFiles).map(file => { const s = statSync(repositoryPath(file), { bigint: true }); return [file, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':'); }).join('|');
   if (next === signature) return;
@@ -57,11 +59,13 @@ export function ensureFollowupCurrent() {
   }
   signature = next;
   });
+  });
 }
 
 /** Verify the newest accepted batch before any older history layer sees its predecessor. */
 export function ensureCurrentBatch() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureCurrentBatch', () => {
   ensureExpandedCurrent();
   const paths = [...Object.keys(currentBatchProof.files), ...currentBatchProof.assets.map(row => row.path)];
   const next = paths.map(file => { const s = statSync(repositoryPath(file), { bigint: true }); return [file, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':'); }).join('|');
@@ -85,6 +89,7 @@ export function ensureCurrentBatch() {
     if (newer) assert.equal(newer.beforeSha256, row.afterSha256, `${file}: current batch predecessor joins the preceding immutable file layer`);
   }
   currentBatchSignature = next;
+  });
   });
 }
 /** True only for the byte-verified live file or its frozen current-batch predecessor. */

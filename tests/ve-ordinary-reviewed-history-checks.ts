@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { ordinaryFramingPairBefore, ordinaryFramingPairBeforeHistory, ordinaryFramingPairBytesBefore, ordinaryFramingManifestBefore, ordinaryFramingAssetBefore, ordinaryFramingAssets } from './ordinary-framing-history-checks.ts';
 import { veReadingFrostPairBefore, veReadingFrostAssetBefore, frostAssets } from './ve-reading-frost-history-checks.ts';
@@ -30,10 +31,12 @@ for(const row of groups) {
 let signature='';
 export function ensureVeOrdinaryReviewedText() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureVeOrdinaryReviewedText', () => {
   const next=Object.keys(expected).map(file=>{const s=statSync(file,{bigint:true});return [file,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':');}).join('|');
   if(next===signature)return;
   for(const [file,value] of Object.entries(expected))assert.deepEqual(ordinaryFramingPairBefore(file, JSON.parse(readFileSync(file,'utf8'))),value,'complete checked Tshivenda layer and every unlisted source/target');
   signature=next;
+  });
   });
 }
 export function veOrdinaryPairBefore<T>(file:string,actual:T):T {

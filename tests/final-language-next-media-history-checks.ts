@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { blindReviewedAssetBefore, blindReviewedCorrectionProof } from './blind-reviewed-study-corrections-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -68,7 +69,11 @@ function descriptor(path: string) {
   if (frost) { row.bytes = frost.bytes; row.sha256 = frost.sha256; }
   observations.set(path, row); return row;
 }
+// Every older inventory guard asks for the same files again within one pass.
 function checkedHistoricalDescriptor(path: string) {
+  return { ...oncePerReadScope('descriptor:' + path, () => readHistoricalDescriptor(path)) };
+}
+function readHistoricalDescriptor(path: string) {
   let actual = descriptor(path);
   const newestPredecessor = lightestAssetBefore(path, readFileSync(path));
   if (currentBatchProof.assets.some(row => row.path === path)) {

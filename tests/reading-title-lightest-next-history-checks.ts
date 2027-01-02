@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { blindReviewedPresentationBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -35,6 +36,7 @@ const snapshotName = (file: string) => file.endsWith('.ts') ? `${file.split('/')
 let signature = '';
 
 function ensureCurrentLayer(): void {
+  oncePerReadScope('ensureCurrentLayer', () => {
   const renderProof = readFileSync(repositoryPath(proof.media.renderProof.path));
   const manifestProof = readFileSync(repositoryPath(proof.media.manifestProof.path));
   assert.equal(sha(renderProof), proof.media.renderProof.sha256, 'compressed render and contact proof is immutable');
@@ -72,6 +74,7 @@ function ensureCurrentLayer(): void {
   });
   assert.equal(currentMedia.length, proof.media.assetCount);
   signature = next;
+  });
 }
 
 function pairSnapshot(file: string, phase: 'before' | 'after/paired'): any {

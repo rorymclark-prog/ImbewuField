@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedAssetBefore, blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedPairBefore } from './blind-reviewed-study-corrections-history-checks.ts';
@@ -72,12 +73,14 @@ export const ordinaryFramingExpected: Record<string, any> = expected;
 let signature = "";
 export function ensureOrdinaryFramingText() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureOrdinaryFramingText', () => {
   const next = Object.keys(expected).map(file => { const s = statSync(file, { bigint: true }); return [file, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(":"); }).join("|");
   if (next === signature) return;
   for (const [file, value] of Object.entries(expected)) {
     assert.deepEqual(veReadingFrostPairBefore(file, JSON.parse(readFileSync(file, 'utf8'))), value, 'complete 13-field layer after the accepted latest VE frost projection and every unlisted source/target');
   }
   signature = next;
+  });
   });
 }
 

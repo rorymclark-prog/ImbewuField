@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import assert from 'node:assert/strict';
@@ -122,6 +123,7 @@ export function assertStudyBAComposedBytes(file: string, bytes: string | Uint8Ar
 
 export function ensureStudyBACompositionCurrent(): void {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureStudyBACompositionCurrent', () => {
   assert.equal(proof.status, 'prepared-unreviewed-final-B-A-source-history-proof');
   ensureStudyBACCompositionCurrent();
   for (const row of proof.files) {
@@ -151,5 +153,6 @@ export function ensureStudyBACompositionCurrent(): void {
       assert.ok(count > 0, 'integrated generated manifest retains its complete size rows');
     }
   }
+  });
   });
 }

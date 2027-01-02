@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import assert from 'node:assert/strict';
@@ -295,6 +296,7 @@ function assertOnlyWaveChanges(before: string, live: string, reworded: Set<strin
 
 export function ensureStudyUiDueUnlockCurrent() {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureStudyUiDueUnlockCurrent', () => {
   // Wave 11 (lang-01) spreads four new English-pending groups (Ask chat, photo upload, profile
   // sheet, network failure) into every locale and adds unreviewed isiZulu drafts for them, all
   // outside Studies. Check each complete new file, then rewind exactly those additions so the
@@ -367,6 +369,7 @@ export function ensureStudyUiDueUnlockCurrent() {
   assert.equal(sha(zuluBefore13), 'ff57af75e2a8583e76b193bc1a92855d0c259acdd75d39d859cba49f5dee95ce', 'complete isiZulu locale source after the wave 11 Ask drafts remains exact');
   assertOnlyWaveChanges(zuluBefore13, zuluBefore14, WAVE_13_ZULU_REWORDED, WAVE_13_ZULU_REMOVED, 'isiZulu locale', 'wave 13');
   assert.equal(sha(rewindWave11Locale(zuluBefore13)), '2462f4298e9e854c041328ec3c030e85efaffd08c9c1f3ab104a71dc8e5ba6dc', 'isiZulu locale source remains exact');
+  });
   });
 }
 

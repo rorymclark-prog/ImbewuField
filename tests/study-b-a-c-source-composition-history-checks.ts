@@ -1,3 +1,4 @@
+import { oncePerReadScope } from './slides-webp-history-checks.ts';
 import { withBlindReviewedCorrectionReadScope } from './blind-reviewed-study-corrections-history-checks.ts';
 import { blindReviewedSourceBefore } from './blind-reviewed-study-corrections-history-checks.ts';
 import assert from 'node:assert/strict';
@@ -167,6 +168,7 @@ function reconstructPhase(file: string, phase: HistoricalPhase, integrated: stri
 
 export function ensureStudyBACCompositionCurrent(): void {
   return withBlindReviewedCorrectionReadScope(() => {
+  oncePerReadScope('ensureStudyBACCompositionCurrent', () => {
   assert.equal(proof.status, 'prepared-unreviewed-B-A-C-full-source-history-proof');
   for (const file of ['app/sw.js/route.ts', 'lib/course-asset-sizes.ts']) {
     const integrated = snapshot(file, 'integrated');
@@ -200,6 +202,7 @@ export function ensureStudyBACCompositionCurrent(): void {
   }
   // Canonical/source and recorded media owners are outside these source projections.
   assert.equal(sha(readFileSync(path('lib/course-modules.ts'))), 'abfc288afe6715ec7345ec9d35d48faa54580fb73b4cb50ebaa1cf9105a7b397', 'canonical module text and indices remain byte-identical to the shared main source');
+  });
   });
 }
 
