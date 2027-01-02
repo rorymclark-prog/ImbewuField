@@ -538,15 +538,8 @@ export function contentCountOf(
     + (Array.isArray(state.lines) ? state.lines.length : 0);
 }
 
-/** Single source of truth for PlacedItem.rot's storage convention (rounded integer degrees,
- *  wrapped into [0,360), 0 stored as undefined) — shared by the drag-rotate handle
- *  (DesignCanvas.tsx endDragRotate) and the Angle number field (DesignPalette.tsx +
- *  app/design/page.tsx onRotateSelected) so the two commit paths can never drift apart on
- *  rounding/wrapping and disagree about what "0°" means on disk. */
-export function normaliseRotation(deg: number): number | undefined {
-  const wrapped = ((Math.round(deg) % 360) + 360) % 360;
-  return wrapped === 0 ? undefined : wrapped;
-}
+// Kept with the bed maths, which the connector also uses.
+export { normaliseRotation } from './bed-grid-layout';
 
 export function getBounds(layers: DesignLayer[]) {
   const coords = layers.flatMap((layer) => collectPositions(layer.geometry));
