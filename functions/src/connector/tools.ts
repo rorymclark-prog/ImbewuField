@@ -27,6 +27,7 @@ import { canvasPositions, designPositions, parseVersionCanvas, positionFor, regi
 import { reviewDesignLayout } from '../../../lib/design-layout-review';
 import { analysisLink, readMapSketchNotes } from './map-sketch-notes';
 import { designVersion, nextCopyEdit, withDesignVersions } from './design-versions';
+import { checkRenameable } from './feature-names';
 import { registerSurvey } from './survey';
 import { registerFieldReview } from './field-review';
 import { registerCropProposals } from './crop-proposals';
@@ -219,7 +220,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
   tool('update_feature', 'Review feature status or a non-plant label. Items can be marked existing but cannot be reclassified as proposed. apply=true changes the actual saved design. No point, species, size or measurement can be edited. Requires get_design revision.', 'field:write', { siteId: sid, section: z.enum(['items', 'zones', 'lines']), featureId: z.string().max(128), status: z.enum(['existing', 'proposed']).optional(), label: z.string().min(1).max(160).optional(), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/), apply: z.boolean().default(false), retryKey: retry }, true, async (a, c) => {
     await store.requireSite(c, a.siteId);
     if (a.status === undefined && a.label === undefined) fail('Choose a status or label change.');
-    if (a.section === 'items' && a.label !== undefined) fail('Item labels can carry species names. Rename them in the app after checking the catalogue.');
+    if (a.section === 'items' && a.label !== undefined) checkRenameable(a.section, {});
     return store.db.runTransaction(async tx => {
       await store.checkSiteWrite(c,tx,a.siteId);
       const ref = store.map(c.grant.uid, 'design_canvas');
@@ -235,8 +236,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
       // A label permission must not let an assistant turn a recorded shed into a movable proposal.
       if (a.section === 'items' && a.status === 'proposed' && row.status !== 'proposed')
         fail('Review recorded or unclassified items in Studio. Only proposed items can be moved here.');
-      // Traced orchards and cultivated areas can have crop/species names; only built fabric is renameable here.
-      if (a.label !== undefined && a.section === 'zones' && !['house','patio','driveway','boundary','terrace_bank'].includes(row.feature)) fail('Rename planted areas in the app after checking their species.');
+      if (a.label !== undefined) checkRenameable(a.section, row);
       const next = { ...row, ...(a.status ? { status: a.status } : {}), ...(a.label ? { name: a.label } : {}) };
       if (!a.apply) return { status: 'preview', before: row, after: next, geometryUnchanged: true };
       const changed = { ...state, [a.section]: state[a.section].map((r: any) => r.id === a.featureId ? next : r), rev: (state.rev ?? 0) + 1, updatedAt: new Date().toISOString() };

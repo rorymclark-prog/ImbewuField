@@ -1,5 +1,18 @@
 # ImbewuField — Build Progress
 
+## 2 January 2027 — rename areas on a saved base map, and a yard outline you can see (not deployed)
+
+Mzomoyethu's 2019 base map called the yard "Level classroom platform", and no connector
+tool could correct a label on a saved version. `rename_design_features` now does it as a
+new named copy, for buildings, paving, driveways, boundaries, banks and lines only. The
+source version, the working drawing and every shape stay as they were. It shares one
+naming rule with `update_feature` (`functions/src/connector/feature-names.ts`), so planted
+areas are still refused. Paving and cleared ground also get a thin dark edge under their
+solid outline on aerial photos. This changes the Studio picture, not paper sheets or
+PLAN_VERSION. Checked on the synthetic saved-version page with pale ground.
+Not done: the rename on the real 2019 map, which needs this live first.
+Tests: `tests/connector-rename.test.ts`, `functions/design-rename-test.cjs`.
+
 ## 1 January 2027 — assistant tools by role, and four funder tools (not deployed)
 
 Each assistant connection is offered only the tools for its account's role: farmer and
