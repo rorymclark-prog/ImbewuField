@@ -40,9 +40,9 @@ historical evidence rather than restarting from them.
 - **Home is task-first**, not role-first. No data-vendor badges in the UI.
 
 ## Working here
-- Follow **AGENTS.md §1** for verification and merge gates (Rory’s 30 December 2026
-  policy). Use affected tests during development; the pull request runs the full
-  suite in parallel and must pass before merging to production. Do not reinterpret
-  pending or skipped full-suite results as passed. Inspect UI.
+- Follow **AGENTS.md §1** for verification and merge gates (Rory’s 2 January 2027
+  policy). Affected tests and the quick CI lanes must pass before merging; the full
+  suite runs nightly, and before merging login, privacy or saved-data changes. Do not
+  reinterpret pending or skipped full-suite results as passed. Inspect UI.
 - Deploy = push to `main` → GitHub Actions → Vercel (~2 min). Don't commit `.env*` or secrets.
 - Env vars live in the Vercel project (mirrored from GitHub secrets via `.github/workflows/set-vercel-env.yml`).
