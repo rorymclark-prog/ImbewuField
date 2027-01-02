@@ -183,3 +183,39 @@ test('only a flat triangular border reveals the map beneath a registered photo',
   assert.equal(sample((x,y) => x >= 96 + y / 2 && (x+y)%11 !== 0), undefined);
   assert.equal(sample(() => true), undefined);
 });
+
+test('the background switch changes only what is shown: paper, Esri, satellite or the chosen flight', async () => {
+  const React = await import('react');
+  const {act, create} = await import('react-test-renderer');
+  const {compileActualComponent} = await import('./account-ui-renderer.ts');
+  const scope = {React,...React,photoViewKey,readPhotoView,flightLabel,ShowImage:()=>null,ImageOff:()=>null,Satellite:()=>null,
+    // The viewer below the switch loads photos on its own; keep that request pending.
+    ImageryChoice:()=>null,studioPhotos:()=>[],makeMercatorProjector:()=>()=>[0,0],
+    window:{sessionStorage:{getItem:()=>null,setItem:()=>{}}},
+    fetch:()=>new Promise(()=>{})};
+  const History = compileActualComponent('components/design/PhotoHistory.tsx','PhotoHistory',scope);
+  const chosen:string[] = [];
+  let paper = false;
+  function Host() {
+    const [isPaper, setPaper] = React.useState(false);
+    const [active, setActive] = React.useState('esri');
+    paper = isPaper;
+    return React.createElement(History,{user:{uid:'fixture-owner',getIdToken:async ()=>'t'},siteId:'fixture',requested:'',
+      frame:{},layer:null,iconTop:108,ground:{paper:isPaper,setPaper},
+      comparison:{busy:false,sources:['esri','mapbox'],active,choose:async (source:string)=>{chosen.push(source);setActive(source);return true;}}});
+  }
+  let renderer!:ReturnType<typeof create>;
+  await act(async () => { renderer = create(React.createElement(Host)); });
+  const buttons = () => renderer.root.findByProps({'aria-label':'Background'}).findAllByType('button');
+  const pressed = () => buttons().filter(b => b.props['aria-pressed']).map(b => b.children.join(''));
+  const press = async (label:string) => { await act(async () => { buttons().find(b => b.children.join('') === label)!.props.onClick(); }); };
+  assert.deepEqual(buttons().map(b => b.children.join('')), ['Paper','Esri','Satellite','Drone']);
+  assert.deepEqual(pressed(), ['Esri']);
+  await press('Paper'); assert.equal(paper, true); assert.deepEqual(pressed(), ['Paper']);
+  await press('Satellite'); assert.equal(paper, false); assert.deepEqual(chosen, ['mapbox']); assert.deepEqual(pressed(), ['Satellite']);
+  await press('Paper'); await press('Esri'); assert.deepEqual(pressed(), ['Esri']);
+  // No flight chosen yet: Drone opens the picker.
+  await press('Paper'); await press('Drone'); assert.equal(paper, false);
+  assert.equal(renderer.root.findByProps({'aria-label':'Satellite and drone photos'}).props['aria-expanded'], true);
+  await act(async () => renderer.unmount());
+});
