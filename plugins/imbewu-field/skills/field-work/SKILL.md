@@ -531,11 +531,14 @@ fences, swales, ponds, drip lines, paths, nets and buildings. Evidence decides
 how many there are, how big they are and how far apart. An earlier drawing or
 an even pattern does not.
 
-1. Look before you draw, count, space, line up or tidy. Use
-   `list_attachments` and `list_photo_registrations`, then open the photos
-   with `inspect_site_photo`. Use site imagery, the survey and any shared
-   report too. If there is no clear photo, ask the grower for one from the
-   ground and one from above or from a high spot.
+1. Look before you draw, count, space, line up or tidy. Follow
+   `list_attachments` to the last page and check `list_photo_registrations`.
+   Open each useful photo with `get_attachment` and preview=true, one by one,
+   and look at it. `inspect_site_photo` reads only the camera date and place.
+   Use site imagery, the survey and any shared report too. If the photos are
+   on a phone or computer, offer `deviceUploadUrl`. Several can be added at
+   once. If there is no clear photo, ask for one from the ground and one from
+   above or from a high spot.
 2. Prefer photos taken during building, or before a net or trees covered the
    area. Write down each photo's date. A photo taken during the work may show
    only part of the finished job.
