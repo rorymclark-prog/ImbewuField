@@ -72,7 +72,9 @@ async function start(t,scopes=scopeList,role='farmer') {
 }
 
 test('discovery advertises the right scope, keeps operators hidden and cannot grant write by argument',async t=>{
-  const {client,denied,call,docs}=await start(t,['field:read']);
+  // An extension officer is offered every kind of write in this list. Each role's
+  // own list is checked in tests/connector-roles.test.ts and connector-roles-test.cjs.
+  const {client,denied,call,docs}=await start(t,['field:read'],'mentor');
   const list=(await client.listTools()).tools;
   // The host must ask before every write, including a new tool added to an
   // existing permission. The old list predated survey, harvest and geometry writes.
@@ -91,11 +93,12 @@ test('discovery advertises the right scope, keeps operators hidden and cannot gr
     // Whole-sketch alignment can change approximate existing centres, so the host must ask too.
     // Redrawing proposed traces is a separate write even when a design already exists.
     // Both create expiring review requests. Neither is a read, even though no drawing changes.
+    // Deleting needs the same permission as drawing, and always a write prompt.
     // A named snapshot also persists the grower's private Pen marks, even
     // though saving a version leaves the working drawing untouched.
     // A quote persists a receipt. Submitting it can spend against the owner's
     // separate approval. Neither may be available with a read-only grant.
-    'field:design':['preview_map_batch','submit_map_batch','save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
+    'field:design':['preview_map_batch','submit_map_batch','save_design_version','request_studio_maps','prepare_crop_proposal','set_design_background','reshape_proposed_features','rename_design_features','delete_design_features','create_design','draw_boundary','add_design_features','move_proposed_items','align_illustrative_design'],
     // A confirmed visit now writes to the team register. Reporting access
     // must never authorise that write, matching a name or previewing a visit.
     'field:visit-write':['record_field_visit'],
@@ -585,7 +588,8 @@ test('the chat reads only the selected site’s approved evidence and pages of t
   assert.equal((await page(6000)).nextOffset,null);
   await denied('get_site_conditions',{siteId:'site:-29.00000,30.00000'});
   ctx.profile.role='funder';
-  assert.equal((await call('prepare_site_report',site)).sharedReport,null);
+  // A funder is no longer offered garden tools, so the whole brief is refused.
+  await denied('prepare_site_report',site);
   await denied('prepare_site_report',{...site,reportPage:{token}});
   ctx.profile.role='farmer';
   for(const change of [{origin:'prepared-example'},{placeId:'different'},{siteId:'site:-29.00000,30.00000'},

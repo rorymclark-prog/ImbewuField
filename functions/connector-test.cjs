@@ -109,6 +109,7 @@ async function tool(client, name, args = {}, expectError = false) {
   }
   if (process.argv.includes('--network')) {
     await require('./connector-network-flow.cjs')({ seed, oauth, connect, tool, db });
+    await require('./connector-portfolio-flow.cjs')({ seed, request, oauth, connect, tool, ok, db });
     console.log(JSON.stringify({checks, tools:exercised.size, fixture:'isolated network coverage', outcome:'passed'}));
     return;
   }
@@ -455,6 +456,7 @@ async function tool(client, name, args = {}, expectError = false) {
     const options=await tool(studioClient,'compare_garden_layouts',{siteId:fixture.siteA,expectedRevision:plan.revision,options:[{moves:[{itemId:'tank-a',x:0.65,y:0.30}]}]});
     ok(!options.saved && !!options.reviewUrl,'proposed symbol gets a review link only');
   } finally {await studioClient.close();}
+  await require('./connector-portfolio-flow.cjs')({ seed, request, oauth, connect, tool, ok, db });
   const mapReader = await connect(await oauth(users['connector-b'],'field:read',[fixture.siteA]));
   try {
     await require('./connector-map-batch-flow.cjs')({db,seed,fixture,request,oauth,connect,tool,digest,reader:mapReader});
