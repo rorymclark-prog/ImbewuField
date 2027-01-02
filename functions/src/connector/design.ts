@@ -1,5 +1,6 @@
 import { conditions, destinations, periods, drainageTargets, readDrainage, putDrainage, linkWarning } from './roof-drainage';
 import { selectRegisteredBase } from './registered-base';
+import { renameFeatures } from './feature-names';
 import {
   biomeClimates, ELEMENTS_BY_ID, elementVisibleInPalette,
   FROST_CHECK_PLANTING_IDS, FROST_SENSITIVE_PLANTING_IDS, TREE_CLIMATES,
@@ -9,6 +10,7 @@ import { landscape } from './landscape';
 import { exportMap, mapInput, registeredPreview } from './map-sheet';
 import { exportDrawing } from './design-drawing';
 import { positionPicker } from './position-picker';
+import { backupName, removable, removeFeatures } from './design-removal';
 import { alignSketch } from './sketch-alignment';
 import { geographicPath, geographicPoint, longitudeOnFrame } from './geography';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -360,6 +362,13 @@ export function parseVersionCanvas(canvasJson: string, siteId: string): Canvas {
   return state;
 }
 
+const featureNames = z.array(z.object({
+  section: z.enum(['zones', 'lines']),
+  featureId: z.string().min(1).max(160),
+  label: z.string().refine(value => !/[\u0000-\u001f\u007f-\u009f]/u.test(value), 'Use a label without control characters.')
+    .trim().min(1).max(160),
+}).strict()).min(1).max(12);
+
 export function registerDesign(tool: Tool, store: ConnectorStorage, origin: string, media: ConnectorMedia) {
   const load = async (c: Context, id: string) => {
     const site = await store.requireSite(c, id);
@@ -610,6 +619,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         (state.rev ?? 0) >= Number.MAX_SAFE_INTEGER
       )
         fail('Invalid Studio revision.', 409);
+      const original: Canvas | undefined = a.features && !a.alternative ? structuredClone(state) : undefined;
       const changed: Row[] = [];
       const ids = new Set(rows(state).map((row) => row.id));
       const add = (target: Row[], fields: Row) => {
@@ -707,6 +717,9 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         // Preserve the original feature identity, measurements, name and evidence.
         row.points = replacement;
       }
+      if (a.names) changed.push(...renameFeatures(state, a.names).map(row => ({ ...row, reason: a.source })));
+      const removal = a.features ? removeFeatures(state, a.features, !!a.alternative) : undefined;
+      if (removal) changed.push(...removal.changes);
       if (a.background) {
         const selected = await selectRegisteredBase(store,tx,uid,state,a.background);
         changed.push({...selected,geometryChanged:false,metresPerPixel:frame.mPerPx});
@@ -724,8 +737,9 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         created: !old,
         existingGeometryMoved: !!alignment,
         ...(a.background?.mode === 'registered_photo' ? { reviewUrl: studioUrl + '&flight=' + a.background.registrationId } : {}),
-        ...(a.traces && a.includeDrawing && !a.apply ? { drawing: exportDrawing(state).svg } : {}),
+        ...((a.traces || a.features) && a.includeDrawing && !a.apply ? { drawing: exportDrawing(state).svg } : {}),
         ...(alignment ? { alignment } : {}),
+        ...(removal ? { ...removal.summary, reason: a.source } : {}),
         studioBoundaryOnly: true,
       };
       const previous = Date.parse(state.updatedAt);
@@ -739,7 +753,13 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       all[a.siteId] = state;
       const json = JSON.stringify(all);
       if (Buffer.byteLength(json) > 900_000) fail('Design storage is full. Nothing was saved.', 413);
-      if (!a.apply) return preview;
+      // Undo lives in the Studio tab, so a chat deletion has none. Keep the exact
+      // drawing as it was, in the same transaction, or delete nothing at all.
+      const backup: { name: string; versionId?: string; studioUrl?: string } | undefined = removal && original ? await saveDesignVersion(store, tx, uid, place, origin,
+        { siteId: a.siteId, name: backupName(removal.changes), expectedRevision: a.expectedRevision, apply: a.apply }, original) : undefined;
+      const safetyCopy = backup && { name: backup.name,
+        ...(backup.versionId ? { versionId: backup.versionId, studioUrl: backup.studioUrl } : {}) };
+      if (!a.apply) return { ...preview, ...(safetyCopy ? { safetyCopy } : {}) };
       tx.set(ref, { designCanvasJson: json, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       return {
         siteId: a.siteId,
@@ -747,6 +767,7 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         revision: content(state),
         rev: state.rev,
         changed: changed.map((r) => r.id),
+        ...(removal ? { ...removal.summary, safetyCopy } : {}),
       };
     }, canFork ? {
       previewBinding: async (a, c, tx) => a.alternative ? (await savedPlace(store, tx, c.grant.uid, a.siteId)).id : undefined,
@@ -809,6 +830,17 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
     { ...invariant, alternative, includeDrawing:z.boolean().default(false),
       traces:z.array(z.object({ section:z.enum(['lines','zones']), featureId:z.string().min(1).max(160),
         points:z.array(point).min(2).max(200) }).strict()).min(1).max(12) }, true
+  );
+  change(
+    'rename_design_features',
+    'Correct the labels of buildings, paved areas, driveways, boundaries, banks or lines on a saved version, as a new named copy. Use the IDs from get_design with that versionId. Works on existing and proposed features. Never changes a shape, status, measurement, planted area, species or the working drawing. For a label on the working drawing use update_feature.',
+    { ...invariant, alternative: alternative.unwrap(), names: featureNames }, true
+  );
+  change(
+    'delete_design_features',
+    'Delete any chosen symbols, plants, areas, lines, Pen notes or water records from a saved drawing, whether existing or proposed. Use exact IDs from get_design. Deleting a field also removes its generated beds and paths. The preview names everything that will go, with warnings to read out. Saving to the working drawing first keeps a named copy of it.',
+    { ...invariant, alternative, includeDrawing:z.boolean().default(false),
+      features:z.array(z.object({ section:z.enum(removable), featureId:z.string().min(1).max(160) }).strict()).min(1).max(50) }, true
   );
   change(
     'move_proposed_items',

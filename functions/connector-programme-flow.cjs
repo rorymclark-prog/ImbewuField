@@ -11,7 +11,7 @@ module.exports = async function programmeFlow({ seed, oauth, connect, tool, db }
   const session = { date:'2026-02-01',presentCount:1,
     attendance:[{id:'secret_one',name:'secret_name',present:true}],published:true,ownerId:'programme-mentor'};
   const otherSession = {...session,date:'2026-03-01',published:false,ownerId:'other'};
-  const target = {id:'public',project:'Example project <field> & learning',title:'=Example',unit:'sessions',due:'2026-02-15',owner:'secret_owner',
+  const target = {id:'public',project:'Example project <field> & learning',title:'=Example',unit:'sessions',due:'2026-02-15',owner:'secret_owner',method:'Count sessions held',
     observations:[{date:'2026-02-02',actual:1,evidence:'secret_one'},{date:'2026-04-04',actual:4,evidence:'secret_two'}],
     published:true,baseline:null,target:3};
   async function login(role, scope='field:programme') {
@@ -41,6 +41,17 @@ module.exports = async function programmeFlow({ seed, oauth, connect, tool, db }
     assert.equal(internal.indicators[0].actual,1);
     assert.doesNotMatch(JSON.stringify(internal),/secret_/);
     assert.equal((await run(mentor)).training.sessions,1);
+    const trend = {sections:['indicators'],trend:'month'};
+    const internalTrend = await run(manager,trend);
+    assert.equal(internalTrend.indicators.length,2);
+    const sharedTrend = await run(funder,trend);
+    assert.deepEqual(sharedTrend,await run(manager,{...trend,publishedOnly:true}));
+    assert.equal(sharedTrend.indicators.length,1);
+    assert.equal(sharedTrend.indicators[0].method,'Count sessions held');
+    assert.deepEqual(sharedTrend.indicators[0].trend.map(p=>[p.period,p.missing,p.readings]),
+      [['2026-02',false,[{date:'2026-02-02',actual:1}]],['2026-03',true,[]]]);
+    assert.doesNotMatch(JSON.stringify([internalTrend,sharedTrend]),/secret_|2026-04-04/);
+    assert.doesNotMatch(JSON.stringify(sharedTrend),/Internal only/);
     const window = {from:'2026-03-01'};
     const during = await run(manager,window);
     assert.deepEqual(during.training,trainingTotals([otherSession],asOf));

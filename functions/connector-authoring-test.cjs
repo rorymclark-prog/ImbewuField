@@ -422,7 +422,7 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       assert.deepEqual(copyEdit, originalVersion.nextCopyEdit);
       assert.deepEqual(copyEdit, savedReview.nextCopyEdit);
       assert.equal(copyEdit.available, true);
-      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features']);
+      assert.deepEqual(copyEdit.tools, ['add_design_features', 'move_proposed_items', 'reshape_proposed_features', 'rename_design_features', 'delete_design_features']);
       assert.equal(copyEdit.expectedRevision, originalVersion.revision);
       const viewer = await connect(readonly);
       try {
@@ -477,6 +477,48 @@ module.exports = async function testAuthoring({ user, fixture, oauth, connect, t
       await call('export_design_drawing', { siteId, versionId: fork.versionId, expectedRevision: fork.revision, format: 'picker' }, true);
       assert.equal((await ref.get()).data().designCanvasJson, liveJson);
       assert.deepEqual(await call('get_design', { siteId }), current);
+
+      // Delete through the real transport, first on a copy and then on the working drawing.
+      const erase = 'delete_design_features';
+      const pruned = await save(erase, { siteId, source, expectedRevision: fork.revision, retryKey: 'prune-the-copy',
+        alternative: { name: 'Without the bed', fromVersionId: fork.versionId },
+        features: [{ section: 'items', featureId: movedBed.itemId }] });
+      assert.equal((await call('get_design', { siteId, versionId: pruned.versionId })).items, current.items - 1);
+      assert.equal((await ref.get()).data().designCanvasJson, liveJson, 'a copy never touches the working drawing');
+      // Correct a name on the copy. It makes another copy and keeps the drawn route.
+      const renamed = await save('rename_design_features', { siteId, source, expectedRevision: pruned.revision, retryKey: 'rename-on-the-copy',
+        alternative: { name: 'With the pipe renamed', fromVersionId: pruned.versionId },
+        names: [{ section: 'lines', featureId: pipeId, label: 'Main pipe' }] });
+      const pipeIn = async versionId => (await call('get_design', { siteId, versionId, section: 'lines' })).features.find(row => row.id === pipeId);
+      assert.deepEqual(await pipeIn(renamed.versionId), { ...await pipeIn(pruned.versionId), name: 'Main pipe' });
+      assert.equal((await ref.get()).data().designCanvasJson, liveJson, 'a rename on a copy never touches the working drawing');
+      const versionsBefore = (await call('list_design_versions', { siteId })).versions.length;
+      const deletion = { siteId, source, expectedRevision: current.revision, retryKey: 'delete-the-pipe', includeDrawing: true,
+        features: [{ section: 'lines', featureId: pipeId }, { section: 'notes', featureId: sketch.id }] };
+      const limitedViewer = await connect(readonly);
+      try { await tool(limitedViewer, erase, deletion, true); } finally { await limitedViewer.close(); }
+      await call(erase, { ...deletion, apply: true }, true);
+      await call(erase, { ...deletion, apply: true, directDesignRevision: 0 }, true);
+      const look = await call(erase, deletion);
+      assert.deepEqual(look.changes.map(row => row.section), ['lines', 'notes']);
+      assert.ok(look.drawing.includes('<svg') && look.safetyCopy.name && !look.safetyCopy.versionId);
+      await call(erase, { ...deletion, features: deletion.features.slice(0, 1), apply: true, previewId: look.previewId }, true);
+      assert.equal((await ref.get()).data().designCanvasJson, liveJson, 'previews and refusals delete nothing');
+      assert.equal((await call('list_design_versions', { siteId })).versions.length, versionsBefore);
+      try {
+        const erased = await save(erase, deletion);
+        const expected = JSON.parse(liveJson), actual = JSON.parse((await ref.get()).data().designCanvasJson);
+        expected[siteId].lines = expected[siteId].lines.filter(row => row.id !== pipeId);
+        expected[siteId].mapSketchNotes = [];
+        Object.assign(expected[siteId], { rev: expected[siteId].rev + 1, updatedAt: actual[siteId].updatedAt });
+        assert.deepEqual(actual, expected, 'only the chosen line and note left the whole store');
+        assert.equal((await call('get_design', { siteId })).revision, erased.revision);
+        const kept = await call('get_design', { siteId, versionId: erased.safetyCopy.versionId, section: 'lines' });
+        assert.equal(kept.revision, current.revision, 'the safety copy is the exact earlier drawing');
+        assert.ok(kept.features.some(row => row.id === pipeId));
+        assert.equal((await call('list_design_versions', { siteId })).versions.length, versionsBefore + 1, 'a retry keeps one copy');
+        await call(erase, { ...deletion, retryKey: 'stale-deletion' }, true);
+      } finally { await ref.update({ designCanvasJson: liveJson }); }
 
       try {
         await placesRef.set({ ...placeData, places: replaced });

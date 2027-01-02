@@ -4,15 +4,12 @@ import { hasConsent, type ConsentScope, type FarmerConsent } from '../../../lib/
 import { southAfricanTodayISODate, validFieldId } from '../../../lib/field-teams';
 import { canSeeOrg, decideNetworkAccess } from '../../../lib/network-access';
 import type { Tool } from './authoring';
+import { countBand, privacyMinimum, type Band } from './group-privacy';
 import { fail } from './policy';
 import type { ConnectorStorage, Context } from './storage';
 
 const farmerLimit = 500;
 const batchSize = 30;
-// Match the app's published MEL minimum, and suppress both sides of each
-// partition when one side is small. Using the same width for consent and
-// evidence bands limits what subtracting aggregate measures can reveal.
-const privacyMinimum = 5;
 const sources = {
   production: 'production_logs', sales: 'sales_logs', expenses: 'expense_logs',
   training: 'course_progress', surveys: 'survey_responses',
@@ -20,13 +17,6 @@ const sources = {
 type Scope = keyof typeof sources;
 type ConsentProjection = Pick<FarmerConsent, 'uid' | 'org_id' | 'scopes' | 'revoked_at'>;
 const scopes = Object.keys(sources) as Scope[];
-
-type Band = { lower: number; upper: number };
-function countBand(count: number): Band | null {
-  if (count < privacyMinimum) return null;
-  const lower = Math.floor(count / privacyMinimum) * privacyMinimum;
-  return { lower, upper: lower + privacyMinimum - 1 };
-}
 
 function splitBand(count: number, population: number): Band | null {
   return population - count < privacyMinimum ? null : countBand(count);
