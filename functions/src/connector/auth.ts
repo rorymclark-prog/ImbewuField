@@ -6,6 +6,7 @@ import { InvalidClientMetadataError, InvalidGrantError, InvalidScopeError, Inval
 import { ConnectorStorage, type Grant } from './storage';
 import { getAuth } from 'firebase-admin/auth';
 import { SCOPES, CUSTOMER_SCOPES, scopes, consentScopes, safeRedirect, secret, hash, fail } from './policy';
+import { roleAllowsScope } from './role-tools';
 
 export class ConnectorAuth implements OAuthServerProvider {
   readonly resource: string;
@@ -110,6 +111,9 @@ export class ConnectorAuth implements OAuthServerProvider {
           ? await chooseGardens(this.store, tx, grant, selectedSites, access)
           : await consentToSurveyRenewal(this.store, tx, uid, current.clientId, current.scopes, surveyRenewal);
         Object.assign(grant, gardens, {accessRevision:0});
+        // The screen shows only permissions this role can use. Never store another
+        // one, or it would quietly come alive if the person's role changed later.
+        grant.scopes = grant.scopes.filter(s => s === 'field:operator' || roleAllowsScope(owner.role, s));
         tx.set(this.store.ref('grants', grantId), { ...grant, id: hash(grantId), clientName: request.clientName });
         tx.set(this.store.ref('codes', code), { grantId, clientId: request.clientId, scopes: grant.scopes, challenge: request.challenge, redirectUri: request.redirectUri, expiresAt: now + 60_000, used: false });
       }

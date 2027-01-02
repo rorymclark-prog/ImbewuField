@@ -7,3 +7,10 @@ export interface CourseProgress {
   module: string;
   done: boolean;
 }
+
+// lib/cohort-series.ts reads these columns for the app's funder dashboard and for
+// get_portfolio_overview. Keep to the columns that arithmetic uses.
+type Weighed = { kg: number | null; quantity?: number; unit?: import('../../../lib/farm-records').RecordUnit };
+export type ProductionLog = Weighed & { logged_at: string };
+export type SalesLog = Weighed & { sold_at: string; amount: number };
+export type ExpenseLog = { spent_at: string; amount: number };

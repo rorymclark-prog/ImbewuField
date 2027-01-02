@@ -655,9 +655,13 @@ the exact version by name and time. A question about options never grants
 permission to save. For an explicitly requested checkpoint, preview
 `save_design_version` against the working revision. To build an alternative
 use `add_design_features`, `move_proposed_items`, `reshape_proposed_features`
-or `delete_design_features` with alternative {name, fromVersionId}.
-Omit fromVersionId only to start from the working design. Use the exact source revision and keep alternative on
-every preview, save and retry. Each save creates a new copy. Group compatible
+or `delete_design_features` with alternative {name, fromVersionId}. Omit
+fromVersionId only to start from the working design. Use the exact source revision and keep alternative on
+every preview, save and retry. Each save creates a new copy. To correct the
+label of a building, paved area, driveway, boundary, bank or line on a saved
+map, use `rename_design_features`. It always saves a new named copy and never
+changes a shape. Keep the year and "Base Map" at the start of the new name
+when the original is a dated base map, so Studio still opens it. Group compatible
 changes together, preview before applying, and use the new versionId and
 revision for the next change. Direct edits do not apply to named copies.
 Never substitute an edit to the working design if the host lacks these tools.
@@ -1104,6 +1108,17 @@ assigned team. People managers see their linked organisation. Do not infer
 outcomes from visit counts or add personal details. Keep sending and publication
 separate from producing the draft.
 
+For a funder start with `list_funded_organisations` for names and IDs. A paused
+organisation has switched off funder access. Say so and do not look elsewhere.
+Use `get_portfolio_overview` for harvest, sales, spending and course figures with
+a monthly trend, or `export_portfolio` for the same figures as a private CSV.
+They cover only growers who agreed to share. Null means withheld, never zero.
+Never add, subtract or compare reports to work out a withheld figure. The current
+month is unfinished. Sales are recorded income, not profit or impact.
+Use `get_shared_training_evidence` for published session summaries. To show a
+photo, pass sessionId and a photo number. Only approved photos are numbered.
+Do not identify anyone in a photo. These tools appear only for a funder account.
+
 Use `get_funder_report` for published areas across permitted programmes. Do not
 join personal records into a funder report or send the report without permission.
 
@@ -1113,9 +1128,11 @@ claim. The kill-switch tool previews by default, checks the expected current
 value, and never starts a render. Do not request operator scope for ordinary work.
 
 If authentication is missing/expired, use the host's real OAuth connection flow.
-Allow full garden access covers garden creation, designs, notes, original files
-and surveys, including future gardens. It excludes harvesting, costs, financial
-records, learning, organisation access and operator controls. An explicit read-only
+The approval screen offers one set of permissions for the account's role. For a
+farmer that covers garden creation, designs, notes, original files and surveys,
+including future gardens. An extension officer or organisation also gets its own
+report permissions. A funder gets shared reports only. Harvesting, costs,
+financial records and operator controls always need a separate choice. An explicit read-only
 request stays narrow. Check `get_connection` after consent. Never expand a grant
 for the user. Owners can change gardens or revoke access at `/connect/imbewu`. A plugin
 card or successful server health response does not prove authenticated access.
