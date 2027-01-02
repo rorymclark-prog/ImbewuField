@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import ts from 'typescript';
 import { drawGuideMarks, fitPlanGuide, planGuide } from '../lib/ai-render/illustration-guide.ts';
-import { wholePageSettings } from '../lib/ai-render/whole-page.ts';
+import { ALREADY_THERE, OPEN_GROUND, planFacts, wholePageSettings } from '../lib/ai-render/whole-page.ts';
 import { pageExtent } from '../lib/ai-page.ts';
 import { zoneBadgePositions } from '../lib/canvas-labels.ts';
 import { pointInRing } from '../lib/design-canvas.ts';
@@ -330,4 +330,59 @@ test('sending the exact sheet as its own guide is refused', async () => {
   const proof = await verifyIllustration(exact, exact, picture(painted), 'gemini');
   assert.equal(proof.status, 'rejected');
   assert.match(proof.reason ?? '', /guide is the exact sheet/);
+});
+
+// The nine Mzomoyethu sheets of 2 January 2027: each passed the pixel-difference check and was wrong.
+test('every sheet says recorded open ground is open ground, so a grey yard is not roofed', () => {
+  const yard: [number, number][] = [[0.3, 0.3], [0.5, 0.35], [0.45, 0.55], [0.3, 0.5]];
+  for (const key of RENDER_SHEET_KEYS) {
+    const { features } = guide(key, (scene) =>
+      scene.state.zones.push({ id: 'yard', zone: 0, feature: 'patio', name: 'Yard & parking', points: yard }));
+    assert.ok(
+      features.some((line) => line.startsWith('Context: ' + OPEN_GROUND + 'Yard & parking | ')),
+      key,
+    );
+  }
+});
+
+test('the phase sheet is told what is already built and how many, and that a pond is not a tank', () => {
+  const { features } = guide('implementation');
+  const built = features.filter((line) => line.startsWith('Context: ' + ALREADY_THERE));
+  const scene = illustratedGarden();
+  const existing = [...scene.state.items, ...scene.state.lines].filter((x) => x.status !== 'proposed');
+  let total = 0;
+  for (const line of built) {
+    const count = Number(/×(\d+)/.exec(line)?.[1]);
+    assert.equal(line.split(' | ')[1].split(' / ').length, count, line);
+    total += count;
+  }
+  assert.equal(total, existing.length);
+});
+
+test('a pond is named as water, never left to pass for one more tank', () => {
+  const { features } = guide('implementation', (scene) =>
+    scene.state.items.push({ id: 'pond', defId: 'pond_small', x: 0.5, y: 0.5, status: 'existing' }));
+  assert.ok(features.some((line) => line.startsWith('Context: Already there: Small Pond ×1, open water')));
+});
+
+test('the brief lets no count be made up and no pale ground be roofed', () => {
+  const sector = wholePageSettings('Garden', 'Watercolour', 'auto', [], 'overhead', 'sector').prompt;
+  assert.match(sector, /A line without ×N has no count, so print none/);
+  assert.match(sector, /no roof, wall, shed or building/);
+  assert.match(sector, /Distinguish existing and proposed features/);
+  const phases = wholePageSettings('Garden', 'Watercolour', 'auto', [], 'overhead', 'implementation').prompt;
+  assert.match(phases, /The phase schedule is the only key/);
+  assert.doesNotMatch(phases, /Distinguish existing and proposed features/);
+});
+
+test('the review checklist carries the guide’s counts and none of its drawing directions', () => {
+  for (const key of ['water', 'planting', 'earthworks', 'implementation', 'all'] as const) {
+    const { features } = guide(key);
+    const facts = planFacts(wholePageSettings('Garden', 'Watercolour', 'auto', features, 'overhead', key).prompt);
+    assert.ok(facts.length, key);
+    for (const fact of facts) assert.doesNotMatch(fact, /\||#[0-9A-F]{6}|\d+\.\d,\d+\.\d/, fact);
+    for (const line of features.filter((f) => /^Key: .*×\d+/.test(f)))
+      assert.ok(facts.some((fact) => fact.startsWith(line.slice(5).split(' | ')[0])), line);
+  }
+  assert.deepEqual(planFacts('no inventory here'), []);
 });

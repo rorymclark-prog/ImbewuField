@@ -124,10 +124,13 @@ module.exports = async function run({ db, seed, fixture, request, oauth, connect
     await bucket.file(exactPath(uid, id)).save(page.exact);
     await store
       .ref('finished_maps', id)
-      .create({ ...galleryMetadata(d.quote, jobId, 'water', source, output, page), id, uid });
+      .create({ ...galleryMetadata(d.quote, jobId, 'water', source, output, page,
+        'STUDIO_WHOLE_PAGE_V1\n' + JSON.stringify(['Key: Tank ×4 | 10.0,10.0'])), id, uid });
     assert.equal((await tool(client, 'list_finished_maps', { siteId })).maps[0].id, id);
     await tool(reader, 'get_finished_map', { mapId: id }, true);
     const map = await tool(client, 'get_finished_map', { mapId: id });
+    // The plan's own counts travel with the painted page, which nothing else reads.
+    assert.deepEqual(map.planFacts, ['Tank ×4']);
     assert.equal(digest(Buffer.from(await (await fetch(map.downloadUrl)).arrayBuffer())), map.sha256);
     assert.equal(map.sha256, digest(output));
     assert.deepEqual(Buffer.from(await (await fetch(map.exactUrl)).arrayBuffer()), source);
