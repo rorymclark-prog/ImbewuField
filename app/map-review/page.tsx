@@ -26,6 +26,8 @@ type MapPage = {
   exactWidth?: number;
   exactHeight?: number;
   shapeChanged?: boolean;
+  /** Written by the app from the saved design, never read from the picture. */
+  planFacts?: string[];
   referenceUrl?: string;
   reference?: { width: number; height: number; sha256: string };
 };
@@ -246,6 +248,15 @@ function CompareMaps({ maps }: { maps: MapPage[] }) {
         {whole && 'AI drew the complete page, including its labels and legend. '}Drag to pan both views. Check counts, paths, boundaries and names against the exact map. Illustrations
         are for review only.
       </p>
+      {primary.planFacts && (
+        <details open>
+          <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '10px 0' }}>Count these on the illustration</summary>
+          <p>This list comes from your saved design. Nothing has checked the picture against it.</p>
+          <ul style={{ overflowWrap: 'anywhere' }}>
+            {primary.planFacts.map((fact, i) => <li key={i}>{fact}</li>)}
+          </ul>
+        </details>
+      )}
       <div className={styles.controls}>
         {primary.exactUrl && <a href={primary.exactUrl} referrerPolicy="no-referrer">Download exact plan PNG</a>}
         {maps.map((m) => (

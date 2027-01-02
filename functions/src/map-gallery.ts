@@ -1,4 +1,4 @@
-import { pageShapeChanged } from '../../lib/ai-render/whole-page';
+import { pageShapeChanged, planFacts } from '../../lib/ai-render/whole-page';
 import { pngDims } from './image-dimensions';
 import { verifyArtwork, verifyIllustration } from './artwork-verification';
 import { hash } from './connector/policy';
@@ -27,7 +27,9 @@ export function galleryMetadata(
   source: Buffer,
   output: Buffer,
   result: Awaited<ReturnType<typeof assembleReviewMap>>,
+  prompt = '',
 ) {
+  const facts = planFacts(prompt);
   const { siteId, designRevision, imagery, imageDigest, style, view, engine, model, quality, packId } = q;
   return {
     siteId,
@@ -60,6 +62,8 @@ export function galleryMetadata(
     verification:
       'Visible redraw checked. The entire page including its legend is AI-generated. Check facts against the separate exact plan.',
     visualReview: 'required',
+    // What the saved design holds. Nothing reads the painted page back, so a person counts against this.
+    ...(facts.length ? { planFacts: facts } : {}),
     createdAt: Date.now(),
   };
 }

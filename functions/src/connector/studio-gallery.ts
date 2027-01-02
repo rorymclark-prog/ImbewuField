@@ -73,7 +73,7 @@ export async function syncStudioPage(store: ConnectorStorage, uid: string, raw: 
     siteId, designRevision, imagery: scene.underlay, imageDigest: scene.sourceImageDigest,
     style: job.style, view: job.style.startsWith('oblique:') ? 'oblique' : 'overhead',
     engine: job.engine, model: job.model, quality: job.quality ?? 'high',
-  }, jobId, sheetKey, input, png, result);
+  }, jobId, sheetKey, input, png, result, sheet.prompt);
 
   // A device can close between these writes. Never overwrite another copy, even
   // on a concurrent retry. Read both private objects back before publishing.
