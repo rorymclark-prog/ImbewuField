@@ -34,21 +34,21 @@ export default function MapFinishExamples({ exact, aiStyles }: {
       <button ref={launch} type="button" aria-haspopup="dialog" className={styles.launch} onClick={() => {
         dialog.current?.showModal();
         setOpen(true);
-      }}>Compare finish samples</button>
+      }}>See examples</button>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby={heading} onClose={() => {
         setOpen(false);
         launch.current?.focus({ preventScroll: true });
       }}>
         <header className={styles.header}>
-          <h2 id={heading}>Compare map finishes</h2>
-          <form method="dialog"><button autoFocus aria-label="Close finish samples">Close</button></form>
+          <h2 id={heading}>Drawing style examples</h2>
+          <form method="dialog"><button autoFocus aria-label="Close examples">Close</button></form>
         </header>
         {open && (
           <div className={styles.content}>
             <p>One example garden, viewed from above. Browsing these samples is free.</p>
             {exact && (
               <>
-                <h3>Exact map finishes</h3>
+                <h3>Exact map styles</h3>
                 <SampleGrid kind="exact" samples={Object.entries(EXACT_PLANTING_FINISHES).map(([key, label]) => ({ key, label }))} />
               </>
             )}

@@ -25,7 +25,7 @@ import { bearingToUnitVector, deriveSectorModel } from '../sector';
 import { presentSectorCartography, seasonalSunArcRadii, sectorEvidenceSummary, sectorKeyText } from '../sector-cartography';
 import { countedLegendText } from '../sheet-legend-layout';
 import { deriveWaterSystem, waterTerrainFlowArrows, WATER_REFERENCE_NOTES } from '../water-system';
-import { ALREADY_THERE, OPEN_GROUND, wholePageSettings } from './whole-page';
+import { ALREADY_THERE, OPEN_GROUND, SHADE_NET, wholePageSettings } from './whole-page';
 import { calculateBoundaryPresentationLayout, photoComparisonPlacement } from '../reference-presentation';
 import { releaseCanvas, releaseImageSource } from '../release-canvas';
 import {
@@ -192,6 +192,17 @@ export function planGuide(
       return `Context: ${OPEN_GROUND}${name} | ${run([...points, points[0]], true)}`;
     });
 
+  // A net on poles looks like a flat grey roof from above, and the painter gave one metal sheeting.
+  const shadeNets = () => state.items
+    .filter((i) => {
+      const def = ELEMENTS_BY_ID[i.defId];
+      return (i.defId === 'shade_house' || i.defId === 'shade_sail') && def &&
+        (key === 'all' || key === 'implementation' || (key === 'base' && statusOf(i) === 'existing') ||
+          exactSheetElementRegister(def, key) === 'content');
+    })
+    .map((i) => `Context: ${SHADE_NET}${(i.label || ELEMENTS_BY_ID[i.defId]!.name).slice(0, 80)} | ` +
+      anchor(project([i.x, i.y])));
+
   if (key === 'all') {
     const groups = new Map<string, string[]>();
     function mark(name: string, points: Point[], close: boolean, ink: string, proposed = false) {
@@ -223,7 +234,7 @@ export function planGuide(
     const listed = [...groups].map(
       ([label, locations]) => label + ' (' + locations.length + ') ' + locations.join(' / '),
     );
-    return done([...listed, ...openGround()]);
+    return done([...listed, ...openGround(), ...shadeNets()]);
   }
 
   // The remaining sheets each have one subject. The same membership and naming
@@ -443,7 +454,7 @@ export function planGuide(
   if (refs.boundary.length >= 3 && key !== 'sector') (quiet ? context : entry)('Property boundary');
   if (refs.driveway.length >= 2)
     (quiet || key === 'sector' ? context : entry)(EXACT_DRIVEWAY_LEGEND_TEXT, [anchor(mean(refs.driveway.map(project)))]);
-  features.push(...openGround());
+  features.push(...openGround(), ...shadeNets());
   return done(features);
 
   function sector() {

@@ -204,7 +204,8 @@ import { canonicalJson } from '@/lib/shape-sync/protocol';
 import { activeAccountUid } from '@/lib/account-local-storage';
 import { editSheetPins, loadSheetMetas, loadSheetImage, loadSheetComparison, patchSheetThumb, saveSheet, deleteSheet, clearSheets, type SheetProvider, type SheetResultKind } from '@/lib/sheet-store';
 import { backfillThumbnails } from '@/lib/gallery-thumbnails';
-import { basemapAttribution, fetchBasemapForFrame } from '@/lib/basemap-imagery';
+import { basemapAttribution, fetchBasemapForFrame, providerOfCredit } from '@/lib/basemap-imagery';
+import { SATELLITE_NAME, savedShift, shiftChecked, shiftedFrame } from '@/lib/satellite-shift';
 import { formatDesignTranslation } from '@/lib/design-studio-i18n';
 import { designSiteIdFromLocation } from '@/lib/design-studio';
 import { loadPlaces, type SavedPlace } from '@/lib/saved-places';
@@ -698,6 +699,8 @@ export interface DesignGlossyProps {
   // Opens the base-photo importer. The Underlay control offers the farmer's own aerial on every
   // site; where none has been imported yet, that pill calls this instead of selecting.
   onImportPhoto?: () => void;
+  /** Opens the Base step, where the satellite picture can be moved under the drawing. */
+  onLineUpPicture?: () => void;
 }
 
 /**
@@ -3156,9 +3159,11 @@ async function buildPaperRoofReference(
   const existingRefs = proposedPrimary ? { ...refLayers, house: [] } : refLayers;
   const existingState = { ...state, zones: state.zones.filter((zone) => statusOf(zone) === 'existing') };
   if (!authoritativeHouseFootprints(existingState, existingRefs).length) return undefined;
-  const url = buildSatelliteUrl(frame.centerLng, frame.centerLat, frame.zoom, frame.imgW, frame.imgH,
+  // The roof is cut out along the drawn outline, so the picture must be lined up with it first.
+  const mapbox = shiftedFrame(frame, savedShift(state.satelliteShift, 'mapbox'));
+  const url = buildSatelliteUrl(mapbox.centerLng, mapbox.centerLat, frame.zoom, frame.imgW, frame.imgH,
     process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '');
-  const photo = await fetchBasemapForFrame(frame, url, fetchImageAsDataUrl);
+  const photo = await fetchBasemapForFrame(shiftedFrame(frame, savedShift(state.satelliteShift, 'esri')), url, fetchImageAsDataUrl);
   const size = await loadImage(photo);
   try { assertMatchingImageAspects({ width: frame.imgW, height: frame.imgH }, size); }
   finally { releaseImageSource(size); }
@@ -12764,6 +12769,7 @@ export default function DesignGlossy({
   onGeometryLockChange,
   initialFilter,
   onImportPhoto,
+  onLineUpPicture,
 }: DesignGlossyProps) {
   const { t } = useLanguage();
   const simple = useAppLevel() === 'simple';
@@ -14321,7 +14327,7 @@ export default function DesignGlossy({
       activeStudio.current.uid === owner && gallerySiteIdRef.current === siteId && !isSampleMode();
     const snapshot = (s: DesignCanvasState) => canonicalJson([s.frame, s.items, s.lines, s.zones, {
       baseMode: s.baseMode, customBase: s.customBase, useCustomBase: s.useCustomBase,
-      scaleFactor: s.scaleFactor, blankMPerPx: s.blankMPerPx,
+      scaleFactor: s.scaleFactor, blankMPerPx: s.blankMPerPx, satelliteShift: s.satelliteShift,
     }]);
     const initial = snapshot(state);
     const current = () => stillHere() && activeStudio.current.state.siteId === siteId &&
@@ -16017,12 +16023,18 @@ export default function DesignGlossy({
   ), [liveScene, historicalActive, availableHistoricalBaseline]);
   const currentRenderSceneRef = useRef(captureCurrentRenderScene);
   currentRenderSceneRef.current = captureCurrentRenderScene;
+  // A satellite picture can sit metres away from the drawing. An AI asked to paint both has to
+  // choose, and may move the house, so nobody pays for one until a person has looked.
+  const satelliteSource = underlay === 'satellite' ? providerOfCredit(frame.satAttribution) : null;
+  const uncheckedSatellite = satelliteSource && !shiftChecked(state.satelliteShift, satelliteSource)
+    ? SATELLITE_NAME[satelliteSource] : undefined;
   async function prepareForAssistant(flight?: FlightChoice) {
     if (!renderUser || !aiRenderOn || loading || queueJobId || isSampleMode() || historicalActive) return;
     const owner = renderUser.uid;
     setLoading('exact');
     try {
       if (!flight && underlay !== 'plain' && !frame.satDataUrl) throw Error('Wait for the selected background.');
+      if (!flight && uncheckedSatellite) throw Error('Check the satellite picture first. On the Base step, line it up with your drawing or press "Yes, it lines up". Or choose plain paper.');
       const scene = await captureCurrentRenderScene();
       const sameScene = mapPackSceneCheck(scene);
       const current = () => studioMounted.current && activeStudio.current.uid === owner &&
@@ -16953,7 +16965,7 @@ export default function DesignGlossy({
         }} />
         {selectedSheet && 'filter' in selectedSheet && supportsExactCanopies(selectedSheet.filter) && (
           <label style={{ display: 'grid', gap: 6, margin: '12px 0 4px', fontSize: 12.5, fontWeight: 800 }}>
-            Exact map finish
+            Drawing style
             <select
               value={exactFinishes[`${state.siteId}:${selectedSheet.filter}`] ?? 'detailed'}
               disabled={loading !== null || lockedPolishStage !== null}
@@ -17203,10 +17215,12 @@ export default function DesignGlossy({
             ) : <p>{t('designGlossyPreviewHelp')}</p>}
           </div>
           <div className={styles.headerActions}>
+            {gallery.length === 0 && <small lang="en" id="export-needs-map">Save a map first, then you can share it.</small>}
             <button
               type="button"
               className={styles.primaryButton}
               disabled={gallery.length === 0}
+              aria-describedby={gallery.length === 0 ? 'export-needs-map' : undefined}
               onClick={() => {
                 setGalleryViewId(null);
                 setExportMode(true);
@@ -17373,6 +17387,9 @@ export default function DesignGlossy({
             'filter' in s ? layerContentCount(state,refLayers,s.filter)>0 : !historicalActive)}
           details={`${pageReview === 'one' ? selectedSheet.label + ' · ' : ''}${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL[underlay]} · ${pageStyleLabel}`}
           aloneDetails={`01 · Site · ${selectedEngineLabel} · ${quality} · ${SHEET_UNDERLAY_LABEL.plain} · ${pageStyleLabel}`}
+          uncheckedSatellite={uncheckedSatellite}
+          lineUpPicture={onLineUpPicture}
+          usePlainPaper={() => { manualUnderlaysRef.current.add(`${state.siteId}:${selectedNo}`); setUnderlay('plain'); }}
           prepare={prepareAiPages}/>
       )}
       <section className={compact ? undefined : styles.mapStage} aria-label={t('designGlossyMapPreview')}>

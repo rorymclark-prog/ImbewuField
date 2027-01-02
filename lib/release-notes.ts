@@ -41,6 +41,11 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { when: '2 January 2027', sha: 'ce212a554', changes: [
+    'Base step: move the satellite picture so it sits under your drawing.',
+    'AI maps on satellite now ask you to check that the picture lines up first.',
+    'AI maps are told to paint a shade tunnel as a see-through net, never as a building.',
+  ] },
   { when: '2 January 2027', sha: 'd568c5740', changes: [
     'New AI maps come with the counts from your design, so you can check the picture.',
     'The AI is now told which ground is open, and what is already built.',

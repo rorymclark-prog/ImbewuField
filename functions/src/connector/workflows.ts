@@ -38,7 +38,7 @@ const workflows = {
     'Requires a host-provided ChatGPT file. Check the returned checksum against the source before claiming byte-for-byte identity.'),
   'import-photo': task('/connect/imbewu#originals', 'list_attachments prepare_upload upload_original_bytes get_upload_status finish_upload get_attachment delete_attachment',
     'Large files use the issued upload URL. A link alone cannot attach a file. Site originals also accepts device uploads. Deleting a file is permanent.'),
-  'design-background': task('/design', 'get_design list_photo_registrations set_design_background',
+  'design-background': task('/design', 'get_design list_photo_registrations set_design_background set_satellite_alignment',
     'Use a reviewed full-frame registration as the Studio background or switch back to satellite. Keep partial photos in Photo history. Check against real landmarks.'),
   'align-photo': task('/design', 'list_attachments inspect_site_photo compare_site_photos prepare_photo_registration list_photo_registrations align_illustrative_design',
     'Use matched landmarks. Check the overlay in Studio. Only eligible illustrative first sketches can move as a group.'),

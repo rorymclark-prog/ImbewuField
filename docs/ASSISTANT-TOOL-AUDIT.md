@@ -254,6 +254,12 @@ history and measured custom bases in Studio. Mode satellite returns to the
 satellite view. Read the saved revision back. The ground scale and every
 feature stay in place. The photo fit gives no new survey accuracy.
 
+A satellite picture can sit a few metres from the drawing. `get_design`
+returns `satelliteAlignment` for each provider. Values are the saved move in
+metres, and `confirmed` is false when nobody has agreed the fit. Ask the
+grower to compare a roof or gate in Studio, then preview
+`set_satellite_alignment`. It moves only the picture.
+
 For an ambiguous change to a proposed path or area, offer the private
 `export_design_drawing` picker. A grower can mark replacement vertices
 in order and undo points. Use the returned revision and trace only on

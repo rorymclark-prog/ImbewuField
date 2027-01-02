@@ -234,6 +234,8 @@ export interface DesignPaletteProps {
     onCancel: () => void;
   } | null;
   fieldBlocksPanel?: React.ReactNode;
+  /** Simple keeps the field tools behind Show all, unless this drawing already has fields. */
+  fieldBlocksInUse?: boolean;
   onUndo: () => void;
   canUndo: boolean;
   onRedo: () => void;
@@ -560,6 +562,7 @@ export default function DesignPalette({
   areaFillControl,
   bedBlockControl,
   fieldBlocksPanel,
+  fieldBlocksInUse = false,
   onUndo,
   canUndo,
   onRedo,
@@ -980,7 +983,11 @@ export default function DesignPalette({
     groupRank(a) - groupRank(b) ||
     Number(elementSuitsClimate(b.id, siteClimates, siteMinTempC)) - Number(elementSuitsClimate(a.id, siteClimates, siteMinTempC));
   const orderedCatalog = step === 'planting' ? [...catalog].sort(plantingOrder) : catalog;
-  const simpleStarterCatalog = orderedCatalog.filter((def) => SIMPLE_STARTER_ELEMENT_IDS.has(def.id));
+  // Planting opens with "Place your fruit & nut trees first", so its short list has to hold some.
+  // Two of each kind, already sorted by what suits this site's climate.
+  const starterFruit = new Set(step !== 'planting' ? [] : (['indigenous_fruit', 'fruit_nut'] as const)
+    .flatMap((group) => orderedCatalog.filter((def) => plantingGroupFor(def) === group).slice(0, 2).map((def) => def.id)));
+  const simpleStarterCatalog = orderedCatalog.filter((def) => SIMPLE_STARTER_ELEMENT_IDS.has(def.id) || starterFruit.has(def.id));
   // Never leave the palette empty: a layer combination with nothing curated in it falls back to
   // the full list rather than hiding every element with no way to place one.
   const showAllElementsEffective = showAllElements || simpleStarterCatalog.length === 0;
@@ -2586,6 +2593,7 @@ export default function DesignPalette({
           {/* Pop the chips out into the draggable panel. Lives at the HEAD of the strip so it is
               reachable without scrolling — the thing you reach for when the row is too long is the
               one control that must never be at the far end of that row. */}
+          {!simple && (
           <button
             type="button"
             onClick={() => setChipsFloating(true)}
@@ -2604,6 +2612,7 @@ export default function DesignPalette({
             <span aria-hidden>⧉</span>
             <span style={{ whiteSpace: 'nowrap' }}>{t('designPaletteFloat')}</span>
           </button>
+          )}
           {climateFilterActive && (
             <span
               title={`${t('designPaletteClimate')}${siteBiome ? formatDesignTranslation(t('designPaletteClimateFor'), { biome: siteBiome }) : ''}${t('designPaletteClimateHidden')}${frostScreenActive ? ` ${t('designPaletteFrostHidden')}` : ''}`}
@@ -3074,7 +3083,7 @@ export default function DesignPalette({
   function renderBodyRows() {
     return (
       <>
-        {step === 'planting' && fieldBlocksPanel}
+        {step === 'planting' && (!simple || showAllElements || fieldBlocksInUse) && fieldBlocksPanel}
         {renderElementCatalog()}
         {renderAreaChips()}
         {renderSectorWind()}

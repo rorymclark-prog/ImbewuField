@@ -175,6 +175,10 @@ export interface DesignCanvasProps {
    *  lib/design-canvas.ts) so the plan sheets paint the same aligned pixels this canvas does,
    *  whereas a half-transparent photo is a working state no delivered sheet should inherit. */
   baseAlign?: { opacity?: number } | null;
+  /** Frame pixels the satellite picture still has to slide while it is being lined up. */
+  satelliteOffset?: [number, number];
+  /** True while another provider's picture is being compared over the saved one. */
+  onComparing?: (comparing: boolean) => void;
   /** Non-null ARMS block placement: tap a corner, swing to aim, tap again to commit. The page
    *  owns the spec (the farmer's typed bed length/width/path/count) and the commit; the canvas
    *  owns only the gesture and the ghost. Arming also sets tool to a placement mode, which is
@@ -602,6 +606,8 @@ export default function DesignCanvas({
   mapTextScale: mapTextScaleRaw = 1,
   areaFill: areaFillRaw,
   baseAlign = null,
+  satelliteOffset,
+  onComparing,
   bedBlock = null,
   onPlaceBedBlock,
   onToggleSiteReferences,
@@ -644,7 +650,10 @@ export default function DesignCanvas({
   const history = !rivierView && !onPaper && !baseAlign && historySession?.siteId === state.siteId
     ? historySession : undefined;
   // The practice storage frame has a synthetic anchor. Never fall back to those pixels.
-  const comparison = useStudioComparison(history?.reader ? undefined : history, frame);
+  const comparison = useStudioComparison(history?.reader ? undefined : history, frame, state.satelliteShift);
+  const comparing = !!comparison.image;
+  useEffect(() => { onComparing?.(comparing); }, [comparing, onComparing]);
+  const [slideX, slideY] = (!rivierView && !comparing && satelliteOffset) || [0, 0];
   // The Background switch hides imagery on this screen only; the saved base and exports keep theirs.
   const [paperChosen, setPaperChosen] = useState(false);
   const paperView = !!history && paperChosen;
@@ -2479,7 +2488,7 @@ export default function DesignCanvas({
             background: '#ffedb9', borderRadius: 22, color: '#183622', fontWeight: 700, fontSize: 14 }}>
           {view.k > 2 ? 'All fields' : 'Zoom to beds'}
         </button>}
-      {imageryAttribution && <small lang="en" style={{ position: 'absolute', zIndex: 1, left: 8, bottom: 8,
+      {imageryAttribution && <small lang="en" style={{ position: 'absolute', zIndex: 1, left: 8, bottom: 'calc(var(--map-bottom-inset, 0px) + 8px)',
         background: '#142418df', color: 'white', padding: '2px 6px', borderRadius: 4, fontSize: 11, pointerEvents: 'none' }}>
         {imageryAttribution}
       </small>}
@@ -2491,7 +2500,9 @@ export default function DesignCanvas({
         preserveAspectRatio="xMidYMid meet"
         // The letterbox belongs to the canvas as much as the drawn frame does. Keeping it dark
         // on the blank base made the paper-preview read like a black map with a white strip.
-        style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none', background: onPaper ? '#FFFEFA' : rivierView ? '#243b2c' : '#0B120B' }}
+        // On a phone the tools lie over the bottom of this box. Ending the map where they start keeps
+        // the whole site in view. The floor stops it vanishing when the tools are pulled right up.
+        style={{ display: 'block', width: '100%', height: 'max(calc(100% - var(--map-bottom-inset, 0px)), min(100%, 220px))', touchAction: 'none', background: onPaper ? '#FFFEFA' : rivierView ? '#243b2c' : '#0B120B' }}
         onPointerDown={handleBackgroundPointerDown}
         onPointerMove={(e) => {
           handleBackgroundPointerMove(e);
@@ -2551,8 +2562,8 @@ export default function DesignCanvas({
         {satDataUrl ? (
           <image
             href={satDataUrl}
-            x={rivierView?.wide ? -imgW / 2 : 0}
-            y={rivierView?.wide ? -imgH / 2 : 0}
+            x={rivierView?.wide ? -imgW / 2 : slideX}
+            y={rivierView?.wide ? -imgH / 2 : slideY}
             width={rivierView?.wide ? 2 * imgW : imgW}
             height={rivierView?.wide ? 2 * imgH : imgH}
             opacity={baseOpacity}

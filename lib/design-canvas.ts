@@ -16,6 +16,7 @@ import { clampBaseNudge, clampBaseRotation, clampBaseScale, resolveBaseAlign } f
 import { paintPlainPaperGround } from '@/lib/sheet-underlay';
 import { drainCanvasToDataUrl, releaseImageSource } from '@/lib/release-canvas';
 import { deviceBakeScale, deviceImageryRatio } from '@/lib/device-grade';
+import type { SatelliteShifts } from './satellite-shift';
 import { isSampleMode } from './sample-mode';
 import { canonicalCoordinateSiteId } from './site-id';
 import { rawJsonIsLossless } from './lossless-json';
@@ -477,6 +478,10 @@ export interface DesignCanvasState {
   // designs have no value and guessing one would turn a Water-sheet recommendation into fiction.
   // TankCalculator owns the input; the saved canvas carries it into exact sheet generation.
   dailyWaterUseL?: number;
+  // How far each provider's satellite picture is moved to sit under this drawing, and when someone
+  // last looked. Moves the picture only, never a point or a metre. Read it through savedShift
+  // (lib/satellite-shift.ts): a missing or damaged entry means unchecked and unmoved.
+  satelliteShift?: SatelliteShifts;
 }
 
 /**

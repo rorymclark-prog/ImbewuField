@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import ts from 'typescript';
 import { drawGuideMarks, fitPlanGuide, planGuide } from '../lib/ai-render/illustration-guide.ts';
-import { ALREADY_THERE, OPEN_GROUND, planFacts, wholePageSettings } from '../lib/ai-render/whole-page.ts';
+import { ALREADY_THERE, OPEN_GROUND, SHADE_NET, planFacts, wholePageSettings } from '../lib/ai-render/whole-page.ts';
 import { pageExtent } from '../lib/ai-page.ts';
 import { zoneBadgePositions } from '../lib/canvas-labels.ts';
 import { pointInRing } from '../lib/design-canvas.ts';
@@ -387,6 +387,21 @@ test('on every sheet and background only what is listed is drawn, never what a p
       assert.match(prompt, /On plain paper add nothing unlisted/, key);
       assert.doesNotMatch(prompt, /structures in place|already in the photo/, key);
     }
+  }
+});
+
+// Rory, 2 January 2027: "the ai images are making the shade tunnel a building".
+test('a recorded shade tunnel is called a net wherever it is drawn, never a building', () => {
+  for (const key of RENDER_SHEET_KEYS) {
+    const change = (scene: ReturnType<typeof illustratedGarden>) =>
+      scene.state.items.push({ id: 'net', defId: 'shade_house', x: 0.5, y: 0.5, wM: 15, hM: 13, status: 'existing' });
+    const { features } = guide(key, change);
+    const drawn = features.some((line) => line.includes('Shade Tunnel'));
+    const named = features.some((line) => line.startsWith('Context: ' + SHADE_NET + 'Shade Tunnel | '));
+    assert.equal(named, drawn, key);
+    if (key === 'all' || key === 'base' || key === 'structures' || key === 'implementation') assert.ok(named, key);
+    const { prompt } = wholePageSettings('Garden', 'Watercolour', 'satellite', features, 'overhead', key);
+    assert.match(prompt, /thin see-through netting on slim poles/, key);
   }
 });
 

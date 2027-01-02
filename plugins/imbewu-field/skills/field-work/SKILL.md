@@ -503,6 +503,15 @@ history and measured custom bases in Studio. Mode satellite returns to the
 satellite view. Read the saved revision back. The ground scale and every
 feature stay in place. The photo fit gives no new survey accuracy.
 
+If outlines sit beside the roofs on a satellite picture, read
+`satelliteAlignment` in `get_design`. Providers can differ by metres, so never
+move the drawing to match one. Preview `set_satellite_alignment` for the
+provider shown in Studio, give the grower the reviewUrl and ask whether the
+outlines now follow the roof. Save only after they confirm. Values are the
+total move in metres, and 0 and 0 records that the picture already fits.
+It moves the picture only and proves no ground position. Check this before
+requesting an AI map on a satellite background.
+
 For an ambiguous change to a proposed path or area, offer the private
 `export_design_drawing` picker. A grower can mark replacement vertices
 in order and undo points. Use the returned revision and trace only on

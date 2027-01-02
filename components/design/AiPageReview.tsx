@@ -15,6 +15,10 @@ interface Props {
   choices: { no: string; label: string }[];
   details: string;
   aloneDetails: string;
+  /** Provider of a satellite picture nobody has compared with this drawing yet. */
+  uncheckedSatellite?: string;
+  usePlainPaper(): void;
+  lineUpPicture?(): void;
   close(): void;
   prepare(drawing: DesignCanvasState, sheets: string[], savedAlone?: boolean): Promise<{
     pages: { image: string; exact: string; label: string }[];
@@ -25,7 +29,7 @@ interface Props {
 const action = { padding: '10px 14px', borderRadius: 12, border: '1px solid #708575', fontWeight: 700 };
 const name = (id: string) => ELEMENTS_BY_ID[id]?.name ?? id;
 
-export default function AiPageReview({uid, state, choices, details, aloneDetails, close, prepare}: Props) {
+export default function AiPageReview({uid, state, choices, details, aloneDetails, uncheckedSatellite, usePlainPaper, lineUpPicture, close, prepare}: Props) {
   // The root zoom scales viewport units too. Keep both ends of a tall dialog reachable.
   const { textScale } = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,6 +43,8 @@ export default function AiPageReview({uid, state, choices, details, aloneDetails
   const [error, setError] = useState('');
   const submitting = useRef(false);
   const [zoom, setZoom] = useState(false);
+  const [linedUp, setLinedUp] = useState(false);
+  const needsLook = !!uncheckedSatellite && !alone && !linedUp;
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -121,10 +127,23 @@ export default function AiPageReview({uid, state, choices, details, aloneDetails
             </div>
           </figure>)}
       </section>)}
+      {uncheckedSatellite && !alone && <fieldset disabled={!!busy} style={{margin:'14px 0',padding:12,borderRadius:12,border:'2px solid #b4661a'}}>
+        <legend style={{fontWeight:700}}>Does the satellite picture line up?</legend>
+        <p style={{marginTop:0}}>The {uncheckedSatellite} picture can sit a few metres off. Press Enlarge and look at the house in the exact map. Its outline should follow the roof in the picture. If it does not, the AI may draw things in the wrong place.</p>
+        <label style={{display:'block',padding:'8px 0',fontWeight:700}}>
+          <input type="checkbox" checked={linedUp} onChange={()=>setLinedUp(!linedUp)}/> The outlines sit on the picture
+        </label>
+        <p>If they do not, move the picture first, or leave it out.</p>
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+          {lineUpPicture && <button type="button" style={action} onClick={lineUpPicture}>Move the picture</button>}
+          <button type="button" style={action} onClick={usePlainPaper}>Use plain paper instead</button>
+        </div>
+      </fieldset>}
       <p>Check the crop, placements and landmarks. The selected provider will receive each guide with a list of its features, and paint the complete page. AI can change text, counts and positions.</p>
+      {needsLook && <p style={{fontWeight:700}}>Tick “The outlines sit on the picture” above before you generate.</p>}
       <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
         <button type="button" style={action} disabled={!!busy || submitting.current} onClick={()=>{setPreview(undefined);setError('');}}>Edit selection</button>
-        <button type="button" style={{...action,background:'#17452f',color:'white'}} disabled={!!busy || submitting.current} onClick={()=>void run('Submitting…',async()=>{
+        <button type="button" style={{...action,background:'#17452f',color:'white'}} disabled={!!busy || submitting.current || needsLook} onClick={()=>void run('Submitting…',async()=>{
           submitting.current = true;
           await preview.submit();
           close();
