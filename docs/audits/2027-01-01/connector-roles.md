@@ -17,7 +17,7 @@ connection saw the same full list, whatever the account could use.
 
 | ID | User-visible problem or coverage gap | Status | Evidence and next action |
 | --- | --- | --- | --- |
-| CR-001 | Every connection was offered all 98 tools. | Implemented | `role-tools.ts`. Farmer and student 86, extension officer 94, organisation 92, funder 11, of 101. Checked again on each call. |
+| CR-001 | Every connection was offered all 98 tools. | Implemented | `role-tools.ts`. Farmer and student 86, extension officer 94, organisation 92, funder 11, of 101. One more garden tool from #1533 makes that 87, 95, 93, 11 of 102. Checked again on each call. |
 | CR-002 | The approval screen asked people to work through a long permission list. | Implemented | One set per role with every permission written out, and a one-by-one choice. Personal records, costs and harvests stay out unless added. |
 | CR-003 | Funders could not see who is in their portfolio. `get_funder_report` gave IDs only. | Implemented | `list_funded_organisations`. The report now uses the same lookup and gives names. |
 | CR-004 | Funders had no cohort figures, trends or spreadsheet. | Implemented | `get_portfolio_overview` and `export_portfolio`. Consent is read per subject. Groups under five are withheld, never shown as zero. |

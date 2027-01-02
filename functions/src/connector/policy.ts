@@ -13,7 +13,7 @@ export const SCOPES = {
   'field:learning': 'Read your own learning progress and assignments',
   'field:network': 'Read consent and record coverage for my NGO portfolio in grouped counts, without grower details',
   'field:org': 'Read permitted organisation production observations and summaries',
-  'field:programme': 'Read authorised programme training totals and milestone progress, without registers, photos or evidence notes',
+  'field:programme': 'Read authorised programme training totals, indicator methods and dated progress, without registers, photos or evidence notes',
   'field:portfolio': 'Read combined harvest, sales, spending and course figures for the organisations I fund, only from growers who agreed to share them, without names or locations',
   'field:evidence': 'Read training summaries and photos that the organisations I fund have published and approved for sharing',
   'field:cohort': 'Read totals for the learners assigned to me as a mentor, without a list of names, answers or contact details',

@@ -3,7 +3,7 @@
 ## 1 January 2027 — assistant tools by role, and four funder tools (not deployed)
 
 Each assistant connection is offered only the tools for its account's role: farmer and
-student 86, extension officer 94, organisation 92, funder 11, instead of all 101. The role
+student 87, extension officer 95, organisation 93, funder 11, instead of all 102. The role
 is checked again on every call. The approval screen offers one set of permissions for the
 role, with every permission written out and a way to choose them one by one. Funders gain
 `list_funded_organisations`, `get_portfolio_overview`, `export_portfolio` and
