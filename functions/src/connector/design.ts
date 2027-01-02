@@ -18,6 +18,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { isWithinSouthAfrica } from '../../../lib/biome';
 import { rawJsonIsLossless } from '../../../lib/lossless-json';
+import { MAX_SATELLITE_SHIFT_M, clampShift, savedShift, type SatelliteShifts } from '../../../lib/satellite-shift';
 import {
   makeMercatorUnprojector,
   projectorForFrame,
@@ -169,6 +170,7 @@ type Canvas = {
   mapSketchNotes?: unknown;
   scaleFactor?: number;
   blankMPerPx?: number;
+  satelliteShift?: SatelliteShifts;
 };
 type Row = Record<string, any>;
 type InputPoint = z.infer<typeof point>;
@@ -785,6 +787,14 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
         const selected = await selectRegisteredBase(store,tx,uid,state,a.background);
         changed.push({...selected,geometryChanged:false,metresPerPixel:frame.mPerPx});
       }
+      if (a.satellite) {
+        const { provider, eastM, northM } = a.satellite;
+        const before = savedShift(state.satelliteShift, provider);
+        state.satelliteShift = { ...state.satelliteShift,
+          [provider]: { ...clampShift({ eastM, northM }), checkedAt: new Date().toISOString() } };
+        changed.push({ id: 'satellite:' + provider, provider, before, after: { eastM, northM },
+          reason: a.source, geometryChanged: false });
+      }
       if (a.anchors && (!old || !satellite(state) || state.rev !== 1))
         fail('Only the first unscaled satellite sketch can be aligned.', 409);
       const alignment = a.anchors ? await alignSketch(store, tx, uid, state, a, changed) : undefined;
@@ -884,6 +894,15 @@ export function registerDesign(tool: Tool, store: ConnectorStorage, origin: stri
       z.object({mode:z.literal('satellite')}).strict(),
       z.object({mode:z.literal('registered_photo'),registrationId:revision,sourceSha256:revision}).strict(),
     ]) }
+  );
+  change(
+    'set_satellite_alignment',
+    'Move one provider\'s satellite picture so it sits under the Studio drawing, or record that it already lines up with 0 and 0. Each provider has its own error. Values are the total move from the original picture in metres, not a step. Never moves the drawing or changes a measurement. Get the grower to compare a roof or gate in Studio. Do not guess from coordinates.',
+    { ...invariant, satellite: z.object({
+      provider: z.enum(['esri', 'mapbox']).describe('The provider named in Studio. Usually esri.'),
+      eastM: z.number().min(-MAX_SATELLITE_SHIFT_M).max(MAX_SATELLITE_SHIFT_M).describe('Metres to move the picture east. Negative is west.'),
+      northM: z.number().min(-MAX_SATELLITE_SHIFT_M).max(MAX_SATELLITE_SHIFT_M).describe('Metres to move the picture north. Negative is south.'),
+    }).strict() }
   );
   change(
     'reshape_proposed_features',

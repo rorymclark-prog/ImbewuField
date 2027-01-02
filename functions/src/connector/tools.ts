@@ -26,6 +26,7 @@ import { registerPortfolio } from './portfolio';
 import { registerSharedTraining } from './shared-training';
 import { canvasPositions, designPositions, parseVersionCanvas, positionFor, registerDesign } from './design';
 import { reviewDesignLayout } from '../../../lib/design-layout-review';
+import { savedShift } from '../../../lib/satellite-shift';
 import { analysisLink, readMapSketchNotes } from './map-sketch-notes';
 import { designVersion, nextCopyEdit, withDesignVersions } from './design-versions';
 import { checkRenameable } from './feature-names';
@@ -157,7 +158,7 @@ export function connectorTools(store: ConnectorStorage, media: ConnectorMedia, c
     if (!s) fail('This site has no saved canvas design.', 404);
     const revision = hash(JSON.stringify(s));
     if (section === 'review') return { section, revision, fieldGuide: farmDesignGuide, ...reviewDesignLayout(parseVersionCanvas(JSON.stringify(s), siteId)) };
-    if (section === 'summary') return { revision, fieldGuide: drawingGuide(), rev: s.rev ?? 0, updatedAt: s.updatedAt, frame: s.frame, baseMode: s.baseMode ?? (s.useCustomBase ? 'photo' : 'satellite'), customBase: s.customBase ? { ...s.customBase, url: undefined } : null, items: s.items?.length ?? 0, zones: s.zones?.length ?? 0, lines: s.lines?.length ?? 0, localWind: s.localWind ?? null, dailyWaterUseL: s.dailyWaterUseL ?? null,
+    if (section === 'summary') return { revision, fieldGuide: drawingGuide(), rev: s.rev ?? 0, updatedAt: s.updatedAt, frame: s.frame, baseMode: s.baseMode ?? (s.useCustomBase ? 'photo' : 'satellite'), customBase: s.customBase ? { ...s.customBase, url: undefined } : null, items: s.items?.length ?? 0, zones: s.zones?.length ?? 0, lines: s.lines?.length ?? 0, localWind: s.localWind ?? null, dailyWaterUseL: s.dailyWaterUseL ?? null, satelliteAlignment: { esri: savedShift(s.satelliteShift, 'esri') ?? 'unchecked', mapbox: savedShift(s.satelliteShift, 'mapbox') ?? 'unchecked' },
       mapSketchNotesCount: s.siteId === siteId ? readMapSketchNotes(s.mapSketchNotes).length : 0 };
     const values = s[section] ?? [];
     return { revision, section, features: values.slice(offset, offset + limit), nextOffset: offset + limit < values.length ? offset + limit : null };

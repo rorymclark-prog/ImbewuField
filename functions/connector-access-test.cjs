@@ -691,6 +691,19 @@ module.exports = async function accessTests({
     assert.equal((await tool(c,'get_design',{siteId})).baseMode,'satellite');
     assert.deepEqual(await geometryCopy(),geometryBefore);
     ok(true,'registered aerial and satellite use the same metre scale and leave every stored feature unchanged');
+
+    const lining = {siteId,expectedRevision:(await tool(c,'get_design',{siteId})).revision,source:'The grower compared the crèche roof',
+      retryKey:'line-up-esri',satellite:{provider:'esri',eastM:3.5,northM:-1.5}};
+    assert.deepEqual((await tool(c,'get_design',{siteId})).satelliteAlignment,{esri:'unchecked',mapbox:'unchecked'});
+    await tool(viewer,'set_satellite_alignment',lining,true);
+    await tool(c,'set_satellite_alignment',{...lining,satellite:{...lining.satellite,eastM:31}},true);
+    const liningCheck = await tool(c,'set_satellite_alignment',lining);
+    assert.equal((await tool(c,'get_design',{siteId})).satelliteAlignment.esri,'unchecked');
+    await tool(c,'set_satellite_alignment',{...lining,apply:true,previewId:liningCheck.previewId});
+    const lined = (await tool(c,'get_design',{siteId})).satelliteAlignment;
+    assert.deepEqual([lined.esri.eastM,lined.esri.northM,lined.mapbox],[3.5,-1.5,'unchecked']);
+    assert.deepEqual(await geometryCopy(),geometryBefore);
+    ok(true,'a satellite picture is moved for one provider after a preview and no stored feature moves');
     await require('./connector-survey-renewal-test.cjs')({
       user, otherUser: users['connector-ngo'], source: readonly, otherClientId: full.clientId,
       viewer, viewerId, siteId, otherSiteId: fixture.siteA, request, connect, tool, ok,

@@ -55,6 +55,7 @@ import { withLocalRainfallSeason } from '@/lib/rainfall-season';
 import {
   computeCanvasFrame,
   savedFrameSource,
+  buildSatelliteUrl,
   contentCountOf,
   fetchImageAsDataUrl,
   loadCanvasState,
@@ -145,7 +146,8 @@ import { loadSiteElements, type SiteElementType } from '@/lib/site-elements';
 import type { LineShape } from '@/lib/design-canvas';
 import { suggestZones } from '@/lib/design-suggest';
 import { resolveBaseLayers, type MapRefLayers } from '@/lib/base-layers';
-import { ESRI_PROVIDER, fetchStudioBasemap, satelliteProvider } from '@/lib/basemap-imagery';
+import { ESRI_PROVIDER, fetchStudioBasemap, providerOfCredit, satelliteProvider } from '@/lib/basemap-imagery';
+import { NO_SHIFT, SATELLITE_NAME, SATELLITE_SHIFT_STEP_M, clampShift, describeShift, savedShift, shiftPixels, shiftedFrame, type SatelliteShifts } from '@/lib/satellite-shift';
 import DesignCanvas, { type TracedLayer } from '@/components/design/DesignCanvas';
 import { datedBaseMap } from '@/lib/design-versions';
 import { historicalBaseView } from '@/lib/design-canvas';
@@ -759,6 +761,11 @@ function DesignStudioInner() {
   // resolves — the bake is the peak allocation and it only starts after both downloads land.
   const [baseHeavyDone, setBaseHeavyDone] = useState(false);
   const [satelliteFailed, setSatelliteFailed] = useState(false);
+  // Where the satellite pixels now on screen were fetched, and where a held arrow wants them.
+  const [paintedShift, setPaintedShift] = useState<{ eastM: number; northM: number }>(NO_SHIFT);
+  const [holdShift, setHoldShift] = useState<{ eastM: number; northM: number } | null>(null);
+  const holdShiftRef = useRef<{ eastM: number; northM: number } | null>(null);
+  const [comparingSatellite, setComparingSatellite] = useState(false);
   const [imageRetry, setImageRetry] = useState(0);
   useEffect(() => {
     // THE PAGE SURVIVED. The streak is retired — which is also what lets safe mode switch itself
@@ -1493,12 +1500,21 @@ function DesignStudioInner() {
 
   // Auth and cloud reconciliation can restart the view while the same frame's
   // pixels are still downloading. Give all those readers the same request.
-  const pendingSatellite = useRef(new Map<string, ReturnType<typeof fetchStudioBasemap>>());
-  const readSatellite = useCallback((target: DesignCanvasState['frame'], mapboxUrl: string) => {
-    const key = JSON.stringify([target.centerLng, target.centerLat, target.zoom, target.imgW, target.imgH, mapboxUrl]);
+  // Every satellite picture arrives already moved by the shift saved for the provider that painted
+  // it, so the canvas, the sheets and the AI guides all read the same lined-up pixels.
+  type SatellitePicture = Awaited<ReturnType<typeof fetchStudioBasemap>> & { painted: { eastM: number; northM: number } };
+  const pendingSatellite = useRef(new Map<string, Promise<SatellitePicture>>());
+  const readSatellite = useCallback((target: DesignCanvasState['frame'], mapboxUrl: string, shifts: SatelliteShifts | undefined) => {
+    const esri = savedShift(shifts, 'esri'), mapbox = savedShift(shifts, 'mapbox');
+    const view = shiftedFrame(target, esri), other = shiftedFrame(target, mapbox);
+    const otherUrl = mapboxUrl && other !== target
+      ? buildSatelliteUrl(other.centerLng, other.centerLat, other.zoom, other.imgW, other.imgH, process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '')
+      : mapboxUrl;
+    const key = JSON.stringify([view.centerLng, view.centerLat, view.zoom, view.imgW, view.imgH, otherUrl]);
     const pending = pendingSatellite.current.get(key);
     if (pending) return pending;
-    const load = fetchStudioBasemap(target, mapboxUrl, fetchImageAsDataUrl);
+    const load = fetchStudioBasemap(view, otherUrl, fetchImageAsDataUrl).then((picture) => ({ ...picture,
+      painted: savedShift(shifts, providerOfCredit(picture.attribution)) ?? NO_SHIFT }));
     pendingSatellite.current.set(key, load);
     const settle = () => { if (pendingSatellite.current.get(key) === load) pendingSatellite.current.delete(key); };
     void load.then(settle, settle);
@@ -1724,10 +1740,10 @@ function DesignStudioInner() {
       const loadUnderlay = (targetFrame: typeof frameNoImg) => {
         if (!customBase) return;
         const request = baseRequestRef.current;
-        const key = `${targetFrame.centerLng},${targetFrame.centerLat},${targetFrame.zoom}`;
+        const key = `${targetFrame.centerLng},${targetFrame.centerLat},${targetFrame.zoom},${JSON.stringify(savedForBase?.satelliteShift)}`;
         if (loadedUnderlayKeyRef.current === key) return;
         noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite backdrop');
-        readSatellite(targetFrame, url)
+        readSatellite(targetFrame, url, savedForBase?.satelliteShift)
           .then(({ dataUrl, attribution }) => {
             if (request !== baseRequestRef.current) return;
             loadedUnderlayKeyRef.current = key;
@@ -1813,9 +1829,11 @@ function DesignStudioInner() {
         } else {
           setFrame(withScale({ ...frameNoImg, satDataUrl: null }));
           noteCrashPhase(window.localStorage, safeMode.key, 'downloading the satellite image');
-          readSatellite(frameNoImg, url)
-            .then(({ dataUrl, attribution }) => {
-              if (baseRequestRef.current === generation) setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl, satAttribution: attribution }));
+          readSatellite(frameNoImg, url, savedForBase?.satelliteShift)
+            .then(({ dataUrl, attribution, painted }) => {
+              if (baseRequestRef.current !== generation) return;
+              setPaintedShift(painted);
+              setFrame(withScale({ ...frameNoImg, satDataUrl: dataUrl, satAttribution: attribution }));
             })
             .catch(() => { if (baseRequestRef.current === generation) setSatelliteFailed(true); })
             .finally(() => { if (baseRequestRef.current === generation) setBaseHeavyDone(true); });
@@ -2261,6 +2279,56 @@ function DesignStudioInner() {
     stepAlign((a) => ({ ...a, rotationDeg: (a.rotationDeg ?? 0) + ddeg }));
   }, [stepAlign]);
 
+  // LINING UP THE SATELLITE. The same gesture as the photo arrows, but it moves only the picture:
+  // no point, metre or area changes. While a button is held, and until the refetch lands, the
+  // canvas slides the picture it already has (satelliteOffset).
+  const satelliteSource = designBaseMode(canvasState) === 'satellite' ? providerOfCredit(frame?.satAttribution) : null;
+  const checkedShift = savedShift(canvasState?.satelliteShift, satelliteSource);
+  const wantedShift = holdShift ?? checkedShift ?? NO_SHIFT;
+  const satelliteOffset = frame && satelliteSource ? shiftPixels(frame, paintedShift, wantedShift) : undefined;
+  const saveShift = useCallback((move: { eastM: number; northM: number }) => {
+    if (!satelliteSource) return;
+    handleChange((prev) => ({ ...prev, satelliteShift: { ...prev.satelliteShift,
+      [satelliteSource]: { ...clampShift(move), checkedAt: new Date().toISOString() } } }));
+  }, [handleChange, satelliteSource]);
+  const nudgeSatellite = useCallback((eastM: number, northM: number) => {
+    const from = holdShiftRef.current ?? checkedShift ?? NO_SHIFT;
+    const next = clampShift({ eastM: from.eastM + eastM, northM: from.northM + northM });
+    holdShiftRef.current = next;
+    setHoldShift(next);
+  }, [checkedShift]);
+  const commitShift = useCallback(() => {
+    const final = holdShiftRef.current;
+    if (!final) return;
+    holdShiftRef.current = null;
+    setHoldShift(null);
+    saveShift(final);
+  }, [saveShift]);
+  // Sheets and AI guides read the pixels themselves, so a moved picture is fetched again in its
+  // new place. This one rule also covers undo, redo and a change from an assistant or another device.
+  const savedEast = checkedShift?.eastM ?? 0, savedNorth = checkedShift?.northM ?? 0;
+  const hasSatellitePicture = !!frame?.satDataUrl;
+  useEffect(() => {
+    if (!frame || !canvasState || !satelliteSource || !hasSatellitePicture || holdShift) return;
+    if (savedEast === paintedShift.eastM && savedNorth === paintedShift.northM) return;
+    const token = baseRequestRef.current + 1;
+    baseRequestRef.current = token;
+    readSatellite(frame, savedFrameSource(frame).url, canvasState.satelliteShift)
+      .then(({ dataUrl, attribution, painted }) => {
+        if (baseRequestRef.current !== token) return;
+        setPaintedShift(painted);
+        setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: attribution } : prev));
+      })
+      // Keeping the old pixels would put a picture known to be out of place on every sheet.
+      .catch(() => {
+        if (baseRequestRef.current !== token) return;
+        setFrame((prev) => (prev ? { ...prev, satDataUrl: null } : prev));
+        setSatelliteFailed(true);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [satelliteSource, hasSatellitePicture, holdShift, savedEast, savedNorth, paintedShift, readSatellite,
+    frame?.centerLng, frame?.centerLat, frame?.zoom]);
+
   // PRESS AND HOLD. One tap is one step (the tick fires immediately); keeping the button down
   // starts repeating after a short delay and accelerates, so crossing the whole useful range is
   // a press rather than fifty clicks.
@@ -2271,7 +2339,8 @@ function DesignStudioInner() {
       holdTimerRef.current = null;
     }
     commitAlign();
-  }, [commitAlign]);
+    commitShift();
+  }, [commitAlign, commitShift]);
 
   const startHold = useCallback((tick: () => void) => {
     if (holdTimerRef.current !== null) clearTimeout(holdTimerRef.current);
@@ -2353,13 +2422,14 @@ function DesignStudioInner() {
     setFrame((prev) => (prev ? { ...prev, mPerPx: revertMPerPx, satDataUrl: null, underlayDataUrl: null,
       satAttribution: undefined, underlayAttribution: undefined } : prev));
     setSatelliteFailed(false);
-    readSatellite(freshFrame, satUrl)
-      .then(({ dataUrl, attribution }) => {
+    readSatellite(freshFrame, satUrl, canvasState?.satelliteShift)
+      .then(({ dataUrl, attribution, painted }) => {
         if (baseRequestRef.current !== token) return;
+        setPaintedShift(painted);
         setFrame((prev) => (prev ? { ...prev, satDataUrl: dataUrl, satAttribution: attribution, mPerPx: revertMPerPx } : prev));
       })
       .catch(() => { if (baseRequestRef.current === token) setSatelliteFailed(true); });
-  }, [handleChange, layers, lat, lon, canvasState?.scaleFactor, readSatellite]);
+  }, [handleChange, layers, lat, lon, canvasState?.scaleFactor, canvasState?.satelliteShift, readSatellite]);
 
   // Blank is not an empty canvas. It is the same design on the paper ground used by the printed
   // sheets, with no photograph beneath it. Save the live scale before removing the pixels: on a
@@ -4088,6 +4158,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
               mapTextScale={mapTextScale}
               areaFill={areaFill}
               baseAlign={designBaseMode(canvasState) === 'photo' ? (canvasState?.customBase ?? null) : null}
+              satelliteOffset={satelliteOffset}
+              onComparing={setComparingSatellite}
               bedBlock={bedBlockArmed ? { spec: bedBlockSpec, defId: BED_BLOCK_DEF_ID } : null}
               onPlaceBedBlock={onPlaceBedBlock}
               onToggleSiteReferences={() => setActiveLayers((a) => ({ ...a, references: !a.references }))}
@@ -4391,6 +4463,52 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
                     </button>
                   )}
                 </>
+              )}
+              {satelliteSource && (
+                <span role="group" aria-label="Line up the satellite picture" lang="en"
+                  style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                  {comparingSatellite ? (
+                    <span>To line up the picture, switch back to {SATELLITE_NAME[satelliteSource]} under Photos.</span>
+                  ) : (
+                    <>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                        {([
+                          ['◀', -SATELLITE_SHIFT_STEP_M, 0, 'Move satellite picture west'],
+                          ['▲', 0, SATELLITE_SHIFT_STEP_M, 'Move satellite picture north'],
+                          ['▼', 0, -SATELLITE_SHIFT_STEP_M, 'Move satellite picture south'],
+                          ['▶', SATELLITE_SHIFT_STEP_M, 0, 'Move satellite picture east'],
+                        ] as const).map(([glyph, east, north, label]) => (
+                          <button key={glyph} type="button" title={`${label}. Hold to keep going`} aria-label={label}
+                            {...holdProps(() => nudgeSatellite(east, north))}
+                            // A keyboard press has no pointer events, so it arrives here alone.
+                            onClick={(e) => { if (e.detail === 0) { nudgeSatellite(east, north); commitShift(); } }}
+                            style={STEP_BTN}
+                          >
+                            {glyph}
+                          </button>
+                        ))}
+                      </span>
+                      {!checkedShift && !holdShift && (
+                        <button type="button" onClick={() => saveShift(NO_SHIFT)}
+                          style={{ minHeight: 30, padding: '4px 11px', border: `1px solid ${OCHRE}`, borderRadius: 9,
+                            background: PAPER, color: OCHRE, cursor: 'pointer', fontSize: 12.5, fontWeight: 700 }}>
+                          It lines up
+                        </button>
+                      )}
+                      <span role="status">
+                        {checkedShift || holdShift
+                          ? `${SATELLITE_NAME[satelliteSource]} picture lined up (${describeShift(wantedShift)})`
+                          : 'Does your drawing sit on the same roof in the picture? If not, move the picture with the arrows. Your drawing stays as it is.'}
+                      </span>
+                      {!!checkedShift && (checkedShift.eastM !== 0 || checkedShift.northM !== 0) && (
+                        <button type="button" onClick={() => saveShift(NO_SHIFT)}
+                          style={{ border: 'none', background: 'transparent', color: DARK, opacity: 0.65, fontWeight: 600, cursor: 'pointer', fontSize: 12, padding: '4px 4px' }}>
+                          Put picture back
+                        </button>
+                      )}
+                    </>
+                  )}
+                </span>
               )}
               <span style={{ flex: 1, minWidth: 0 }} />
               {/* Adjusting used to mean living with whatever the first pass produced. This reopens

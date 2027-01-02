@@ -1,11 +1,13 @@
 import { designBaseMode, migrateStateToFrame, type Reframable } from './design-reframe';
 import { projectorForFrame } from './studio-projection';
+import type { SatelliteShifts } from './satellite-shift';
 
 // A history entry is a source, never the next sync clock. Route the result
 // through the editor's ordinary allocation, undo and persistence checks.
 /** Callers check the drawing first. The connector does so with frameFor. */
 export type Restorable = Reframable & {
   siteId: string; scaleFactor?: number; blankMPerPx?: number; rev?: number; step: string; updatedAt: string;
+  satelliteShift?: SatelliteShifts;
 };
 export function versionForEditing<T extends Restorable>(current: T, snapshot: T): T {
   const mode = designBaseMode(current);
@@ -34,5 +36,7 @@ export function versionForEditing<T extends Restorable>(current: T, snapshot: T)
     if (fitted === snapshot) throw Error('The saved scale has changed. Check the original map.');
   }
   // Say "no photo" outright, as removing one does, so a merge cannot carry the old one over.
-  return { ...fitted, customBase: fitted.customBase ?? null, rev: current.rev, step: current.step, updatedAt: current.updatedAt };
+  // Lining up the satellite describes the picture, not this copy. An older copy must not undo it.
+  const satelliteShift = { ...fitted.satelliteShift, ...current.satelliteShift };
+  return { ...fitted, ...(Object.keys(satelliteShift).length ? { satelliteShift } : {}), customBase: fitted.customBase ?? null, rev: current.rev, step: current.step, updatedAt: current.updatedAt };
 }

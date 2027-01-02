@@ -394,3 +394,8 @@ export async function fetchEsriBasemapDataUrl(
   if (!tiles.some(Boolean)) throw new Error('No satellite tiles loaded.');
   return canvas.toDataURL('image/jpeg', 0.9);
 }
+
+/** Which provider painted these pixels. The credit travels with them, so it is the only honest answer. */
+export function providerOfCredit(credit: string | null | undefined): BasemapProvider | null {
+  return credit === ESRI_ATTRIBUTION ? ESRI_PROVIDER : credit === MAPBOX_ATTRIBUTION ? MAPBOX_PROVIDER : null;
+}

@@ -83,7 +83,7 @@ export function savedDesignChanges(before: Drawing, now: Drawing): DesignChange[
   }
   for (const [key,name] of [['localWind','Local wind observation'],['dailyWaterUseL','Daily water use'],
     ['customBase','Site photo or alignment'],['useCustomBase','Active site photo'],['scaleFactor','Ground scale'],
-    ['blankMPerPx','Paper scale'],['baseMode','Design base']] as const) {
+    ['blankMPerPx','Paper scale'],['baseMode','Design base'],['satelliteShift','Satellite picture position']] as const) {
     const value = (s:DesignCanvasState) => key === 'scaleFactor' ? s[key] ?? 1 : key === 'useCustomBase' ? !!s[key] : s[key] ?? null;
     if (!same(value(before.state),value(now.state))) add('Updated',name);
   }
