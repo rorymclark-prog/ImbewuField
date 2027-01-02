@@ -21,11 +21,11 @@ export type SavedVersionReader = {
   open(entry: VersionEntry): Promise<DesignCanvasState>;
   photos: NonNullable<PhotoSession['reader']>;
 };
-type Props = { navigation?: React.ReactNode; baseYear?:string; reader?: SavedVersionReader; initial: Selection; user: PhotoSession['user']; flight: string; currentFrame: CanvasFrame | null; initialAnalysis?: AnalysisView; site?: SectorSite | null; lat?: number; lon?: number; selected(value: Selection): void; close(): void };
+type Props = { navigation?: React.ReactNode; baseYear?:string; reader?: SavedVersionReader; initial: Selection; user: PhotoSession['user']; flight: string; currentFrame: CanvasFrame | null; initialAnalysis?: AnalysisView; site?: SectorSite | null; lat?: number; lon?: number; selected(value: Selection): void; close(): void; edit?(versionId: string): void };
 const initialLayers = Object.fromEntries(DESIGN_LAYER_KEYS.map(key => [key, key !== 'contours' && key !== 'sector'])) as DesignLayerState;
 
 /** A version is displayed in its own coordinate frame and has no path to a writer. */
-export default function SavedVersionCanvas({ navigation, baseYear, reader, initial, user, flight, currentFrame, initialAnalysis, site, lat, lon, selected: tellParent, close }: Props) {
+export default function SavedVersionCanvas({ navigation, baseYear, reader, initial, user, flight, currentFrame, initialAnalysis, site, lat, lon, selected: tellParent, close, edit }: Props) {
   const [selected, setSelected] = useState(initial);
   const [entries, setEntries] = useState<VersionEntry[]>([initial.entry]);
   const [layers, setLayers] = useState(initialLayers);
@@ -84,7 +84,8 @@ export default function SavedVersionCanvas({ navigation, baseYear, reader, initi
     style={{position:'fixed', inset:0, margin:0, border:0, width:'100%', height:'100%', maxWidth:'none', maxHeight:'none', boxSizing:'border-box', padding:0, background:'#fffdf5', display:'flex', flexDirection:'column'}}>
     <header style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, padding:8, color:'#173927', borderBottom:'1px solid #d5dacd', flexShrink:0}}>
       {navigation ?? <>
-      <strong>Read-only saved design</strong>
+      <strong>Saved design</strong>
+      {edit && <button type="button" disabled={busy} onClick={() => edit(entry.id)} style={{minHeight:44,padding:'4px 12px',border:'1px solid #174b39',borderRadius:8,background:'#174b39',color:'white',fontWeight:700}}>Edit this version</button>}
       {!flight && !satellite?.satDataUrl && <span>Select Photos to choose an aligned image.</span>}
       <label>Version <select aria-label="Choose saved design" value={entry.id} disabled={busy}
         onChange={event => void choose(event.target.value)} style={{minHeight:44,maxWidth:'min(260px, 68vw)',background:'white',color:'#173927',border:'1px solid #517057',borderRadius:8,padding:'4px 8px'}}>

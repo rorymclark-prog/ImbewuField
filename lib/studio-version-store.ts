@@ -5,7 +5,7 @@ import { activeAccountUid } from './account-local-storage';
 import { normaliseCanvasState, readCanvasSourceReceipt, revOf, type DesignCanvasState } from './design-canvas';
 import { designSiteIdFromLocation } from './design-studio';
 import {
-  addVersion, readVersion, readVersionIndex, versionIndexKey, versionKey, type VersionEntry,
+  addVersion, readVersion, readVersionIndex, replaceVersion, versionIndexKey, versionKey, type VersionEntry,
 } from './design-versions';
 import { getFirebase } from './firebase/init';
 import { detachJsonData, rawJsonIsLossless } from './lossless-json';
@@ -159,4 +159,32 @@ export async function openStudioVersion(uid: string, entry: VersionEntry): Promi
   });
   currentDatabase(uid);
   return canvas;
+}
+
+/** Saves an edit back into one saved version. The working drawing is never read
+ * or written. `entry` is the copy the editor holds: a newer one stops the save. */
+export async function updateStudioVersion(uid: string, entry: VersionEntry, state: DesignCanvasState): Promise<VersionEntry> {
+  const { db, ref, places, index } = versionRefs(uid, entry.siteId);
+  if (state.siteId !== entry.siteId) throw new Error('This drawing belongs to a different garden.');
+  const canvas = checkedCanvas(detachJsonData(state, { allowUndefinedObjectFields: true }), entry.siteId);
+  const canvasJson = JSON.stringify(canvas);
+  const revision = await revisionOf(canvasJson);
+  const version = ref(versionKey(entry.id));
+  const saved = await runTransaction(db, async tx => {
+    const [savedPlaces, savedIndex] = await Promise.all([tx.get(places), tx.get(index)]);
+    const placeId = placeIdFor(savedPlaces.data()?.places, entry.siteId);
+    const entries = readVersionIndex(savedIndex.data(), entry.siteId, placeId);
+    const listed = entries.find(row => row.id === entry.id);
+    if (placeId !== entry.placeId || !listed || listed.revision !== entry.revision) {
+      throw new Error('This saved version changed somewhere else. Reload to see the latest copy.');
+    }
+    const next: VersionEntry = { ...listed, revision, rev: revOf(canvas),
+      items: canvas.items.length, zones: canvas.zones.length, lines: canvas.lines.length };
+    const replaced = replaceVersion(entries, next, canvasJson);
+    tx.set(version, replaced.version);
+    tx.set(index, replaced.index);
+    return next;
+  });
+  currentDatabase(uid);
+  return saved;
 }

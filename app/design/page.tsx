@@ -44,6 +44,7 @@ import {
   type DesignLayer,
 } from '@/lib/design-studio';
 import { readLocalFarmShapes, MAP_STATE_EVENT } from '@/lib/map-sync';
+import { createVersionSaver, versionEditUrl, type VersionSaver, type VersionSaveStatus } from '@/lib/studio-version-edit';
 import { pickWinner, pushDesignCanvas, reconcileDesignCanvas, subscribeDesignCanvasLive } from '@/lib/design-canvas-sync';
 import { useAuth } from '@/lib/auth';
 import { registeredBaseId } from '@/lib/assistant-registration';
@@ -53,6 +54,7 @@ import { monthlyTemperatureStatus } from '@/lib/climate-temperature';
 import { withLocalRainfallSeason } from '@/lib/rainfall-season';
 import {
   computeCanvasFrame,
+  savedFrameSource,
   contentCountOf,
   fetchImageAsDataUrl,
   loadCanvasState,
@@ -659,6 +661,21 @@ function DesignStudioInner() {
   const versionsButton = useRef<HTMLButtonElement>(null);
   const [fullVersion, setFullVersion] = useState<{entry: import('@/lib/design-versions').VersionEntry; plan: DesignCanvasState; owner: string} | null>(null);
   const versionLink = params.get('versionId');
+  // Editing a saved version is fixed for the life of this page. The drawing in
+  // memory must never be able to move between a version and the working drawing.
+  const [editVersion] = useState(() => {
+    const id = params.get('editVersion');
+    return id ? { id, place: params.get('lat') + ',' + params.get('lon') } : null;
+  });
+  const versionSaver = useRef<VersionSaver | null>(null);
+  const [versionOpened, setVersionOpened] = useState<{ name: string } | null>(null);
+  const [versionProblem, setVersionProblem] = useState<string | null>(null);
+  const [versionStatus, setVersionStatus] = useState<VersionSaveStatus>({ kind: 'saved' });
+  const editParam = params.get('editVersion');
+  const editPlace = params.get('lat') + ',' + params.get('lon');
+  useEffect(() => {
+    if ((editVersion?.id ?? null) !== editParam || (editVersion && editVersion.place !== editPlace)) window.location.reload();
+  }, [editVersion, editParam, editPlace]);
   useEffect(() => {
     // Native history updates can arrive in a different render from the local
     // viewer state. Never reopen the previous link during that transition.
@@ -1488,9 +1505,42 @@ function DesignStudioInner() {
     return load;
   }, []);
 
+  useEffect(() => {
+    if (!editVersion || authLoading || !hasSite || versionSaver.current) return;
+    const uid = user?.uid;
+    if (!uid) { setVersionProblem('Sign in to edit this saved version.'); return; }
+    let live = true;
+    setVersionProblem(null);
+    void (async () => {
+      const { listStudioVersions, openStudioVersion, updateStudioVersion } = await import('@/lib/studio-version-store');
+      const entry = (await listStudioVersions(uid, siteId)).find(row => row.id === editVersion.id);
+      if (!entry) throw new Error('This saved version is not available for this garden.');
+      const plan = await openStudioVersion(uid, entry);
+      if (!live) return;
+      const saver = createVersionSaver(entry, plan, (held, state) => updateStudioVersion(uid, held, state));
+      saver.listen(setVersionStatus);
+      versionSaver.current = saver;
+      setVersionOpened({ name: entry.name });
+    })().catch(e => { if (live) setVersionProblem(e instanceof Error ? e.message : 'Could not open this version.'); });
+    return () => { live = false; };
+  }, [editVersion, authLoading, user?.uid, hasSite, siteId]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (versionSaver.current?.pending()) event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+  // The one place an edit is stored. A version session never reaches the working drawing.
+  const persistEdit = useCallback((state: DesignCanvasState): DesignCanvasState | null => {
+    if (!editVersion) return persistCanvasState(state);
+    return versionSaver.current?.save(state) ?? null;
+  }, [editVersion]);
+
   // Load traced layers + build the canvas frame.
   useEffect(() => {
     if (!hasSite) return;
+    const saver = versionSaver.current;
+    if (editVersion && !saver) return;
+    const readCanvas = () => saver ? saver.state() : loadCanvasState(siteId);
 
     // Tracks the frame centre/zoom the satellite was last fetched for, so a refresh only
     // clears/refetches the (large, flicker-prone) satellite image when the frame actually
@@ -1544,7 +1594,9 @@ function DesignStudioInner() {
         merged.layers.find((l) => l.layerType === 'access' && l.approved) ??
         merged.layers.find((l) => l.layerType === 'access');
 
-      const { frame: frameNoImg, url, project } = computeCanvasFrame(merged.layers, lat, lon);
+      const { frame: frameNoImg, url, project } = saver
+        ? savedFrameSource(saver.state().frame)
+        : computeCanvasFrame(merged.layers, lat, lon);
 
       const boundaryRing = ringFromGeometry(boundaryLayer?.geometry).map((c) => project(c));
       const houseRing = ringFromGeometry(houseLayer?.geometry).map((c) => project(c));
@@ -1611,7 +1663,7 @@ function DesignStudioInner() {
       // tab/device's refresh) shows the farmer's own photo immediately instead of flashing the
       // satellite tile in first. A farmer who never uploads a photo gets undefined/null here and
       // every branch below behaves exactly as it did before this feature existed.
-      const savedForBase = loadCanvasState(siteId);
+      const savedForBase = readCanvas();
       const savedBaseMode = practiceBlankBase ? 'blank' : designBaseMode(savedForBase);
       const customBase = savedBaseMode === 'photo' ? (savedForBase?.customBase ?? null) : null;
       // The farmer's own scale correction rides on top of whichever base is in play, so it must be
@@ -1804,13 +1856,13 @@ function DesignStudioInner() {
       // real edit persists it (handleChange counts rev forward from the migrated state). A
       // migration is re-derived from the saved geometry on the next load anyway.
       const persistMigration = (s: DesignCanvasState): DesignCanvasState => {
-        if (contentCountOf(s) === 0 || !cloudSettled.current) return s;
+        if (editVersion || contentCountOf(s) === 0 || !cloudSettled.current) return s;
         return persistCanvasState(s) ?? s;
       };
 
       // Canvas state: load existing, or seed fresh from traced site elements on first visit.
       setCanvasState((prev) => {
-        const existing = loadCanvasState(siteId);
+        const existing = readCanvas();
         if (existing) {
           reconcileCanvasHistory(prev, existing, undoStack.current, redoStack.current);
           const base = practiceBase(existing);
@@ -1870,7 +1922,7 @@ function DesignStudioInner() {
       window.removeEventListener(DESIGN_CANVAS_CHANGED_EVENT, refresh);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasSite, lat, lon, siteId, readBackground, readSatellite, imageRetry]);
+  }, [hasSite, lat, lon, siteId, readBackground, readSatellite, imageRetry, versionOpened]);
 
   // Cloud sync for this site's canvas state — a SEPARATE effect (own deps, own lifecycle)
   // from the frame/refresh effect above, so a sync hiccup can never affect satellite fitting
@@ -1892,6 +1944,12 @@ function DesignStudioInner() {
       // Without this the gate would stay shut forever and local-only farmers would silently stop
       // getting their frame migrations saved.
       cloudSettled.current = true;
+      return;
+    }
+    // A saved version neither receives nor sends working-drawing sync.
+    if (editVersion) {
+      cloudSettled.current = true;
+      setReviewReady({uid, siteId});
       return;
     }
     cloudSettled.current = false;
@@ -1943,7 +2001,7 @@ function DesignStudioInner() {
       cancelled = true;
       unsubscribe();
     };
-  }, [authLoading, user?.uid, hasSite, siteId]);
+  }, [authLoading, user?.uid, hasSite, siteId, editVersion]);
 
   // Persist canvas state on change (with undo history), and re-run the advisor.
   const handleChange = useCallback(
@@ -1981,7 +2039,7 @@ function DesignStudioInner() {
         let stamped: DesignCanvasState | null;
         try {
           assertFieldBlockAllocationsCurrent(allocations);
-          stamped = persistCanvasState(next);
+          stamped = persistEdit(next);
         } catch (e) { setEditError((e as Error).message); rejected?.((e as Error).message); return prev; }
         undoStack.current = [...undoStack.current, prev].slice(-MAX_UNDO);
         redoStack.current = [];
@@ -1996,7 +2054,7 @@ function DesignStudioInner() {
         return result;
       });
     },
-    [t, fieldEditActor],
+    [t, fieldEditActor, persistEdit],
   );
 
   // "Import your own photo" (Base step) — apply the farmer's calibrated photo as the base image
@@ -2412,7 +2470,7 @@ function DesignStudioInner() {
       let stamped: DesignCanvasState | null;
       try {
         assertFieldBlockAllocationsCurrent(allocations);
-        stamped = persistCanvasState({ ...popped, rev: prev.rev });
+        stamped = persistEdit({ ...popped, rev: prev.rev });
       } catch (e) { setEditError((e as Error).message); return prev; }
       undoStack.current.pop();
       redoStack.current = [...redoStack.current, prev].slice(-MAX_UNDO);
@@ -2425,7 +2483,7 @@ function DesignStudioInner() {
       setSaveError(stamped ? null : t('designStorageFull'));
       return stamped ?? popped;
     });
-  }, [t, fieldEditActor]);
+  }, [t, fieldEditActor, persistEdit]);
 
   const handleRedo = useCallback(() => {
     const intent = readFieldBlockAllocations(fieldEditActor);
@@ -2449,7 +2507,7 @@ function DesignStudioInner() {
       let stamped: DesignCanvasState | null;
       try {
         assertFieldBlockAllocationsCurrent(allocations);
-        stamped = persistCanvasState({ ...popped, rev: prev.rev });
+        stamped = persistEdit({ ...popped, rev: prev.rev });
       } catch (e) { setEditError((e as Error).message); return prev; }
       redoStack.current.pop();
       undoStack.current = [...undoStack.current, prev].slice(-MAX_UNDO);
@@ -2459,7 +2517,7 @@ function DesignStudioInner() {
       setSaveError(stamped ? null : t('designStorageFull'));
       return stamped ?? popped;
     });
-  }, [t, fieldEditActor]);
+  }, [t, fieldEditActor, persistEdit]);
 
   // Delete whatever is selected (one or many items/zones/lines) — palette Delete + keyboard.
   const onDeleteSelected = selectedIds.length
@@ -3154,7 +3212,8 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
       // click-test. Writing the step through verbatim leaves the counters saying exactly what
       // they said before the tap, which is the truth, and touches one call site.
       const next = { ...prev, step };
-      withSelfSaveFlag(() => saveCanvasNavigation(next));
+      if (editVersion) versionSaver.current?.keep(next);
+      else withSelfSaveFlag(() => saveCanvasNavigation(next));
       return next;
     });
   }, [handleSetTool]);
@@ -3272,7 +3331,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
   const versionOwner = !rivierPractice && !fieldEditSample && !authLoading && user &&
     reviewReady?.uid === user.uid && reviewReady.siteId === siteId && canvasState?.siteId === siteId
     ? user.uid : null;
-  const baseScope = versionOwner && terrainStep === 'base' && !versionLink && versions === null &&
+  const baseScope = versionOwner && !editVersion && terrainStep === 'base' && !versionLink && versions === null &&
     !fullVersion && !reviewToken && !areaFeature && params.get('reportStep') !== 'base'
     ? JSON.stringify([versionOwner,siteId]) : null;
   const [historyBase, setHistoryBase] = useState<{
@@ -3307,7 +3366,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
   const liveCanvas = useRef<LiveCanvas>(null);
   useLiveStudio({
     siteId, state: canvasState?.siteId === siteId ? canvasState : null, frame, canvas: liveCanvas,
-    ready: !authLoading && !!user && reviewReady?.uid === user.uid && reviewReady.siteId === siteId,
+    ready: !editVersion && !authLoading && !!user && reviewReady?.uid === user.uid && reviewReady.siteId === siteId,
     background: canvasState ? designBaseMode(canvasState) : 'satellite',
     hasPhoto: !!canvasState && basePhotoControls(canvasState).hasPhoto,
     imageReady: () => !!frame?.satDataUrl && (!canvasState || designBaseMode(canvasState) !== 'photo'
@@ -3320,6 +3379,13 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
     setPanels: shown => changePanelStop(shown ? lastPanelStop.current : 'hidden'),
   }, hasSite && !rivierPractice && !fieldEditSample);
   if (!hasSite) return <EmptyState />;
+  const leaveVersion = () => window.location.assign(versionEditUrl(window.location.href, null));
+  if (editVersion && !versionOpened) {
+    return <div role={versionProblem ? 'alert' : 'status'} style={{padding:16, display:'grid', gap:12, justifyItems:'start'}}>
+      {versionProblem ?? 'Opening the saved version…'}
+      <button type="button" style={{minHeight:44}} onClick={leaveVersion}>Open working drawing</button>
+    </div>;
+  }
 
   const siteName = placeName ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   const stepName = (step: WizardStep) => isZulu ? translatedDesignStepLabel(t, step) : step === 'glossy' ? 'Preview & Export' : STEP_LABELS[step];
@@ -3379,7 +3445,9 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         currentFrame={canvasState && designBaseMode(canvasState) === 'satellite' ? frame : null} flight="" baseYear={historical.year}
         site={glossySite} lat={lat} lon={lon} selected={() => {}} close={() => setStep('review')}
         navigation={<>
-          <strong>{siteName} · {historical.year} · Read only</strong>
+          <strong>{siteName} · {historical.year} base map</strong>
+          <button type="button" style={{minHeight:44,padding:'0 12px',borderRadius:10,color:'white',background:'#174b39'}}
+            onClick={() => window.location.assign(versionEditUrl(window.location.href, historical.selection!.entry.id))}>Edit this base map</button>
           <select aria-label="Choose a design view" value="base" style={{minHeight:44,maxWidth:'100%',color:DARK}}
             onChange={event => event.target.value === 'working' ? setEditBase(true) : setStep(event.target.value as WizardStep)}>
             {STEP_ORDER.map((step,index) => <option key={step} value={step}>{String(index+1).padStart(2,'0')} · {stepName(step)}{step === 'base' ? ' · ' + historical.year : ''}</option>)}
@@ -3427,8 +3495,15 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
         <SavedVersionCanvas key={JSON.stringify([versionOwner,siteId])} initial={fullVersion} user={user}
           flight={params.get('flight') ?? ''} currentFrame={canvasState && designBaseMode(canvasState) === 'satellite' ? frame : null}
           initialAnalysis={analysisView(analysisQuery)} site={glossySite} lat={lat} lon={lon}
-          selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion} />
+          selected={value => setFullVersion({...value, owner:versionOwner})} close={closeFullVersion}
+          edit={id => window.location.assign(versionEditUrl(window.location.href, id))} />
       </Suspense>}
+      {versionOpened && <div role="status" style={{display:'flex', flexWrap:'wrap', alignItems:'center', gap:8, padding:'6px 14px', background:'#f4e4b0', color:DARK}}>
+        <strong>Editing saved version: {versionOpened.name}</strong>
+        <span>{versionStatus.kind === 'failed' ? 'Not saved. ' + versionStatus.message : versionStatus.kind === 'saving' ? 'Saving…' : 'Saved'}</span>
+        {versionStatus.kind === 'failed' && <button type="button" style={{minHeight:44}} onClick={() => void versionSaver.current?.retry()}>Try again</button>}
+        <button type="button" style={{minHeight:44}} disabled={versionStatus.kind === 'saving'} onClick={leaveVersion}>Back to working drawing</button>
+      </div>}
       {historical?.problem && <div role="alert">{historical.problem}</div>}
       {editBase && historical?.selection && <button type="button" style={{minHeight:44}} onClick={() => setEditBase(false)}>
         Editing working base · View {historical.year} base map
@@ -3526,7 +3601,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             </button>
           </div>
         )}
-        {versionOwner && <button ref={versionsButton} type="button" onClick={() => setVersions('')}
+        {versionOwner && !editVersion && <button ref={versionsButton} type="button" onClick={() => setVersions('')}
           style={{flexShrink:0, minHeight:isPhone ? 44 : 32, padding:'5px 12px', borderRadius:10,
             border:'1px solid var(--border)', background:PAPER, color:'var(--color-forest-800)', fontSize:13,
             cursor:'pointer', fontWeight:800}}>{tr('Versions', 'Izinguqulo')}</button>}

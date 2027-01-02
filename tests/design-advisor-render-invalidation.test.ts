@@ -149,6 +149,8 @@ import {ELEMENT_CATALOG} from '${new URL('../lib/design-elements.ts',import.meta
 import {saveCanvasNavigation} from '${new URL('../lib/design-canvas.ts',import.meta.url).href}';
 import {getSampleWorkspace} from '${new URL('../lib/sample-mode.ts',import.meta.url).href}';
 ${declarations}\n${functions}
+// An ordinary session: the editor is not on a saved version.
+const editVersion = null, versionSaver = { current: null };
 // The ordinary-workspace fixture should never reach Rivier's extra tool reset.
 const handleSetTool = () => { throw new Error('Unexpected practice tool reset'); };
 export function DesignStudioInner({raw,show=true}){

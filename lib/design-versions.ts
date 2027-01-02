@@ -70,6 +70,19 @@ export function addVersion(entries: VersionEntry[], entry: VersionEntry, canvasJ
   return { index, version };
 }
 
+/** An edit made inside a saved version replaces that version. Its name, date,
+ * author, source and place in the history stay as they were. */
+export function replaceVersion(entries: VersionEntry[], entry: VersionEntry, canvasJson: string) {
+  const version = { entry, canvasJson };
+  readVersion(version,entry);
+  check(entries.filter(row => row.id === entry.id).length === 1);
+  const index = { entries: entries.map(row => row.id === entry.id ? entry : row) };
+  readVersionIndex(index, entry.siteId, entry.placeId);
+  if ([index,version].some(doc => new TextEncoder().encode(JSON.stringify(doc)).length > 900_000))
+    throw Error('This design is too large to save. The saved version is unchanged.');
+  return { index, version };
+}
+
 // A later survey can call a garden "existing" even if it wasn't there on the
 // original flight. Only an explicitly dated Base Map can supply that history.
 export function datedBaseMap(entries: readonly VersionEntry[], siteId: string) {
