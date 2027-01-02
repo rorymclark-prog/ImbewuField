@@ -65,3 +65,20 @@ left a grey blob and dark blobs. Drone-photo and plain-paper pages are unchanged
 no longer reach the model unless drawn in the design.
 
 Not verified: no paid render has been made with the new picture.
+
+## After the second paid render: seven beds for nine, and a tunnel beside them
+
+The satellite Site page on plain soil (map `d054aa97…`) drew no invented buildings, huts or trees, and
+its tanks, pond, fence and key were right. It drew 7 of the 9 beds, and the shade tunnel as a small
+closed tunnel at one end of them. The key said "Raised Bed ×9".
+
+Cause, seen on the guide sent to the model: nine bed outlines and the tunnel's own outline, all thin
+white lines of one weight. A bed could not be told from the soil between two beds. The tunnel was
+listed by one centre point.
+
+Change: beds are filled solid green. A shade net is marked by rings at its four corner posts instead of
+an outline, and its line gives those corners and how many beds the sheet draws beneath it. The brief
+says a green shape is one bed and the net covers the whole area between the posts. Checked by drawing
+the new marks for a garden of the same shape: nine separate beds and four posts.
+
+Not verified: no paid render has been made with the new guide. An image model can still miscount.

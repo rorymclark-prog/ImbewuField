@@ -42,6 +42,9 @@ export interface GuideMark {
   proposed: boolean;
   /** Orientation only. Drawn faintly and never given a key entry. */
   muted?: boolean;
+  /** A bed, filled solid green. Nine narrow outlines side by side could not be told from the soil
+   * between them, and the painter drew seven. Green, so a solid pale bar is not read as a slab. */
+  fill?: string;
   arrow?: boolean;
   /** Analysis is the subject of the Sector sheet, so its rays must outweigh the site outlines. */
   bold?: boolean;
@@ -151,6 +154,13 @@ export function planGuide(
       ],
     );
   };
+  const isNet = (defId: string) => defId === 'shade_house' || defId === 'shade_sail';
+  // A net over the beds is marked by its posts. Its full outline lay across the bed outlines, and the
+  // painter drew a small tunnel beside a garden with too few beds.
+  const posts = (item: DesignCanvasState['items'][number]): Point[] => {
+    const ring = footprint(item);
+    return ring.length > 4 ? ring.filter((_, i) => i % (ring.length / 4) === 0) : ring;
+  };
   const itemInk = (defId: string) => {
     const category = ELEMENTS_BY_ID[defId]?.category;
     return category === 'water' ? inks.pipe : category === 'growing' ? inks.windbreak : PALE;
@@ -174,6 +184,32 @@ export function planGuide(
     if (mark.points.length) marks.push(mark);
   };
   const building = buildingMapLabel(placeName);
+  type ItemMark = Omit<GuideMark, 'points' | 'close' | 'fill'>;
+  const drawItem = (item: DesignCanvasState['items'][number], mark: ItemMark) => {
+    if (!isNet(item.defId)) {
+      draw({ points: footprint(item), close: true, ...mark, ...(/_bed$/.test(item.defId) ? { fill: inks.windbreak } : {}) });
+      return;
+    }
+    const r = Math.max(3, mapW / 300);
+    for (const [x, y] of posts(item))
+      draw({ ...mark, tag: undefined, close: true,
+        points: Array.from({ length: 12 }, (_, i): Point =>
+          [x + r * Math.cos((i * Math.PI) / 6), y + r * Math.sin((i * Math.PI) / 6)]) });
+  };
+  /** Beds this sheet draws whose centre lies under the net. */
+  const covered = (net: DesignCanvasState['items'][number]) => {
+    const ring = posts(net);
+    return marks.filter((m) => {
+      if (!m.fill) return false;
+      const [x, y] = mean(m.points);
+      let inside = false;
+      for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
+        const [ax, ay] = ring[a], [bx, by] = ring[b];
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+      }
+      return inside;
+    }).length;
+  };
   const done = (features: string[]) => {
     if (placeName) features.unshift('Site ' + placeName.slice(0, 100));
     const roofs = authoritativeHouseFootprints(state, refs).map((ring) => ring.map(project));
@@ -197,16 +233,21 @@ export function planGuide(
   const shadeNets = () => state.items
     .filter((i) => {
       const def = ELEMENTS_BY_ID[i.defId];
-      return (i.defId === 'shade_house' || i.defId === 'shade_sail') && def &&
+      return isNet(i.defId) && def &&
         (key === 'all' || key === 'implementation' || (key === 'base' && statusOf(i) === 'existing') ||
           exactSheetElementRegister(def, key) === 'content');
     })
-    .map((i) => `Context: ${SHADE_NET}${(i.label || ELEMENTS_BY_ID[i.defId]!.name).slice(0, 80)} | ` +
-      anchor(project([i.x, i.y])));
+    .map((i) => {
+      const beds = covered(i);
+      return `Context: ${SHADE_NET}${(i.label || ELEMENTS_BY_ID[i.defId]!.name).slice(0, 80)} | ` +
+        ['corner posts', ...posts(i).map((p) => anchor(p)),
+          ...(beds ? [`stretched over the ${beds} bed${beds === 1 ? '' : 's'} beneath`] : [])].join(' / ');
+    });
 
   if (key === 'all') {
     const groups = new Map<string, string[]>();
-    function mark(name: string, points: Point[], close: boolean, ink: string, proposed = false) {
+    function mark(name: string, points: Point[], close: boolean, ink: string, proposed = false,
+      item?: DesignCanvasState['items'][number]) {
       if (!points.length) return;
       const label = (proposed ? 'Proposed ' : 'Existing ') + name.trim().slice(0, 80);
       const locations = groups.get(label) ?? [];
@@ -214,7 +255,8 @@ export function planGuide(
       // lost the gap between adjacent open runs. Keep each fence path separate.
       locations.push(close ? anchor(mean(points)) : run(points, name === 'fence'));
       groups.set(label, locations);
-      draw({ points, close, ink, proposed });
+      if (item) drawItem(item, { ink, proposed });
+      else draw({ points, close, ink, proposed });
     }
     mark('Site boundary', refs.boundary.map(project), true, PALE);
     if (!state.zones.some((z) => z.feature === 'house'))
@@ -231,7 +273,7 @@ export function planGuide(
       mark(line.kind, line.points.map(project), false, inks[line.kind], statusOf(line) === 'proposed');
     for (const item of state.items)
       mark(item.label || ELEMENTS_BY_ID[item.defId]?.name || item.defId, footprint(item), true,
-        itemInk(item.defId), statusOf(item) === 'proposed');
+        itemInk(item.defId), statusOf(item) === 'proposed', item);
     const listed = [...groups].map(
       ([label, locations]) => label + ' (' + locations.length + ') ' + locations.join(' / '),
     );
@@ -306,8 +348,7 @@ export function planGuide(
       entry(codedLegendText(code, countedLegendText(group.text, group.count, group.status)),
         rows.map((i) => anchor(project([i.x, i.y]))));
       for (const i of rows)
-        draw({ points: footprint(i), close: true, ink: itemInk(i.defId),
-          proposed: group.status === 'proposed', ...(code ? { tag: code } : {}) });
+        drawItem(i, { ink: itemInk(i.defId), proposed: group.status === 'proposed', ...(code ? { tag: code } : {}) });
     }
   }
 
@@ -319,7 +360,7 @@ export function planGuide(
       const def = ELEMENTS_BY_ID[i.defId];
       if (!def || exactSheetElementRegister(def, 'water') !== 'context') continue;
       const status = statusOf(i);
-      draw({ points: footprint(i), close: true, ink: PALE, proposed: status === 'proposed', muted: true });
+      drawItem(i, { ink: PALE, proposed: status === 'proposed', muted: true });
       const group = groups.get(def.name + status) ?? { name: def.name, status, at: [] };
       group.at.push(anchor(project([i.x, i.y])));
       groups.set(def.name + status, group);
@@ -350,7 +391,7 @@ export function planGuide(
       const text = (item.label ?? def.name).slice(0, 80);
       const row = JSON.stringify([def.id, text]);
       placed.set(row, [...(placed.get(row) ?? []), item]);
-      draw({ points: footprint(item), close: true, ink: itemInk(item.defId), proposed: false });
+      drawItem(item, { ink: itemInk(item.defId), proposed: false });
     }
     for (const [row, items] of placed)
       entry(`${JSON.parse(row)[1]} ×${items.length}`, items.map((i) => anchor(project([i.x, i.y]))));
@@ -380,7 +421,7 @@ export function planGuide(
     for (const l of state.lines)
       draw({ points: l.points.map(project), close: false, ink: inks[l.kind], proposed: statusOf(l) === 'proposed', muted: true });
     for (const i of state.items)
-      draw({ points: footprint(i), close: true, ink: itemInk(i.defId), proposed: statusOf(i) === 'proposed', muted: true });
+      drawItem(i, { ink: itemInk(i.defId), proposed: statusOf(i) === 'proposed', muted: true });
     context('faint outlines show the saved design. Paint them softly beneath the phase pins.');
     // This sheet keys only phases, so the painter was never told what stands or how many. It called
     // built swales proposed and read the pond's circle as a fifth tank.
@@ -654,7 +695,7 @@ export function drawGuideMarks(ctx: CanvasRenderingContext2D, marks: GuideMark[]
   ctx.lineJoin = 'round';
   const hair = Math.max(1, mapW / 850);
   const tags: { text: string; at: Point; settled: boolean }[] = [];
-  for (const { points, close, ink, proposed, muted, arrow, bold, tag, at } of marks) {
+  for (const { points, close, ink, proposed, muted, fill, arrow, bold, tag, at } of marks) {
     const pen = hair * (bold ? 2.5 : muted ? 1 : weight);
     ctx.globalAlpha = muted ? 0.5 : 1;
     ctx.beginPath();
@@ -668,6 +709,10 @@ export function drawGuideMarks(ctx: CanvasRenderingContext2D, marks: GuideMark[]
         ctx.moveTo(...last);
         ctx.lineTo(last[0] + Math.cos(a + turn) * pen * 9, last[1] + Math.sin(a + turn) * pen * 9);
       }
+    }
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
     }
     ctx.setLineDash(proposed ? [pen * 4, pen * 2] : []);
     // Pale ink needs its dark edge on white paper even more than on an aerial.
