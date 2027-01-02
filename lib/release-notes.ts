@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '2 January 2027', sha: '2a78a3d09', changes: [
+  { when: '2 January 2027', sha: '04f0b70eb', changes: [
     'Your assistant can open a garden on this screen, switch layers and zoom in.',
     'Turn that on for each device under Assistant connections.',
     'Ask your assistant for a map of your design over your own drone photo.',
