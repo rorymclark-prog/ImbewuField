@@ -1,6 +1,7 @@
 // List the steps people ask for together. Permissions and host visibility come
 // from discovery at call time, so this guide can never grant or invoke a tool.
 import { GARDEN_SCOPES } from './policy';
+import { connectorRole, type ConnectorRole } from './role-tools';
 
 type Workflow = { page: string; tools: string[]; limit: string };
 function task(page: string, tools: string, limit: string): Workflow {
@@ -15,9 +16,9 @@ const workflows = {
     'Choose the saved garden first. Draft answers stay separate until the grower approves submission.'),
   visit: task('/farmer?openSurvey=1', 'prepare_site_visit get_site_conditions get_site_water_evidence',
     'Choose the saved garden and review its evidence. A checklist does not book an appointment.'),
-  design: task('/design', 'get_design get_design_inventory create_design project_site_points draw_boundary add_design_features update_feature',
+  design: task('/design', 'get_design get_design_inventory create_design project_site_points draw_boundary add_design_features update_feature delete_design_features',
     'Use a reviewed position in the saved drawing. A sidebar cannot see a pointer on the map. For a saved Pen mark, use get_design section positions. Match mapSketchNotes and mapSketchContext by note ID and verify the referenced features.'),
-  'design-versions': task('/design', 'list_design_versions get_design save_design_version add_design_features move_proposed_items reshape_proposed_features export_design_drawing',
+  'design-versions': task('/design', 'list_design_versions get_design save_design_version add_design_features move_proposed_items reshape_proposed_features delete_design_features export_design_drawing',
     'Preview and approve a named version. For changes from a saved version, use its nextCopyEdit tools with alternative {name, fromVersionId} and expectedRevision. Do not restore or swap the working drawing. For a private JPEG of an alternative use export_design_drawing with its versionId, expectedRevision, format map and a sheet. Compare the same registrationId if the frames match. Open saved versions in Studio.'),
   imagery: task('/design', 'project_site_points list_photo_registrations get_site_imagery inspect_site_photo',
     'Use the 2021 satellite composite only for landscape context. Check photographic control points and distinguish historical features from present conditions.'),
@@ -25,6 +26,8 @@ const workflows = {
     'Use the sites workflow for a new garden. Check the limiting season, labour, water and access before expansion. On existing plans use get_design section review. Preview, save only approved changes and verify each page.'),
   reshape: task('/design', 'get_design project_site_points reshape_proposed_features export_design_drawing',
     'Review replacement corners on a proposed area or route. Boundaries, measured areas and generated field blocks stay fixed.'),
+  delete: task('/design', 'get_design delete_design_features export_design_drawing list_design_versions',
+    'Find the exact feature IDs on the current revision. Read out every name, status and warning in the preview before asking for approval. Saving keeps a named copy of the earlier drawing, which the owner can restore in Studio.'),
   'move-tree': task('/design', 'get_design export_design_drawing compare_garden_layouts move_proposed_items',
     'Check saved positions. Compare a fraction towards a landmark or use the picker. Direct saves require an explicit instruction and an enabled connection.'),
   windbreak: task('/design', 'get_site_conditions get_site_analysis get_design_catalogue get_design add_design_features',
@@ -56,7 +59,7 @@ const workflows = {
     'Use a separate visit permission. Mentors see their current assigned team. People managers see their linked organisation. Counts and printable drafts exclude names, notes and photos. Distinguish assignments, people visited and visits. Check the reporting period and current follow-up date. Never infer who needs support from totals.'),
   organisation: task('/ngo', 'get_organization_production prepare_programme_report get_assessment_summary',
     'Choose a summary, printable HTML or CSV. Use publishedOnly to review the published figures. Organisation role, membership, grants and publication controls still apply. For training use from and asOf for an inclusive period. Separate sessions, attendances and distinct people. Match observations to the project, cutoff, target unit and population. A reporting gap needs verification.'),
-  funder: task('/funder', 'get_funder_report get_organization_production prepare_programme_report get_assessment_summary', 'Choose production area, observation coverage, training or indicators with the relevant report. Requires an eligible funder and active grants. Only published aggregates and shared indicators may appear. For training use from and asOf. Check for older indicator observations. For tools that accept publishedOnly set it to true. Start afresh after an internal review. Never infer hidden counts, yield from area or impact from attendance.'),
+  funder: task('/funder', 'list_funded_organisations get_portfolio_overview export_portfolio get_funder_report get_organization_production prepare_programme_report get_shared_training_evidence get_assessment_summary', 'Start with list_funded_organisations for names and IDs. The portfolio overview covers only growers who agreed to share, and a null figure is withheld, never zero. Choose production area, observation coverage, training or indicators with the relevant report. Requires an eligible funder and active grants. Only published aggregates and shared indicators may appear. For training use from and asOf. Check for older indicator observations. For tools that accept publishedOnly set it to true. Start afresh after an internal review. Never infer hidden counts, yield from area or impact from attendance.'),
   operator: task('/account', 'get_platform_health set_ai_map_kill_switch', 'Requires the verified platform operator.'),
   'crop-proposal': task('/facilitator/crops', 'get_design get_planting_calendar prepare_crop_proposal get_crop_proposal_status',
     'Send proposed annual sowings to the device holding the plan. The grower checks the beds and saves in Crop Planner. Confirm the site country and calendar first. No access to the private crop book.'),
@@ -114,6 +117,27 @@ export const fieldGuide = {
   help: 'Use get_tool_coverage with the relevant workflow for steps and limits. Use published evidence for funders. Permissions still apply.',
 };
 
+// Some workflows share a tool with people they are not written for. Everything else
+// follows from the tools the role is offered.
+const WRITTEN_FOR: Partial<Record<keyof typeof workflows, ConnectorRole[]>> = {
+  organisation: ['ngo', 'admin'],
+  funder: ['funder'],
+  // A funder's reports are all in the funder workflow.
+  facilitator: ['mentor', 'ngo', 'admin'], assessments: ['mentor', 'ngo', 'admin'],
+  mentor: ['mentor', 'ngo', 'admin'],
+  exchange: ['farmer', 'student', 'mentor', 'ngo', 'admin'],
+  community: ['farmer', 'student', 'mentor', 'ngo', 'admin'],
+};
+function writtenFor(key: keyof typeof workflows, role: ConnectorRole) {
+  return WRITTEN_FOR[key]?.includes(role) ?? true;
+}
+export function fieldGuideFor(role: unknown) {
+  const key = connectorRole(role);
+  const garden: readonly string[] = ['whole-site-plan', 'design-versions', 'imagery', 'survey', 'crop-proposal', 'report'];
+  return { ...fieldGuide, workflows: fieldGuide.workflows.filter(name => garden.includes(name) ? key !== 'funder'
+    : name === 'visit-report' ? ['mentor', 'ngo', 'admin'].includes(key) : writtenFor(name, key)) };
+}
+
 // This advice belongs to the task, never to the saved geometry or its hash.
 export const farmDesignGuide = {
   production: fieldGuide.production,
@@ -139,17 +163,21 @@ export function drawingGuide(versionId?: string) {
 
 export function workflowGuide(
   key: keyof typeof workflows | 'all' | undefined, actions: Action[], hostTools: string[] | undefined,
-  paused: boolean, origin: string, manageAccessUrl: string
+  paused: boolean, origin: string, manageAccessUrl: string, role: ConnectorRole
 ) {
   const byName = new Map(actions.map(action => [action.name, action]));
-  const index = workflowKeys.filter(k => k !== 'operator' || byName.has('get_platform_health'));
+  // A task with no tool this role can use is left out, so nobody is sent to a page
+  // their account cannot open. Tasks that are only ever done in the app stay.
+  const index = workflowKeys.filter(k => writtenFor(k, role)
+    && (!workflows[k].tools.length || workflows[k].tools.some(name => byName.has(name))));
   if (!key) return { workflowNames: index };
+  if (key !== 'all' && !index.includes(key))
+    return { workflows: [], workflowNames: index, note: 'This task is not part of this account’s role. Choose one of workflowNames.' };
   const guides = index.filter(k => key === k || key === 'all').map(k => {
     const { page, tools, limit } = workflows[k];
-    const steps = tools.map(name => {
-      const action = byName.get(name);
+    const steps = tools.filter(name => byName.has(name)).map(name => {
+      const action = byName.get(name)!;
       const hostVisible = hostTools === undefined ? null : hostTools.includes(name);
-      if (!action) return { name, hostVisible, state: 'unavailable' };
       const {scope, scopeGranted} = action;
       // A host can show a disabled tool or omit one the owner has granted.
       const state = paused && scope !== 'field:read' && GARDEN_SCOPES.includes(scope) ? 'paused'

@@ -5,6 +5,8 @@ import { PROGRESS_TEMPLATES, validProgressArea, type ProgressArea } from './prog
 import { analyseAssessment, validAnswers, type MelAssessment, type MelResponse } from './mel';
 import { MEL_TEMPLATES } from './mel-templates';
 import { validEvidenceImage } from './invoice-logo';
+import { sharedTrainingPhotos } from './training-photo-sharing';
+export { sharedTrainingPhotos } from './training-photo-sharing';
 export { validEvidenceImage } from './invoice-logo';
 
 export type ProgrammeLogo = { label: string; image: string };
@@ -39,10 +41,6 @@ export function validAttendanceSignature(value: unknown): value is AttendanceSig
   return text(s.signedAt, 30, true) && Number.isFinite(Date.parse(s.signedAt)) && Array.isArray(s.strokes) && s.strokes.length > 0 && s.strokes.length <= 40
     && s.strokes.every(stroke => Array.isArray(stroke) && stroke.length >= 2 && stroke.every(p => Array.isArray(p) && p.length === 2 && p.every(n => Number.isInteger(n) && n >= 0 && n <= 1000)))
     && s.strokes.reduce((n, stroke) => n + stroke.length, 0) <= 800;
-}
-/** Paper registers and unreviewed photographs never enter a funder projection. */
-export function sharedTrainingPhotos(photos: VenuePhoto[]) {
-  return photos.filter(p => p.kind !== 'register' && p.shared === true);
 }
 /** Firestore forbids nested arrays. Store bounded drawing coordinates as JSON,
  * and restore the public wire format before any projection or edit. */

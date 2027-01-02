@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'crypto';
 
-export const CONNECTOR_VERSION = '1.6.0';
+export const CONNECTOR_VERSION = '1.8.0';
 export const SCOPES = {
   'field:read': 'Read selected sites, designs, surveys, evidence, requested test results and render progress',
   'field:write': 'Edit site notes and existing feature labels/status, attach original files and log requested test results',
-  'field:design': 'Create editable designs, draw boundaries and features, and move proposed trees and infrastructure on selected sites',
+  'field:design': 'Create editable designs, draw boundaries and features, move proposed trees and infrastructure, and delete features on selected sites',
   'field:survey': 'Prepare, discard and submit surveys on selected sites',
   'field:harvest': 'Add confirmed personal harvests to My records across your account',
   'field:create': 'Create private gardens. Your choice of garden access determines which ones the assistant can use.',
@@ -13,7 +13,9 @@ export const SCOPES = {
   'field:learning': 'Read your own learning progress and assignments',
   'field:network': 'Read consent and record coverage for my NGO portfolio in grouped counts, without grower details',
   'field:org': 'Read permitted organisation production observations and summaries',
-  'field:programme': 'Read authorised programme training totals and milestone progress, without registers, photos or evidence notes',
+  'field:programme': 'Read authorised programme training totals, indicator methods and dated progress, without registers, photos or evidence notes',
+  'field:portfolio': 'Read combined harvest, sales, spending and course figures for the organisations I fund, only from growers who agreed to share them, without names or locations',
+  'field:evidence': 'Read training summaries and photos that the organisations I fund have published and approved for sharing',
   'field:cohort': 'Read totals for the learners assigned to me as a mentor, without a list of names, answers or contact details',
   'field:questionnaires': 'Read questionnaire titles and submission counts for my organisation, without responses or participant details',
   'field:assessments': 'Read permitted programme assessment summaries without individual answers or participant details',
