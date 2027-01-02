@@ -6,11 +6,12 @@
 // Web-Mercator projection the Mapbox Static Images API uses) so the Design Studio's
 // satellite fit can never drift from the rest of the app.
 
+import { designBaseMode, type DesignBaseMode } from './design-reframe';
 import { readMapSketchNotes, type MapSketchNote } from '../functions/src/connector/map-sketch-notes';
 import type { Geometry, Position } from 'geojson';
 import type { DesignLayer } from '@/lib/design-studio';
 import { isCompassDirection16, type LocalWindObservation } from '@/lib/local-wind';
-import { resolveBaseAlign } from '@/lib/base-photo-align';
+import { clampBaseNudge, clampBaseRotation, clampBaseScale, resolveBaseAlign } from '@/lib/base-photo-align';
 // Value import one way, type-only import back (CanvasFrame) — no runtime cycle.
 import { paintPlainPaperGround } from '@/lib/sheet-underlay';
 import { drainCanvasToDataUrl, releaseImageSource } from '@/lib/release-canvas';
@@ -27,8 +28,10 @@ import {
 
 // ── Shared types (verbatim contract) ──────────────────────────────────────────
 
-import { DEFAULT_IMG_W, DEFAULT_IMG_H, projectorForFrame, makeMercatorUnprojector, studioFrame, type StudioFrame } from './studio-projection';
+import { DEFAULT_IMG_W, DEFAULT_IMG_H, projectorForFrame, studioFrame, type StudioFrame } from './studio-projection';
 export { DEFAULT_IMG_W, DEFAULT_IMG_H, lngLatToWorld, fitZoom, makeMercatorProjector, makeMercatorUnprojector, projectorForFrame } from './studio-projection';
+// Shared with the connector, which restores saved versions without a browser.
+export { designBaseMode, migrateStateToFrame } from './design-reframe';
 
 export interface CanvasFrame extends StudioFrame {
   satDataUrl: string | null; // inlined base image — the SATELLITE, or the farmer's photo when one
@@ -315,54 +318,11 @@ export interface CustomBaseImage {
   opacity?: number;
 }
 
-/**
- * Alignment nudge bounds, as a fraction of the frame.
- *
- * Was a tenth, on the reasoning that this exceeds "any real georeferencing disagreement". That
- * reasoning only holds when the photo and the satellite were framed alike — and since a photo is
- * now auto-fitted to the frame's ground scale on import, a shot taken well off-centre can land
- * needing considerably more than a tenth of the frame to bring into register. A farmer who runs
- * out of nudge has no way to finish the job (Rory: "the drone image is not lining perfectly with
- * the satellite so i want to be able to adjust everything"). A third of the frame still cannot
- * fling the photo off the map, which is all this bound was ever for.
- */
-export const MAX_BASE_NUDGE = 0.35;
-
-/** Coerce a persisted/typed nudge into something that cannot put the photo somewhere unrecoverable.
- *  Non-finite reads as "no nudge" rather than propagating NaN into a transform. */
-export function clampBaseNudge(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v)
-    ? Math.min(MAX_BASE_NUDGE, Math.max(-MAX_BASE_NUDGE, v))
-    : 0;
-}
-
-/**
- * In-place rotation bound, degrees. This control REFINES an already-aligned photo — squaring a
- * drone shot to the satellite is a few degrees of work. Gross heading belongs in the import
- * aligner, where the photo can be re-framed to fill the page after turning; here it cannot,
- * because covering the exposed corners would mean scaling, and scaling would restate every
- * measurement on the plan.
- */
-export const MAX_BASE_ROTATION = 20;
-
-/** Coerce a persisted/typed rotation into the refinement range. Non-finite reads as no rotation. */
-export function clampBaseRotation(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v)
-    ? Math.min(MAX_BASE_ROTATION, Math.max(-MAX_BASE_ROTATION, v))
-    : 0;
-}
-
-/** In-place size bounds. Wide enough for a calibration that came out badly wrong (a factor of
- *  four either way), tight enough that a slip cannot turn a smallholding into a province. */
-export const MIN_BASE_SCALE = 0.25;
-export const MAX_BASE_SCALE = 4;
-
-/** Coerce a persisted/typed size into the refinement range. Non-finite reads as "as imported". */
-export function clampBaseScale(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) && v > 0
-    ? Math.min(MAX_BASE_SCALE, Math.max(MIN_BASE_SCALE, v))
-    : 1;
-}
+// The refinement bounds live beside the alignment maths, which the connector's map export shares.
+export {
+  MAX_BASE_NUDGE, MAX_BASE_ROTATION, MIN_BASE_SCALE, MAX_BASE_SCALE,
+  clampBaseNudge, clampBaseRotation, clampBaseScale,
+} from '@/lib/base-photo-align';
 
 /**
  * The frame's metres-per-pixel for a custom base — the ONE place the size refinement is folded
@@ -376,7 +336,7 @@ export function customBaseMPerPx(base: Pick<CustomBaseImage, 'mPerPx' | 'scale'>
 
 /** The three visual grounds a farmer can draw over. `useCustomBase` remains below solely so
  * designs saved before the third choice existed keep opening on the base they had selected. */
-export type DesignBaseMode = 'satellite' | 'photo' | 'blank';
+export type { DesignBaseMode } from './design-reframe';
 
 /** Opacity for painting the custom base over the satellite. Undefined/!finite = fully opaque. */
 export function clampBaseOpacity(v: unknown): number {
@@ -391,21 +351,6 @@ export interface BasePhotoControls {
   hasPhoto: boolean;
   /** The farmer's photo is the base being drawn on right now. */
   showingPhoto: boolean;
-}
-
-/**
- * The single back-compatible answer to which ground is showing.
- *
- * `useCustomBase` was the old two-state storage contract. Do not let each caller interpret it
- * while also adding blank: old saved farms must still resolve exactly as they did before mode was
- * introduced, or a reload turns a farmer's chosen photo into a different map without asking.
- */
-export function designBaseMode(
-  state: Pick<DesignCanvasState, 'baseMode' | 'useCustomBase' | 'customBase'> | null | undefined,
-): DesignBaseMode {
-  if (state?.baseMode === 'satellite' || state?.baseMode === 'blank') return state.baseMode;
-  if (state?.baseMode === 'photo') return state.customBase ? 'photo' : 'satellite';
-  return state?.useCustomBase === true && state.customBase ? 'photo' : 'satellite';
 }
 
 /**
@@ -650,53 +595,6 @@ export function buildSatelliteUrl(
     `${centerLng.toFixed(6)},${centerLat.toFixed(6)},${zoom.toFixed(4)},0,0/` +
     `${w}x${h}${ratio}?access_token=${encodeURIComponent(token)}&attribution=false&logo=false`
   );
-}
-
-// Re-normalises saved geometry into a freshly-recomputed frame. If the new frame is
-// (within tolerance) the same as the one the state was saved with, returns state
-// unchanged — this is the common case and must stay a cheap no-op.
-export function migrateStateToFrame(
-  state: DesignCanvasState,
-  newFrame: Omit<CanvasFrame, 'satDataUrl'>,
-  project: (lngLat: [number, number]) => [number, number],
-): DesignCanvasState {
-  const f = state.frame;
-  const sameFrame =
-    Math.abs(f.centerLng - newFrame.centerLng) < 1e-7 &&
-    Math.abs(f.centerLat - newFrame.centerLat) < 1e-7 &&
-    Math.abs(f.zoom - newFrame.zoom) < 1e-6 &&
-    f.imgW === newFrame.imgW &&
-    f.imgH === newFrame.imgH;
-  if (sameFrame) return state;
-
-  // ON A CUSTOM BASE, GEOMETRY IS ANCHORED TO THE PHOTO, NOT TO THE EARTH. The farmer placed
-  // every bed against pixels of their own drone shot, which carries no georeferencing at all —
-  // so re-projecting those points through Web-Mercator because the SATELLITE frame recomputed
-  // (a re-traced boundary is enough to trigger that) would slide the whole design off the
-  // photo it was drawn on. The frame stamp still updates so the no-op fast path above works on
-  // the next call; the points stay exactly where the farmer put them.
-  if ((designBaseMode(state) === 'photo' && state.customBase) || designBaseMode(state) === 'blank') {
-    return { ...state, frame: newFrame };
-  }
-
-  const unprojectOld = makeMercatorUnprojector(f.centerLng, f.centerLat, f.zoom, f.imgW, f.imgH);
-  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-  const remap = (pt: [number, number]): [number, number] => {
-    const lngLat = unprojectOld(pt);
-    const [x, y] = project(lngLat);
-    return [clamp01(x), clamp01(y)];
-  };
-
-  const items = state.items.map((item) => {
-    const [x, y] = remap([item.x, item.y]);
-    return { ...item, x, y };
-  });
-  const zones = state.zones.map((z) => ({ ...z, points: z.points.map(remap) }));
-  const lines = state.lines.map((l) => ({ ...l, points: l.points.map(remap) }));
-
-  const notes = readMapSketchNotes(state.mapSketchNotes);
-  return { ...state, frame: newFrame, items, zones, lines,
-    ...(notes.length ? { mapSketchNotes: notes.map(n => ({ ...n, points: n.points.map(remap) })) } : {}) };
 }
 
 /**
@@ -1380,6 +1278,17 @@ export function applyRemoteCanvasState(
   ownerUid?: string | null,
 ): void {
   writeCanvasStateVerbatim(normalizeZoneNumbers(state), ownerUid);
+}
+
+/** Forget this device's copy of a garden that was deleted elsewhere. The event names the garden so
+ *  an open Studio drops the drawing it still holds in memory; keeping it would let the next tap
+ *  save the deleted drawing back as a brand new edit. */
+export function removeCanvasState(siteId: string, ownerUid: string): void {
+  if (typeof window === 'undefined') return;
+  try { localStorage.removeItem(keyFor(siteId, ownerUid)); } catch { /* storage unavailable */ }
+  if (activeAccountUid() === ownerUid) {
+    window.dispatchEvent(new CustomEvent(DESIGN_CANVAS_CHANGED_EVENT, { detail: { removedSiteId: siteId } }));
+  }
 }
 
 /** Persists a NAVIGATION-ONLY change — today that means `step`, where the farmer is in the wizard

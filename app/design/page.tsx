@@ -20,6 +20,7 @@ import { getSampleWorkspace, isFictionalSampleLocation, isSampleMode } from '@/l
 import { useSampleWorkspace } from '@/lib/use-role-navigation';
 import { analysisView, type AnalysisView } from '@/lib/analysis-layers';
 import { useSearchParams } from 'next/navigation';
+import { useLiveStudio, type LiveCanvas } from '@/lib/use-live-studio';
 import type { Position } from 'geojson';
 import MapNotes from '@/components/design/MapNotes';
 import type { SketchCanvasControls } from '@/components/design/SketchOverlay';
@@ -1505,6 +1506,10 @@ function DesignStudioInner() {
       // self-inflicted flicker.
       if (evt?.type === DESIGN_CANVAS_CHANGED_EVENT && selfSaveInProgress) return;
 
+      // Deleted from an assistant while this page was open. The copy still in memory must go too,
+      // or the next tap would save the deleted drawing back as a new edit.
+      const gardenRemoved = (evt as CustomEvent<{ removedSiteId?: string }> | undefined)?.detail?.removedSiteId === siteId;
+
       const practiceBlankBase = getSampleWorkspace() === 'rivier-uitsig';
       const saved0 = loadDesignStudioState(siteId);
       const mergedAll = mergeFarmShapesIntoDesignState(readLocalFarmShapes(), saved0, siteId);
@@ -1823,7 +1828,7 @@ function DesignStudioInner() {
           if (migrated !== base) return persistMigration(migrated);
           return migrated;
         }
-        if (prev && prev.siteId === siteId) {
+        if (prev && prev.siteId === siteId && !gardenRemoved) {
           const base = practiceBase(prev);
           const migratedPrev = migrateStateToFrame(base, frameNoImg, project);
           const resolved = resolveBaseLayers(migratedPrev, mapRefLayers);
@@ -3299,6 +3304,21 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
     });
     return () => { live = false; };
   },[baseScope,versionOwner,siteId]);
+  const liveCanvas = useRef<LiveCanvas>(null);
+  useLiveStudio({
+    siteId, state: canvasState?.siteId === siteId ? canvasState : null, frame, canvas: liveCanvas,
+    ready: !authLoading && !!user && reviewReady?.uid === user.uid && reviewReady.siteId === siteId,
+    background: canvasState ? designBaseMode(canvasState) : 'satellite',
+    hasPhoto: !!canvasState && basePhotoControls(canvasState).hasPhoto,
+    imageReady: () => !!frame?.satDataUrl && (!canvasState || designBaseMode(canvasState) !== 'photo'
+      || (loadedCustomBaseUrlRef.current === canvasState.customBase?.url && baseHeavyDone)),
+    layers: activeLayers, panels: bottomShow.tools, selected: selectedIds,
+    covered: reviewToken !== null || versions !== null || !!fullVersion || !!versionLink || printOpen || previewFilter !== null || showPhotoImport,
+    drawing: !!sketch, unsaved: !!saveError || !!editItemId,
+    setStep, setLayers: setActiveLayers, select: setSelectedIds, showWorkingDrawing: () => setEditBase(true),
+    setBackground: mode => mode === 'photo' ? restoreCustomBase() : mode === 'blank' ? useBlankBase() : revertToSatellite(),
+    setPanels: shown => changePanelStop(shown ? lastPanelStop.current : 'hidden'),
+  }, hasSite && !rivierPractice && !fieldEditSample);
   if (!hasSite) return <EmptyState />;
 
   const siteName = placeName ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
@@ -3970,6 +3990,7 @@ const DUPLICATE_OFFSET = 0.03; // normalised; same nudge Cmd/Ctrl+V already uses
             )}
             {!penInHeader && penButton}
             <DesignCanvas
+              live={liveCanvas}
               sketch={sketch && versionOwner ? {...sketch, notes:readMapSketchNotes(canvasState.mapSketchNotes)} : undefined}
               historySession={!rivierPractice && !fieldEditSample && !authLoading && user && reviewReady?.uid === user.uid
                 && reviewReady.siteId === siteId && designBaseMode(canvasState) === 'satellite'

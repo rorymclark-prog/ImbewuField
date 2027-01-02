@@ -16,7 +16,7 @@ The installed app and the connected assistant may offer different actions.
   the draft only to resume an interview. A shared copy has its own date.
 - **Photos and maps** — chat-attachment, import-photo, imagery, align-photo,
   design-background, whole-site-plan, design, design-versions, design-advice,
-  reshape, delete, move-tree, windbreak, maps, export, tour. Check the original,
+  live-app, reshape, delete, move-tree, windbreak, maps, export, tour. Check the original,
   date, frame and fit. A registered overlay can still need ground checks.
 - **Production** — calendar, crop-proposal, crop-plan, tasks, harvest-cycles,
   nursery, seed-sourcing, buyer-orders, daily-handover, produce, preserved-stock,
@@ -28,6 +28,7 @@ The installed app and the connected assistant may offer different actions.
   whether an amount is quoted, committed, earned or collected. Never assign
   account totals to one garden. A budget estimate is not a payment.
 - **Field support** — learning, mentor, facilitator, visit-report, record-visit,
+  manage-visits,
   assessments. Keep the person's own learning separate from cohort evidence.
 - **Programmes** — organisation, organisation-surveys, network, funder,
   international, projects. Choose the correct organisation from authorised
@@ -66,7 +67,7 @@ question for the officer to check against their authorised roster.
 Never link an aggregate action, focus area and garden to each other. Check
 for newer visits if the period is old. A mentor's training sessions and
 their assigned team's visits have different coverage. Reserve participant
-lookup for an explicitly requested visit entry.
+lookup for an explicitly requested visit entry or a follow-up the mentor named.
 
 **Garden question.** If the garden is separately authorised, read the visit
 checklist and the relevant site, survey, water, journal or drawing evidence.

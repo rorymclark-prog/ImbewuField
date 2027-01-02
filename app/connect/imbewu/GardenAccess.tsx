@@ -502,7 +502,7 @@ export function ConnectionPanel({
           const full =
             !!account.gardenScopes?.length && account.gardenScopes.every((scope) => c.scopes.includes(scope));
           const gardenWrite = c.scopes.some((s) =>
-            ['field:design', 'field:survey', 'field:write', 'field:create'].includes(s)
+            ['field:design', 'field:survey', 'field:write', 'field:create', 'field:remove'].includes(s)
           );
           // The server sends an empty list for a role with no garden pages.
           const noGardens = account.gardenScopes?.length === 0;
@@ -539,7 +539,8 @@ export function ConnectionPanel({
                 <summary className="cursor-pointer py-2">Permission details</summary>
                 {c.scopes
                   .filter(
-                    (s) => !c.gardenEditingPaused || s === 'field:read' || !account.gardenScopes?.includes(s)
+                    // Deleting is approved apart from full garden access, but a pause stops it too.
+                    (s) => !c.gardenEditingPaused || s === 'field:read' || (s !== 'field:remove' && !account.gardenScopes?.includes(s))
                   )
                   .join(', ')}
               </details>

@@ -1,9 +1,13 @@
-import { designBaseMode, migrateStateToFrame, type DesignCanvasState } from './design-canvas';
+import { designBaseMode, migrateStateToFrame, type Reframable } from './design-reframe';
 import { projectorForFrame } from './studio-projection';
 
 // A history entry is a source, never the next sync clock. Route the result
 // through the editor's ordinary allocation, undo and persistence checks.
-export function versionForEditing(current: DesignCanvasState, snapshot: DesignCanvasState) {
+/** Callers check the drawing first. The connector does so with frameFor. */
+export type Restorable = Reframable & {
+  siteId: string; scaleFactor?: number; blankMPerPx?: number; rev?: number; step: string; updatedAt: string;
+};
+export function versionForEditing<T extends Restorable>(current: T, snapshot: T): T {
   const mode = designBaseMode(current);
   // A photo kept on file while the satellite is showing places nothing, and each
   // copy names its own photo, so it may differ. It travels with the copy.

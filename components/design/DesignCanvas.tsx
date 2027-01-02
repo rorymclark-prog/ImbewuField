@@ -9,7 +9,7 @@
 // via `onChange`. Pointer-event driven (phone-first); the clientToViewBox conversion
 // mirrors HybridRender.tsx's touch-up overlay pattern.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Camera, Check, Eye, EyeOff, CopyCheck, Move, Pencil, Ruler, Satellite, Square, Sun, Undo2, X } from 'lucide-react';
 import type { CanvasFrame, DesignBaseMode, DesignCanvasState, DetectSuggestion, GroundFeatureKind, LineShape, PlacedItem, ZoneShape } from '@/lib/design-canvas';
 import { newId, groundFillPolys, nearestPointOnRing, normaliseRotation, MIN_MAP_TEXT_SCALE, MAX_MAP_TEXT_SCALE, clampBaseOpacity, normaliseAreaFill, parseSwaleWidthM, type AreaFillStyle } from '@/lib/design-canvas';
@@ -55,6 +55,8 @@ import { frameKey } from '@/lib/studio-photo-history';
 import { useStudioComparison } from './StudioComparison';
 import { AnalysisInk, waterReferences } from './AnalysisLayers';
 import type { AnalysisView } from '@/lib/analysis-layers';
+import { liveTransform, liveViewOf } from '@/lib/live-assistant';
+import type { LiveCanvas } from '@/lib/use-live-studio';
 import SectorOverlay from './SectorOverlay';
 import SketchOverlay, { type SketchCanvasControls } from './SketchOverlay';
 
@@ -135,6 +137,8 @@ interface RefLayers {
 }
 
 export interface DesignCanvasProps {
+  /** Lets a connected assistant move this view. It can never edit through here. */
+  live?: Ref<LiveCanvas>;
   frame: CanvasFrame;
   /** Viewing a saved snapshot is not an edit step. Gestures pan rather than move features. */
   readOnly?: boolean;
@@ -630,6 +634,7 @@ export default function DesignCanvas({
   cleanupPreview,
   onConfirmCleanup,
   onCancelCleanup,
+  live,
 }: DesignCanvasProps) {
   const { t } = useLanguage();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -957,6 +962,23 @@ export default function DesignCanvas({
   function runAutoFit() {
     setView(computeAutoFit());
   }
+
+  useImperativeHandle(live, () => ({
+    fit: runAutoFit,
+    show: (points, zoom) => {
+      const now = viewRef.current;
+      const { x, y } = liveViewOf(now, imgW, imgH);
+      setView(liveTransform(points ?? [[x, y]], imgW, imgH, points ? zoom : zoom ?? now.k));
+    },
+    view: () => liveViewOf(viewRef.current, imgW, imgH),
+    // A half-drawn shape, an armed measurement or a finger on the map all belong to the grower.
+    drafting: () => draftPoints.length > 0 || !!blockAnchor || measurePts.length > 0 || activePointers.current.size > 0,
+    picture: async () => {
+      if (!svgRef.current) throw Error('No canvas.');
+      const { svgPicture } = await import('@/lib/svg-picture');
+      return svgPicture(svgRef.current, imgW, imgH, imageryAttribution);
+    },
+  }));
 
   function zoomAbout(vx: number, vy: number, factor: number) {
     setView((prev) => {

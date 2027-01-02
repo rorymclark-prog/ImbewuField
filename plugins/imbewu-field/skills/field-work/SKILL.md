@@ -19,7 +19,14 @@ something the connector can do. For a simple question, answer it directly.
   in their signed-in browser while you read `get_design` over MCP. For a
   saved option use that entry’s studioUrl from `list_design_versions`.
   A cloud browser may be signed out while MCP works. Keep helping in chat.
-  Never claim the screen changed from a tool read. For spoken requests
+  To show something on their open app, use `control_live_app`. It opens the
+  garden, sets the step, background, panels and layers, and zooms to saved
+  feature IDs in one request. If it is not connected, give them its openUrl.
+  To see the design over its drone photo in chat, use `export_design_drawing`
+  with format map, sheet whole and background photo. The app can be closed.
+  `get_live_app` reads what their app shows now, with an optional picture.
+  Claim the screen changed only when control_live_app returns done. If
+  onScreen is false, ask them to switch to that tab. For spoken requests
   follow [host differences](references/hosts.md). Stop an interrupted task
   and follow the grower’s correction. Never treat background talk as consent.
 - For a farm layout, organic growing, soil or crop problem, rotation,
@@ -425,8 +432,26 @@ save this preview, call `record_field_visit` with the same fields, key,
 reviewToken and confirmed true. Keep tokens out of messages. If a reply
 is lost, retry the same operation. If the preview expired or details
 changed, review it again. Distinguish an existing receipt from a new save.
-Use the app for photos, location or corrections. An aggregate visit
+Use the app for photos or location. An aggregate visit
 report never authorises a new entry.
+
+## Review visits and close follow-ups
+
+Only a mentor can do this. Listing needs field:visit-list and changes need
+field:visit-edit. `list_field_visits` covers the mentor's own visits to
+currently assigned growers. Use status open or overdue for follow-ups and
+nextCursor for more. Names, notes and the agreed action are withheld, so
+describe a visit by its date, focus and due date and ask the mentor to check
+it in the app. Never guess who it concerns. If the mentor gives a full name,
+`find_visit_participant` may return the matching participantRef.
+Use `prepare_visit_update` with the visitId, a fresh random retryKey and only
+the fields the mentor wants to change. To close an action, ask when it was
+done and what was seen, then give actionCompletedOn and actionOutcome. Show
+the preview. If replacesSavedText is true, say that existing wording will be
+lost and have the mentor check it in the app. After an explicit request to
+save, call `update_field_visit` with the same fields, key, reviewToken and
+confirmed true. Retry a lost reply with the same operation. If the visit
+changed after the preview, prepare it again.
 
 ## Read dated copies on the owner's instructions
 
@@ -502,7 +527,8 @@ paths that go with a field. Crop Planner sowings are on the grower's device,
 so ask about them when the preview says to. Wait for approval of that exact
 preview. **Save requested design changes** never covers a deletion.
 Saving to the working drawing first keeps a named copy of it. Give the
-returned safetyCopy link. The owner can restore it in Studio under Versions.
+returned safetyCopy link. Use `restore_design_version` to bring it back, or
+Studio under Versions.
 Read the drawing back and confirm only the chosen features went. Never
 delete to work around a failed edit, and never empty a drawing.
 
@@ -672,8 +698,9 @@ version ID, revision and visible landmarks. Compare the practical differences
 and trade-offs. The drawing is frozen. Site evidence is checked at export time.
 If an older server offers only SVG, use that version's SVG without imagery.
 If the host lacks versionId, ask for a fresh connected chat. Never restore a
-version to get a picture. Restore is the owner's choice in Studio under
-Versions. It makes a backup before editing. Photos,
+version to get a picture. Use `restore_design_version` only when the owner asks
+to put that version back. Read out the features that would leave. It keeps the
+current drawing as a named version first, as Studio does under Versions. Photos,
 site survey and crop plans stay with the garden. Reports use the working
 design unless the tool explicitly accepts a versionId.
 
@@ -851,6 +878,30 @@ Use `prepare_sale` for a draft. Enter the sale once through the invoice book.
 Use `record_harvest` with field:harvest only after confirming the actual date,
 produce, quantity and unit. This adds a personal account record without
 assigning a garden or cycle. It does not record a sale.
+
+## Correct or delete saved records
+
+`list_my_records`, `update_record`, `delete_record` and `record_sale` need
+field:ledger. Totals alone never identify a record. List the month and kind,
+match one row by date, item and amount, and ask if two rows could fit.
+Use that row's id and revision. Read back before and after for a correction.
+A record can be deleted only after the owner approves the exact preview. There
+is no undo. Say that a phone without signal can show it until it syncs.
+Invoice rows are changed in the invoice book, never here. `record_sale` saves
+one confirmed standalone sale. Never also enter that sale as an invoice.
+Buyer and supplier names are private. Repeat one only when it is needed.
+
+## Rename, move or delete a garden
+
+`update_site` changes a garden's name or pin with field:write. Work is filed
+under the pin, so a garden with a drawing, survey, files or versions can move
+only about a metre. Never work around that by deleting the garden.
+`delete_site` and `delete_attachment` need field:remove, which full garden
+access does not include. Use them only on a direct request. Read out every
+item the preview would delete and keep. Have the owner type the garden's exact
+name, and never fill it in from a list. Offer to export the drawing first.
+Neither deletion can be undone. If the permission is missing, explain that the
+owner has to reconnect and approve it. Never ask for it in advance.
 
 ## Survey and field visit
 

@@ -1,4 +1,5 @@
 import { activeScopes, checkGarden, type GardenAccess } from './garden-access';
+import { DELETED_SITES_DOC, deletedAfterEdit, readDeletedSites } from '../../../lib/deleted-sites';
 import { getFirestore, type Firestore, type Transaction, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
@@ -46,8 +47,11 @@ export class ConnectorStorage {
         const id = siteId(p); rows[id] = { id, name: String(p.name ?? 'Unnamed site'), lat: p.lat, lon: p.lon, placeId: p.id, hasDesign: Boolean(store[id]) };
       }
     }
-    for (const [id, state] of Object.entries(store)) {
-      if (rows[id] || !/^site:-?\d+\.\d{5},-?\d+\.\d{5}$/.test(id)) continue;
+    const unplaced = Object.entries(store).filter(([id]) => !rows[id] && /^site:-?\d+\.\d{5},-?\d+\.\d{5}$/.test(id));
+    // An app version from before site deletion can still push an old drawing back.
+    const deleted = unplaced.length ? readDeletedSites((await read(DELETED_SITES_DOC)).data()) : {};
+    for (const [id, state] of unplaced) {
+      if (deletedAfterEdit(deleted, id, Date.parse(state?.updatedAt))) continue;
       const [lat, lon] = id.slice(5).split(',').map(Number);
       rows[id] = { id, name: String(state.name ?? id), lat, lon, placeId: null, hasDesign: true };
     }
