@@ -41,7 +41,7 @@ import { MAX_TOUR_STOPS, type UpdateTourStop } from './release-notes-types';
 
 /** Shown newest-first under the Refresh button. The banner renders at most MAX_SHOWN lines total. */
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { when: '1 January 2027', sha: 'de88cc1', changes: [
+  { when: '1 January 2027', sha: 'a56552fe4', changes: [
     'Connecting an assistant now shows one clear set of permissions for your role.',
     'Assistants are offered only the tools that fit your role.',
     'Funders can ask an assistant who they fund, and for combined figures or a spreadsheet.',
